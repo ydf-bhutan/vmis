@@ -10,6 +10,7 @@ from app.modules.coordinators.models import (
     OrganizationCoordinatorAssignment,
 )
 from app.modules.roles.models import Role, UserRole
+from app.modules.users.models import User
 
 
 def assignment_in_term(model, at):
@@ -57,7 +58,14 @@ def effective_role_code(role_code, user_id, at, *, correlate=()):
                 ~exists(current.where(assignment_has_clearance(assignment))),
             )
         )
-    return case(*((pending, "USER") for pending in pending_roles), else_=role_code)
+    account = aliased(User)
+    approved = exists(
+        select(account.id)
+        .where(account.id == user_id, account.volunteer_enrolled_at.is_not(None))
+        .correlate(*correlate)
+    )
+    baseline = case((approved, "VOLUNTEER"), else_="USER")
+    return case(*((pending, baseline) for pending in pending_roles), else_=role_code)
 
 
 def effective_account_roles(user_id: uuid.UUID, at: datetime, *columns):

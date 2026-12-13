@@ -1,11 +1,12 @@
 "use client"
 
+import { SearchField } from "@/components/search-field"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { Suspense, useEffect, useMemo, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
-import { Download, FileText, Search } from "lucide-react"
+import { Download, FileText } from "lucide-react"
 import { ListEmptyState } from "@/components/empty-state"
 import { ListToolbar } from "@/components/list-toolbar"
 import { PageTitle } from "@/components/page-title"
@@ -18,7 +19,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Input } from "@/components/ui/input"
 import {
   Dialog,
   DialogContent,
@@ -38,9 +38,14 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
+import {
+  DataTableSkeletonFooter,
+  DataTableSkeletonRows,
+} from "@/components/data-table-skeleton"
 import { StatusBadge } from "@/components/ui/status-badge"
 import {
   Table,
+  TableFrame,
   TableBody,
   TableCell,
   TableHead,
@@ -53,6 +58,7 @@ import {
   type ReportingRole,
 } from "@/features/dashboard/lib/navigation"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
+import { isTransientApiError } from "@/lib/api/http"
 import {
   defaultReportFilters,
   ReportFiltersBar,
@@ -1073,7 +1079,7 @@ function CumulativeClusterOverview({
             </div>
           )}
           {data.sources.length ? (
-            <div className="overflow-x-auto rounded-lg border">
+            <TableFrame className="bg-transparent">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -1104,7 +1110,7 @@ function CumulativeClusterOverview({
                   ))}
                 </TableBody>
               </Table>
-            </div>
+            </TableFrame>
           ) : (
             <p className="text-sm text-muted-foreground">
               No eligible cluster reports are available for this period.
@@ -1142,11 +1148,13 @@ function ReportTableArea({
   const [returning, setReturning] = useState<ReportRow | null>(null)
   const [viewing, setViewing] = useState<ReportRow | null>(null)
   const [returnReason, setReturnReason] = useState("")
+  const ownerId = useCurrentUser().data?.id
+  const refreshError = query.isRefetchError && isTransientApiError(query.error)
   const consolidatedDetail = useQuery({
-    queryKey: ["reports", "consolidated-detail", viewing?.report_id],
+    queryKey: ["reports", "consolidated-detail", ownerId, viewing?.report_id],
     queryFn: ({ signal }) => getConsolidatedReport(viewing!.report_id!, signal),
     enabled:
-      Boolean(viewing?.report_id) &&
+      Boolean(ownerId && viewing?.report_id) &&
       (kind === "consolidated" || kind === "dzongkhags"),
   })
   const workflow = useMutation({
@@ -1312,22 +1320,42 @@ function ReportTableArea({
           : `/dashboard/events/${row.id}${kind === "events" ? "" : "?tab=report"}`
   const content = (
     <>
-      <ListToolbar>
-        <div className="relative w-full sm:max-w-xs">
-          <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            aria-label={`Search ${kind} reports`}
-            className="pl-9"
-            placeholder={`Search ${kind}...`}
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-        </div>
+      <ListToolbar
+        actions={
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={<Button variant="outline" disabled={exporting} />}
+            >
+              <Download />
+              {exporting ? "Exporting..." : "Export"}
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={() => void exportAs("pdf")}>
+                Export PDF
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => void exportAs("excel")}>
+                Export Excel
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => void exportAs("docx")}>
+                Export Word
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => void exportAs("csv")}>
+                Export CSV
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        }
+      >
+        <SearchField
+          label="Search report records"
+          value={search}
+          onChange={(next) => setSearch(next)}
+        />
         <Select
           value={String(pageSize)}
           onValueChange={(value) => setPageSize(Number(value))}
         >
-          <SelectTrigger className="w-full sm:w-36" aria-label="Rows per page">
+          <SelectTrigger className="w-36 max-w-full" aria-label="Rows per page">
             <SelectValue>{pageSize} rows</SelectValue>
           </SelectTrigger>
           <SelectContent>
@@ -1338,38 +1366,27 @@ function ReportTableArea({
             ))}
           </SelectContent>
         </Select>
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <Button
-                className="ml-auto"
-                variant="outline"
-                disabled={exporting}
-              />
-            }
-          >
-            <Download />
-            {exporting ? "Exporting..." : "Export"}
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={() => void exportAs("pdf")}>
-              Export PDF
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => void exportAs("excel")}>
-              Export Excel
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => void exportAs("docx")}>
-              Export Word
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => void exportAs("csv")}>
-              Export CSV
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
       </ListToolbar>
       {query.isPending ? (
-        <Skeleton className="h-72" />
-      ) : query.isError ? (
+        <TableFrame aria-busy="true">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Name</TableHead>
+                <TableHead>Context</TableHead>
+                <TableHead>Status</TableHead>
+                {[0, 1, 2].map((column) => (
+                  <TableHead key={column} aria-hidden="true" className="w-24" />
+                ))}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              <DataTableSkeletonRows columns={6} />
+            </TableBody>
+          </Table>
+          <DataTableSkeletonFooter />
+        </TableFrame>
+      ) : query.isError && !refreshError ? (
         <ListEmptyState
           title="Could not load report records"
           description="Try again."
@@ -1382,7 +1399,7 @@ function ReportTableArea({
           }
         />
       ) : query.data?.data.length ? (
-        <div className="overflow-hidden rounded-lg border bg-card">
+        <TableFrame aria-busy={query.isFetching}>
           <Table>
             <TableHeader>
               <TableRow>
@@ -1520,7 +1537,7 @@ function ReportTableArea({
             totalItems={query.data.meta.total_items}
             onPageChange={setPage}
           />
-        </div>
+        </TableFrame>
       ) : (
         <ListEmptyState
           title="No report records"
@@ -1532,6 +1549,17 @@ function ReportTableArea({
           filtered={Boolean(search)}
           onReset={() => setSearch("")}
         />
+      )}
+      {refreshError && (
+        <div
+          role="status"
+          className="flex items-center gap-2 text-sm text-muted-foreground"
+        >
+          Could not refresh report records.
+          <Button variant="link" onClick={() => void query.refetch()}>
+            Retry
+          </Button>
+        </div>
       )}
     </>
   )
@@ -1582,7 +1610,7 @@ function ReportTableArea({
         open={Boolean(viewing)}
         onOpenChange={(open) => !open && setViewing(null)}
       >
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+        <DialogContent className="grid h-[min(36rem,90dvh)] grid-rows-[auto_minmax(0,1fr)] overflow-hidden sm:max-w-3xl">
           <DialogHeader>
             <DialogTitle>{viewing?.primary}</DialogTitle>
             <DialogDescription>
@@ -1590,72 +1618,101 @@ function ReportTableArea({
               source records.
             </DialogDescription>
           </DialogHeader>
-          {consolidatedDetail.isPending ? (
-            <Skeleton className="h-72" />
-          ) : consolidatedDetail.isError ? (
-            <p className="text-sm text-muted-foreground">
-              The report details could not be loaded.
-            </p>
-          ) : consolidatedDetail.data ? (
-            <div className="space-y-5">
-              <div className="grid gap-3 sm:grid-cols-2">
-                {[
-                  [
-                    "Source reports",
-                    consolidatedDetail.data.stats.source_reports,
-                  ],
-                  ["Events", consolidatedDetail.data.stats.relevant_events],
-                ].map(([label, value]) => (
-                  <div key={label} className="rounded-lg border p-3">
-                    <p className="text-xs text-muted-foreground">{label}</p>
-                    <p className="mt-1 text-lg font-semibold tabular-nums">
-                      {value}
-                    </p>
+          <div
+            className="space-y-5 overflow-y-auto overscroll-contain"
+            aria-busy={consolidatedDetail.isFetching}
+          >
+            {consolidatedDetail.isPending ? (
+              <>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {["Source reports", "Events"].map((label) => (
+                    <div key={label} className="space-y-1 border-t py-3">
+                      <p className="text-xs text-muted-foreground">{label}</p>
+                      <Skeleton className="h-7 w-10" />
+                    </div>
+                  ))}
+                </div>
+                {[0, 1, 2, 3, 4].map((section) => (
+                  <div key={section} className="space-y-1">
+                    <Skeleton className="h-5 w-28" />
+                    <Skeleton className="h-5 w-4/5" />
                   </div>
                 ))}
+              </>
+            ) : consolidatedDetail.isError ? (
+              <div
+                role="alert"
+                className="space-y-2 text-sm text-muted-foreground"
+              >
+                <p>The report details could not be loaded.</p>
+                <Button
+                  variant="outline"
+                  onClick={() => void consolidatedDetail.refetch()}
+                >
+                  Try again
+                </Button>
               </div>
-              {[
-                ["Activities", consolidatedDetail.data.activities],
-                ["Outcomes", consolidatedDetail.data.achievements],
-                ["Challenges", consolidatedDetail.data.challenges],
-                ["Recommendations", consolidatedDetail.data.recommendations],
-                ["Additional remarks", consolidatedDetail.data.remarks],
-              ].map(([label, value]) => (
-                <section key={label} className="space-y-1">
-                  <h3 className="text-sm font-medium">{label}</h3>
-                  <p className="text-sm whitespace-pre-wrap text-muted-foreground">
-                    {value || "—"}
-                  </p>
-                </section>
-              ))}
-              <div className="overflow-hidden rounded-lg border">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Source event</TableHead>
-                      <TableHead>Organization / Institution</TableHead>
-                      <TableHead className="text-right">Attendance</TableHead>
-                      <TableHead>Status</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {consolidatedDetail.data.sources.map((source) => (
-                      <TableRow key={source.report_id}>
-                        <TableCell>{source.event_title}</TableCell>
-                        <TableCell>{source.organization || "—"}</TableCell>
-                        <TableCell className="text-right tabular-nums">
-                          {source.verified_participants}
-                        </TableCell>
-                        <TableCell>
-                          <StatusBadge>{source.status}</StatusBadge>
-                        </TableCell>
+            ) : consolidatedDetail.data ? (
+              <div className="space-y-5">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {[
+                    [
+                      "Source reports",
+                      consolidatedDetail.data.stats.source_reports,
+                    ],
+                    ["Events", consolidatedDetail.data.stats.relevant_events],
+                  ].map(([label, value]) => (
+                    <div key={label} className="border-t py-3">
+                      <p className="text-xs text-muted-foreground">{label}</p>
+                      <p className="mt-1 text-lg font-semibold tabular-nums">
+                        {value}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+                {[
+                  ["Activities", consolidatedDetail.data.activities],
+                  ["Outcomes", consolidatedDetail.data.achievements],
+                  ["Challenges", consolidatedDetail.data.challenges],
+                  ["Recommendations", consolidatedDetail.data.recommendations],
+                  ["Additional remarks", consolidatedDetail.data.remarks],
+                ].map(([label, value]) => (
+                  <section key={label} className="space-y-1">
+                    <h3 className="text-sm font-medium">{label}</h3>
+                    <p className="text-sm whitespace-pre-wrap text-muted-foreground">
+                      {value || "—"}
+                    </p>
+                  </section>
+                ))}
+                <TableFrame className="bg-transparent">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Source event</TableHead>
+                        <TableHead>Organization / Institution</TableHead>
+                        <TableHead className="text-right">Attendance</TableHead>
+                        <TableHead>Status</TableHead>
                       </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                    </TableHeader>
+                    <TableBody>
+                      {consolidatedDetail.data.sources.map((source) => (
+                        <TableRow key={source.report_id}>
+                          <TableCell>{source.event_title}</TableCell>
+                          <TableCell>{source.organization || "—"}</TableCell>
+                          <TableCell className="text-right tabular-nums">
+                            {source.verified_participants}
+                          </TableCell>
+                          <TableCell>
+                            <StatusBadge>{source.status}</StatusBadge>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </TableFrame>
               </div>
-            </div>
-          ) : null}
+            ) : null}
+          </div>
         </DialogContent>
       </Dialog>
     </section>

@@ -13,6 +13,12 @@ export function useMyServiceHours(enabled = true) {
   return useQuery({
     queryKey: serviceHourKeys.my(user.data?.id ?? "signed-out"),
     queryFn: ({ signal }) => getMyServiceHours(signal),
+    refetchInterval: (query) =>
+      query.state.data?.badges.some(
+        (badge) => badge.certificate_status === "ISSUING"
+      )
+        ? 30_000
+        : false,
     enabled:
       enabled &&
       Boolean(user.data?.id) &&

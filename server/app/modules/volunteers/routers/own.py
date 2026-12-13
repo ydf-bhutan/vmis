@@ -38,16 +38,20 @@ router = APIRouter(prefix="/api/v1/me", tags=["Volunteer onboarding (own)"])
 @router.post(
     "/volunteer-registration",
     response_model=ApiResponse[VolunteerEligibility],
-    summary="Enable volunteer participation",
-    description="Enroll the current verified active account in volunteer participation. Enrollment is independent of the account role.",
+    summary="Submit a volunteer application",
+    description="Submit the current verified account for volunteer review. Approval is required to grant the Volunteer role.",
 )
 async def register_volunteer_account(
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(require_actor_permission("profile.update")),
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ):
-    await register_existing_account(db, actor)
-    return {"data": await eligibility.calculate(db, settings, actor.user_id)}
+    await register_existing_account(db, actor, settings)
+    return {
+        "data": await eligibility.calculate(
+            db, settings, actor.user_id, include_application=True
+        )
+    }
 
 
 @router.get(
@@ -207,4 +211,8 @@ async def eligible(
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ):
-    return {"data": await eligibility.calculate(db, settings, actor.user_id)}
+    return {
+        "data": await eligibility.calculate(
+            db, settings, actor.user_id, include_application=True
+        )
+    }

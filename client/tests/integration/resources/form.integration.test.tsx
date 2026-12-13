@@ -60,6 +60,41 @@ beforeEach(() => {
 })
 
 describe("resource material selection", () => {
+  it("saves a learning platform link without documents or a video", async () => {
+    let body: Record<string, unknown> | undefined
+    server.use(
+      http.patch(
+        `${origin}/api/v1/resources/resource-1`,
+        async ({ request }) => {
+          body = (await request.json()) as Record<string, unknown>
+          return HttpResponse.json({ data: { ...record, ...body } })
+        }
+      ),
+      http.get(`${origin}/api/v1/resources/resource-1`, () =>
+        HttpResponse.json({ data: record })
+      )
+    )
+    const user = userEvent.setup()
+    const view = renderWithProviders(
+      <ResourceFormPage resourceId="resource-1" />
+    )
+    await screen.findByRole("radio", { name: "Learning platform" })
+    await user.click(screen.getByRole("radio", { name: "Learning platform" }))
+    await user.type(
+      screen.getByRole("textbox", { name: "Learning platform link *" }),
+      "https://example.com/course"
+    )
+    await user.click(screen.getByRole("button", { name: "Save changes" }))
+    await waitFor(() =>
+      expect(body).toMatchObject({
+        learning_platform_url: "https://example.com/course",
+        youtube_url: null,
+        attachment_file_ids: [],
+      })
+    )
+    view.unmount()
+    view.queryClient.clear()
+  })
   it("makes website visibility an explicit audience choice", async () => {
     let body: Record<string, unknown> | undefined
     server.use(

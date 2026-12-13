@@ -30,7 +30,7 @@ import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import { userDisplayName } from "@/features/users/lib/user-identity"
 
 export function NavUser() {
-  const { isMobile } = useSidebar()
+  const { isMobile, setOpenMobile } = useSidebar()
   const { data: user } = useCurrentUser()
   const name = userDisplayName(user)
   const router = useRouter()
@@ -72,12 +72,18 @@ export function NavUser() {
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
               {user?.permissions.includes("profile.read") && (
-                <DropdownMenuItem render={<Link href="/dashboard/profile" />}>
+                <DropdownMenuItem
+                  render={<Link href="/dashboard/profile" />}
+                  onClick={() => setOpenMobile(false)}
+                >
                   <UserRoundIcon /> My profile
                 </DropdownMenuItem>
               )}
 
-              <DropdownMenuItem render={<Link href="/dashboard/settings" />}>
+              <DropdownMenuItem
+                render={<Link href="/dashboard/settings" />}
+                onClick={() => setOpenMobile(false)}
+              >
                 <Settings2Icon />
                 Account settings
               </DropdownMenuItem>

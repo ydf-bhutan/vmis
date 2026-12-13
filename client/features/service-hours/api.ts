@@ -1,4 +1,7 @@
-import { authenticatedApiRequest } from "@/lib/api/authenticated-request"
+import {
+  authenticatedApiBlobRequest,
+  authenticatedApiRequest,
+} from "@/lib/api/authenticated-request"
 import type { ApiResponse } from "@/lib/api/types"
 
 export type ServiceHourEntry = {
@@ -25,6 +28,8 @@ export type ServiceHoursOverview = {
     awarded_at: string
     artwork_url: string | null
     celebration_pending: boolean
+    certificate_status?: "ISSUING" | "ISSUED" | null
+    certificate_badge_name?: string | null
   }>
   milestones: Array<{
     id: string
@@ -69,6 +74,12 @@ export async function getMyServiceHours(signal?: AbortSignal) {
       { signal }
     )
   ).data
+}
+export function downloadMyBadgeCertificate(awardId: string) {
+  return authenticatedApiBlobRequest(
+    `/api/v1/events/certificates/badges/${encodeURIComponent(awardId)}/pdf`,
+    { headers: { Accept: "application/pdf" } }
+  )
 }
 export async function acknowledgeBadgeCelebration(awardId: string) {
   return (

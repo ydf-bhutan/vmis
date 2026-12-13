@@ -7,6 +7,7 @@ import { useMutation, useQuery } from "@tanstack/react-query"
 import { Building2, Plus } from "lucide-react"
 import { toast } from "sonner"
 import { PageTitle } from "@/components/page-title"
+import { ToolbarFilter } from "@/components/toolbar-filter"
 import { ListEmptyState } from "@/components/empty-state"
 import { FilterBar } from "@/features/management/components/management-layout"
 import { Button } from "@/components/ui/button"
@@ -31,7 +32,8 @@ import {
   OwnOrganizationsTable,
 } from "../components/owner-organization-tables"
 import { QueryState } from "@/features/locations/components/management-controls"
-import { usePortfolio } from "@/features/portfolios/hooks"
+import { useCurrentUser } from "@/features/users/hooks/use-current-user"
+import { isTransientApiError } from "@/lib/api/http"
 import type { ProfileApplication } from "@/features/portfolios/lib/profile-paths"
 import { ownerOrganizationFormHref } from "../lib/owner-paths"
 import { managementError } from "@/features/management/lib/workflow"
@@ -55,11 +57,12 @@ export function MyOrganizationsPage({
   application?: ProfileApplication
   initialTab?: "memberships" | "requests"
 }) {
-  const profile = usePortfolio()
+  const { data: user } = useCurrentUser()
   const router = useRouter()
-  const ownerId = profile.data?.account.id ?? ""
-  const editable =
-    profile.data?.account.permissions.includes("profile.update") ?? false
+  const ownerId = user?.id ?? ""
+  const editable = user?.permissions.includes("profile.update") ?? false
+  const dzongkhagCoordinator =
+    user?.role_codes?.includes("DZONGKHAG_COORDINATOR") ?? false
   const [tab, setTab] = useState(initialTab)
   const [current, setCurrent] = useState(true)
   const [memberPage, setMemberPage] = useState(1)
@@ -71,8 +74,12 @@ export function MyOrganizationsPage({
   const [requestStatus, setRequestStatus] = useState<
     OwnOrganizationRequestStatus | ""
   >("")
-  const requestSearchTerm = useDebouncedValue(requestSearch.trim())
-  const memberSearchTerm = useDebouncedValue(memberSearch.trim())
+  const debouncedRequestSearch = useDebouncedValue(requestSearch.trim())
+  const debouncedMemberSearch = useDebouncedValue(memberSearch.trim())
+  const requestSearchTerm = requestSearch.trim() ? debouncedRequestSearch : ""
+  const memberSearchTerm = memberSearch.trim() ? debouncedMemberSearch : ""
+  const requestSearchPending = requestSearch.trim() !== requestSearchTerm
+  const memberSearchPending = memberSearch.trim() !== memberSearchTerm
   const [confirmation, setConfirmation] = useState<{
     row: OwnMembership
     action: "leave" | "make-primary"
@@ -97,7 +104,11 @@ export function MyOrganizationsPage({
         },
         signal
       ),
-    enabled: Boolean(ownerId) && tab === "memberships" && !current,
+    enabled:
+      Boolean(ownerId) &&
+      tab === "memberships" &&
+      !current &&
+      !memberSearchPending,
     refetchInterval: 30_000,
   })
   const organizations = useQuery({
@@ -117,19 +128,17 @@ export function MyOrganizationsPage({
         },
         signal
       ),
-    enabled: Boolean(ownerId) && tab === "memberships" && current,
+    enabled:
+      Boolean(ownerId) &&
+      tab === "memberships" &&
+      current &&
+      !memberSearchPending,
     refetchInterval: 30_000,
   })
   const areas = useQuery({
     queryKey: [...organizationOwnerKey(ownerId), "coordinator-areas", areaPage],
     queryFn: ({ signal }) => myCoordinatorAreas(areaPage, signal),
-    enabled:
-      Boolean(ownerId) &&
-      Boolean(
-        profile.data?.roles.some(
-          (role) => role.code === "DZONGKHAG_COORDINATOR"
-        )
-      ),
+    enabled: Boolean(ownerId) && tab === "memberships" && dzongkhagCoordinator,
     refetchInterval: 30_000,
   })
   const requests = useQuery({
@@ -149,7 +158,7 @@ export function MyOrganizationsPage({
         },
         signal
       ),
-    enabled: Boolean(ownerId) && tab === "requests",
+    enabled: Boolean(ownerId) && tab === "requests" && !requestSearchPending,
     refetchInterval: 30_000,
   })
   const mutation = useMutation({
@@ -170,17 +179,29 @@ export function MyOrganizationsPage({
   const suffix = application ? `?application=${application}` : ""
   const requestRows = requests.data?.data ?? []
   const activeQuery = current ? organizations : memberships
+  const membersLoading = memberSearchPending || activeQuery.isPending
+  const requestsLoading = requestSearchPending || requests.isPending
+  const membersRefreshError =
+    activeQuery.isRefetchError && isTransientApiError(activeQuery.error)
+  const requestsRefreshError =
+    requests.isRefetchError && isTransientApiError(requests.error)
   const membershipsEmpty =
-    activeQuery.isSuccess && !activeQuery.data.data.length
+    !membersLoading &&
+    (activeQuery.isSuccess || membersRefreshError) &&
+    !activeQuery.data?.data.length
   const memberFiltersCount =
     Number(Boolean(memberSearch.trim())) + Number(Boolean(memberStatus))
   const membershipsFilteredEmpty = membershipsEmpty && memberFiltersCount > 0
-  const requestsEmpty = requests.isSuccess && !requestRows.length
+  const requestsEmpty =
+    !requestsLoading &&
+    (requests.isSuccess || requestsRefreshError) &&
+    !requestRows.length
   const requestFiltersCount =
     Number(Boolean(requestSearch.trim())) + Number(Boolean(requestStatus))
   const requestsFilteredEmpty = requestsEmpty && requestFiltersCount > 0
   if (
     activeQuery.isSuccess &&
+    !memberSearchPending &&
     !activeQuery.isFetching &&
     memberPage > Math.max(1, activeQuery.data.meta.total_pages)
   )
@@ -216,304 +237,318 @@ export function MyOrganizationsPage({
         View your affiliations and coordinator assignments, join existing
         Organizations / Institutions, and track requests to add one.
       </p>
-      <QueryState
-        loading={profile.isPending}
-        error={profile.error}
-        retry={() => void profile.refetch()}
+      <Tabs
+        className="mt-5 gap-3"
+        value={tab}
+        onValueChange={(next) => {
+          setTab(next)
+          const params = new URLSearchParams(window.location.search)
+          if (next === "requests") params.set("tab", "requests")
+          else params.delete("tab")
+          window.history.replaceState(
+            null,
+            "",
+            `${window.location.pathname}${params.size ? `?${params}` : ""}${window.location.hash}`
+          )
+        }}
       >
-        <Tabs
-          className="mt-7"
-          value={tab}
-          onValueChange={(next) => {
-            setTab(next)
-            const params = new URLSearchParams()
-            if (next === "requests") params.set("tab", "requests")
-            if (application) params.set("application", application)
-            router.replace(
-              `/dashboard/my-organizations${params.size ? `?${params}` : ""}`,
-              { scroll: false }
-            )
-          }}
+        <TabsList
+          aria-label="My Organizations / Institutions"
+          className="flex-nowrap"
         >
-          <TabsList aria-label="My Organizations / Institutions">
-            <TabsTrigger value="memberships">Memberships</TabsTrigger>
-            <TabsTrigger value="requests">
-              Organization / Institution requests
-            </TabsTrigger>
-          </TabsList>
-          <TabsContent value="memberships" className="space-y-4 pt-4">
-            {profile.data?.roles.some(
-              (role) => role.code === "DZONGKHAG_COORDINATOR"
-            ) && (
-              <section className="space-y-3" aria-label="Dzongkhag assignments">
-                <h2 className="text-base font-semibold">
-                  Dzongkhag assignments
-                </h2>
-                <QueryState
-                  loading={areas.isPending}
-                  error={areas.error}
-                  retry={() => void areas.refetch()}
-                >
-                  {areas.data?.data.length ? (
-                    <div className="space-y-3 rounded-lg border bg-card p-4">
-                      {areas.data.data.map((area) => (
-                        <div
-                          key={area.id}
-                          className="flex flex-wrap items-center justify-between gap-3"
-                        >
-                          <span>{area.name}</span>
-                          {profile.data?.account.permissions.some(
-                            (permission) =>
-                              [
-                                "organizations.read",
-                                "organizations.read_scoped",
-                              ].includes(permission)
-                          ) && (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              nativeButton={false}
-                              role="link"
-                              render={<Link href="/dashboard/organizations" />}
-                            >
-                              View Organizations / Institutions
-                            </Button>
-                          )}
-                        </div>
-                      ))}
-                      {areas.data.meta.total_items > 20 && (
-                        <DataTablePagination
-                          page={areaPage}
-                          pageSize={20}
-                          totalItems={areas.data.meta.total_items}
-                          onPageChange={setAreaPage}
-                        />
-                      )}
-                    </div>
-                  ) : (
-                    <p className="text-sm text-muted-foreground">
-                      No active Dzongkhag assignments.
-                    </p>
-                  )}
-                </QueryState>
-              </section>
-            )}
-            <FilterBar
-              activeCount={memberFiltersCount}
-              onClear={() => {
-                setMemberSearch("")
+          <TabsTrigger value="memberships" className="shrink-0">
+            Memberships
+          </TabsTrigger>
+          <TabsTrigger value="requests" className="min-w-0">
+            Organization / Institution requests
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="memberships">
+          {dzongkhagCoordinator && (
+            <section
+              className="mb-4 space-y-3"
+              aria-label="Dzongkhag assignments"
+            >
+              <h2 className="text-base font-semibold">Dzongkhag assignments</h2>
+              <QueryState
+                loading={areas.isPending}
+                error={areas.error}
+                retry={() => void areas.refetch()}
+              >
+                {areas.data?.data.length ? (
+                  <div className="space-y-3 rounded-lg border bg-card p-4">
+                    {areas.data.data.map((area) => (
+                      <div
+                        key={area.id}
+                        className="flex flex-wrap items-center justify-between gap-3"
+                      >
+                        <span>{area.name}</span>
+                        {user?.permissions.some((permission) =>
+                          [
+                            "organizations.read",
+                            "organizations.read_scoped",
+                          ].includes(permission)
+                        ) && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            nativeButton={false}
+                            role="link"
+                            render={<Link href="/dashboard/organizations" />}
+                          >
+                            View Organizations / Institutions
+                          </Button>
+                        )}
+                      </div>
+                    ))}
+                    {areas.data.meta.total_items > 20 && (
+                      <DataTablePagination
+                        page={areaPage}
+                        pageSize={20}
+                        totalItems={areas.data.meta.total_items}
+                        onPageChange={setAreaPage}
+                      />
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    No active Dzongkhag assignments.
+                  </p>
+                )}
+              </QueryState>
+            </section>
+          )}
+          <FilterBar
+            activeCount={memberFiltersCount}
+            onClear={() => {
+              setMemberSearch("")
+              setMemberStatus("")
+              setMemberPage(1)
+            }}
+            onRefresh={() => void activeQuery.refetch()}
+            refreshing={memberSearchPending || activeQuery.isFetching}
+            action={
+              !membershipsEmpty || membershipsFilteredEmpty
+                ? joinAction
+                : undefined
+            }
+          >
+            <SearchField
+              label="Search Organizations / Institutions"
+              placeholder="Search memberships"
+              value={memberSearch}
+              onChange={(value) => {
+                setMemberSearch(value)
+                setMemberPage(1)
+              }}
+            />
+            <ToolbarFilter
+              label="Membership view"
+              displayLabel={current ? "View: Current" : "View: Past"}
+              value={current ? "current" : "past"}
+              onChange={(value) => {
+                setCurrent(value === "current")
                 setMemberStatus("")
                 setMemberPage(1)
               }}
-              onRefresh={() => void activeQuery.refetch()}
-              refreshing={activeQuery.isFetching}
-              action={
-                !membershipsEmpty || membershipsFilteredEmpty
-                  ? joinAction
-                  : undefined
-              }
-            >
-              <SearchField
-                label="Search Organizations / Institutions"
-                value={memberSearch}
-                onChange={(value) => {
-                  setMemberSearch(value)
-                  setMemberPage(1)
-                }}
-              />
-              <Choice
-                label="Membership view"
-                value={current ? "current" : "past"}
-                onChange={(value) => {
-                  setCurrent(value === "current")
+              options={[
+                {
+                  value: "current",
+                  label: "Current memberships & join requests",
+                },
+                { value: "past", label: "Past memberships" },
+              ]}
+            />
+            <Choice
+              label="Status"
+              value={memberStatus || "all"}
+              onChange={(value) => {
+                setMemberStatus(
+                  value === "all" ? "" : (value as OwnMembershipStatus)
+                )
+                setMemberPage(1)
+              }}
+              options={[
+                { value: "all", label: "Status" },
+                ...(current
+                  ? [
+                      { value: "PENDING", label: "Awaiting approval" },
+                      {
+                        value: "REVISION_REQUIRED",
+                        label: "Changes requested",
+                      },
+                      { value: "REJECTED", label: "Rejected" },
+                      { value: "ACTIVE", label: "Active" },
+                    ]
+                  : [
+                      { value: "INACTIVE", label: "Inactive" },
+                      { value: "LEFT", label: "Left" },
+                      { value: "REMOVED", label: "Removed" },
+                    ]),
+              ]}
+            />
+          </FilterBar>
+          <QueryState
+            error={
+              membersLoading || membersRefreshError ? null : activeQuery.error
+            }
+            retry={() => void activeQuery.refetch()}
+          >
+            {membershipsEmpty ? (
+              <ListEmptyState
+                className="py-8 sm:py-10 [&_[data-slot=empty-header]]:max-w-xl"
+                icon={Building2}
+                title={
+                  membershipsFilteredEmpty
+                    ? "No matching memberships"
+                    : current
+                      ? "No current memberships"
+                      : "No past memberships"
+                }
+                description={
+                  membershipsFilteredEmpty
+                    ? "Try another search or status, or clear your filters."
+                    : current
+                      ? "Join an existing organization / institution to request an affiliation. Your request appears here while it is being reviewed."
+                      : "Withdrawn requests and previous affiliations will appear here."
+                }
+                filtered={membershipsFilteredEmpty}
+                onReset={() => {
+                  setMemberSearch("")
                   setMemberStatus("")
                   setMemberPage(1)
                 }}
-                options={[
-                  {
-                    value: "current",
-                    label: "Current memberships & join requests",
-                  },
-                  { value: "past", label: "Past memberships" },
-                ]}
+                createAction={joinAction}
               />
-              <Choice
-                label="Status"
-                value={memberStatus || "all"}
-                onChange={(value) => {
-                  setMemberStatus(
-                    value === "all" ? "" : (value as OwnMembershipStatus)
-                  )
-                  setMemberPage(1)
+            ) : current ? (
+              <OwnOrganizationsTable
+                rows={organizations.data?.data ?? []}
+                loading={membersLoading}
+                hrefFor={membershipHref}
+                onOpen={(id) => router.push(membershipHref(id))}
+                editable={editable}
+                page={memberPage}
+                totalItems={organizations.data?.meta.total_items ?? 0}
+                onPageChange={setMemberPage}
+                onAction={(row, action) => {
+                  mutation.reset()
+                  setConfirmation({ row, action })
                 }}
-                options={[
-                  { value: "all", label: "Status" },
-                  ...(current
-                    ? [
-                        { value: "PENDING", label: "Awaiting approval" },
-                        {
-                          value: "REVISION_REQUIRED",
-                          label: "Changes requested",
-                        },
-                        { value: "REJECTED", label: "Rejected" },
-                        { value: "ACTIVE", label: "Active" },
-                      ]
-                    : [
-                        { value: "INACTIVE", label: "Inactive" },
-                        { value: "LEFT", label: "Left" },
-                        { value: "REMOVED", label: "Removed" },
-                      ]),
-                ]}
               />
-            </FilterBar>
-            <QueryState
-              loading={activeQuery.isPending}
-              error={activeQuery.error}
-              retry={() => void activeQuery.refetch()}
-            >
-              {membershipsEmpty ? (
-                <ListEmptyState
-                  className="[&_[data-slot=empty-header]]:max-w-xl"
-                  icon={Building2}
-                  title={
-                    membershipsFilteredEmpty
-                      ? "No matching memberships"
-                      : current
-                        ? "No current memberships"
-                        : "No past memberships"
-                  }
-                  description={
-                    membershipsFilteredEmpty
-                      ? "Try another search or status, or clear your filters."
-                      : current
-                        ? "Join an existing organization / institution to request an affiliation. Your request appears here while it is being reviewed."
-                        : "Withdrawn requests and previous affiliations will appear here."
-                  }
-                  filtered={membershipsFilteredEmpty}
-                  onReset={() => {
-                    setMemberSearch("")
-                    setMemberStatus("")
-                    setMemberPage(1)
-                  }}
-                  createAction={joinAction}
-                />
-              ) : current ? (
-                <OwnOrganizationsTable
-                  rows={organizations.data?.data ?? []}
-                  hrefFor={membershipHref}
-                  onOpen={(id) => router.push(membershipHref(id))}
-                  editable={editable}
-                  page={memberPage}
-                  totalItems={organizations.data?.meta.total_items ?? 0}
-                  onPageChange={setMemberPage}
-                  onAction={(row, action) => {
-                    mutation.reset()
-                    setConfirmation({ row, action })
-                  }}
-                />
-              ) : (
-                <OwnerMembershipTable
-                  rows={memberships.data?.data ?? []}
-                  hrefFor={membershipHref}
-                  onOpen={(id) => router.push(membershipHref(id))}
-                  editable={editable}
-                  page={memberPage}
-                  totalItems={memberships.data?.meta.total_items ?? 0}
-                  onPageChange={setMemberPage}
-                  onAction={(row, action) => {
-                    mutation.reset()
-                    setConfirmation({ row, action })
-                  }}
-                />
-              )}
-            </QueryState>
-          </TabsContent>
-          <TabsContent value="requests" className="space-y-4 pt-4">
-            <FilterBar
-              activeCount={requestFiltersCount}
-              onClear={() => {
-                setRequestSearch("")
-                setRequestStatus("")
+            ) : (
+              <OwnerMembershipTable
+                rows={memberships.data?.data ?? []}
+                loading={membersLoading}
+                hrefFor={membershipHref}
+                onOpen={(id) => router.push(membershipHref(id))}
+                editable={editable}
+                page={memberPage}
+                totalItems={memberships.data?.meta.total_items ?? 0}
+                onPageChange={setMemberPage}
+                onAction={(row, action) => {
+                  mutation.reset()
+                  setConfirmation({ row, action })
+                }}
+              />
+            )}
+          </QueryState>
+          {membersRefreshError && !membersLoading && (
+            <p role="status" className="mt-2 text-sm text-muted-foreground">
+              Could not refresh memberships. Use Refresh records to try again.
+            </p>
+          )}
+        </TabsContent>
+        <TabsContent value="requests">
+          <FilterBar
+            activeCount={requestFiltersCount}
+            onClear={() => {
+              setRequestSearch("")
+              setRequestStatus("")
+              setRequestPage(1)
+            }}
+            onRefresh={() => void requests.refetch()}
+            refreshing={requestSearchPending || requests.isFetching}
+            action={
+              requestsEmpty && !requestsFilteredEmpty
+                ? undefined
+                : organizationRequestAction
+            }
+          >
+            <SearchField
+              label="Search Organization / Institution requests"
+              placeholder="Search requests"
+              value={requestSearch}
+              onChange={(value) => {
+                setRequestSearch(value)
                 setRequestPage(1)
               }}
-              onRefresh={() => void requests.refetch()}
-              refreshing={requests.isFetching}
-              action={
-                requestsEmpty && !requestsFilteredEmpty
-                  ? undefined
-                  : organizationRequestAction
-              }
-            >
-              <SearchField
-                label="Search Organization / Institution requests"
-                value={requestSearch}
-                onChange={(value) => {
-                  setRequestSearch(value)
+            />
+            <Choice
+              label="Status"
+              value={requestStatus || "all"}
+              onChange={(value) => {
+                setRequestStatus(
+                  value === "all" ? "" : (value as OwnOrganizationRequestStatus)
+                )
+                setRequestPage(1)
+              }}
+              options={[
+                { value: "all", label: "Status" },
+                { value: "PENDING", label: "Awaiting review" },
+                { value: "REVISION_REQUIRED", label: "Changes requested" },
+                { value: "APPROVED", label: "Approved" },
+                { value: "REJECTED", label: "Rejected" },
+                { value: "CANCELLED", label: "Cancelled" },
+              ]}
+            />
+          </FilterBar>
+          <QueryState
+            error={
+              requestsLoading || requestsRefreshError ? null : requests.error
+            }
+            retry={() => void requests.refetch()}
+          >
+            {requestsEmpty ? (
+              <ListEmptyState
+                className="py-8 sm:py-10 [&_[data-slot=empty-header]]:max-w-md"
+                icon={Building2}
+                title={
+                  requestsFilteredEmpty
+                    ? "No matching requests"
+                    : "No organization / institution registration requests"
+                }
+                description={
+                  requestsFilteredEmpty
+                    ? "Try another search or status, or clear your filters."
+                    : "Requests to add an organization / institution to VMIS appear here with their review status and feedback. To join an existing organization / institution, switch to Memberships."
+                }
+                filtered={requestsFilteredEmpty}
+                onReset={() => {
+                  setRequestSearch("")
+                  setRequestStatus("")
                   setRequestPage(1)
                 }}
+                createAction={organizationRequestAction}
               />
-              <Choice
-                label="Status"
-                value={requestStatus || "all"}
-                onChange={(value) => {
-                  setRequestStatus(
-                    value === "all"
-                      ? ""
-                      : (value as OwnOrganizationRequestStatus)
-                  )
-                  setRequestPage(1)
-                }}
-                options={[
-                  { value: "all", label: "Status" },
-                  { value: "PENDING", label: "Awaiting review" },
-                  { value: "REVISION_REQUIRED", label: "Changes requested" },
-                  { value: "APPROVED", label: "Approved" },
-                  { value: "REJECTED", label: "Rejected" },
-                  { value: "CANCELLED", label: "Cancelled" },
-                ]}
+            ) : (
+              <OwnerOrganizationRequestsTable
+                rows={requestRows}
+                loading={requestsLoading}
+                page={requestPage}
+                totalItems={requests.data?.meta.total_items ?? 0}
+                onPageChange={setRequestPage}
+                hrefFor={requestHref}
+                onOpen={(id) => router.push(requestHref(id))}
               />
-            </FilterBar>
-            <QueryState
-              loading={requests.isPending}
-              error={requests.error}
-              retry={() => void requests.refetch()}
-            >
-              {requestsEmpty ? (
-                <ListEmptyState
-                  className="[&_[data-slot=empty-header]]:max-w-md"
-                  icon={Building2}
-                  title={
-                    requestsFilteredEmpty
-                      ? "No matching requests"
-                      : "No organization / institution registration requests"
-                  }
-                  description={
-                    requestsFilteredEmpty
-                      ? "Try another search or status, or clear your filters."
-                      : "Requests to add an organization / institution to VMIS appear here with their review status and feedback. To join an existing organization / institution, switch to Memberships."
-                  }
-                  filtered={requestsFilteredEmpty}
-                  onReset={() => {
-                    setRequestSearch("")
-                    setRequestStatus("")
-                    setRequestPage(1)
-                  }}
-                  createAction={organizationRequestAction}
-                />
-              ) : (
-                <OwnerOrganizationRequestsTable
-                  rows={requestRows}
-                  page={requestPage}
-                  totalItems={requests.data?.meta.total_items ?? 0}
-                  onPageChange={setRequestPage}
-                  hrefFor={requestHref}
-                  onOpen={(id) => router.push(requestHref(id))}
-                />
-              )}
-            </QueryState>
-          </TabsContent>
-        </Tabs>
-      </QueryState>
+            )}
+          </QueryState>
+          {requestsRefreshError && !requestsLoading && (
+            <p role="status" className="mt-2 text-sm text-muted-foreground">
+              Could not refresh requests. Use Refresh records to try again.
+            </p>
+          )}
+        </TabsContent>
+      </Tabs>
       <AlertDialog
         open={Boolean(confirmation)}
         onOpenChange={(open) => {

@@ -3,6 +3,8 @@
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
+import { isTransientApiError } from "@/lib/api/http"
+import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import {
   AlertDialog,
   AlertDialogBackdrop,
@@ -27,6 +29,7 @@ import {
 import { StatusBadge } from "@/components/ui/status-badge"
 import {
   Table,
+  TableFrame,
   TableBody,
   TableCell,
   TableHead,
@@ -39,7 +42,11 @@ import {
   getConsolidatedPreview,
   saveConsolidatedReport,
 } from "../api"
-import type { ConsolidatedReportInput, ReportFilters } from "../types"
+import type {
+  ConsolidatedPreview,
+  ConsolidatedReportInput,
+  ReportFilters,
+} from "../types"
 
 const narrativeFields = [
   [
@@ -69,6 +76,7 @@ export function ConsolidatedReportEditor({
   dzongkhags?: { id: string; label: string }[]
 }) {
   const queryClient = useQueryClient()
+  const ownerId = useCurrentUser().data?.id
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [selectedDzongkhag, setSelectedDzongkhag] = useState("")
   const dzongkhagId =
@@ -86,14 +94,16 @@ export function ConsolidatedReportEditor({
       remarks: string
     }
   } | null>(null)
+  const previewKey = [
+    "reports",
+    "consolidated-preview",
+    ownerId,
+    dzongkhagId,
+    filters.date_from,
+    filters.date_to,
+  ] as const
   const preview = useQuery({
-    queryKey: [
-      "reports",
-      "consolidated-preview",
-      dzongkhagId,
-      filters.date_from,
-      filters.date_to,
-    ],
+    queryKey: previewKey,
     queryFn: ({ signal }) =>
       getConsolidatedPreview(
         {
@@ -103,9 +113,13 @@ export function ConsolidatedReportEditor({
         },
         signal
       ),
-    enabled: Boolean(dzongkhagId && filters.date_from && filters.date_to),
+    enabled: Boolean(
+      ownerId && dzongkhagId && filters.date_from && filters.date_to
+    ),
   })
-  const editKey = `${dzongkhagId}:${filters.date_from}:${filters.date_to}:${preview.data?.existing_id ?? "new"}`
+  // The same draft gains an ID on the first save. Edits made during that
+  // request still belong to the same Dzongkhag and reporting period.
+  const editKey = `${dzongkhagId}:${filters.date_from}:${filters.date_to}`
   const serverDraft = {
     title: preview.data?.title ?? "",
     activities: preview.data?.activities ?? "",
@@ -135,11 +149,28 @@ export function ConsolidatedReportEditor({
       }
       return saveConsolidatedReport(payload, preview.data?.existing_id)
     },
-    onSuccess: async (_data, input) => {
+    onMutate: () => ({
+      edits,
+      previewKey,
+      existingId: preview.data?.existing_id,
+    }),
+    onSuccess: async (saved, input, context) => {
+      if (context) {
+        await queryClient.cancelQueries({
+          queryKey: context.previewKey,
+          exact: true,
+        })
+        const { id, ...record } = saved
+        queryClient.setQueryData<ConsolidatedPreview>(context.previewKey, {
+          ...record,
+          existing_id: id,
+        })
+        setEdits((current) => (current === context.edits ? null : current))
+      }
       toast.success(
         input.workflow_action === "SUBMIT"
           ? "Consolidated report submitted to the Administrator."
-          : preview.data?.existing_id
+          : context?.existingId
             ? "Draft consolidated report saved."
             : "Draft consolidated report created."
       )
@@ -152,10 +183,12 @@ export function ConsolidatedReportEditor({
   })
   const remove = useMutation({
     mutationFn: () => deleteConsolidatedReport(preview.data!.existing_id!),
-    onSuccess: async () => {
+    onMutate: () => editKey,
+    onSuccess: async (_data, _variables, deletedEditKey) => {
       setDeleteOpen(false)
       toast.success("Draft consolidated report deleted.")
       await refresh()
+      setEdits((current) => (current?.key === deletedEditKey ? null : current))
     },
     onError: (error) =>
       toast.error(
@@ -197,8 +230,38 @@ export function ConsolidatedReportEditor({
         </CardContent>
       </Card>
     )
-  if (preview.isPending) return <Skeleton className="h-96" />
-  if (preview.isError)
+  if (preview.isPending)
+    return (
+      <Card aria-busy="true">
+        <CardHeader>
+          <CardTitle>Prepare a consolidated report</CardTitle>
+          <Skeleton className="h-5 w-80 max-w-full" />
+        </CardHeader>
+        <CardContent className="space-y-6">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {[0, 1, 2].map((metric) => (
+              <div key={metric} className="space-y-2 rounded-lg border p-3">
+                <Skeleton className="h-4 w-28 max-w-full" />
+                <Skeleton className="h-7 w-10" />
+              </div>
+            ))}
+          </div>
+          <div className="grid gap-2">
+            <Label>Report title</Label>
+            <Skeleton className="h-8 w-full" />
+          </div>
+          <div className="grid gap-5 lg:grid-cols-2">
+            {narrativeFields.map(([key, label]) => (
+              <div key={key} className="grid gap-2">
+                <Label>{label}</Label>
+                <Skeleton className="h-28 w-full" />
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+    )
+  if (preview.isError && (!preview.data || !isTransientApiError(preview.error)))
     return (
       <Card>
         <CardHeader>
@@ -249,6 +312,14 @@ export function ConsolidatedReportEditor({
         )}
       </CardHeader>
       <CardContent className="space-y-6">
+        {preview.isRefetchError && (
+          <p role="status" className="text-sm text-muted-foreground">
+            Could not refresh the report.{" "}
+            <Button variant="link" onClick={() => void preview.refetch()}>
+              Retry
+            </Button>
+          </p>
+        )}
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {stats.map(([label, value]) => (
             <div key={label} className="rounded-lg border p-3">
@@ -321,7 +392,7 @@ export function ConsolidatedReportEditor({
         <div className="space-y-3">
           <h3 className="font-medium">Source school and cluster reports</h3>
           {data.sources.length ? (
-            <div className="overflow-hidden rounded-lg border">
+            <TableFrame className="bg-transparent">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -350,7 +421,7 @@ export function ConsolidatedReportEditor({
                   ))}
                 </TableBody>
               </Table>
-            </div>
+            </TableFrame>
           ) : (
             <p className="text-sm text-muted-foreground">
               No submitted school or cluster reports are available for this

@@ -69,7 +69,8 @@ export function mapApiManagedUser(user: ApiManagedUser): ManagedUser {
 }
 
 export async function getManagedUsers(
-  params: ManagedUsersParams = {}
+  params: ManagedUsersParams = {},
+  signal?: AbortSignal
 ): Promise<ManagedUser[]> {
   const pageSize = Math.min(params.pageSize ?? 100, 100)
   const users: ApiManagedUser[] = []
@@ -88,7 +89,7 @@ export async function getManagedUsers(
 
     const response = await authenticatedApiRequest<
       PaginatedApiResponse<ApiManagedUser>
-    >(`/api/v1/users?${search.toString()}`)
+    >(`/api/v1/users?${search.toString()}`, { signal })
     users.push(...response.data)
     hasNext = response.meta.has_next
     page += 1
@@ -96,9 +97,13 @@ export async function getManagedUsers(
   return users.map(mapApiManagedUser)
 }
 
-export async function getManagedUser(userId: string): Promise<ManagedUser> {
+export async function getManagedUser(
+  userId: string,
+  signal?: AbortSignal
+): Promise<ManagedUser> {
   const response = await authenticatedApiRequest<ApiResponse<ApiManagedUser>>(
-    `/api/v1/users/${encodeURIComponent(userId)}`
+    `/api/v1/users/${encodeURIComponent(userId)}`,
+    { signal }
   )
   return mapApiManagedUser(response.data)
 }
@@ -158,9 +163,11 @@ export async function resendManagedUserAccessLink(
   return response.data
 }
 
-export async function getCurrentUser(): Promise<User> {
-  const response =
-    await authenticatedApiRequest<ApiResponse<User>>("/api/v1/auth/me")
+export async function getCurrentUser(signal?: AbortSignal): Promise<User> {
+  const response = await authenticatedApiRequest<ApiResponse<User>>(
+    "/api/v1/auth/me",
+    { signal }
+  )
   return response.data
 }
 

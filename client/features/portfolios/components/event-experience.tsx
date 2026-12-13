@@ -1,18 +1,20 @@
 "use client"
 
+import { ListToolbar } from "@/components/list-toolbar"
+import { SearchField } from "@/components/search-field"
 import { useState } from "react"
 import Link from "next/link"
 import { useQuery } from "@tanstack/react-query"
-import { CalendarDays, Search } from "lucide-react"
+import { CalendarDays } from "lucide-react"
 import { ProfileSection } from "@/components/profile-section"
 import { ListEmptyState } from "@/components/empty-state"
 import { Button } from "@/components/ui/button"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
-import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { StatusBadge } from "@/components/ui/status-badge"
 import {
   Table,
+  TableFrame,
   TableBody,
   TableCell,
   TableHead,
@@ -96,39 +98,31 @@ export function EventExperience({
       }
     >
       <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <Tabs
-            value={tab}
-            onValueChange={(value) => {
-              if (value === "participated" || value === "coordinated") {
-                setTab(value)
-                setPage(1)
-              }
+        <Tabs
+          value={tab}
+          onValueChange={(value) => {
+            if (value === "participated" || value === "coordinated") {
+              setTab(value)
+              setPage(1)
+            }
+          }}
+        >
+          <TabsList>
+            <TabsTrigger value="participated">Participated</TabsTrigger>
+            <TabsTrigger value="coordinated">Coordinated</TabsTrigger>
+          </TabsList>
+        </Tabs>
+        <ListToolbar>
+          <SearchField
+            label="Search event experience"
+            maxLength={200}
+            value={search}
+            onChange={(next) => {
+              setSearch(next)
+              setPage(1)
             }}
-          >
-            <TabsList>
-              <TabsTrigger value="participated">Participated</TabsTrigger>
-              <TabsTrigger value="coordinated">Coordinated</TabsTrigger>
-            </TabsList>
-          </Tabs>
-          <div className="relative w-full sm:w-64">
-            <Search
-              aria-hidden="true"
-              className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-            />
-            <Input
-              aria-label="Search event experience"
-              placeholder="Search events"
-              maxLength={200}
-              className="pl-9"
-              value={search}
-              onChange={(event) => {
-                setSearch(event.target.value)
-                setPage(1)
-              }}
-            />
-          </div>
-        </div>
+          />
+        </ListToolbar>
         {query.isPending || search.trim() !== debounced ? (
           <Skeleton className="h-32 w-full" />
         ) : query.isError ? (
@@ -139,7 +133,7 @@ export function EventExperience({
             </Button>
           </div>
         ) : query.data?.data.length ? (
-          <div className="overflow-hidden rounded-lg border">
+          <TableFrame className="bg-transparent">
             <Table className="min-w-[600px]">
               <TableHeader>
                 <TableRow>
@@ -223,7 +217,7 @@ export function EventExperience({
               totalItems={query.data.meta.total_items}
               onPageChange={setPage}
             />
-          </div>
+          </TableFrame>
         ) : (
           <ListEmptyState
             title={search ? "No matching events" : "No event experience found"}

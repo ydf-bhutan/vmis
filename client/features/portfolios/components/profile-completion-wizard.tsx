@@ -132,7 +132,9 @@ export function ProfileCompletionWizard({
   const consent = useQuery({
     queryKey: ["owner-consent", data.account.id],
     queryFn: ({ signal }) =>
-      data.eligibility.volunteer_role
+      data.eligibility.volunteer_role ||
+      joinVolunteer ||
+      data.eligibility.application_status === "PENDING"
         ? getOwnConsent(signal)
         : Promise.resolve(null),
     retry: false,
@@ -199,7 +201,10 @@ function SetupEditor({
   const [account, setAccount] = useState(data)
   const [currentConsent, setCurrentConsent] = useState(initialConsentRecord)
   const enrolled = account.eligibility.volunteer_role
-  const volunteer = enrolled || joinVolunteer
+  const volunteer =
+    enrolled ||
+    joinVolunteer ||
+    account.eligibility.application_status === "PENDING"
   const policy = useQuery({
     queryKey: ["registration", "consent-policy"],
     queryFn: async ({ signal }) =>
@@ -399,7 +404,7 @@ function SetupEditor({
       toast.success(
         operation.finish
           ? joinVolunteer
-            ? "Your volunteer setup has been submitted."
+            ? "Your volunteer application has been submitted for review."
             : "Your profile is complete."
           : "Your progress has been saved."
       )
@@ -537,7 +542,7 @@ function SetupEditor({
       const [draft, latest, latestConsent] = await Promise.all([
         getProfileDraft(),
         getMyPortfolio(),
-        enrolled ? getOwnConsent() : Promise.resolve(null),
+        volunteer ? getOwnConsent() : Promise.resolve(null),
       ])
       if (latest.account.id !== data.account.id)
         throw new Error("Your signed-in account changed. Reload your profile.")
@@ -977,7 +982,7 @@ function SetupEditor({
                 disabled={busy}
                 onClick={() => run("review", false, true)}
               >
-                {joinVolunteer ? "Confirm and join" : "Finish profile"}
+                {joinVolunteer ? "Submit application" : "Finish profile"}
               </Button>
             )}
           </div>

@@ -101,7 +101,7 @@ def test_resource_rejects_pdf_and_video_together(schema):
     )
     if schema is ResourceUpdate:
         data.pop("action")
-    with pytest.raises(ValidationError, match="Choose documents or a YouTube video"):
+    with pytest.raises(ValidationError, match="Choose one material format"):
         schema(**data)
 
 
@@ -113,6 +113,37 @@ async def test_video_resource_rejects_attachment_before_promoting_file():
         await attach(service, SimpleNamespace(), resource, uuid.uuid4())
     assert error.value.status_code == 422
     service.promote_file.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "javascript:alert(1)",
+        "http://example.com",
+        "https://user:pass@example.com",
+        "https://example.com\\@evil.test",
+    ],
+)
+def test_learning_platform_rejects_unsafe_urls(url):
+    with pytest.raises(ValidationError):
+        ResourceCreate(**payload(learning_platform_url=url))
+
+
+def test_learning_platform_rejects_mixed_materials():
+    with pytest.raises(ValidationError):
+        ResourceCreate(
+            **payload(
+                learning_platform_url="https://example.com",
+                attachment_file_ids=[uuid.uuid4()],
+            )
+        )
+    with pytest.raises(ValidationError):
+        ResourceCreate(
+            **payload(
+                learning_platform_url="https://example.com",
+                youtube_url="https://youtu.be/dQw4w9WgXcQ",
+            )
+        )
 
 
 @pytest.mark.asyncio

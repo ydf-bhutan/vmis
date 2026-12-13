@@ -159,6 +159,19 @@ def completed_creator_events(user_id: uuid.UUID):
     )
 
 
+def creator_credit_window(event_id, start, end, hours, session, remaining):
+    available = remaining.get(event_id, hours)
+    if session is not None:
+        start, end = session.start_at, session.end_at
+        available = min(available, session.service_hours)
+    if start is None or available <= 0:
+        return None
+    credit_end = min(end, start + timedelta(hours=float(available)))
+    interval = (start, credit_end)
+    remaining[event_id] = remaining.get(event_id, hours) - duration([interval])
+    return interval
+
+
 async def creator_credit_windows(
     db: AsyncSession, user_id: uuid.UUID, event_ids: list[uuid.UUID] | None = None
 ) -> dict[uuid.UUID, list[Interval]]:
@@ -178,17 +191,11 @@ async def creator_credit_windows(
     windows: dict[uuid.UUID, list[Interval]] = {}
     remaining: dict[uuid.UUID, Decimal] = {}
     for event_id, start, end, hours, session in rows:
-        available = remaining.get(event_id, hours)
-        if session is not None:
-            start, end = session.start_at, session.end_at
-            available = min(available, session.service_hours)
-        if start is None or available <= 0:
-            continue
-        credit_end = min(end, start + timedelta(hours=float(available)))
-        windows.setdefault(event_id, []).append((start, credit_end))
-        remaining[event_id] = remaining.get(event_id, hours) - duration(
-            [(start, credit_end)]
+        interval = creator_credit_window(
+            event_id, start, end, hours, session, remaining
         )
+        if interval is not None:
+            windows.setdefault(event_id, []).append(interval)
     return windows
 
 

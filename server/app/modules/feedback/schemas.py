@@ -46,6 +46,7 @@ class FeedbackQuestionRead(BaseModel):
     position: int
     text_limit: int | None
     metric_key: MetricKey | None
+    rating_style: Literal["FACES"] | None = None
     options: list[str] = []
     scale_min: int | None = None
     scale_max: int | None = None
@@ -59,6 +60,7 @@ class FeedbackFormRead(BaseModel):
     version: int
     published_at: datetime | None
     questions: list[FeedbackQuestionRead]
+    has_submitted: bool
 
 
 class FeedbackAnswerInput(BaseModel):
@@ -145,6 +147,7 @@ class FeedbackQuestionInput(BaseModel):
     position: int = Field(ge=1, le=100)
     text_limit: int | None = Field(default=None, ge=1, le=1000)
     metric_key: MetricKey | None = None
+    rating_style: Literal["FACES"] | None = None
     options: list[str] = Field(default_factory=list, max_length=50)
     scale_min: int | None = Field(default=None, ge=0, le=1)
     scale_max: int | None = Field(default=None, ge=2, le=10)
@@ -173,6 +176,8 @@ class FeedbackQuestionInput(BaseModel):
             raise ValueError("Only text questions can have a character limit")
         if self.question_type != QuestionType.RATING and self.metric_key is not None:
             raise ValueError("Only rating questions can be analytics metrics")
+        if self.question_type != QuestionType.RATING and self.rating_style is not None:
+            raise ValueError("Faces are only available for five-point ratings")
         if self.question_type in (QuestionType.MULTIPLE_CHOICE, QuestionType.CHECKBOX):
             self.options = [option.strip() for option in self.options]
             if (

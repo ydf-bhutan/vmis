@@ -19,6 +19,7 @@ export type FeedbackQuestion = {
   position: number
   text_limit: number | null
   metric_key: FeedbackMetric | null
+  rating_style?: "FACES" | null
   options: string[]
   scale_min: number | null
   scale_max: number | null
@@ -32,6 +33,7 @@ export type FeedbackForm = {
   version: number
   published_at: string | null
   questions: FeedbackQuestion[]
+  has_submitted: boolean
 }
 
 export type FeedbackAnswerInput = {
@@ -39,6 +41,12 @@ export type FeedbackAnswerInput = {
   rating_value?: number
   text_value?: string
   selected_options?: string[]
+}
+
+export type FeedbackHandoff = {
+  formId: string
+  reviewLatest: boolean
+  answer?: { questionId: string; rating: number }
 }
 
 export type FeedbackSubmissionSummary = {

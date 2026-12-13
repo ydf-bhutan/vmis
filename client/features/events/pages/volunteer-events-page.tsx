@@ -1,5 +1,7 @@
 "use client"
 
+import { ListToolbar } from "@/components/list-toolbar"
+import { SearchField } from "@/components/search-field"
 import { EventBannerBackground } from "@/features/events/components/event-banner-background"
 
 import { StatusBadge } from "@/components/ui/status-badge"
@@ -16,7 +18,6 @@ import {
   LayoutGrid,
   List,
   RefreshCcw,
-  Search,
 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -24,7 +25,6 @@ import { ListEmptyState } from "@/components/empty-state"
 import { PageTitle } from "@/components/page-title"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import {
   Select,
   SelectContent,
@@ -71,6 +71,8 @@ function VolunteerEventsContent() {
   const access = usePermissions()
   const onboarding = useMyOnboarding()
   const [requirementsOpen, setRequirementsOpen] = useState(false)
+  const [joiningEvent, setJoiningEvent] = useState<string | null>(null)
+  const joinIntent = useRef<symbol | null>(null)
   const [view, setView] = useState<VolunteerEventView>("ALL")
   const [search, setSearch] = useState("")
   const [participationFormat, setParticipationFormat] = useState("ALL")
@@ -86,9 +88,24 @@ function VolunteerEventsContent() {
     participationFormat
   )
   const events = query.data?.pages.flatMap((page) => page.data) ?? []
+  const grid =
+    layout === "grid"
+      ? "grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+      : "grid gap-3"
+  const cardClass =
+    layout === "list"
+      ? "flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card sm:flex-row"
+      : "flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card"
+  const bannerClass =
+    layout === "list"
+      ? "relative h-36 overflow-hidden sm:h-auto sm:w-56 sm:shrink-0"
+      : "relative h-36 overflow-hidden"
   useEffect(() => {
     const interval = window.setInterval(() => setNow(Date.now()), 60_000)
-    return () => window.clearInterval(interval)
+    return () => {
+      window.clearInterval(interval)
+      joinIntent.current = null
+    }
   }, [])
   const bannerQueries = useQueries({
     queries: events.map((event) => ({
@@ -98,9 +115,14 @@ function VolunteerEventsContent() {
         currentUser.data?.id ?? "signed-out",
         event.banner_image?.id,
       ],
-      queryFn: async () =>
-        (await getEventAttachmentDownloadUrl(event.id, event.banner_image!.id))
-          .download_url,
+      queryFn: async ({ signal }) =>
+        (
+          await getEventAttachmentDownloadUrl(
+            event.id,
+            event.banner_image!.id,
+            signal
+          )
+        ).download_url,
       enabled: Boolean(event.banner_image?.id && currentUser.data?.id),
     })),
   })
@@ -162,6 +184,33 @@ function VolunteerEventsContent() {
       toast.error(error.message || "Could not update saved events."),
   })
 
+  async function joinEvent(id: string, waitlist: boolean) {
+    if (joinIntent.current) return
+    const intent = Symbol()
+    joinIntent.current = intent
+    setJoiningEvent(id)
+    try {
+      const result = await onboarding.refetch({ cancelRefetch: false })
+      if (joinIntent.current !== intent) return
+      if (result.isError || !result.data) {
+        toast.error(
+          "Could not check your participation requirements. Please try again."
+        )
+        return
+      }
+      if (!result.data.volunteer.eligible_for_participation) {
+        setRequirementsOpen(true)
+        return
+      }
+      await mutation.mutateAsync({ id, waitlist }).catch(() => undefined)
+    } finally {
+      if (joinIntent.current === intent) {
+        joinIntent.current = null
+        setJoiningEvent(null)
+      }
+    }
+  }
+
   return (
     <main className="w-full min-w-0 p-5 sm:p-7 lg:p-8">
       <div className="mb-6">
@@ -191,19 +240,47 @@ function VolunteerEventsContent() {
           <TabsTrigger value="SAVED">Saved</TabsTrigger>
         </TabsList>
       </Tabs>
-      <div className="mb-5 flex flex-wrap items-center gap-3">
-        <div className="relative w-full max-w-md">
-          <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={search}
-            onChange={(change) => {
-              setSearch(change.target.value)
-            }}
-            placeholder="Search events by name or keyword"
-            aria-label="Search events by name or keyword"
-            className="pl-9"
-          />
-        </div>
+      <ListToolbar
+        className="mb-5"
+        actions={
+          <>
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label="Refresh events"
+              onClick={() => void query.refetch()}
+              disabled={isFetching}
+            >
+              <RefreshCcw className={isFetching ? "animate-spin" : ""} />
+            </Button>
+            <Button
+              variant={layout === "grid" ? "secondary" : "ghost"}
+              size="icon"
+              aria-label="Card view"
+              aria-pressed={layout === "grid"}
+              onClick={() => setLayout("grid")}
+            >
+              <LayoutGrid />
+            </Button>
+            <Button
+              variant={layout === "list" ? "secondary" : "ghost"}
+              size="icon"
+              aria-label="List view"
+              aria-pressed={layout === "list"}
+              onClick={() => setLayout("list")}
+            >
+              <List />
+            </Button>
+          </>
+        }
+      >
+        <SearchField
+          label="Search events by name or keyword"
+          value={search}
+          onChange={(next) => {
+            setSearch(next)
+          }}
+        />
         <Select
           value={participationFormat}
           onValueChange={(value) => {
@@ -228,36 +305,7 @@ function VolunteerEventsContent() {
             <SelectItem value="HYBRID">Hybrid</SelectItem>
           </SelectContent>
         </Select>
-        <div className="ml-auto flex items-center gap-1">
-          <Button
-            variant="outline"
-            size="icon"
-            aria-label="Refresh events"
-            onClick={() => void query.refetch()}
-            disabled={isFetching}
-          >
-            <RefreshCcw className={isFetching ? "animate-spin" : ""} />
-          </Button>
-          <Button
-            variant={layout === "grid" ? "secondary" : "ghost"}
-            size="icon"
-            aria-label="Card view"
-            aria-pressed={layout === "grid"}
-            onClick={() => setLayout("grid")}
-          >
-            <LayoutGrid />
-          </Button>
-          <Button
-            variant={layout === "list" ? "secondary" : "ghost"}
-            size="icon"
-            aria-label="List view"
-            aria-pressed={layout === "list"}
-            onClick={() => setLayout("list")}
-          >
-            <List />
-          </Button>
-        </div>
-      </div>
+      </ListToolbar>
       {query.isError && !query.data ? (
         <div role="alert" className="rounded-xl border bg-card p-5">
           <p>{query.error.message || "Could not load events."}</p>
@@ -270,9 +318,28 @@ function VolunteerEventsContent() {
           </Button>
         </div>
       ) : query.isPending ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {Array.from({ length: 12 }, (_, index) => (
-            <Skeleton key={index} className="h-48 rounded-xl" />
+        <div className={grid} aria-busy="true" aria-label="Loading events">
+          {Array.from({ length: layout === "grid" ? 4 : 2 }, (_, index) => (
+            <div key={index} aria-hidden="true" className={cardClass}>
+              <div className={`${bannerClass} bg-muted`}>
+                <Skeleton className="absolute top-3 left-3 size-11 bg-background/80" />
+              </div>
+              <div className="min-w-0 flex-1 p-4">
+                <Skeleton className="h-5 w-28" />
+                <Skeleton className="mt-3 h-6 w-3/4" />
+                <Skeleton className="mt-2 h-8 w-full" />
+                <Skeleton className="mt-4 h-4 w-4/5" />
+                <Skeleton className="mt-2 h-4 w-3/5" />
+                <Skeleton className="mt-4 h-3 w-full" />
+                <Skeleton
+                  className={
+                    layout === "list"
+                      ? "mt-4 ml-auto h-8 w-36"
+                      : "mt-4 h-8 w-full"
+                  }
+                />
+              </div>
+            </div>
           ))}
         </div>
       ) : events.length === 0 ? (
@@ -306,11 +373,8 @@ function VolunteerEventsContent() {
       ) : (
         <>
           <div
-            className={
-              layout === "grid"
-                ? "grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
-                : "grid gap-3"
-            }
+            className={grid}
+            aria-busy={isFetching || deferredSearch !== search}
           >
             {events.map((event, eventIndex) => {
               const bannerUrl = bannerQueries[eventIndex]?.data
@@ -326,22 +390,11 @@ function VolunteerEventsContent() {
                 ) &&
                 Boolean(event.end_at && new Date(event.end_at).getTime() > now)
               return (
-                <article
-                  key={event.id}
-                  className={
-                    layout === "list"
-                      ? "flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card sm:flex-row"
-                      : "flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card"
-                  }
-                >
+                <article key={event.id} className={cardClass}>
                   <div
                     role={bannerUrl ? "img" : undefined}
                     aria-label={bannerUrl ? `${event.title} banner` : undefined}
-                    className={
-                      layout === "list"
-                        ? "relative h-36 overflow-hidden sm:h-auto sm:w-56 sm:shrink-0"
-                        : "relative h-36 overflow-hidden"
-                    }
+                    className={bannerClass}
                   >
                     <EventBannerBackground imageUrl={bannerUrl} />
                     <div className="absolute top-3 left-3 flex size-11 flex-col items-center justify-center rounded-lg bg-background/90 text-center shadow-sm">
@@ -492,26 +545,11 @@ function VolunteerEventsContent() {
                           className={
                             layout === "list" ? "sm:min-w-36" : undefined
                           }
-                          disabled={mutation.isPending}
-                          onClick={async () => {
-                            const result = await onboarding.refetch()
-                            if (!result.data) {
-                              toast.error(
-                                "Could not check your participation requirements. Please try again."
-                              )
-                              return
-                            }
-                            if (
-                              !result.data.volunteer.eligible_for_participation
-                            ) {
-                              setRequirementsOpen(true)
-                              return
-                            }
-                            mutation.mutate({
-                              id: event.id,
-                              waitlist: event.status === "FULL",
-                            })
-                          }}
+                          disabled={joiningEvent !== null}
+                          loading={joiningEvent === event.id}
+                          onClick={() =>
+                            void joinEvent(event.id, event.status === "FULL")
+                          }
                         >
                           {event.status === "FULL"
                             ? "Join waitlist"

@@ -14,6 +14,7 @@ import { useState, type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
+import { isTransientApiError } from "@/lib/api/http"
 import { Progress } from "@/components/ui/progress"
 import { StatusBadge } from "@/components/ui/status-badge"
 import { useApplications } from "@/features/coordinators/hooks/use-coordinators"
@@ -83,39 +84,44 @@ export function DashboardPanel({
 type QueryStatus = {
   isPending: boolean
   isError: boolean
+  data?: unknown
+  error?: unknown
   refetch: () => Promise<unknown>
 }
 
 export function DashboardData({
   query,
   children,
+  pendingContent,
 }: {
   query: QueryStatus
   children: ReactNode
+  pendingContent?: ReactNode
 }) {
   if (query.isError)
     return (
-      <div
-        className="flex flex-wrap items-center gap-2 text-muted-foreground"
-        role="alert"
-      >
-        Could not load this information.
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => void query.refetch()}
+      <>
+        {query.data && isTransientApiError(query.error) ? children : null}
+        <div
+          className="flex flex-wrap items-center gap-2 text-muted-foreground"
+          role="alert"
         >
-          Try again
-        </Button>
-      </div>
+          Could not update this information.
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void query.refetch()}
+          >
+            Try again
+          </Button>
+        </div>
+      </>
     )
   if (query.isPending)
     return (
-      <Skeleton
-        role="status"
-        aria-label="Loading dashboard data"
-        className="h-16 w-full"
-      />
+      <div aria-busy="true" aria-label="Loading dashboard data">
+        {pendingContent ?? <Skeleton className="h-16 w-full" />}
+      </div>
     )
   return children
 }
@@ -141,6 +147,32 @@ function Metrics({ items }: { items: { label: string; value: number }[] }) {
 export function ManagedEvents() {
   const query = useEventSummary()
   const data = query.data
+  const stats = [
+    { label: "Open events", value: data?.open },
+    { label: "Events awaiting approval", value: data?.awaiting_approval },
+    {
+      label: "Attendance records to review",
+      value: data?.attendance_to_review,
+    },
+  ]
+  const cards = (
+    <dl className="grid gap-4 sm:grid-cols-3">
+      {stats.map(({ label, value }) => (
+        <Card key={label} className="min-w-0">
+          <CardContent>
+            <dt className="text-sm text-muted-foreground">{label}</dt>
+            <dd className="mt-2 grid min-h-8 items-center text-2xl font-semibold tabular-nums">
+              {value === undefined ? (
+                <Skeleton className="h-6 w-12" />
+              ) : (
+                value.toLocaleString()
+              )}
+            </dd>
+          </CardContent>
+        </Card>
+      ))}
+    </dl>
+  )
   return (
     <section
       className="min-w-0 space-y-4"
@@ -159,31 +191,8 @@ export function ManagedEvents() {
         </h2>
         <DashboardLink href="/dashboard/events">Manage events</DashboardLink>
       </div>
-      <DashboardData query={query}>
-        {data && (
-          <dl className="grid gap-4 sm:grid-cols-3">
-            {[
-              { label: "Open events", value: data.open },
-              {
-                label: "Events awaiting approval",
-                value: data.awaiting_approval,
-              },
-              {
-                label: "Attendance records to review",
-                value: data.attendance_to_review,
-              },
-            ].map(({ label, value }) => (
-              <Card key={label} className="min-w-0">
-                <CardContent>
-                  <dt className="text-sm text-muted-foreground">{label}</dt>
-                  <dd className="mt-2 text-2xl font-semibold tabular-nums">
-                    {value.toLocaleString()}
-                  </dd>
-                </CardContent>
-              </Card>
-            ))}
-          </dl>
-        )}
+      <DashboardData query={query} pendingContent={cards}>
+        {cards}
       </DashboardData>
     </section>
   )
@@ -239,8 +248,6 @@ function ReviewRow({
   href: string
   query: QueryStatus & { data?: { meta: PaginationMeta } }
 }) {
-  if (!query.isPending && !query.isError && query.data?.meta.total_items === 0)
-    return null
   return (
     <li className="flex flex-wrap items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0">
       <Link
@@ -253,13 +260,7 @@ function ReviewRow({
           aria-hidden="true"
         />
       </Link>
-      {query.isPending ? (
-        <Skeleton
-          role="status"
-          aria-label={`Loading ${label}`}
-          className="h-5 w-10"
-        />
-      ) : query.isError ? (
+      {query.isError ? (
         <Button
           variant="outline"
           size="sm"
@@ -279,58 +280,12 @@ function ReviewRow({
   )
 }
 
-function ApplicationReviews() {
-  const query = useApplications({
-    review_status: "PENDING",
-    page: 1,
-    page_size: 1,
-  })
-  return (
-    <ReviewRow
-      label="Coordinator Applications"
-      href="/dashboard/coordinator-applications"
-      query={query}
-    />
-  )
-}
-
-function OrganizationReviews() {
-  const query = useOrganizationRequests(pending)
-  return (
-    <ReviewRow
-      label="Organization / Institution Requests"
-      href="/dashboard/organization-requests"
-      query={query}
-    />
-  )
-}
-
-function MembershipReviews() {
-  const query = useMemberships(pending)
-  return (
-    <ReviewRow
-      label="Membership Requests"
-      href="/dashboard/organization-memberships"
-      query={query}
-    />
-  )
-}
-
-function ConsentReviews({ global }: { global: boolean }) {
-  const query = useConsents(global ? "admin" : "coordinator", pending)
-  return (
-    <ReviewRow
-      label="Consent Verification"
-      href="/dashboard/volunteer-consents"
-      query={query}
-    />
-  )
-}
-
 export function ReviewQueues({
   membershipReview,
+  membershipPolicyPending,
 }: {
   membershipReview: boolean
+  membershipPolicyPending: boolean
 }) {
   const { can } = usePermissions()
   const applications = can("coordinators.applications.read_all")
@@ -338,23 +293,72 @@ export function ReviewQueues({
     ["organizations.requests.read_all", "organizations.requests.read_scoped"],
     "any"
   )
-  const memberships =
-    membershipReview && can("organizations.memberships.read_scoped")
+  const canReviewMemberships = can("organizations.memberships.read_scoped")
+  const memberships = membershipReview && canReviewMemberships
   const globalConsent = can("volunteers.consents.read_all")
   const consents = globalConsent || can("volunteers.consents.read_scoped")
-  if (!applications && !organizations && !memberships && !consents) return null
+  const applicationsQuery = useApplications(
+    { review_status: "PENDING", page: 1, page_size: 1 },
+    applications
+  )
+  const organizationsQuery = useOrganizationRequests(pending, organizations)
+  const membershipsQuery = useMemberships(pending, memberships)
+  const consentsQuery = useConsents(
+    globalConsent ? "admin" : "coordinator",
+    pending,
+    consents
+  )
+  const queues = [
+    {
+      enabled: applications,
+      label: "Coordinator Applications",
+      href: "/dashboard/coordinator-applications",
+      query: applicationsQuery,
+    },
+    {
+      enabled: organizations,
+      label: "Organization / Institution Requests",
+      href: "/dashboard/organization-requests",
+      query: organizationsQuery,
+    },
+    {
+      enabled: memberships,
+      label: "Membership Requests",
+      href: "/dashboard/organization-memberships",
+      query: membershipsQuery,
+    },
+    {
+      enabled: consents,
+      label: "Consent Verification",
+      href: "/dashboard/volunteer-consents",
+      query: consentsQuery,
+    },
+  ].filter(({ enabled }) => enabled)
+
+  if (
+    !queues.length ||
+    (membershipPolicyPending && canReviewMemberships) ||
+    queues.some(({ query }) => query.isPending)
+  )
+    return null
+
+  const visibleQueues = queues.filter(
+    ({ query }) => query.isError || (query.data?.meta.total_items ?? 0) > 0
+  )
 
   return (
     <DashboardPanel title="Pending reviews" icon={ClipboardList}>
-      <ul className="peer divide-y empty:hidden">
-        {applications && <ApplicationReviews />}
-        {organizations && <OrganizationReviews />}
-        {memberships && <MembershipReviews />}
-        {consents && <ConsentReviews global={globalConsent} />}
-      </ul>
-      <p className="hidden text-sm text-muted-foreground peer-empty:block">
-        You’re caught up on these reviews.
-      </p>
+      {visibleQueues.length ? (
+        <ul className="divide-y">
+          {visibleQueues.map(({ label, href, query }) => (
+            <ReviewRow key={href} label={label} href={href} query={query} />
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          You’re caught up on these reviews.
+        </p>
+      )}
     </DashboardPanel>
   )
 }

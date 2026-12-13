@@ -17,6 +17,7 @@ const state = vi.hoisted(() => ({
   membershipReview: true,
   eventSummary: vi.fn(),
   applications: vi.fn(),
+  organizations: vi.fn(),
   consents: vi.fn(),
 }))
 
@@ -75,11 +76,20 @@ vi.mock("@/features/events/hooks/use-events", () => ({
   }),
 }))
 vi.mock("@/features/coordinators/hooks/use-coordinators", () => ({
-  useApplications: state.applications,
+  useApplications: (filters: unknown, enabled = true) =>
+    enabled ? state.applications(filters) : { isPending: true },
 }))
 vi.mock("@/features/volunteer-consents/hooks/use-volunteer-consents", () => ({
-  useConsents: state.consents,
+  useConsents: (mode: string, filters: unknown, enabled = true) =>
+    enabled ? state.consents(mode, filters) : { isPending: true },
 }))
+vi.mock(
+  "@/features/organization-requests/hooks/use-organization-requests",
+  () => ({
+    useOrganizationRequests: (filters: unknown, enabled = true) =>
+      enabled ? state.organizations(filters) : { isPending: true },
+  })
+)
 vi.mock("@/features/organization-memberships/hooks/use-memberships", () => ({
   useMemberships: () => ({ data: { meta: { total_items: 2 } } }),
 }))
@@ -119,6 +129,7 @@ beforeEach(() => {
     data: { open: 4, awaiting_approval: 3, attendance_to_review: 2 },
   })
   state.applications.mockReturnValue({ data: { meta: { total_items: 7 } } })
+  state.organizations.mockReturnValue({ data: { meta: { total_items: 0 } } })
   state.consents.mockReturnValue({ data: { meta: { total_items: 8 } } })
   state.permissions = ["profile.read"]
   state.roles = []
@@ -146,6 +157,54 @@ beforeEach(() => {
 })
 
 describe("dashboard home", () => {
+  it("renders the confirmed review rows and participation state after initial data arrives", () => {
+    state.roles = ["ADMIN"]
+    state.permissions = [
+      "profile.read",
+      "events.read",
+      "coordinators.applications.read_all",
+      "organizations.requests.read_all",
+      "volunteers.consents.read_all",
+    ]
+    state.onboardingPending = true
+    state.applications.mockReturnValue({ isPending: true })
+    state.consents.mockReturnValue({ isPending: true })
+    state.eventSummary.mockReturnValue({ isPending: true })
+    const { rerender } = render(<DashboardHomePage />)
+    expect(
+      screen.getByRole("heading", { name: "Event operations" })
+    ).toBeVisible()
+    expect(
+      screen.queryByRole("heading", { name: "Pending reviews" })
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole("heading", { name: "My profile" })
+    ).not.toBeInTheDocument()
+
+    state.applications.mockReturnValue({ data: { meta: { total_items: 3 } } })
+    rerender(<DashboardHomePage />)
+    expect(
+      screen.queryByRole("heading", { name: "Pending reviews" })
+    ).not.toBeInTheDocument()
+
+    state.consents.mockReturnValue({ data: { meta: { total_items: 0 } } })
+    state.onboardingPending = false
+    rerender(<DashboardHomePage />)
+    expect(
+      screen.getByRole("heading", { name: "Pending reviews" })
+    ).toBeVisible()
+    expect(screen.getByText("3 pending")).toBeVisible()
+    expect(
+      screen.queryByRole("link", { name: "Consent Verification" })
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole("link", {
+        name: "Organization / Institution Requests",
+      })
+    ).not.toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "View my profile" })).toBeVisible()
+  })
+
   it("welcomes a verified new volunteer and offers setup from the dashboard", () => {
     state.permissions = ["profile.read", "activities.read"]
     state.onboarding!.volunteer.volunteer_role = true

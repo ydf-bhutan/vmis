@@ -45,6 +45,7 @@ export function PublicResourceCategoryFilter(props: {
   return (
     <ResourceCategorySelect
       {...props}
+      toolbar
       open={open}
       setOpen={setOpen}
       query={query}
@@ -59,10 +60,12 @@ function ResourceCategorySelect({
   open,
   setOpen,
   query,
+  toolbar = false,
 }: {
   value: string
   selectedName: string
   onChange: (value: string, name: string) => void
+  toolbar?: boolean
   open: boolean
   setOpen: (open: boolean) => void
   query: ReturnType<typeof useResourceFilterCategories>
@@ -104,7 +107,9 @@ function ResourceCategorySelect({
         className="w-full bg-card"
         aria-label="Filter resources by category"
       >
-        <SelectValue>{label}</SelectValue>
+        <SelectValue>
+          {toolbar && value !== "ALL" ? `Category: ${label}` : label}
+        </SelectValue>
       </SelectTrigger>
       <SelectContent
         className="max-h-64"

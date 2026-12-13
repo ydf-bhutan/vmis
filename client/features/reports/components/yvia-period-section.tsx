@@ -28,6 +28,7 @@ import { Label } from "@/components/ui/label"
 import { StatusBadge } from "@/components/ui/status-badge"
 import {
   Table,
+  TableFrame,
   TableBody,
   TableCell,
   TableHead,
@@ -310,7 +311,7 @@ export function YviaPeriodSection({
           </div>
         )}
         <div className="space-y-2">
-          <div className="overflow-x-auto rounded-md border">
+          <TableFrame className="bg-transparent">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -420,7 +421,7 @@ export function YviaPeriodSection({
                 )}
               </TableBody>
             </Table>
-          </div>
+          </TableFrame>
           {(periods.data?.meta.has_previous || periods.data?.meta.has_next) && (
             <div className="flex justify-end gap-2">
               <Button

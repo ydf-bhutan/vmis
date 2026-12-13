@@ -3,11 +3,11 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.read_cache import ReadCacheDependency
 from app.db.session import get_db
 from app.modules.locations.repositories import country_repository as countries
 from app.modules.locations.repositories import location_repository as locations
 from app.modules.locations.repositories import location_type_repository as types
-from app.modules.locations.repositories import network_repository as network
 from app.modules.locations.schemas.country import CountryResponse
 from app.modules.locations.schemas.location import LocationPathResponse, LocationSummary
 from app.modules.locations.schemas.location_type import (
@@ -18,7 +18,11 @@ from app.modules.locations.schemas.network import (
     DzongkhagNetworkDetail,
     NetworkOverview,
 )
-from app.modules.locations.services import country_service, location_service
+from app.modules.locations.services import (
+    country_service,
+    location_service,
+    network_service,
+)
 from app.shared import (
     ApiResponse,
     PaginatedApiResponse,
@@ -30,19 +34,22 @@ router = APIRouter(prefix="/api/v1/locations", tags=["locations (public)"])
 
 
 @router.get("/network", response_model=ApiResponse[NetworkOverview])
-async def network_overview(session: AsyncSession = Depends(get_db)):
-    overview, _ = await network.overview(session)
-    return {"data": overview}
+async def network_overview(
+    cache: ReadCacheDependency, session: AsyncSession = Depends(get_db)
+):
+    return {"data": (await network_service.snapshot(session, cache)).overview}
 
 
 @router.get(
     "/network/{dzongkhag_id}", response_model=ApiResponse[DzongkhagNetworkDetail]
 )
 async def network_dzongkhag(
-    dzongkhag_id: uuid.UUID, session: AsyncSession = Depends(get_db)
+    dzongkhag_id: uuid.UUID,
+    cache: ReadCacheDependency,
+    session: AsyncSession = Depends(get_db),
 ):
-    _, districts = await network.overview(session)
-    district = districts.get(dzongkhag_id)
+    snapshot = await network_service.snapshot(session, cache)
+    district = snapshot.districts.get(dzongkhag_id)
     if district is None:
         raise HTTPException(404, "Dzongkhag network data is unavailable")
     return {"data": district}

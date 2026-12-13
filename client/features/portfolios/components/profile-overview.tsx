@@ -93,6 +93,14 @@ export function ProfileOverview({
   const [historyOpen, setHistoryOpen] = useState(false)
   const editable = data.account.permissions.includes("profile.update")
   const volunteer = data.eligibility.volunteer_role
+  const volunteerApplication = data.eligibility.application_status
+  const volunteerPending = volunteerApplication === "PENDING"
+  const canApplyAsVolunteer = data.roles.some(({ code }) =>
+    ["USER", "CLUSTER_COORDINATOR", "DZONGKHAG_COORDINATOR"].includes(code)
+  )
+  const canApplyAsCoordinator = data.roles.some(({ code }) =>
+    ["USER", "VOLUNTEER"].includes(code)
+  )
   const coordinator =
     application ||
     data.roles.some((r) =>
@@ -231,24 +239,48 @@ export function ProfileOverview({
       )}
       {editable &&
         !application &&
-        !volunteer &&
-        !data.roles.some((role) =>
-          ["CLUSTER_COORDINATOR", "DZONGKHAG_COORDINATOR"].includes(role.code)
-        ) && (
+        ((!volunteer &&
+          (canApplyAsVolunteer ||
+            volunteerPending ||
+            volunteerApplication === "REJECTED")) ||
+          canApplyAsCoordinator) && (
           <ProfileSection title="Get involved" icon={HeartHandshake}>
+            {volunteerPending && (
+              <div className="mb-4 space-y-2">
+                <StatusBadge>Volunteer application pending</StatusBadge>
+                <p className="text-sm text-muted-foreground">
+                  We’ll notify you after your application is reviewed.
+                </p>
+              </div>
+            )}
+            {volunteerApplication === "REJECTED" && (
+              <div className="mb-4 space-y-2">
+                <StatusBadge>Volunteer application rejected</StatusBadge>
+                {data.eligibility.application_review_comment && (
+                  <p className="text-sm break-words whitespace-pre-wrap text-muted-foreground">
+                    {data.eligibility.application_review_comment}
+                  </p>
+                )}
+              </div>
+            )}
             <div className="flex flex-wrap gap-2">
-              {!volunteer && (
+              {!volunteer && !volunteerPending && canApplyAsVolunteer && (
                 <LinkButton primary href={volunteerSetupPath}>
-                  Join as a volunteer <ArrowRight aria-hidden="true" />
+                  {volunteerApplication === "REJECTED"
+                    ? "Apply again"
+                    : "Join as a volunteer"}
+                  <ArrowRight aria-hidden="true" />
                 </LinkButton>
               )}
-              <LinkButton
-                primary={volunteer}
-                size="default"
-                href="/dashboard/my-coordinator-applications"
-              >
-                Apply as a coordinator <ArrowRight aria-hidden="true" />
-              </LinkButton>
+              {canApplyAsCoordinator && (
+                <LinkButton
+                  primary={volunteer}
+                  size="default"
+                  href="/dashboard/my-coordinator-applications"
+                >
+                  Apply as a coordinator <ArrowRight aria-hidden="true" />
+                </LinkButton>
+              )}
             </div>
           </ProfileSection>
         )}
@@ -473,7 +505,7 @@ export function ProfileOverview({
               )}
             </div>
           </ProfileSection>
-          {volunteer && (
+          {(volunteer || volunteerPending) && (
             <ProfileSection title="Guardian consent" icon={ShieldCheck}>
               <div className="space-y-4">
                 <div className="flex items-start gap-2">

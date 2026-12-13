@@ -5,7 +5,6 @@ import { ArrowRight, LayoutDashboard, Link2, Plus } from "lucide-react"
 import { PageTitle } from "@/components/page-title"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import { Skeleton } from "@/components/ui/skeleton"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { ParticipationStatus } from "@/features/registration/components/participation-status"
 import { useMyOnboarding } from "@/features/registration/hooks/use-my-onboarding"
@@ -72,8 +71,12 @@ export function DashboardHomePage() {
       </header>
 
       {access.isLoading ? (
-        <div role="status" aria-label="Loading dashboard">
-          <Skeleton className="h-40 w-full" />
+        <div
+          role="status"
+          aria-label="Loading dashboard"
+          className="text-sm text-muted-foreground"
+        >
+          Checking workspace access…
         </div>
       ) : access.isError ? (
         <Alert>
@@ -100,6 +103,7 @@ function DashboardContent() {
   const onboarding = useMyOnboarding(profile)
   const volunteer = onboarding.data?.volunteer
   const enrolled = volunteer?.volunteer_role === true
+  const volunteerApplication = volunteer?.application_status
   const applications = onboarding.data?.coordinator_applications ?? []
   const role = reportingRole(new Set(user?.role_codes ?? []))
   const district = role === "DZONGKHAG_COORDINATOR"
@@ -109,9 +113,16 @@ function DashboardContent() {
   const membershipReview =
     options.data?.membership_requires_verification === true
   const showSetup =
-    profile && access.can("profile.update") && !role && volunteer && !enrolled
+    profile &&
+    access.can("profile.update") &&
+    !role &&
+    volunteer &&
+    !enrolled &&
+    volunteerApplication !== "PENDING" &&
+    volunteerApplication !== "REJECTED"
   const showParticipationStatus =
-    profile && (enrolled || onboarding.isError || onboarding.isPending)
+    profile && (enrolled || volunteerApplication || onboarding.isError)
+  const onboardingPending = profile && onboarding.isPending
   const scopedLinks = [
     "/dashboard/volunteers",
     "/dashboard/organizations",
@@ -137,7 +148,10 @@ function DashboardContent() {
 
   const operations = (
     <>
-      <ReviewQueues membershipReview={membershipReview} />
+      <ReviewQueues
+        membershipReview={membershipReview}
+        membershipPolicyPending={options.isPending}
+      />
       {managesEvents && <ManagedEvents />}
       {coordinator && managesEvents && <UpcomingManagedEvents />}
     </>
@@ -201,12 +215,17 @@ function DashboardContent() {
       ) : (
         <>
           {showParticipationStatus && <ParticipationStatus />}
-          {showSchedule && !role && <VolunteerOpportunities />}
-          {profile && !showSetup && !showParticipationStatus && (
-            <DashboardLink href="/dashboard/profile">
-              View my profile
-            </DashboardLink>
+          {showSchedule && !role && !onboardingPending && (
+            <VolunteerOpportunities />
           )}
+          {profile &&
+            !onboardingPending &&
+            !showSetup &&
+            !showParticipationStatus && (
+              <DashboardLink href="/dashboard/profile">
+                View my profile
+              </DashboardLink>
+            )}
         </>
       )}
 

@@ -1,4 +1,6 @@
 "use client"
+import { ListToolbar } from "@/components/list-toolbar"
+import { SearchField } from "@/components/search-field"
 import { StatusBadge } from "@/components/ui/status-badge"
 import { ListEmptyState } from "@/components/empty-state"
 import { PageTitle } from "@/components/page-title"
@@ -12,10 +14,11 @@ import { nextSortDirection, type SortDirection } from "@/lib/table-sort"
 import { useMemo, useState } from "react"
 import Link from "next/link"
 import { toast } from "sonner"
-import { Building2, Plus, Search } from "lucide-react"
+import { Building2, Plus } from "lucide-react"
 
 import {
   Table,
+  TableFrame,
   TableHeader,
   TableBody,
   TableRow,
@@ -23,7 +26,6 @@ import {
   TableCell,
 } from "@/components/ui/table"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { Skeleton } from "@/components/ui/skeleton"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
@@ -132,63 +134,60 @@ export function OrganizationTypesPage() {
           </div>
         </div>
 
-        <div className="mb-4 flex flex-wrap items-center gap-3">
-          <div className="contents">
-            <div className="relative w-full sm:w-[280px]">
-              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={search}
-                onChange={(event) => {
-                  setSearch(event.target.value)
-                  setPage(1)
-                }}
-                placeholder="Search types"
-                aria-label="Search organization / institution types"
-                className="bg-card pl-9"
-              />
-            </div>
-            <CatalogStatusFilter
-              value={range.toLowerCase() as CatalogStatus}
-              onChange={(value) => {
-                setRange(value.toUpperCase())
-                setPage(1)
-              }}
-            />
-          </div>
-          <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
-            <CatalogBulkActions />
-            <Button
-              variant="outline"
-              disabled={importing}
-              onClick={async () => {
-                setImporting(true)
-                try {
-                  toast.success(
-                    `Imported ${await importBrowserOrganizationTypes()} browser records.`
-                  )
-                } catch (cause) {
-                  toast.error(
-                    cause instanceof Error ? cause.message : "Import failed."
-                  )
-                } finally {
-                  setImporting(false)
-                }
-              }}
-            >
-              Import browser records
-            </Button>
-            {!showEmptyCreate && (
+        <ListToolbar
+          className="mb-4"
+          actions={
+            <>
+              <CatalogBulkActions />
               <Button
-                nativeButton={false}
-                render={<Link href="/dashboard/organization-types/new" />}
-                className="gap-2 bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
+                variant="outline"
+                disabled={importing}
+                onClick={async () => {
+                  setImporting(true)
+                  try {
+                    toast.success(
+                      `Imported ${await importBrowserOrganizationTypes()} browser records.`
+                    )
+                  } catch (cause) {
+                    toast.error(
+                      cause instanceof Error ? cause.message : "Import failed."
+                    )
+                  } finally {
+                    setImporting(false)
+                  }
+                }}
               >
-                <Plus className="size-4" />
-                Add Type
+                Import browser records
               </Button>
-            )}
-          </div>
-        </div>
+              {!showEmptyCreate && (
+                <Button
+                  nativeButton={false}
+                  render={<Link href="/dashboard/organization-types/new" />}
+                  className="gap-2 bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
+                >
+                  <Plus className="size-4" />
+                  Add Type
+                </Button>
+              )}
+            </>
+          }
+        >
+          <SearchField
+            label="Search organization / institution types"
+            value={search}
+            onChange={(next) => {
+              setSearch(next)
+              setPage(1)
+            }}
+          />
+          <CatalogStatusFilter
+            value={range.toLowerCase() as CatalogStatus}
+            onChange={(value) => {
+              setRange(value.toUpperCase())
+              setPage(1)
+            }}
+          />
+        </ListToolbar>
         {organizationTypesQuery.isError && !organizationTypes?.length ? (
           <div
             role="alert"
@@ -238,120 +237,119 @@ export function OrganizationTypesPage() {
             }
           />
         ) : (
-          <div className="overflow-hidden rounded-lg border border-border bg-card">
-            <div className="overflow-x-auto">
-              <Table className="w-full min-w-[800px] table-fixed border-collapse text-left text-sm">
-                <colgroup>
+          <TableFrame>
+            <Table className="w-full min-w-[800px] table-fixed border-collapse text-left text-sm">
+              <colgroup>
+                {(access.can("organizations.types.delete") ||
+                  access.can("organizations.types.manage")) && (
+                  <col className="w-12" />
+                )}
+                <col className="w-[25%]" />
+                <col className="w-[40%]" />
+                <col className="w-[18%]" />
+                <col className="w-[7%]" />
+              </colgroup>
+              <TableHeader className="border-b border-border bg-background text-xs font-medium text-muted-foreground">
+                <TableRow>
                   {(access.can("organizations.types.delete") ||
                     access.can("organizations.types.manage")) && (
-                    <col className="w-12" />
+                    <TableHead className="w-12 px-3 py-2">
+                      <BulkSelectAll />
+                    </TableHead>
                   )}
-                  <col className="w-[25%]" />
-                  <col className="w-[40%]" />
-                  <col className="w-[18%]" />
-                  <col className="w-[7%]" />
-                </colgroup>
-                <TableHeader className="border-b border-border bg-background text-xs font-medium text-muted-foreground">
-                  <TableRow>
+                  <SortableTableHead
+                    className="w-[25%] px-3 py-2"
+                    label="Type Name"
+                    direction={sortOrder}
+                    onSort={() => {
+                      setSortOrder(nextSortDirection(sortOrder))
+                      setPage(1)
+                    }}
+                  />
+                  <TableHead className="px-3 py-2">Description</TableHead>
+                  <TableHead className="px-3 py-2">Status</TableHead>
+                  <TableHead className="px-3 py-2">
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody className="divide-y divide-border">
+                {visible.map((organizationType) => (
+                  <TableRow
+                    key={organizationType.id}
+                    className="hover:bg-muted"
+                  >
                     {(access.can("organizations.types.delete") ||
                       access.can("organizations.types.manage")) && (
-                      <TableHead className="w-12 px-3 py-2">
-                        <BulkSelectAll />
-                      </TableHead>
-                    )}
-                    <SortableTableHead
-                      className="w-[25%] px-3 py-2"
-                      label="Type Name"
-                      direction={sortOrder}
-                      onSort={() => {
-                        setSortOrder(nextSortDirection(sortOrder))
-                        setPage(1)
-                      }}
-                    />
-                    <TableHead className="px-3 py-2">Description</TableHead>
-                    <TableHead className="px-3 py-2">Status</TableHead>
-                    <TableHead className="px-3 py-2">
-                      <span className="sr-only">Actions</span>
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody className="divide-y divide-border">
-                  {visible.map((organizationType) => (
-                    <TableRow
-                      key={organizationType.id}
-                      className="hover:bg-muted"
-                    >
-                      {(access.can("organizations.types.delete") ||
-                        access.can("organizations.types.manage")) && (
-                        <TableCell className="px-3 py-2">
-                          <BulkSelectRow
-                            id={organizationType.id}
-                            name={organizationType.name}
-                          />
-                        </TableCell>
-                      )}
                       <TableCell className="px-3 py-2">
-                        <Link
-                          href={`/dashboard/organization-types/${organizationType.id}/edit`}
-                          className="hover:text-primary-text"
-                        >
-                          {organizationType.name}
-                        </Link>
-                      </TableCell>
-                      <TableCell
-                        className="truncate px-3 py-2 text-sm"
-                        title={organizationType.description}
-                      >
-                        {organizationType.description}
-                      </TableCell>
-                      <TableCell className="px-3 py-2">
-                        <div className="flex items-center gap-2 whitespace-nowrap">
-                          <Switch
-                            checked={organizationType.active}
-                            aria-label={`${organizationType.active ? "Deactivate" : "Activate"} ${organizationType.name}`}
-                            onCheckedChange={async (active) => {
-                              try {
-                                await updateOrganizationTypeStatus(
-                                  organizationType.id,
-                                  active
-                                )
-                              } catch {
-                                toast.error("Unable to save the status change.")
-                              }
-                            }}
-                          />
-                          <StatusBadge>
-                            {organizationType.active ? "Active" : "Inactive"}
-                          </StatusBadge>
-                        </div>
-                      </TableCell>
-                      <TableCell className="px-3 py-2">
-                        <CatalogRowActions
+                        <BulkSelectRow
+                          id={organizationType.id}
                           name={organizationType.name}
-                          singular="Organization / Institution type"
-                          editHref={`/dashboard/organization-types/${organizationType.id}/edit`}
-                          canEdit={access.can("organizations.types.manage")}
-                          canDelete={access.can("organizations.types.delete")}
-                          onDelete={async () => {
-                            await deleteOrganizationType(organizationType.id)
-                            await queryClient.invalidateQueries({
-                              queryKey: ["organization-types"],
-                            })
-                          }}
                         />
                       </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+                    )}
+                    <TableCell className="px-3 py-2">
+                      <Link
+                        href={`/dashboard/organization-types/${organizationType.id}/edit`}
+                        className="hover:text-primary-text"
+                      >
+                        {organizationType.name}
+                      </Link>
+                    </TableCell>
+                    <TableCell
+                      className="truncate px-3 py-2 text-sm"
+                      title={organizationType.description}
+                    >
+                      {organizationType.description}
+                    </TableCell>
+                    <TableCell className="px-3 py-2">
+                      <div className="flex items-center gap-2 whitespace-nowrap">
+                        <Switch
+                          checked={organizationType.active}
+                          aria-label={`${organizationType.active ? "Deactivate" : "Activate"} ${organizationType.name}`}
+                          onCheckedChange={async (active) => {
+                            try {
+                              await updateOrganizationTypeStatus(
+                                organizationType.id,
+                                active
+                              )
+                            } catch {
+                              toast.error("Unable to save the status change.")
+                            }
+                          }}
+                        />
+                        <StatusBadge>
+                          {organizationType.active ? "Active" : "Inactive"}
+                        </StatusBadge>
+                      </div>
+                    </TableCell>
+                    <TableCell className="px-3 py-2">
+                      <CatalogRowActions
+                        name={organizationType.name}
+                        singular="Organization / Institution type"
+                        editHref={`/dashboard/organization-types/${organizationType.id}/edit`}
+                        canEdit={access.can("organizations.types.manage")}
+                        canDelete={access.can("organizations.types.delete")}
+                        onDelete={async () => {
+                          await deleteOrganizationType(organizationType.id)
+                          await queryClient.invalidateQueries({
+                            queryKey: ["organization-types"],
+                          })
+                        }}
+                      />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+
             <DataTablePagination
               page={currentPage}
               pageSize={pageSize}
               totalItems={filtered.length}
               onPageChange={setPage}
             />
-          </div>
+          </TableFrame>
         )}
         <p className="mt-3 text-xs text-muted-foreground">
           Active types are available when registering an Organization /

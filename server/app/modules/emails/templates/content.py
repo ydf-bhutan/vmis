@@ -103,6 +103,7 @@ WORKFLOW_LABELS = {
     "organization_request": "organization request",
     "coordinator_application": "coordinator application",
     "volunteer_consent": "consent submission",
+    "volunteer_application": "volunteer application",
     "organization_membership": "organization affiliation",
 }
 REVIEW_PATHS = {
@@ -110,6 +111,7 @@ REVIEW_PATHS = {
     "organization_request": "/dashboard/organization-requests",
     "coordinator_application": "/dashboard/coordinator-applications",
     "volunteer_consent": "/dashboard/volunteer-consents",
+    "volunteer_application": "/dashboard/volunteer-applications",
     "organization_membership": "/dashboard/organization-memberships",
 }
 OWNER_PATHS = {
@@ -117,6 +119,7 @@ OWNER_PATHS = {
     "coordinator_application": "/dashboard/my-coordinator-applications",
     "organization_request": "/dashboard/my-organizations?tab=requests",
     "volunteer_consent": "/dashboard/profile/participation",
+    "volunteer_application": "/dashboard/profile",
     "organization_membership": "/dashboard/my-organizations",
 }
 
@@ -211,7 +214,11 @@ def workflow_email(
         action_url=frontend_url.rstrip("/")
         + (
             f"{REVIEW_PATHS[domain]}/{quote(reference, safe='')}"
-            if review and (domain == "organization_membership" or psea_review)
+            if review
+            and (
+                domain in {"organization_membership", "volunteer_application"}
+                or psea_review
+            )
             else REVIEW_PATHS[domain]
             if review
             else f"/dashboard/my-coordinator-applications/{quote(reference, safe='')}"

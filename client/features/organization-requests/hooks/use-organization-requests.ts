@@ -7,10 +7,14 @@ import { organizationKeys } from "@/features/organizations/hooks/use-organizatio
 export const organizationRequestKeys = {
   all: ["management", "organization-requests"] as const,
 }
-export const useOrganizationRequests = (filters: OrganizationRequestFilters) =>
+export const useOrganizationRequests = (
+  filters: OrganizationRequestFilters,
+  enabled = true
+) =>
   useQuery({
     queryKey: [...organizationRequestKeys.all, "list", filters],
     queryFn: ({ signal }) => api.getOrganizationRequests(filters, signal),
+    enabled,
   })
 export const useOrganizationRequest = (id: string) =>
   useQuery({

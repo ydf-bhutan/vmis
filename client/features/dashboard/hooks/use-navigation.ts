@@ -23,7 +23,7 @@ export function useNavigation() {
   const permissions = new Set(access.isError ? [] : access.permissions)
   const membershipReview =
     options.data?.membership_requires_verification === true
-  const roleCodes = new Set(user.data?.role_codes ?? [])
+  const roleCodes = new Set(access.isError ? [] : (user.data?.role_codes ?? []))
   const eligibility = useQuery({
     queryKey: ["public-coordinators", "eligibility", user.data?.id],
     queryFn: ({ signal }) => publicCoordinatorEligibility(signal),
@@ -54,7 +54,7 @@ export function useNavigation() {
     primary: primaryItems.filter(visible),
     groups,
     catalogs,
-    accountId: user.data?.id,
+    accountId: access.isError ? undefined : user.data?.id,
     isLoading: access.isLoading,
     isError: access.isError,
     searchGroups: [

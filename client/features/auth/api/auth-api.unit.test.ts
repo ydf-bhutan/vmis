@@ -136,6 +136,24 @@ describe("auth API functions", () => {
     await expect(refreshAccessToken()).resolves.toBe("recovered-access")
   })
 
+  it("finishes a pending cookie rotation before sending logout", async () => {
+    const rotation = Promise.withResolvers<ReturnType<typeof tokenResponse>>()
+    request.mockReturnValueOnce(rotation.promise)
+    request.mockResolvedValueOnce({ success: true, data: null })
+    const refresh = refreshAccessToken()
+    const discarded = expect(refresh).rejects.toMatchObject({ status: 401 })
+    const signedOut = logout()
+    expect(request).toHaveBeenCalledOnce()
+    expect(getAccessToken()).toBeNull()
+    rotation.resolve(tokenResponse("previous-session"))
+    await discarded
+    await signedOut
+    expect(request).toHaveBeenNthCalledWith(2, "/api/v1/auth/logout", {
+      method: "POST",
+    })
+    expect(getAccessToken()).toBeNull()
+  })
+
   it.each([false, true])(
     "clears access credentials on logout (request failure: %s)",
     async (fails) => {

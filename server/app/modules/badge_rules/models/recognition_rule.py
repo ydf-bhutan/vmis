@@ -21,6 +21,9 @@ class RecognitionRule(IdentityTimestamps, Base):
     measurement_type: Mapped[Measurement] = mapped_column(String(50))
     threshold_value: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
     award_method: Mapped[AwardMethod] = mapped_column(String(20))
+    award_certificate_when_earned: Mapped[bool] = mapped_column(
+        default=False, server_default=text("false")
+    )
     effective_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     is_active: Mapped[bool] = mapped_column(default=True, server_default=text("true"))

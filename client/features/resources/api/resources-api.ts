@@ -67,22 +67,31 @@ export async function getManagedResource(id: string, signal?: AbortSignal) {
   ).data
 }
 
-export async function createResource(input: ResourceCreateInput) {
+export async function createResource(
+  input: ResourceCreateInput,
+  signal?: AbortSignal
+) {
   return (
     await request<ApiResponse<ManagedResource>>(base, {
       method: "POST",
       body: JSON.stringify(input),
+      signal,
     })
   ).data
 }
 
-export async function updateResource(id: string, input: ResourceUpdateInput) {
+export async function updateResource(
+  id: string,
+  input: ResourceUpdateInput,
+  signal?: AbortSignal
+) {
   return (
     await request<ApiResponse<ManagedResource>>(
       `${base}/${encodeURIComponent(id)}`,
       {
         method: "PATCH",
         body: JSON.stringify(input),
+        signal,
       }
     )
   ).data
@@ -101,6 +110,7 @@ export async function setResourceActive(id: string, active: boolean) {
     youtube_url: resource.youtube_video_id
       ? `https://www.youtube.com/watch?v=${resource.youtube_video_id}`
       : null,
+    learning_platform_url: resource.learning_platform_url ?? null,
     access_all: resource.access_all,
     is_public: resource.is_public,
     role_ids: resource.roles.map((role) => role.id),
@@ -154,11 +164,13 @@ type UploadSession = {
 
 export async function uploadResourceFile(
   file: File,
-  onProgress?: (percent: number) => void
+  onProgress?: (percent: number) => void,
+  signal?: AbortSignal
 ) {
   const created = (
     await request<ApiResponse<UploadSession>>("/api/v1/files/uploads", {
       method: "POST",
+      signal,
       body: JSON.stringify({
         filename: file.name,
         content_type: file.type,
@@ -171,7 +183,10 @@ export async function uploadResourceFile(
     throw new Error("Files up to 10 MB must use a single upload session.")
   }
   await new Promise<void>((resolve, reject) => {
+    signal?.throwIfAborted()
     const xhr = new XMLHttpRequest()
+    const abort = () => xhr.abort()
+    const cleanup = () => signal?.removeEventListener("abort", abort)
     xhr.open("PUT", created.upload_url!)
     Object.entries(created.required_headers).forEach(([key, value]) =>
       xhr.setRequestHeader(key, value)
@@ -179,16 +194,25 @@ export async function uploadResourceFile(
     xhr.upload.onprogress = (event) =>
       event.lengthComputable &&
       onProgress?.(Math.round((event.loaded / event.total) * 100))
-    xhr.onload = () =>
-      xhr.status >= 200 && xhr.status < 300
-        ? resolve()
-        : reject(new Error("Attachment upload failed."))
-    xhr.onerror = () => reject(new Error("Attachment upload failed."))
+    xhr.onload = () => {
+      cleanup()
+      if (xhr.status >= 200 && xhr.status < 300) resolve()
+      else reject(new Error("Attachment upload failed."))
+    }
+    xhr.onerror = () => {
+      cleanup()
+      reject(new Error("Attachment upload failed."))
+    }
+    xhr.onabort = () => {
+      cleanup()
+      reject(new DOMException("Attachment upload cancelled.", "AbortError"))
+    }
+    signal?.addEventListener("abort", abort, { once: true })
     xhr.send(file)
   })
   await request(
     `/api/v1/files/uploads/${encodeURIComponent(created.upload_session_id)}/complete`,
-    { method: "POST" }
+    { method: "POST", signal }
   )
   onProgress?.(100)
   return created.file_id

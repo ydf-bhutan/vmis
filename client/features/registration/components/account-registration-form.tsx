@@ -42,7 +42,6 @@ export function AccountRegistrationForm({ kind }: { kind?: CoordinatorKind }) {
     setMessage("")
     try {
       const result = await session.register(
-        "applicant",
         {
           email: draft.email,
           password: draft.password,

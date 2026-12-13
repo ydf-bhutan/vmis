@@ -70,6 +70,8 @@ Existing API/database suites now live in the integration domain folders. Shared 
 
 PostgreSQL data in `compose.test.yml` is ephemeral. Stop those test services with `docker compose -f compose.test.yml down` from root. The optional `providers` profile supplies local Redis/Mailpit; provider credentials and test object storage need their own explicitly scoped fixtures.
 
+The public read-cache integration suite uses migrated disposable PostgreSQL and the test Redis service on port 56379. Start Redis with `docker compose -f compose.test.yml --profile providers up -d redis`. Set `TEST_READ_CACHE_REDIS_URL=redis://127.0.0.1:56379/0` alongside the guarded `TEST_DATABASE_URL`, then run `uv run pytest tests/integration/cache` from `server/`. The tests use a unique Redis namespace. The unit suite uses mocked Redis and runs without either service.
+
 ## Broader suites and execution limits
 
 Run `uv run pytest tests --collect-only -q` to inspect all suites, or `uv run pytest tests` after reviewing infrastructure prerequisites. The local TLS SMTP test in `providers/emails` runs a real loopback listener. Live storage remains explicitly opt-in and must use test-only settings; provider tests cannot implicitly source credentials from `.env`.

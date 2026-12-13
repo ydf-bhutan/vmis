@@ -1,4 +1,4 @@
-"use client"
+﻿"use client"
 
 import { useState } from "react"
 import { UsersRound } from "lucide-react"
@@ -16,10 +16,12 @@ import {
 } from "@/features/management/components/workflow-ui"
 import { formatDate } from "@/features/management/lib/workflow"
 import { useScopedClusterCoordinators } from "../hooks/use-coordinators"
+import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 
 const pageSize = 20
 
 export function ScopedClusterCoordinatorsPage() {
+  const canHours = usePermissions().can("hours.read")
   const [search, setSearch] = useState("")
   const [page, setPage] = useState(1)
   const term = useDebouncedValue(search.trim())
@@ -78,7 +80,14 @@ export function ScopedClusterCoordinatorsPage() {
         }
       >
         <RecordsTable
-          headers={["Coordinator", "Organization / Institution", "Appointed"]}
+          headers={[
+            "Coordinator",
+            "Organization / Institution",
+            ...(canHours
+              ? ["Verified volunteer hours", "Verified coordinator hours"]
+              : []),
+            "Appointed",
+          ]}
           footer={
             <ManagementPagination
               page={page}
@@ -92,6 +101,20 @@ export function ScopedClusterCoordinatorsPage() {
             <TableRow key={row.id}>
               <TableCell className="font-medium">{row.full_name}</TableCell>
               <TableCell>{row.organization_name}</TableCell>
+              {canHours && (
+                <>
+                  <TableCell>
+                    {row.verified_volunteer_hours == null
+                      ? "Unavailable"
+                      : `${Number(row.verified_volunteer_hours).toLocaleString()} h`}
+                  </TableCell>
+                  <TableCell>
+                    {row.verified_coordinator_hours == null
+                      ? "Unavailable"
+                      : `${Number(row.verified_coordinator_hours).toLocaleString()} h`}
+                  </TableCell>
+                </>
+              )}
               <TableCell>{formatDate(row.started_at)}</TableCell>
             </TableRow>
           ))}

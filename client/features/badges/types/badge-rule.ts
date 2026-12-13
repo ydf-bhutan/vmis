@@ -16,6 +16,7 @@ export type BadgeRule = {
   measurement_type: Measurement
   threshold_value: string | null
   award_method: AwardMethod
+  award_certificate_when_earned?: boolean
   effective_at: string
   expires_at: string | null
   is_active: boolean

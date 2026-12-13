@@ -11,7 +11,7 @@ const base = "/api/v1/public/resources"
 export type PublicResourceFilters = {
   search: string
   category: string
-  material: "ALL" | "DOCUMENTS" | "VIDEOS"
+  material: "ALL" | "DOCUMENTS" | "VIDEOS" | "PLATFORMS"
   sort: "newest" | "oldest" | "title"
 }
 

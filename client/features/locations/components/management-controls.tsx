@@ -3,10 +3,9 @@ import { StatusBadge as SharedStatusBadge } from "@/components/ui/status-badge"
 import { useFieldValidation } from "@/hooks/use-field-validation"
 import { FieldError } from "@/components/ui/field"
 import { useId, useRef, useState, type ReactNode } from "react"
-import { EllipsisVertical, Search, type LucideIcon } from "lucide-react"
+import { EllipsisVertical, type LucideIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { EmptyState } from "@/components/empty-state"
-import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
   Select,
@@ -50,6 +49,7 @@ export function Choice({
   error,
   validate,
   name,
+  toolbar = false,
 }: {
   label: string
   value: string
@@ -63,14 +63,22 @@ export function Choice({
   error?: string
   validate?: (value: string) => string | undefined
   name?: string
+  toolbar?: boolean
 }) {
   const generatedId = useId()
   const controlId = id ?? generatedId
   const validation = useFieldValidation(value, error, validate)
   const [open, setOpen] = useState(false)
   return (
-    <div data-field-name={name} className="grid min-w-0 gap-2">
-      <Label htmlFor={controlId}>
+    <div
+      data-field-name={name}
+      className={
+        toolbar
+          ? "grid max-w-full min-w-[min(10rem,100%)]"
+          : "grid min-w-0 gap-2"
+      }
+    >
+      <Label htmlFor={controlId} className={toolbar ? "sr-only" : undefined}>
         {label}
         {required ? " *" : ""}
       </Label>
@@ -95,7 +103,13 @@ export function Choice({
           }}
           className="w-full min-w-0 bg-card"
         >
-          <SelectValue placeholder={placeholder} />
+          <SelectValue placeholder={toolbar ? label : placeholder}>
+            {toolbar
+              ? !value || value === "all"
+                ? label
+                : `${label}: ${options.find((option) => option.value === value)?.label ?? placeholder}`
+              : undefined}
+          </SelectValue>
         </SelectTrigger>
         <SelectContent
           searchable={searchable}
@@ -118,42 +132,7 @@ export function Choice({
     </div>
   )
 }
-export function SearchField({
-  label,
-  value,
-  onChange,
-  disabled,
-  showLabel = false,
-}: {
-  label: string
-  value: string
-  onChange: (value: string) => void
-  disabled?: boolean
-  showLabel?: boolean
-}) {
-  const id = useId()
-  return (
-    <div
-      className={
-        showLabel ? "grid min-w-0 gap-2" : "w-full min-w-0 sm:max-w-sm"
-      }
-    >
-      {showLabel && <Label htmlFor={id}>Search</Label>}
-      <div className="relative">
-        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          id={id}
-          disabled={disabled}
-          aria-label={label}
-          placeholder={label}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          className="bg-card pl-9"
-        />
-      </div>
-    </div>
-  )
-}
+export { SearchField } from "@/components/search-field"
 export function StatusBadge({ active }: { active: boolean }) {
   return <SharedStatusBadge>{active ? "Active" : "Inactive"}</SharedStatusBadge>
 }
@@ -197,6 +176,7 @@ export function QueryState({
       <div
         role="status"
         aria-label="Loading location data"
+        aria-busy="true"
         className="space-y-3 rounded-lg border bg-card p-4"
       >
         {[1, 2, 3].map((id) => (

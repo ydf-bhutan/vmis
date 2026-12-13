@@ -94,7 +94,7 @@ def question_read(
     )
 
 
-async def current_form(db: AsyncSession) -> FeedbackFormRead:
+async def current_form(db: AsyncSession, user_id: uuid.UUID) -> FeedbackFormRead:
     form = await repo.current_form(db)
     if form is None:
         raise HTTPException(503, "No feedback form has been published")
@@ -106,6 +106,7 @@ async def current_form(db: AsyncSession) -> FeedbackFormRead:
         version=form.version,
         published_at=form.published_at,
         questions=questions,
+        has_submitted=await repo.has_submission(db, user_id, form.id),
     )
 
 
@@ -357,6 +358,7 @@ def new_question(form_id: uuid.UUID, item: FeedbackQuestionInput) -> FeedbackQue
         config={
             key: value
             for key, value in {
+                "rating_style": item.rating_style,
                 "options": item.options,
                 "scale_min": item.scale_min,
                 "scale_max": item.scale_max,
@@ -403,6 +405,7 @@ async def save_settings(
             question.question_key: question for question in published.questions
         }
         for item in data.questions:
+            question = new_question(draft.id, item)
             previous = (
                 published_by_key.get(item.question_key) if item.question_key else None
             )
@@ -411,16 +414,24 @@ async def save_settings(
                 or previous.question_type != item.question_type.value
                 or previous.metric_key
                 != (item.metric_key.value if item.metric_key else None)
-                or (previous.config or {})
-                != (new_question(draft.id, item).config or {})
+                or {
+                    key: value
+                    for key, value in (previous.config or {}).items()
+                    if key != "rating_style"
+                }
+                != {
+                    key: value
+                    for key, value in (question.config or {}).items()
+                    if key != "rating_style"
+                }
             )
             if (
                 previous is not None
                 and previous.question_key in answered_keys
                 and semantic_change
             ):
-                item = item.model_copy(update={"question_key": uuid.uuid4()})
-            db.add(new_question(draft.id, item))
+                question.question_key = uuid.uuid4()
+            db.add(question)
         await emit(
             db,
             actor,

@@ -29,6 +29,7 @@ class Resource(Base):
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(String(200))
     youtube_video_id: Mapped[str | None] = mapped_column(String(11))
+    learning_platform_url: Mapped[str | None] = mapped_column(String(2048))
     resource_category_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("resource_categories.id", ondelete="RESTRICT"), index=True
     )
@@ -68,6 +69,10 @@ class Resource(Base):
     )
 
     __table_args__ = (
+        CheckConstraint(
+            "learning_platform_url IS NULL OR youtube_video_id IS NULL",
+            name="ck_resources_platform_video",
+        ),
         CheckConstraint(
             "NOT is_public OR access_all", name="ck_resources_public_access"
         ),

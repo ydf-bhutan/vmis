@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test"
 
 import {
+  accountEmail,
   apiResponse,
   dataFrom,
   requestAs,
@@ -8,12 +9,36 @@ import {
   signIn,
 } from "./support"
 
-test("staff can record attendance, issue a signed certificate, and verify it publicly", async ({
+test("badge and approved event certificates can be downloaded and verified", async ({
   page,
   browser,
 }, info) => {
   const title = scenarioName("E2E Completed service", info)
+  const badgeName = scenarioName("E2E recognition badge", info)
   const staff = await signIn(page, info, "staff")
+  await page.goto("/dashboard/badge-rules/new")
+  const certificateSetting = page.getByRole("switch", {
+    name: "Award a certificate when earned",
+    exact: true,
+  })
+  await expect(certificateSetting).not.toBeChecked()
+  await page.getByLabel("Badge or Milestone Name *").fill(badgeName)
+  await page.getByLabel("Required Threshold *").fill("2")
+  await certificateSetting.focus()
+  await page.keyboard.press("Space")
+  await expect(certificateSetting).toBeChecked()
+  const [created] = await Promise.all([
+    apiResponse(page, "POST", "/badge-rules"),
+    page.getByRole("button", { name: "Add Rule", exact: true }).click(),
+  ])
+  const badgeRule = await dataFrom<{
+    id: string
+    award_certificate_when_earned: boolean
+  }>(created, 201)
+  expect(badgeRule.award_certificate_when_earned).toBe(true)
+  await expect(page).toHaveURL(/\/dashboard\/badge-rules$/)
+  await page.goto(`/dashboard/badge-rules/${badgeRule.id}/edit`)
+  await expect(certificateSetting).toBeChecked()
   const records = await dataFrom<{ id: string; title: string }[]>(
     await requestAs(
       page.request,
@@ -46,23 +71,150 @@ test("staff can record attendance, issue a signed certificate, and verify it pub
   await page.reload()
   await expect(attendance).toContainText("Present")
 
-  await page.goto(`/dashboard${base}`)
-  const [issued] = await Promise.all([
-    apiResponse(page, "POST", `${base}/certificates/issue`),
+  expect(
+    (
+      await requestAs(
+        page.request,
+        "POST",
+        `${base}/coordinator-contributions`,
+        staff,
+        {
+          email: accountEmail(info, "coordinator"),
+          manages_event: true,
+        }
+      )
+    ).ok()
+  ).toBe(true)
+
+  const coordinatorContext = await browser.newContext({
+    baseURL: info.project.use.baseURL,
+  })
+  let requestId: string
+  try {
+    const coordinatorPage = await coordinatorContext.newPage()
+    const coordinator = await signIn(coordinatorPage, info, "coordinator")
+    await coordinatorPage.goto(`/dashboard${base}`)
+    await coordinatorPage
+      .getByRole("button", { name: "Request certificates", exact: true })
+      .click()
+    const dialog = coordinatorPage.getByRole("alertdialog")
+    await dialog
+      .getByLabel("Why should this event award certificates? *")
+      .fill("Recognize verified volunteer service at this event.")
+    const [submitted] = await Promise.all([
+      apiResponse(coordinatorPage, "POST", `${base}/certificate-requests`),
+      dialog
+        .getByRole("button", { name: "Submit request", exact: true })
+        .click(),
+    ])
+    const request = await dataFrom<{ id: string }>(submitted)
+    requestId = request.id
+    await expect(
+      coordinatorPage.getByText("Pending review", { exact: true })
+    ).toBeVisible()
+    expect(
+      (
+        await requestAs(
+          coordinatorContext.request,
+          "POST",
+          `/events/certificate-requests/${requestId}/approve`,
+          coordinator,
+          {
+            recipient_version: "0".repeat(64),
+          }
+        )
+      ).status()
+    ).toBe(403)
+  } finally {
+    await coordinatorContext.close()
+  }
+
+  await page.goto("/dashboard/certificate-requests")
+  await page
+    .getByRole("button", {
+      name: `Review certificate request for ${title}`,
+      exact: true,
+    })
+    .click()
+  await expect(
+    page.getByText("Recognize verified volunteer service at this event.", {
+      exact: true,
+    })
+  ).toBeVisible()
+  await page
+    .getByRole("button", { name: "Approve and issue", exact: true })
+    .click()
+  const [approved] = await Promise.all([
+    apiResponse(
+      page,
+      "POST",
+      `/events/certificate-requests/${requestId}/approve`
+    ),
     page
-      .getByRole("button", { name: "Issue certificates", exact: true })
+      .getByRole("alertdialog")
+      .getByRole("button", { name: "Approve and issue", exact: true })
       .click(),
   ])
-  expect(issued.status()).toBe(200)
+  expect(approved.status()).toBe(200)
+  await expect(page.getByText("Issued", { exact: true })).toBeVisible()
 
   const other = await browser.newContext({ baseURL: info.project.use.baseURL })
   try {
     const volunteerPage = await other.newPage()
     const volunteer = await signIn(volunteerPage, info, "profile")
-    const progress = await dataFrom<{ verified_hours: string }>(
-      await requestAs(other.request, "GET", "/me/service-hours", volunteer)
-    )
+    const progress = await dataFrom<{
+      verified_hours: string
+      badges: { id: string; name: string; celebration_pending: boolean }[]
+    }>(await requestAs(other.request, "GET", "/me/service-hours", volunteer))
     expect(Number(progress.verified_hours)).toBe(2)
+    for (const earned of progress.badges.filter(
+      (entry) => entry.celebration_pending
+    )) {
+      const celebration = volunteerPage.getByRole("dialog", {
+        name: "Congratulations!",
+      })
+      await expect(
+        celebration.getByText(earned.name, { exact: true })
+      ).toBeVisible()
+      const [acknowledged] = await Promise.all([
+        apiResponse(
+          volunteerPage,
+          "POST",
+          `/me/service-hours/awards/${earned.id}/celebration`
+        ),
+        celebration
+          .getByRole("button", { name: "Keep going", exact: true })
+          .click(),
+      ])
+      expect(acknowledged.status()).toBe(200)
+    }
+    const badge = progress.badges.find(({ name }) => name === badgeName)
+    if (!badge) throw new Error("The expected badge was not earned.")
+    await volunteerPage.goto("/dashboard/volunteer-progress")
+    const badgeButton = volunteerPage.getByRole("button", {
+      name: `Download certificate for ${badgeName}`,
+      exact: true,
+    })
+    await expect(badgeButton).toBeVisible()
+    const [badgePdf, badgeDownload] = await Promise.all([
+      apiResponse(
+        volunteerPage,
+        "GET",
+        `/events/certificates/badges/${badge.id}/pdf`
+      ),
+      volunteerPage.waitForEvent("download"),
+      badgeButton.click(),
+    ])
+    expect(badgePdf.status()).toBe(200)
+    expect(badgeDownload.suggestedFilename()).toMatch(/\.pdf$/)
+    await volunteerPage.goto(`/dashboard/volunteer-events/${event.id}`)
+    const [eventDownload] = await Promise.all([
+      volunteerPage.waitForEvent("download"),
+      volunteerPage
+        .getByRole("button", { name: "Download certificate", exact: true })
+        .click(),
+    ])
+    expect(eventDownload.suggestedFilename()).toMatch(/\.pdf$/)
     const certificate = await dataFrom<{
       certificate_number: string
       verification_url: string

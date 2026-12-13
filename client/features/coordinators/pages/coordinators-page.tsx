@@ -1,4 +1,4 @@
-"use client"
+﻿"use client"
 import { ReviewAvatar } from "@/features/management/components/review-avatar"
 import { StaffPortfolio } from "@/features/portfolios/components/portfolio-content"
 import { ArrowLeft, ClipboardList, UsersRound } from "lucide-react"
@@ -360,7 +360,15 @@ function CoordinatorList({
         empty={!query.data?.data.length}
       >
         <RecordsTable
-          headers={["Coordinator", "Username", "Account status", "Actions"]}
+          headers={[
+            "Coordinator",
+            "Username",
+            ...(access.can("hours.read")
+              ? ["Verified volunteer hours", "Verified coordinator hours"]
+              : []),
+            "Account status",
+            "Actions",
+          ]}
           footer={
             <DataTablePagination
               page={page}
@@ -385,6 +393,20 @@ function CoordinatorList({
                 />
               </TableCell>
               <TableCell>{row.username}</TableCell>
+              {access.can("hours.read") && (
+                <>
+                  <TableCell>
+                    {row.verified_volunteer_hours == null
+                      ? "Unavailable"
+                      : `${Number(row.verified_volunteer_hours).toLocaleString()} h`}
+                  </TableCell>
+                  <TableCell>
+                    {row.verified_coordinator_hours == null
+                      ? "Unavailable"
+                      : `${Number(row.verified_coordinator_hours).toLocaleString()} h`}
+                  </TableCell>
+                </>
+              )}
               <TableCell>
                 {row.account_status ? (
                   <WorkflowStatus status={row.account_status} />
@@ -593,7 +615,7 @@ function AssignmentRecord({
                 id={assignment.assigned_by_user_id}
               />
             ) : (
-              "—"
+              "â€”"
             ),
           ],
         ]}
@@ -785,7 +807,7 @@ function AssignmentHistory({ assignments }: { assignments: Assignment[] }) {
                 {assignment.assigned_by_user_id ? (
                   <RelatedPerson id={assignment.assigned_by_user_id} />
                 ) : (
-                  "—"
+                  "â€”"
                 )}
               </dd>
             </div>

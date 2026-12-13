@@ -228,7 +228,7 @@ async def status(
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ):
-    eligibility = await calculate(db, settings, actor.user_id)
+    eligibility = await calculate(db, settings, actor.user_id, include_application=True)
     applications = await db.scalars(
         select(CoordinatorApplication)
         .where(CoordinatorApplication.applicant_user_id == actor.user_id)

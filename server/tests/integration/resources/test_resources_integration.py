@@ -70,6 +70,7 @@ async def test_public_resources_are_explicit_active_and_have_safe_projection(res
         "resource_date",
         "attachment_count",
         "youtube_video_id",
+        "learning_platform_url",
     }
     for row in [private, draft]:
         await flows.call(
@@ -95,6 +96,52 @@ async def test_public_resources_are_explicit_active_and_have_safe_projection(res
         w, "GET", "/public/resources/" + public["id"], as_user="anonymous", expected=404
     )
     assert await flows.call(w, "GET", "/public/resources", as_user="anonymous") == []
+
+
+async def test_learning_platform_filter_respects_publication_and_updates(resources):
+    w = resources
+    platform = await flows.call(
+        w,
+        "POST",
+        "/resources",
+        payload(
+            w,
+            action="ACTIVE",
+            is_public=True,
+            learning_platform_url="https://example.com/course",
+        ),
+        expected=201,
+    )
+    private = await flows.call(
+        w,
+        "POST",
+        "/resources",
+        payload(
+            w, action="ACTIVE", learning_platform_url="https://example.com/private"
+        ),
+        expected=201,
+    )
+    rows = await flows.call(
+        w, "GET", "/public/resources?material_type=PLATFORMS", as_user="anonymous"
+    )
+    assert [item["id"] for item in rows] == [platform["id"]]
+    assert rows[0]["learning_platform_url"] == "https://example.com/course"
+    await flows.call(
+        w,
+        "GET",
+        "/public/resources/" + private["id"],
+        as_user="anonymous",
+        expected=404,
+    )
+    detail = await flows.call(
+        w, "GET", "/public/resources/" + platform["id"], as_user="anonymous"
+    )
+    assert detail["learning_platform_url"] == "https://example.com/course"
+    update = payload(w, is_public=True)
+    update.pop("action")
+    update["name"] = "Updated platform"
+    updated = await flows.call(w, "PATCH", "/resources/" + platform["id"], update)
+    assert updated["learning_platform_url"] == "https://example.com/course"
 
 
 async def test_public_filters_and_categories_do_not_disclose_private_records(resources):

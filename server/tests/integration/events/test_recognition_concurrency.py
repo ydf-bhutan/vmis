@@ -16,20 +16,31 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.modules.badge_rules.models import RecognitionLevel, RecognitionRule
+from app.modules.coordinators.models import AdministrativeAreaCoordinatorAssignment
 from app.modules.event_types.models import EventType
-from app.modules.events.models import Event, EventCertificate, EventRegistration
+from app.modules.events.models import (
+    Event,
+    EventCertificate,
+    EventCertificateRecipient,
+    EventCertificateRequest,
+    EventRegistration,
+)
 from app.modules.events.schemas.event import (
     EventAttendanceScanInput,
     EventAttendanceUpdateInput,
 )
 from app.modules.events.services import (
+    certificate_generation,
     certificate_issuance,
+    certificate_requests,
     certificate_signing,
     events,
 )
-from app.modules.locations.models import Country
+from app.modules.locations.models import Country, Location, LocationType
+from app.modules.roles.models import Role, UserRole
 from app.modules.service_hours import services as hours
 from app.modules.service_hours.models import (
+    CoordinatorServiceContribution,
     ServiceHourAction,
     ServiceHourRecord,
     VolunteerAward,
@@ -41,8 +52,10 @@ from app.modules.users.models import User, UserProfile, UserStatus
 async def test_capacity_checkout_awards_and_issuance_serialize(
     integration_engine, monkeypatch
 ):
-    owner_id, first_id, second_id, type_id = (uuid.uuid4() for _ in range(4))
-    user_ids = [owner_id, first_id, second_id]
+    owner_id, coordinator_id, first_id, second_id, type_id = (
+        uuid.uuid4() for _ in range(5)
+    )
+    user_ids = [owner_id, coordinator_id, first_id, second_id]
     event_ids = [uuid.uuid4() for _ in range(2)]
     level_id, rule_id = uuid.uuid4(), uuid.uuid4()
     now = datetime.now(UTC)
@@ -87,11 +100,31 @@ async def test_capacity_checkout_awards_and_issuance_serialize(
         async with AsyncSession(integration_engine, expire_on_commit=False) as db:
             return await events.scan_event_attendance(db, payload, user_id)
 
+    async def request_certificates():
+        async with AsyncSession(integration_engine, expire_on_commit=False) as db:
+            return await certificate_requests.submit_certificate_request(
+                db,
+                event_ids[0],
+                coordinator_id,
+                "Recognize verified volunteer service.",
+            )
+
+    async def approve(request_id, version):
+        async with AsyncSession(integration_engine, expire_on_commit=False) as db:
+            return await certificate_requests.decide_certificate_request(
+                db,
+                request_id,
+                owner_id,
+                recipient_version=version,
+            )
+
     async def issue():
         async with AsyncSession(integration_engine, expire_on_commit=False) as db:
-            return await certificate_issuance.issue_event_certificates(
-                db, event_ids[0], owner_id
-            )
+            return await certificate_generation.generate_next_event_certificate(db)
+
+    async def issue_badge():
+        async with AsyncSession(integration_engine, expire_on_commit=False) as db:
+            return await certificate_generation.generate_next_badge_certificate(db)
 
     async def confirm(event_id, user_id):
         async with AsyncSession(integration_engine, expire_on_commit=False) as db:
@@ -141,6 +174,31 @@ async def test_capacity_checkout_awards_and_issuance_serialize(
                 )
             )
             await db.flush()
+            admin_role_id = await db.scalar(select(Role.id).where(Role.code == "ADMIN"))
+            assert admin_role_id
+            db.add(UserRole(user_id=owner_id, role_id=admin_role_id))
+            coordinator_role = await db.scalar(
+                select(Role.id).where(Role.code == "DZONGKHAG_COORDINATOR")
+            )
+            area = await db.scalar(
+                select(Location.id)
+                .join(LocationType, LocationType.id == Location.location_type_id)
+                .where(LocationType.code == "DZONGKHAG")
+                .limit(1)
+            )
+            assert coordinator_role and area
+            db.add_all(
+                [
+                    UserRole(user_id=coordinator_id, role_id=coordinator_role),
+                    AdministrativeAreaCoordinatorAssignment(
+                        user_id=coordinator_id,
+                        administrative_area_id=area,
+                        started_at=now - timedelta(days=1),
+                        assigned_by_user_id=owner_id,
+                        source="ADMIN_MANUAL",
+                    ),
+                ]
+            )
             db.add(
                 RecognitionRule(
                     id=rule_id,
@@ -148,6 +206,7 @@ async def test_capacity_checkout_awards_and_issuance_serialize(
                     eligible_user_type="VOLUNTEER",
                     measurement_type="VERIFIED_VOLUNTEER_HOURS",
                     award_method="AUTOMATIC",
+                    award_certificate_when_earned=True,
                     threshold_value=Decimal(2),
                     effective_at=now - timedelta(days=1),
                 )
@@ -183,6 +242,14 @@ async def test_capacity_checkout_awards_and_issuance_serialize(
                     )
                     for index, event_id in enumerate(event_ids)
                 ]
+            )
+            await db.flush()
+            db.add(
+                CoordinatorServiceContribution(
+                    event_id=event_ids[0],
+                    user_id=coordinator_id,
+                    manages_event=True,
+                )
             )
             await db.commit()
 
@@ -267,28 +334,28 @@ async def test_capacity_checkout_awards_and_issuance_serialize(
             )
             await db.commit()
 
-        def unavailable_signer(_payload):
-            raise HTTPException(503, "Synthetic signing failure")
+        submissions = await asyncio.gather(
+            request_certificates(), request_certificates()
+        )
+        assert submissions[0].id == submissions[1].id
+        request_id = submissions[0].id
+        async with AsyncSession(integration_engine, expire_on_commit=False) as db:
+            review = await certificate_requests.review_details(db, request_id)
+        assert review.recipient_version is not None
+        decisions = await asyncio.gather(
+            approve(request_id, review.recipient_version),
+            approve(request_id, review.recipient_version),
+        )
+        assert [result.status for result in decisions] == ["ISSUING", "ISSUING"]
 
-        with monkeypatch.context() as patch:
-            patch.setattr(certificate_issuance, "sign_payload", unavailable_signer)
-            with pytest.raises(HTTPException, match="Synthetic signing failure"):
-                await issue()
-        async with AsyncSession(integration_engine) as db:
-            event = await db.get(Event, event_ids[0])
-            assert event is not None and event.attendance_finalized_at is None
-            assert event.certificate_template_version_id is None
-            assert (
-                await db.scalar(
-                    select(EventCertificate.id).where(
-                        EventCertificate.event_id == event.id
-                    )
-                )
-                is None
-            )
+        async def built_pdf(*_args):
+            return b"%PDF-test"
 
+        monkeypatch.setattr(certificate_generation, "build_certificate_pdf", built_pdf)
         issued = await asyncio.gather(issue(), issue())
-        assert sorted(map(len, issued)) == [0, 1]
+        assert sorted(issued) == [False, True]
+        badge_issued = await asyncio.gather(issue_badge(), issue_badge())
+        assert sorted(badge_issued) == [False, True]
         async with AsyncSession(integration_engine) as db:
             assert (
                 await db.scalar(
@@ -298,10 +365,41 @@ async def test_capacity_checkout_awards_and_issuance_serialize(
                 )
                 == 1
             )
+            assert (
+                await db.scalar(
+                    select(func.count(EventCertificate.id)).where(
+                        EventCertificate.badge_award_id.is_not(None),
+                        EventCertificate.volunteer_user_id == winner,
+                    )
+                )
+                == 1
+            )
     finally:
         async with AsyncSession(integration_engine) as db:
             await db.execute(
-                delete(EventCertificate).where(EventCertificate.event_id.in_(event_ids))
+                delete(EventCertificate).where(
+                    EventCertificate.volunteer_user_id.in_(user_ids)
+                )
+            )
+            await db.execute(
+                delete(EventCertificateRecipient).where(
+                    EventCertificateRecipient.event_id.in_(event_ids)
+                )
+            )
+            await db.execute(
+                delete(EventCertificateRequest).where(
+                    EventCertificateRequest.event_id.in_(event_ids)
+                )
+            )
+            await db.execute(
+                delete(CoordinatorServiceContribution).where(
+                    CoordinatorServiceContribution.event_id.in_(event_ids)
+                )
+            )
+            await db.execute(
+                delete(AdministrativeAreaCoordinatorAssignment).where(
+                    AdministrativeAreaCoordinatorAssignment.user_id == coordinator_id
+                )
             )
             await db.execute(
                 delete(ServiceHourAction).where(

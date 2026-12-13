@@ -260,7 +260,7 @@ describe("directory filters", () => {
     )
     expect(requests.at(-1)?.searchParams.get("page")).toBe("1")
     await user.type(
-      screen.getByRole("textbox", { name: "Search name, username or email" }),
+      screen.getByRole("textbox", { name: "Search volunteers" }),
       "pema"
     )
     await waitFor(() =>

@@ -1572,6 +1572,16 @@
       "risk": "sensitive"
     },
     {
+      "code": "volunteers.applications_review",
+      "name": "Review volunteer applications",
+      "description": "Review applications and approve or reject access to the Volunteer role.",
+      "module": "volunteers",
+      "module_name": "Volunteer applications",
+      "category": "Organizations & coordination",
+      "active": true,
+      "risk": "sensitive"
+    },
+    {
       "code": "volunteers.read_scoped",
       "name": "View assigned volunteer profiles",
       "description": "Read safe Volunteer summaries within coordinator scope.",
@@ -1958,6 +1968,16 @@
       "module": "events",
       "module_name": "Event management",
       "category": "Events",
+      "active": true,
+      "risk": "sensitive"
+    },
+    {
+      "code": "certificates.review_events",
+      "name": "Review event certificate requests",
+      "description": "Approve, reject and retry issuance for event certificate requests.",
+      "module": "events",
+      "module_name": "Event management",
+      "category": "Events & Reports",
       "active": true,
       "risk": "sensitive"
     },
@@ -3095,6 +3115,15 @@
         "assistant.settings.update"
       ],
       "description": "Configure the provider and model available to Vimo users.",
+      "risk": "sensitive"
+    },
+    {
+      "id": "certificates.review_events",
+      "name": "Review event certificate requests",
+      "codes": [
+        "certificates.review_events"
+      ],
+      "description": "Review completed events and authorize or reject certificate issuance.",
       "risk": "sensitive"
     },
     {

@@ -1,4 +1,5 @@
 "use client"
+import { ListToolbar } from "@/components/list-toolbar"
 import {
   CatalogStatusFilter,
   type CatalogStatus,
@@ -43,7 +44,6 @@ import {
 } from "@/features/catalog-management/lib/catalog-limits"
 import { CatalogCharacterCount } from "@/features/catalog-management/components/catalog-character-count"
 
-import { FilterToolbarContext } from "@/features/management/components/management-layout"
 import { CatalogRowActions } from "@/features/catalog-management/components/catalog-row-actions"
 
 import {
@@ -231,38 +231,38 @@ function Content() {
         title="Qualifications"
         description="Manage highest qualification choices available to volunteers and coordinator applicants."
       >
-        <div className="mb-4 flex flex-wrap items-center gap-3">
-          <FilterToolbarContext.Provider value={true}>
-            <div className="w-full sm:w-[280px]">
-              <SearchField
-                label="Search qualifications"
-                value={search}
-                onChange={(value) => {
-                  setSearch(value)
-                  setPage(1)
-                }}
-              />
-            </div>
-            <CatalogStatusFilter
-              value={status as CatalogStatus}
-              onChange={(value) => {
-                setStatus(value)
-                setPage(1)
-              }}
-            />
-          </FilterToolbarContext.Provider>
-          <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
-            <CatalogBulkActions />{" "}
-            {!showEmptyCreate && access.can("qualifications.create") && (
-              <Button
-                nativeButton={false}
-                render={<Link href="/dashboard/qualifications/new" />}
-              >
-                <Plus /> Add Qualification
-              </Button>
-            )}
-          </div>
-        </div>
+        <ListToolbar
+          className="mb-4"
+          actions={
+            <>
+              <CatalogBulkActions />
+              {!showEmptyCreate && access.can("qualifications.create") && (
+                <Button
+                  nativeButton={false}
+                  render={<Link href="/dashboard/qualifications/new" />}
+                >
+                  <Plus /> Add Qualification
+                </Button>
+              )}
+            </>
+          }
+        >
+          <SearchField
+            label="Search qualifications"
+            value={search}
+            onChange={(value) => {
+              setSearch(value)
+              setPage(1)
+            }}
+          />
+          <CatalogStatusFilter
+            value={status as CatalogStatus}
+            onChange={(value) => {
+              setStatus(value)
+              setPage(1)
+            }}
+          />
+        </ListToolbar>
         <QueryState
           loading={query.isPending}
           error={query.error}

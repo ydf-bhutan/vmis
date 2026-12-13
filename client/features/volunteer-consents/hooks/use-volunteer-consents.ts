@@ -7,10 +7,15 @@ import { useManagementMutation } from "@/features/management/hooks/use-managemen
 export const consentKeys = {
   all: ["management", "volunteer-consents"] as const,
 }
-export const useConsents = (mode: ConsentMode, filters: ConsentFilters) =>
+export const useConsents = (
+  mode: ConsentMode,
+  filters: ConsentFilters,
+  enabled = true
+) =>
   useQuery({
     queryKey: [...consentKeys.all, mode, "list", filters],
     queryFn: ({ signal }) => api.getConsents(mode, filters, signal),
+    enabled,
   })
 export const useConsent = (mode: ConsentMode, id: string) =>
   useQuery({

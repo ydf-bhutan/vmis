@@ -124,6 +124,22 @@ in the deployment environment.
 
 [Local Redis compose](../server/compose.notifications.yml) uses Redis 8-alpine, localhost-only 6379, persistent volume/AOF, health check and no-eviction configuration. It is development infrastructure; it is not a complete secure production Redis deployment.
 
+### Public API read cache
+
+Apply migration `20261213_0149` before starting the updated API. The read cache defaults to enabled and uses the existing `REDIS_URL`. Set `READ_CACHE_ENABLED=false` and restart the API workers to bypass the cache. PostgreSQL continues recording revisions while reads are bypassed. The cache is optional for API readiness. Keep the existing Redis eviction policy for Celery and Vimo.
+
+| Cached read | Cache scope | Base TTL |
+| --- | --- | --- |
+| Landing map overview and district details | One shared public aggregate snapshot | 60 seconds |
+| Public Resource Library and represented categories | First page only. Browse uses 12 or 20 rows, newest-first order, and a fixed format filter. Categories use 20 rows. | 120 seconds |
+| Public qualifications | First unfiltered page of 20 active qualifications | 300 seconds |
+
+Keys are prefixed with `vmis:read-cache:` and use `APP_ENV`, `NOTIFICATION_NAMESPACE`, and a payload format version. Keep deployment namespaces distinct when sharing Redis. There are 13 fixed data keys and at most one short-lived fill lease per key. The combined payload limit per namespace is 896 KiB, before Redis key and allocator overhead. TTL jitter spreads out expiry. Searches, deeper pages, arbitrary category filters, resource details and downloads, and authenticated or scoped reads use their existing paths. The existing HTTP cache headers and visibility checks still apply.
+
+PostgreSQL stores a separate revision for each public projection. Triggers collect changes to its source tables, including visibility, status, deletes, and related records. They update the revision in the same transaction as the source changes, with write locks deferred until commit. Each Redis hit checks the current PostgreSQL revision. A committed change therefore makes old entries unusable even if Redis was offline during the write. Rolling back a write keeps the prior revision. API and database migrations should use compatible versions through deployment.
+
+Each API worker uses a pool of up to eight connections for the cache. Redis commands have a 60 ms deadline and workers briefly bypass Redis after connectivity or command failures. Workers waiting on another fill can wait up to 150 ms before reading PostgreSQL. This bounds cache wait time and can still allow concurrent PostgreSQL reads during slow fills or Redis outages. Monitor Redis memory, API latency and database load during rollout. Enable DEBUG logging to sample hit, miss and rejected-payload events during investigation. The warning `read_cache_redis_unavailable` identifies periods when the API bypasses Redis. Neither log includes data values or credentials.
+
 ## Configuration and process responsibilities
 
 Vimo stores settings-page credentials encrypted server-side; retain the stable encryption secret separately from database backups and use the same secret on every server instance. Generic endpoints remain operator-configured; see [Vimo setup](../client/features/assistant/README.md). All API workers must share the same private Redis URL, Vimo stream namespace and maximum active-stream limit for consistent shared admission. Redis is required for chat and admission fails closed when unavailable. Use appropriate no-eviction and availability configuration; Redis state loss can briefly weaken admission guarantees until live streams detect lost leases. HTTP connection pool limits are per worker. Size provider quotas, concurrency and PostgreSQL for the deployment, then validate with load tests. Apply migrations only to the confirmed target, and configure provider data-handling terms before enabling chat.
@@ -198,7 +214,7 @@ Actual infrastructure access, domains/proxy, provider/IAM configuration, backups
 
 ## Event document exports
 
-After `uv sync --locked`, install the matching browser runtime for event certificate PDFs with `uv run playwright install chromium`. On Linux deployment images, use `uv run playwright install --with-deps chromium` during image provisioning. Install the browser under the account/cache used by the API process.
+After `uv sync --locked`, install the matching browser runtime for certificate PDFs with `uv run playwright install chromium`. On Linux deployment images, use `uv run playwright install --with-deps chromium` during image provisioning. The API and notification reconciliation worker both need the rendering runtime. Keep the worker and its scheduler running so approved event requests and badge entitlements are processed. Supply the signing key and passphrase to the worker through the deployment secret manager. The production Compose backend image installs Chromium and LibreOffice for both processes.
 
 Event report DOCX exports use the checked-in Y-VIA template. Report PDF exports additionally require LibreOffice on the API host. Set `LIBREOFFICE_PATH` to the `soffice` executable or make `soffice`/`libreoffice` available on PATH. Standard Windows LibreOffice installations are also discovered automatically. A missing converter produces an explicit 503 response; DOCX downloads continue to work. No conversion service is started by migrations or application startup.
 

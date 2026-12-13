@@ -1,6 +1,12 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
@@ -9,6 +15,7 @@ import {
   Download,
   FileText,
   LibraryBig,
+  Globe,
   Play,
   RotateCcw,
   Trash2,
@@ -36,7 +43,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
 import { Choice } from "@/features/locations/components/management-controls"
-import { ApiError } from "@/lib/api/http"
+import { ApiError, isTransientApiError } from "@/lib/api/http"
 import {
   createResource,
   openResourceDownload,
@@ -84,6 +91,39 @@ function formatFileSize(bytes: number) {
   return `${Math.max(1, Math.round(bytes / 1024))} KB`
 }
 
+function ResourceFormHeading({
+  editing,
+  action,
+}: {
+  editing: boolean
+  action?: ReactNode
+}) {
+  return (
+    <>
+      <Button
+        nativeButton={false}
+        render={<Link href="/dashboard/resources" />}
+        variant="outline"
+      >
+        <ArrowLeft className="size-4" /> Back
+      </Button>
+      <div className="mt-6 flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <PageTitle icon={LibraryBig}>
+            {editing ? "Edit resource" : "Add resource"}
+          </PageTitle>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {editing
+              ? "Update the details, materials, and audience for this resource."
+              : "Share a document or video with the people who need it."}
+          </p>
+        </div>
+        {action}
+      </div>
+    </>
+  )
+}
+
 export function ResourceFormPage({ resourceId }: { resourceId?: string }) {
   const editing = Boolean(resourceId)
   const access = usePermissions()
@@ -97,9 +137,10 @@ export function ResourceFormPage({ resourceId }: { resourceId?: string }) {
   const [resourceDate, setResourceDate] = useState(today)
   const [description, setDescription] = useState("")
   const [youtubeUrl, setYoutubeUrl] = useState("")
-  const [materialType, setMaterialType] = useState<"DOCUMENTS" | "VIDEO">(
-    "DOCUMENTS"
-  )
+  const [platformUrl, setPlatformUrl] = useState("")
+  const [materialType, setMaterialType] = useState<
+    "DOCUMENTS" | "VIDEO" | "PLATFORM"
+  >("DOCUMENTS")
   const [dateInputError, setDateInputError] = useState("")
   const [accessAll, setAccessAll] = useState(true)
   const [isPublic, setIsPublic] = useState(false)
@@ -109,8 +150,11 @@ export function ResourceFormPage({ resourceId }: { resourceId?: string }) {
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [confirmLifecycle, setConfirmLifecycle] = useState(false)
   const uploadedFiles = useRef(new Map<File, string>())
+  const activeUpload = useRef<AbortController | null>(null)
 
-  useEffect(() => {
+  useEffect(() => () => activeUpload.current?.abort(), [resourceId])
+
+  useLayoutEffect(() => {
     if (!resource.data || initialized.current === resource.data.id) return
     initialized.current = resource.data.id
     setFiles([])
@@ -127,10 +171,13 @@ export function ResourceFormPage({ resourceId }: { resourceId?: string }) {
         ? `https://www.youtube.com/watch?v=${resource.data.youtube_video_id}`
         : ""
     )
+    setPlatformUrl(resource.data.learning_platform_url ?? "")
     setMaterialType(
-      resource.data.youtube_video_id && !resource.data.attachments.length
-        ? "VIDEO"
-        : "DOCUMENTS"
+      resource.data.learning_platform_url && !resource.data.attachments.length
+        ? "PLATFORM"
+        : resource.data.youtube_video_id && !resource.data.attachments.length
+          ? "VIDEO"
+          : "DOCUMENTS"
     )
     setAccessAll(resource.data.access_all)
     setIsPublic(resource.data.is_public)
@@ -154,6 +201,21 @@ export function ResourceFormPage({ resourceId }: { resourceId?: string }) {
     if (dateInputError) next.date = dateInputError
     if (materialType === "VIDEO" && !youtubeUrl.trim())
       next.youtube = "Enter a YouTube video link."
+    if (materialType === "PLATFORM") {
+      try {
+        const value = platformUrl.trim()
+        const url = new URL(value)
+        if (
+          url.protocol !== "https:" ||
+          url.username ||
+          url.password ||
+          /[\s\\]/.test(value)
+        )
+          throw new Error()
+      } catch {
+        next.platform = "Enter a valid HTTPS learning platform link."
+      }
+    }
     if (!accessAll && roleIds.length === 0)
       next.access = "Select at least one access level."
     setErrors(next)
@@ -161,7 +223,13 @@ export function ResourceFormPage({ resourceId }: { resourceId?: string }) {
   }
 
   const save = useMutation({
-    mutationFn: async (requestedStatus?: "DRAFT" | "ACTIVE") => {
+    mutationFn: async ({
+      requestedStatus,
+      signal,
+    }: {
+      requestedStatus?: "DRAFT" | "ACTIVE"
+      signal: AbortSignal
+    }) => {
       if (!validate()) throw new Error("Please correct the highlighted fields.")
       const input = {
         name: name.trim(),
@@ -169,6 +237,8 @@ export function ResourceFormPage({ resourceId }: { resourceId?: string }) {
         resource_date: resourceDate,
         description,
         youtube_url: materialType === "VIDEO" ? youtubeUrl.trim() : null,
+        learning_platform_url:
+          materialType === "PLATFORM" ? platformUrl.trim() : null,
         access_all: accessAll,
         is_public: isPublic,
         role_ids: accessAll ? [] : roleIds,
@@ -178,24 +248,33 @@ export function ResourceFormPage({ resourceId }: { resourceId?: string }) {
         const key = `${file.name}:${file.size}`
         let fileId = uploadedFiles.current.get(file)
         if (!fileId) {
-          fileId = await uploadResourceFile(file, (value) =>
-            setProgress((current) => ({ ...current, [key]: value }))
+          fileId = await uploadResourceFile(
+            file,
+            (value) => setProgress((current) => ({ ...current, [key]: value })),
+            signal
           )
           uploadedFiles.current.set(file, fileId)
         }
         attachmentFileIds.push(fileId)
       }
       if (!editing)
-        return createResource({
+        return createResource(
+          {
+            ...input,
+            action: requestedStatus ?? "ACTIVE",
+            attachment_file_ids: attachmentFileIds,
+          },
+          signal
+        )
+      return updateResource(
+        resourceId!,
+        {
           ...input,
-          action: requestedStatus ?? "ACTIVE",
+          status: requestedStatus,
           attachment_file_ids: attachmentFileIds,
-        })
-      return updateResource(resourceId!, {
-        ...input,
-        status: requestedStatus,
-        attachment_file_ids: attachmentFileIds,
-      })
+        },
+        signal
+      )
     },
     onSuccess: async (saved) => {
       await queryClient.invalidateQueries({ queryKey: resourceKeys.all })
@@ -207,15 +286,16 @@ export function ResourceFormPage({ resourceId }: { resourceId?: string }) {
             ? "Resource updated."
             : "Resource created."
       )
-      router.push("/dashboard/resources")
     },
     onError: (error) => {
+      if (error.name === "AbortError") return
       const fields: Record<string, string> = {
         name: "name",
         resource_category_id: "category",
         resource_date: "date",
         description: "description",
         youtube_url: "youtube",
+        learning_platform_url: "platform",
         role_ids: "access",
         access_all: "access",
         is_public: "access",
@@ -231,6 +311,10 @@ export function ResourceFormPage({ resourceId }: { resourceId?: string }) {
         }
       setErrors((current) => ({ ...current, ...next }))
       toast.error(error.message)
+    },
+    onSettled: (_data, _error, variables) => {
+      if (activeUpload.current?.signal === variables.signal)
+        activeUpload.current = null
     },
   })
 
@@ -265,18 +349,45 @@ export function ResourceFormPage({ resourceId }: { resourceId?: string }) {
 
   if (options.isPending || (editing && resource.isPending)) {
     return (
-      <main className="mx-auto w-full max-w-[900px] space-y-5 p-5 sm:p-7 lg:p-8">
-        <Skeleton className="h-9 w-32" />
-        <Skeleton className="h-16 w-64" />
-        <Skeleton className="h-[620px] w-full" />
+      <main
+        aria-busy="true"
+        className="mx-auto w-full max-w-[900px] p-5 sm:p-7 lg:p-8"
+      >
+        <ResourceFormHeading editing={editing} />
+        {editing && <Skeleton className="mt-5 h-5 w-16" />}
+        <div className="mt-7 space-y-5">
+          <div className="grid gap-2">
+            <Label>Resource name *</Label>
+            <Skeleton className="h-8 w-full" />
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {["Category *", "Resource date *"].map((label) => (
+              <div key={label} className="grid gap-2">
+                <Label>{label}</Label>
+                <Skeleton className="h-8 w-full" />
+              </div>
+            ))}
+          </div>
+          <div className="grid gap-2">
+            <Label>Description</Label>
+            <Skeleton className="h-32 w-full" />
+          </div>
+        </div>
       </main>
     )
   }
-  if (options.isError || (editing && resource.isError)) {
+  if (
+    (options.isError &&
+      (!options.data || !isTransientApiError(options.error))) ||
+    (editing &&
+      resource.isError &&
+      (!resource.data || !isTransientApiError(resource.error)))
+  ) {
     const error = options.error ?? resource.error
     return (
       <main className="mx-auto w-full max-w-[900px] p-5 sm:p-7 lg:p-8">
-        <div role="alert" className="rounded-lg border bg-card p-5">
+        <ResourceFormHeading editing={editing} />
+        <div role="alert" className="mt-7 rounded-lg border bg-card p-5">
           <p>{error?.message}</p>
           <Button
             variant="outline"
@@ -296,6 +407,18 @@ export function ResourceFormPage({ resourceId }: { resourceId?: string }) {
   const record = resource.data
   const archived = record?.status === "ARCHIVED"
   const busy = save.isPending || lifecycle.isPending
+
+  function submitResource(status?: "DRAFT" | "ACTIVE") {
+    if (busy || archived || activeUpload.current) return
+    const operation = new AbortController()
+    activeUpload.current = operation
+    save.mutate(
+      { requestedStatus: status, signal: operation.signal },
+      {
+        onSuccess: () => router.push("/dashboard/resources"),
+      }
+    )
+  }
   const activeRoles = options.data?.roles ?? []
   const roleOptions = [
     ...activeRoles,
@@ -324,35 +447,20 @@ export function ResourceFormPage({ resourceId }: { resourceId?: string }) {
 
   return (
     <main className="mx-auto w-full max-w-[900px] p-5 sm:p-7 lg:p-8">
-      <Button
-        nativeButton={false}
-        render={<Link href="/dashboard/resources" />}
-        variant="outline"
-      >
-        <ArrowLeft className="size-4" /> Back
-      </Button>
-
-      <div className="mt-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <PageTitle icon={LibraryBig}>
-            {editing ? "Edit resource" : "Add resource"}
-          </PageTitle>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {editing
-              ? "Update the details, materials, and audience for this resource."
-              : "Share a document or video with the people who need it."}
-          </p>
-        </div>
-        {record?.attachments.length ? (
-          <Button
-            variant="outline"
-            disabled={download.isPending}
-            onClick={() => download.mutate(undefined)}
-          >
-            <Download className="size-4" /> Download Resource
-          </Button>
-        ) : null}
-      </div>
+      <ResourceFormHeading
+        editing={editing}
+        action={
+          record?.attachments.length ? (
+            <Button
+              variant="outline"
+              disabled={download.isPending}
+              onClick={() => download.mutate(undefined)}
+            >
+              <Download className="size-4" /> Download Resource
+            </Button>
+          ) : null
+        }
+      />
 
       {record && (
         <div className="mt-5">
@@ -365,7 +473,7 @@ export function ResourceFormPage({ resourceId }: { resourceId?: string }) {
         className="mt-7 space-y-7"
         onSubmit={(event) => {
           event.preventDefault()
-          save.mutate(editing ? undefined : "ACTIVE")
+          submitResource(editing ? undefined : "ACTIVE")
         }}
       >
         {errors.form && (
@@ -494,7 +602,11 @@ export function ResourceFormPage({ resourceId }: { resourceId?: string }) {
             <RadioGroup
               value={materialType}
               onValueChange={(value) => {
-                if (value === "DOCUMENTS" || value === "VIDEO")
+                if (
+                  value === "DOCUMENTS" ||
+                  value === "VIDEO" ||
+                  value === "PLATFORM"
+                )
                   setMaterialType(value)
               }}
               aria-label="Resource format"
@@ -532,11 +644,28 @@ export function ResourceFormPage({ resourceId }: { resourceId?: string }) {
                 />{" "}
                 YouTube video
               </Label>
+              <Label
+                htmlFor="resource-format-platform"
+                className="flex items-center gap-2 has-disabled:opacity-50"
+              >
+                <RadioGroupItem
+                  id="resource-format-platform"
+                  value="PLATFORM"
+                  disabled={
+                    busy || archived || Boolean(record?.attachments.length)
+                  }
+                />
+                <Globe
+                  className="size-4 text-muted-foreground"
+                  aria-hidden="true"
+                />
+                Learning platform
+              </Label>
             </RadioGroup>
             {Boolean(record?.attachments.length) && (
               <p className="text-sm text-muted-foreground">
-                This resource already contains documents. To share a video, add
-                a separate resource.
+                This resource already contains documents. To share a video or
+                learning platform, add a separate resource.
               </p>
             )}
             {Boolean(record?.attachments.length && record.youtube_video_id) && (
@@ -546,7 +675,37 @@ export function ResourceFormPage({ resourceId }: { resourceId?: string }) {
               </p>
             )}
 
-            {materialType === "VIDEO" ? (
+            {materialType === "PLATFORM" ? (
+              <div className="grid gap-2">
+                <Label htmlFor="resource-platform-url">
+                  Learning platform link *
+                </Label>
+                <Input
+                  id="resource-platform-url"
+                  type="url"
+                  inputMode="url"
+                  value={platformUrl}
+                  maxLength={2048}
+                  onChange={(event) => setPlatformUrl(event.target.value)}
+                  placeholder="https://example.com/course"
+                  aria-required="true"
+                  aria-invalid={Boolean(errors.platform)}
+                  aria-describedby={
+                    errors.platform ? "resource-platform-error" : undefined
+                  }
+                  className="bg-card"
+                />
+                {errors.platform && (
+                  <p
+                    id="resource-platform-error"
+                    className="text-sm text-destructive"
+                    role="alert"
+                  >
+                    {errors.platform}
+                  </p>
+                )}
+              </div>
+            ) : materialType === "VIDEO" ? (
               <div className="grid gap-2">
                 <Label htmlFor="resource-youtube-url">
                   YouTube video link *
@@ -799,7 +958,7 @@ export function ResourceFormPage({ resourceId }: { resourceId?: string }) {
                 type="button"
                 variant="outline"
                 disabled={busy}
-                onClick={() => save.mutate("DRAFT")}
+                onClick={() => submitResource("DRAFT")}
               >
                 Save draft
               </Button>
@@ -809,7 +968,7 @@ export function ResourceFormPage({ resourceId }: { resourceId?: string }) {
                 type="button"
                 variant="outline"
                 disabled={busy}
-                onClick={() => save.mutate("ACTIVE")}
+                onClick={() => submitResource("ACTIVE")}
               >
                 Publish resource
               </Button>

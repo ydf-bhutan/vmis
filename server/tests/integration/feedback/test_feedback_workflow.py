@@ -52,18 +52,24 @@ async def test_feedback_submission_publish_analytics_and_export_workflow(
     form_response = await api_client.get("/api/v1/feedback/form")
     assert form_response.status_code == 200
     form = form_response.json()["data"]
+    assert form["has_submitted"] is False
     required_questions = [
         question for question in form["questions"] if question["is_required"]
     ]
-    assert len(required_questions) == 1
-    assert required_questions[0]["metric_key"] == "OVERALL"
-    selected_questions = required_questions + [
-        next(
-            question
-            for question in form["questions"]
-            if question["question_type"] == "TEXT"
-        )
-    ]
+    assert any(question["metric_key"] == "OVERALL" for question in required_questions)
+    overall_question = next(
+        question
+        for question in required_questions
+        if question["metric_key"] == "OVERALL"
+    )
+    assert form["questions"][0] == overall_question
+    assert overall_question["rating_style"] == "FACES"
+    written_question = next(
+        question
+        for question in form["questions"]
+        if question["question_type"] == "TEXT"
+    )
+    selected_questions = required_questions + [written_question]
     answers = [
         {
             "question_id": question["id"],
@@ -85,6 +91,9 @@ async def test_feedback_submission_publish_analytics_and_export_workflow(
     )
     assert submit_response.status_code == 201
     submission_id = submit_response.json()["data"]["id"]
+    assert (await api_client.get("/api/v1/feedback/form")).json()["data"][
+        "has_submitted"
+    ] is True
 
     own_listing = await api_client.get("/api/v1/feedback/submissions/me")
     assert own_listing.status_code == 200
@@ -118,7 +127,9 @@ async def test_feedback_submission_publish_analytics_and_export_workflow(
         other_user.id, frozenset(), frozenset({"USER"}), True
     )
     app.dependency_overrides[get_actor] = lambda: authenticated_user
-    assert (await api_client.get("/api/v1/feedback/form")).status_code == 200
+    other_form = await api_client.get("/api/v1/feedback/form")
+    assert other_form.status_code == 200
+    assert other_form.json()["data"]["has_submitted"] is False
     html_payload = "<script>alert('x')</script> remains plain feedback text"
     other_answers = [
         {
@@ -168,10 +179,11 @@ async def test_feedback_submission_publish_analytics_and_export_workflow(
     assert csv_response.status_code == 200
     exported = csv.DictReader(io.StringIO(csv_response.content.decode("utf-8-sig")))
     row = next(row for row in exported if row["submission_id"] == submission_id)
-    assert row[selected_questions[0]["prompt"]] == "4"
-    assert row[selected_questions[1]["prompt"]] == "Useful feedback about VMIS 2.0!"
+    assert row[overall_question["prompt"]] == "4"
+    assert row[written_question["prompt"]] == "Useful feedback about VMIS 2.0!"
 
     settings = (await api_client.get("/api/v1/admin/feedback/settings")).json()["data"]
+    assert settings["questions"][0]["rating_style"] == "FACES"
     questions = [
         {
             key: value
@@ -200,11 +212,15 @@ async def test_feedback_submission_publish_analytics_and_export_workflow(
             "options": ["Search", "Navigation"],
         },
     ]
+    questions[0]["rating_style"] = None
     saved = await api_client.put(
         "/api/v1/admin/feedback/settings",
         json={"expected_version": settings["editable_version"], "questions": questions},
     )
     assert saved.status_code == 200
+    restyled = saved.json()["data"]["questions"][0]
+    assert restyled["rating_style"] is None
+    assert restyled["question_key"] == overall_question["question_key"]
     draft_version = saved.json()["data"]["editable_version"]
     published = await api_client.post(
         f"/api/v1/admin/feedback/settings/publish?expected_version={draft_version}"
@@ -223,6 +239,7 @@ async def test_feedback_submission_publish_analytics_and_export_workflow(
     assert stale.status_code == 409
     current = await api_client.get("/api/v1/feedback/form")
     assert current.status_code == 200
+    assert current.json()["data"]["has_submitted"] is False
     assert any(
         question["prompt"] == "What should we improve next?"
         for question in current.json()["data"]["questions"]
@@ -235,6 +252,14 @@ async def test_feedback_submission_publish_analytics_and_export_workflow(
     assert checkbox["options"] == ["Search", "Navigation"]
 
     app.dependency_overrides[get_actor] = lambda: admin
+    analytics = (await api_client.get("/api/v1/admin/feedback/analytics")).json()[
+        "data"
+    ]
+    assert any(
+        rating["question_key"] == overall_question["question_key"]
+        and rating["distribution"]["4"] == 2
+        for rating in analytics["ratings"]
+    )
     historical = await api_client.get(
         f"/api/v1/admin/feedback/submissions/{submission_id}"
     )

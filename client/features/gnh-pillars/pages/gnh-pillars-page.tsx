@@ -1,4 +1,6 @@
 "use client"
+import { ListToolbar } from "@/components/list-toolbar"
+import { SearchField } from "@/components/search-field"
 import { StatusBadge } from "@/components/ui/status-badge"
 import { ListEmptyState } from "@/components/empty-state"
 import { PageTitle } from "@/components/page-title"
@@ -9,17 +11,17 @@ import { nextSortDirection, type SortDirection } from "@/lib/table-sort"
 import { useState } from "react"
 import Link from "next/link"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { Heart, Plus, Search } from "lucide-react"
+import { Heart, Plus } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
 
-import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import {
   Table,
+  TableFrame,
   TableBody,
   TableCell,
   TableHead,
@@ -119,21 +121,33 @@ function Content() {
             </p>
           </div>
         </div>
-        <div className="mb-4 flex flex-wrap items-center gap-3">
-          <div className="relative w-full sm:w-[280px]">
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={search}
-              maxLength={255}
-              onChange={(event) => {
-                setSearch(event.target.value)
-                setPage(1)
-              }}
-              placeholder="Search GNH pillars"
-              aria-label="Search GNH pillars"
-              className="bg-card pl-9"
-            />
-          </div>
+        <ListToolbar
+          className="mb-4"
+          actions={
+            <>
+              <CatalogBulkActions />
+              {!showEmptyCreate && access.can("gnh_pillars.create") && (
+                <Button
+                  nativeButton={false}
+                  render={<Link href="/dashboard/gnh-pillars/new" />}
+                  className="gap-2 bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
+                >
+                  <Plus className="size-4" />
+                  Add GNH Pillar
+                </Button>
+              )}
+            </>
+          }
+        >
+          <SearchField
+            label="Search GNH pillars"
+            value={search}
+            maxLength={255}
+            onChange={(next) => {
+              setSearch(next)
+              setPage(1)
+            }}
+          />
           <CatalogStatusFilter
             value={status}
             onChange={(value) => {
@@ -141,20 +155,7 @@ function Content() {
               setPage(1)
             }}
           />
-          <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
-            <CatalogBulkActions />{" "}
-            {!showEmptyCreate && access.can("gnh_pillars.create") && (
-              <Button
-                nativeButton={false}
-                render={<Link href="/dashboard/gnh-pillars/new" />}
-                className="gap-2 bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
-              >
-                <Plus className="size-4" />
-                Add GNH Pillar
-              </Button>
-            )}
-          </div>
-        </div>
+        </ListToolbar>
         {query.isError ? (
           <div role="alert" className="rounded-lg border bg-card p-5">
             <p>{query.error.message || "Could not load GNH pillars."}</p>
@@ -203,95 +204,93 @@ function Content() {
             }
           />
         ) : (
-          <div className="overflow-hidden rounded-lg border border-border bg-card">
-            <div className="overflow-x-auto">
-              <Table className="w-full min-w-[900px] border-collapse text-left text-sm">
-                <TableHeader>
-                  <TableRow>
-                    <SortableTableHead
-                      className="w-[35%] px-3 py-2"
-                      label="GNH Pillar Name"
-                      direction={sortOrder}
-                      onSort={() => {
-                        setSortOrder(nextSortDirection(sortOrder))
-                        setPage(1)
-                      }}
-                      selection={<BulkSelectAll />}
-                    />
-                    <TableHead className="px-3 py-2">GNH Description</TableHead>
-                    <TableHead className="w-36 px-3 py-2">Status</TableHead>
-                    <TableHead className="w-20 px-3 py-2">Action</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {query.data.data.map((pillar) => (
-                    <TableRow key={pillar.id}>
-                      <TableCell className="px-3 py-2 font-medium">
-                        <BulkSelectRow id={pillar.id} name={pillar.name}>
-                          <Link
-                            href={`/dashboard/gnh-pillars/${pillar.id}/edit`}
-                            className="hover:text-primary-text"
-                          >
-                            {pillar.name}
-                          </Link>
-                        </BulkSelectRow>
-                      </TableCell>
-                      <TableCell className="px-3 py-2">
-                        {pillar.description || (
-                          <span className="text-muted-foreground italic">
-                            No description
-                          </span>
-                        )}
-                      </TableCell>
-                      <TableCell className="px-3 py-2">
-                        <div className="flex items-center gap-2">
-                          <Switch
-                            checked={pillar.is_active}
-                            disabled={
-                              !access.can("gnh_pillars.deactivate") ||
-                              statusMutation.isPending
-                            }
-                            onCheckedChange={(active) =>
-                              statusMutation.mutate({ id: pillar.id, active })
-                            }
-                            aria-label={`${pillar.is_active ? "Deactivate" : "Activate"} ${pillar.name}`}
-                          />
-                          <StatusBadge>
-                            {pillar.is_active ? "Active" : "Inactive"}
-                          </StatusBadge>
-                        </div>
-                      </TableCell>
-                      <TableCell className="px-3 py-2">
-                        <CatalogRowActions
-                          name={pillar.name}
-                          singular="GNH pillar"
-                          editHref={`/dashboard/gnh-pillars/${pillar.id}/edit`}
-                          canEdit={access.can("gnh_pillars.update")}
-                          canDelete={access.can("gnh_pillars.delete")}
-                          onDelete={async () => {
-                            await deleteOpportunityCatalogRecord(
-                              "gnh-pillars",
-                              pillar.id
-                            )
-                            await queryClient.invalidateQueries({
-                              queryKey:
-                                opportunityCatalogKeys.all("gnh-pillars"),
-                            })
-                          }}
+          <TableFrame>
+            <Table className="w-full min-w-[900px] border-collapse text-left text-sm">
+              <TableHeader>
+                <TableRow>
+                  <SortableTableHead
+                    className="w-[35%] px-3 py-2"
+                    label="GNH Pillar Name"
+                    direction={sortOrder}
+                    onSort={() => {
+                      setSortOrder(nextSortDirection(sortOrder))
+                      setPage(1)
+                    }}
+                    selection={<BulkSelectAll />}
+                  />
+                  <TableHead className="px-3 py-2">GNH Description</TableHead>
+                  <TableHead className="w-36 px-3 py-2">Status</TableHead>
+                  <TableHead className="w-20 px-3 py-2">Action</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {query.data.data.map((pillar) => (
+                  <TableRow key={pillar.id}>
+                    <TableCell className="px-3 py-2 font-medium">
+                      <BulkSelectRow id={pillar.id} name={pillar.name}>
+                        <Link
+                          href={`/dashboard/gnh-pillars/${pillar.id}/edit`}
+                          className="hover:text-primary-text"
+                        >
+                          {pillar.name}
+                        </Link>
+                      </BulkSelectRow>
+                    </TableCell>
+                    <TableCell className="px-3 py-2">
+                      {pillar.description || (
+                        <span className="text-muted-foreground italic">
+                          No description
+                        </span>
+                      )}
+                    </TableCell>
+                    <TableCell className="px-3 py-2">
+                      <div className="flex items-center gap-2">
+                        <Switch
+                          checked={pillar.is_active}
+                          disabled={
+                            !access.can("gnh_pillars.deactivate") ||
+                            statusMutation.isPending
+                          }
+                          onCheckedChange={(active) =>
+                            statusMutation.mutate({ id: pillar.id, active })
+                          }
+                          aria-label={`${pillar.is_active ? "Deactivate" : "Activate"} ${pillar.name}`}
                         />
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+                        <StatusBadge>
+                          {pillar.is_active ? "Active" : "Inactive"}
+                        </StatusBadge>
+                      </div>
+                    </TableCell>
+                    <TableCell className="px-3 py-2">
+                      <CatalogRowActions
+                        name={pillar.name}
+                        singular="GNH pillar"
+                        editHref={`/dashboard/gnh-pillars/${pillar.id}/edit`}
+                        canEdit={access.can("gnh_pillars.update")}
+                        canDelete={access.can("gnh_pillars.delete")}
+                        onDelete={async () => {
+                          await deleteOpportunityCatalogRecord(
+                            "gnh-pillars",
+                            pillar.id
+                          )
+                          await queryClient.invalidateQueries({
+                            queryKey: opportunityCatalogKeys.all("gnh-pillars"),
+                          })
+                        }}
+                      />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+
             <DataTablePagination
               page={Math.min(page, totalPages)}
               pageSize={query.data.meta.page_size}
               totalItems={query.data.meta.total_items}
               onPageChange={setPage}
             />
-          </div>
+          </TableFrame>
         )}
       </main>
     </CatalogBulkProvider>

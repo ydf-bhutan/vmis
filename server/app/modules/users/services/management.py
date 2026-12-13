@@ -47,6 +47,8 @@ async def require_assignable_role(
 ) -> None:
     if role.code in COORDINATOR_ROLES:
         raise HTTPException(422, "Use coordinator appointments to assign this role")
+    if role.code == "VOLUNTEER":
+        raise HTTPException(422, "Approve a volunteer application to assign this role")
     if role.code == "ADMIN" and not await user_has_active_role(
         session, actor.id, "ADMIN"
     ):
@@ -291,6 +293,10 @@ async def update_user(
     )
     profile.full_name = None
     if role and all(assignment.role_id != role.id for assignment in user.roles):
+        if any(assignment.role.code == "VOLUNTEER" for assignment in user.roles):
+            raise HTTPException(
+                409, "Volunteer role changes are managed through programme workflows"
+            )
         if any(assignment.role.code in COORDINATOR_ROLES for assignment in user.roles):
             raise HTTPException(
                 409, "End the coordinator's appointments before changing their role"

@@ -15,6 +15,7 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarMenuSkeleton,
   SidebarMenuSub,
   SidebarMenuSubButton,
   SidebarMenuSubItem,
@@ -22,6 +23,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar"
 import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
 import {
   Collapsible,
   CollapsibleContent,
@@ -162,14 +164,11 @@ function NavigationSection({
   )
 }
 
-export function AppSidebar() {
-  const pathname = usePathname().replace(/\/+$/, "") || "/"
-  const { groups, primary, accountId } = useNavigation()
-  const { preferences, remember } = useNavigationPreferences(accountId)
+export function AppSidebar({ ready }: { ready: boolean }) {
   const { isMobile, setOpenMobile } = useSidebar()
   return (
     <Sidebar collapsible="icon" className="border-r border-border bg-card">
-      <SidebarHeader className="h-14 justify-center border-b border-border px-3 group-data-[collapsible=icon]:px-2">
+      <SidebarHeader className="h-14 shrink-0 justify-center border-b border-border px-3 group-data-[collapsible=icon]:px-2">
         <div className="flex min-w-0 items-center gap-2">
           <Link
             href="/dashboard"
@@ -203,52 +202,115 @@ export function AppSidebar() {
           )}
         </div>
       </SidebarHeader>
-      <SidebarContent className="gap-0 px-2 py-3">
-        <SidebarGroup className="px-0 py-0">
-          <NavigationSearch />
-        </SidebarGroup>
-        <SidebarGroup className="px-0 pt-3 pb-0">
-          <SidebarMenu className="gap-1">
-            {primary.map((item) => (
-              <SidebarMenuItem key={item.href}>
-                <SidebarMenuButton
-                  render={<Link href={item.href} />}
-                  tooltip={item.label}
-                  onClick={() => setOpenMobile(false)}
-                  isActive={navigationItemActive(pathname, item)}
-                  aria-current={
-                    navigationItemActive(pathname, item) ? "page" : undefined
-                  }
-                  className={`text-[13px] ${activeStyle}`}
-                >
-                  <item.icon />
-                  <span>{item.label}</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            ))}
-          </SidebarMenu>
-        </SidebarGroup>
-        <SidebarGroup className="px-0 py-2">
-          <SidebarGroupLabel className="px-2 text-[10px] tracking-wider uppercase">
-            Workspace
-          </SidebarGroupLabel>
-          <SidebarMenu className="gap-1" aria-label="Workspace navigation">
-            {groups.map((group) => (
-              <NavigationSection
-                key={`${accountId}:${group.id}`}
-                group={group}
-                pathname={pathname}
-                savedOpen={preferences[group.id]}
-                remember={remember}
-              />
-            ))}
-          </SidebarMenu>
-        </SidebarGroup>
+      <SidebarContent className="gap-0 overscroll-contain px-2 py-3">
+        {ready ? <WorkspaceNavigation /> : <WorkspaceNavigationPending />}
       </SidebarContent>
-      <SidebarFooter className="border-t border-border p-2">
-        <NavUser />
+      <SidebarFooter className="shrink-0 border-t border-border p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+        {ready ? (
+          <NavUser />
+        ) : (
+          <div
+            aria-hidden="true"
+            className="flex h-12 items-center gap-2 rounded-md px-2 group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:p-0"
+          >
+            <Skeleton className="size-8 shrink-0 rounded-full" />
+            <div className="grid min-w-0 flex-1 gap-1 group-data-[collapsible=icon]:hidden">
+              <Skeleton className="h-4 w-24 max-w-full" />
+              <Skeleton className="h-3 w-32 max-w-full" />
+            </div>
+            <Skeleton className="h-4 w-3 shrink-0 group-data-[collapsible=icon]:hidden" />
+          </div>
+        )}
       </SidebarFooter>
       <SidebarRail />
     </Sidebar>
+  )
+}
+
+function WorkspaceNavigationPending() {
+  return (
+    <div aria-hidden="true">
+      <SidebarGroup className="px-0 py-0">
+        <SidebarMenuSkeleton
+          showIcon
+          textWidth="38%"
+          className="border border-border bg-background"
+        />
+      </SidebarGroup>
+      <SidebarGroup className="px-0 pt-3 pb-0">
+        <SidebarMenu className="gap-1">
+          {["44%", "53%"].map((width) => (
+            <SidebarMenuItem key={width}>
+              <SidebarMenuSkeleton showIcon textWidth={width} />
+            </SidebarMenuItem>
+          ))}
+        </SidebarMenu>
+      </SidebarGroup>
+      <SidebarGroup className="px-0 py-2">
+        <SidebarGroupLabel className="px-2 text-[10px] tracking-wider uppercase">
+          Workspace
+        </SidebarGroupLabel>
+        <SidebarMenu className="gap-1">
+          {["57%", "43%", "62%", "48%", "54%"].map((width) => (
+            <SidebarMenuItem key={width}>
+              <SidebarMenuSkeleton showIcon textWidth={width} />
+              <Skeleton className="absolute top-3 right-2 size-2 group-data-[collapsible=icon]:hidden" />
+            </SidebarMenuItem>
+          ))}
+        </SidebarMenu>
+      </SidebarGroup>
+    </div>
+  )
+}
+
+function WorkspaceNavigation() {
+  const pathname = usePathname().replace(/\/+$/, "") || "/"
+  const { groups, primary, accountId } = useNavigation()
+  const { preferences, remember } = useNavigationPreferences(accountId)
+  const { setOpenMobile } = useSidebar()
+
+  return (
+    <>
+      <SidebarGroup className="px-0 py-0">
+        <NavigationSearch />
+      </SidebarGroup>
+      <SidebarGroup className="px-0 pt-3 pb-0">
+        <SidebarMenu className="gap-1">
+          {primary.map((item) => (
+            <SidebarMenuItem key={item.href}>
+              <SidebarMenuButton
+                render={<Link href={item.href} />}
+                tooltip={item.label}
+                onClick={() => setOpenMobile(false)}
+                isActive={navigationItemActive(pathname, item)}
+                aria-current={
+                  navigationItemActive(pathname, item) ? "page" : undefined
+                }
+                className={`text-[13px] ${activeStyle}`}
+              >
+                <item.icon />
+                <span>{item.label}</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          ))}
+        </SidebarMenu>
+      </SidebarGroup>
+      <SidebarGroup className="px-0 py-2">
+        <SidebarGroupLabel className="px-2 text-[10px] tracking-wider uppercase">
+          Workspace
+        </SidebarGroupLabel>
+        <SidebarMenu className="gap-1" aria-label="Workspace navigation">
+          {groups.map((group) => (
+            <NavigationSection
+              key={`${accountId}:${group.id}`}
+              group={group}
+              pathname={pathname}
+              savedOpen={preferences[group.id]}
+              remember={remember}
+            />
+          ))}
+        </SidebarMenu>
+      </SidebarGroup>
+    </>
   )
 }

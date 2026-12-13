@@ -12,6 +12,7 @@ from app.modules.service_hours.contributions import (
     duration,
     merge_windows,
 )
+from app.modules.service_hours.directory import directory_hours
 
 
 def test_overlapping_credits_are_counted_once_in_the_combined_total():
@@ -53,3 +54,31 @@ async def test_completed_event_credits_creator_without_a_contribution_record():
         Decimal("2.50"),
         Decimal("2.50"),
     )
+
+
+@pytest.mark.asyncio
+async def test_directory_totals_merge_coordinator_intervals_and_include_verified_volunteer_hours():
+    user_id, event_id = uuid4(), uuid4()
+    start = datetime(2026, 1, 1, 9, tzinfo=UTC)
+    contribution = SimpleNamespace(
+        user_id=user_id,
+        intervals=[
+            {
+                "start": start.isoformat(),
+                "end": (start + timedelta(hours=2)).isoformat(),
+            }
+        ],
+    )
+    session = SimpleNamespace(
+        start_at=start + timedelta(hours=1),
+        end_at=start + timedelta(hours=3),
+        service_hours=Decimal(2),
+    )
+    db = AsyncMock()
+    db.scalars.return_value = [contribution]
+    db.execute.side_effect = [
+        [(user_id, Decimal("4.50"))],
+        [(user_id, event_id, start, session.end_at, Decimal(2), session)],
+    ]
+    result = await directory_hours(db, [user_id, user_id])
+    assert result[user_id] == (Decimal("4.50"), Decimal("3.00"))

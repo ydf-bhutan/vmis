@@ -204,7 +204,7 @@ export function Calendar({
           onBlur={validateDraft}
           aria-invalid={ariaInvalid}
           aria-describedby={ariaDescribedBy}
-          className="min-w-0 flex-1 shrink rounded-r-none bg-card"
+          className="min-w-0 flex-1 shrink rounded-e-none bg-card focus-visible:z-10"
         />
       )}
       <Popover.Root
@@ -238,7 +238,7 @@ export function Calendar({
             "bg-card text-muted-foreground focus-visible:z-10",
             hasTimePicker
               ? "w-full justify-between"
-              : "rounded-l-none border-l-0",
+              : "rounded-s-none border-s-0",
             ariaInvalid && "border-destructive"
           )}
         >
@@ -253,7 +253,7 @@ export function Calendar({
         </Popover.Trigger>
         <Popover.Portal>
           <Popover.Positioner sideOffset={6} className="z-50 outline-none">
-            <Popover.Popup className="w-[312px] rounded-lg border border-border bg-popover p-3 text-popover-foreground shadow-lg outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95">
+            <Popover.Popup className="max-h-(--available-height) w-84 max-w-[min(var(--available-width),calc(100vw-1rem))] overflow-y-auto overscroll-contain rounded-lg border border-border bg-popover p-2 text-popover-foreground shadow-lg outline-none motion-reduce:animate-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95">
               <div className="mb-3 flex items-center justify-between gap-1">
                 <Button
                   type="button"
@@ -291,7 +291,7 @@ export function Calendar({
                   <SelectTrigger
                     aria-label="Select month"
                     size="sm"
-                    className="min-w-[112px] px-2 text-xs"
+                    className="w-28 min-w-0 px-1.5 text-xs"
                   >
                     <SelectValue />
                   </SelectTrigger>
@@ -321,7 +321,7 @@ export function Calendar({
                   <SelectTrigger
                     aria-label="Select year"
                     size="sm"
-                    className="min-w-[82px] px-2 text-xs"
+                    className="w-20 min-w-0 px-1.5 text-xs"
                   >
                     <SelectValue />
                   </SelectTrigger>
@@ -388,7 +388,7 @@ export function Calendar({
                         disabled={isDisabled}
                         onClick={() => selectDate(date)}
                         className={cn(
-                          "mx-auto text-sm hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-30",
+                          "mx-auto max-w-full text-sm hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-30",
                           !isCurrentMonth && "text-muted-foreground/50",
                           isToday &&
                             !isSelected &&

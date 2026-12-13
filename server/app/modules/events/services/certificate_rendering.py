@@ -234,7 +234,7 @@ h1 {{ max-width:100%; margin-top:2%; font-size:4cqw; line-height:1.1; font-weigh
 <p class="intro">{_escape(certificate.intro_text)}</p>
 <p class="volunteer">{_escape(certificate.volunteer_name)}</p>
 <p class="participation">{_escape(participation)}</p>
-<p class="event-name">{_escape(certificate.event_title)}</p>
+<p class="event-name">{_escape(certificate.badge_name or certificate.event_title)}</p>
 {event_line}{number}
 {f'<div class="verification"><img src="{qr_data}" alt="Certificate verification QR code"><span>Verify certificate</span></div>' if qr_data else ""}
 <div class="signatures">{signers}</div>

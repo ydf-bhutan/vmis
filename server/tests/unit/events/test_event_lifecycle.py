@@ -69,12 +69,11 @@ def context(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_disabled_event_certificate_release_returns_not_found(monkeypatch):
+async def test_unissued_event_certificate_returns_not_found(monkeypatch):
     event = SimpleNamespace(
         id=uuid.uuid4(),
         published_at=datetime.now(UTC),
         cancelled_at=None,
-        certificate_release_enabled=False,
     )
     db = AsyncMock()
     db.scalar.return_value = None

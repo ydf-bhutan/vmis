@@ -54,6 +54,12 @@ export class ApiError extends Error {
   }
 }
 
+export function isTransientApiError(error: unknown): boolean {
+  return (
+    error instanceof ApiError && (error.status === 0 || error.status >= 500)
+  )
+}
+
 export function getApiBaseUrl(): string {
   const configuredBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL
   const baseUrl =

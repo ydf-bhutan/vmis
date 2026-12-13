@@ -6,7 +6,6 @@ import {
   Megaphone,
   EllipsisVertical,
   Plus,
-  Search,
   Paperclip,
   ChevronRight,
 } from "lucide-react"
@@ -16,10 +15,11 @@ import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
-import { Input } from "@/components/ui/input"
+import { SearchField } from "@/components/search-field"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   Table,
+  TableFrame,
   TableBody,
   TableCell,
   TableHead,
@@ -76,7 +76,7 @@ export function AnnouncementsPage() {
         </div>
       </div>
       <ListToolbar
-        className="mt-7 mb-4 [&_label]:sr-only"
+        className="mt-7 mb-4"
         actions={
           !showEmptyCreate &&
           access.can("announcements.create") && (
@@ -90,31 +90,25 @@ export function AnnouncementsPage() {
           )
         }
       >
-        <div className="relative w-full sm:max-w-xs">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={search}
-            onChange={(event) => {
-              setSearch(event.target.value)
-              setFilter("page", 1)
-            }}
-            placeholder={
-              manager ? "Search announcements…" : "Search your announcements…"
-            }
-            aria-label="Search announcements"
-            className="bg-card pl-9"
-          />
-        </div>
+        <SearchField
+          label="Search announcements"
+          value={search}
+          onChange={(value) => {
+            setSearch(value)
+            setFilter("page", 1)
+          }}
+        />
         {manager && (
           <>
             <Choice
+              toolbar
               label="Status"
               value={filters.status}
               onChange={(value) =>
                 setFilter("status", value as AnnouncementFilters["status"])
               }
               options={[
-                { value: "ALL", label: "Status" },
+                { value: "ALL", label: "All statuses" },
                 { value: "DRAFT", label: "Draft" },
                 { value: "SCHEDULED", label: "Scheduled" },
                 { value: "PUBLISHED", label: "Published" },
@@ -122,6 +116,7 @@ export function AnnouncementsPage() {
               ]}
             />
             <Choice
+              toolbar
               label="Audience"
               value={filters.audience}
               onChange={(value) =>
@@ -136,6 +131,7 @@ export function AnnouncementsPage() {
           </>
         )}
         <Choice
+          toolbar
           label="Sort by date"
           value={filters.sort_order}
           onChange={(value) => setFilter("sort_order", value as "asc" | "desc")}
@@ -195,73 +191,71 @@ export function AnnouncementsPage() {
           }
         />
       ) : (
-        <div className="overflow-hidden rounded-lg border bg-card">
+        <TableFrame>
           {manager ? (
-            <div className="overflow-x-auto">
-              <Table className="min-w-[760px]">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Announcement</TableHead>
-                    <TableHead>Target Audience</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Publish Date</TableHead>
-                    <TableHead className="w-16">
-                      <span className="sr-only">View</span>
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {query.data.data.map((record) => (
-                    <TableRow key={record.id}>
-                      <TableCell className="font-medium">
-                        <Link
-                          href={`/dashboard/announcements/${record.id}`}
-                          className="hover:text-primary-text"
-                        >
-                          {record.title || "Untitled draft"}
-                        </Link>
-                        {record.edited_at && (
-                          <Badge variant="outline" className="ml-2">
-                            Edited
-                          </Badge>
-                        )}
-                      </TableCell>
-                      <TableCell
-                        className="max-w-xs truncate"
-                        title={record.audience_label ?? undefined}
+            <Table className="min-w-[760px]">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Announcement</TableHead>
+                  <TableHead>Target Audience</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Publish Date</TableHead>
+                  <TableHead className="w-16">
+                    <span className="sr-only">View</span>
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {query.data.data.map((record) => (
+                  <TableRow key={record.id}>
+                    <TableCell className="font-medium">
+                      <Link
+                        href={`/dashboard/announcements/${record.id}`}
+                        className="hover:text-primary-text"
                       >
-                        {record.audience_label ?? "—"}
-                      </TableCell>
-                      <TableCell>
-                        <AnnouncementStatusBadge status={record.status} />
-                      </TableCell>
-                      <TableCell>
-                        {formatAnnouncementDate(
-                          record.publish_at,
-                          record.status === "SCHEDULED"
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        <Button
-                          nativeButton={false}
-                          render={
-                            <Link
-                              href={`/dashboard/announcements/${record.id}`}
-                            />
-                          }
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={`View ${record.title || "untitled draft"}`}
-                          title="View announcement"
-                        >
-                          <EllipsisVertical className="size-4" />
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+                        {record.title || "Untitled draft"}
+                      </Link>
+                      {record.edited_at && (
+                        <Badge variant="outline" className="ml-2">
+                          Edited
+                        </Badge>
+                      )}
+                    </TableCell>
+                    <TableCell
+                      className="max-w-xs truncate"
+                      title={record.audience_label ?? undefined}
+                    >
+                      {record.audience_label ?? "—"}
+                    </TableCell>
+                    <TableCell>
+                      <AnnouncementStatusBadge status={record.status} />
+                    </TableCell>
+                    <TableCell>
+                      {formatAnnouncementDate(
+                        record.publish_at,
+                        record.status === "SCHEDULED"
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <Button
+                        nativeButton={false}
+                        render={
+                          <Link
+                            href={`/dashboard/announcements/${record.id}`}
+                          />
+                        }
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={`View ${record.title || "untitled draft"}`}
+                        title="View announcement"
+                      >
+                        <EllipsisVertical className="size-4" />
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
           ) : (
             <div className="divide-y">
               {query.data.data.map((record) => (
@@ -314,7 +308,7 @@ export function AnnouncementsPage() {
             totalItems={query.data.meta.total_items}
             onPageChange={(page) => setFilter("page", page)}
           />
-        </div>
+        </TableFrame>
       )}
     </main>
   )

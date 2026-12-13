@@ -25,6 +25,7 @@ import {
 import { formatDate } from "@/features/management/lib/workflow"
 import { ReviewRecordLink } from "@/features/management/components/review-record-link"
 import { membershipLabel } from "../api/owner-api"
+import { isTransientApiError } from "@/lib/api/http"
 
 export function MembershipsPage({
   organizationId,
@@ -36,6 +37,7 @@ export function MembershipsPage({
   return (
     <PermissionGate permissions="organizations.memberships.read_scoped">
       <MembershipList
+        key={organizationId}
         organizationId={organizationId}
         organizationName={organizationName}
       />
@@ -51,35 +53,43 @@ function MembershipList({
   organizationName?: string
 }) {
   const access = usePermissions()
-  const [status, setStatus] = useState(organizationId ? "ACTIVE" : "PENDING")
+  const defaultStatus = organizationId ? "ACTIVE" : "PENDING"
+  const defaultOrganization = organizationId
+    ? {
+        id: organizationId,
+        name: organizationName || "Selected Organization / Institution",
+      }
+    : null
+  const [status, setStatus] = useState(defaultStatus)
   const [search, setSearch] = useState("")
   const [organization, setOrganization] = useState<{
     id: string
     name: string
-  } | null>(
-    organizationId
-      ? {
-          id: organizationId,
-          name: organizationName || "Selected Organization / Institution",
-        }
-      : null
-  )
+  } | null>(defaultOrganization)
   const [page, setPage] = useState(1)
   const debounced = useDebouncedSearch(search.trim())
-  const query = useMemberships({
-    status,
-    search: debounced,
-    organization_id: organization?.id,
-    page,
-    page_size: 20,
-  })
+  const searchTerm = search.trim() ? debounced : ""
+  const searchPending = search.trim() !== searchTerm
+  const query = useMemberships(
+    {
+      status,
+      search: searchTerm,
+      organization_id: organization?.id,
+      page,
+      page_size: 20,
+    },
+    !searchPending
+  )
+  const loading = searchPending || query.isPending
+  const refreshError = query.isRefetchError && isTransientApiError(query.error)
+  const organizationChanged = organization?.id !== defaultOrganization?.id
   const hasFilters = Boolean(
-    search.trim() || status !== "PENDING" || organization || page > 1
+    search.trim() || status !== defaultStatus || organizationChanged || page > 1
   )
   function clear() {
     setSearch("")
-    setStatus("PENDING")
-    setOrganization(null)
+    setStatus(defaultStatus)
+    setOrganization(defaultOrganization)
     setPage(1)
   }
   return (
@@ -97,12 +107,13 @@ function MembershipList({
     >
       <FilterBar
         activeCount={
-          [search.trim(), status !== "PENDING", organization].filter(Boolean)
-            .length
+          [search.trim(), status !== defaultStatus, organizationChanged].filter(
+            Boolean
+          ).length
         }
         onClear={clear}
         onRefresh={() => void query.refetch()}
-        refreshing={query.isFetching}
+        refreshing={searchPending || query.isFetching}
         advanced={
           access.can(
             ["organizations.read", "organizations.read_scoped"],
@@ -146,18 +157,23 @@ function MembershipList({
         />
       </FilterBar>
       <QueryState
-        loading={query.isPending}
-        error={query.error}
+        error={loading || refreshError ? null : query.error}
         retry={() => void query.refetch()}
-        empty={!query.data?.data.length}
+        empty={!loading && !query.data?.data.length}
         emptyIcon={UsersRound}
         emptyTitle={
-          hasFilters ? "No matching memberships" : "No requests awaiting review"
+          hasFilters
+            ? "No matching memberships"
+            : organizationId
+              ? "No active memberships"
+              : "No requests awaiting review"
         }
         emptyMessage={
           hasFilters
             ? "Try another search or clear your filters."
-            : "Organization / Institution join requests will appear here for review."
+            : organizationId
+              ? "Active members of this Organization / Institution will appear here."
+              : "Organization / Institution join requests will appear here for review."
         }
         emptyAction={
           hasFilters ? (
@@ -168,6 +184,7 @@ function MembershipList({
         }
       >
         <RecordsTable
+          loading={loading}
           headers={[
             "Applicant",
             "Organization / Institution",
@@ -221,6 +238,11 @@ function MembershipList({
           ))}
         </RecordsTable>
       </QueryState>
+      {refreshError && !loading && (
+        <p role="status" className="mt-2 text-sm text-muted-foreground">
+          Could not refresh memberships. Use Refresh records to try again.
+        </p>
+      )}
     </ManagementPage>
   )
 }

@@ -217,6 +217,7 @@ export async function saveFeedbackSettings(
             position: index + 1,
             text_limit: question.text_limit,
             metric_key: question.metric_key,
+            rating_style: question.rating_style ?? null,
             options: question.options ?? [],
             scale_min: question.scale_min ?? null,
             scale_max: question.scale_max ?? null,

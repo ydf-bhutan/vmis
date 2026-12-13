@@ -8,14 +8,14 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  Clock3,
-  Flag,
-  Mountain,
   Trophy,
-  UsersRound,
 } from "lucide-react"
 import { useState } from "react"
+import { useMutation } from "@tanstack/react-query"
+import { toast } from "sonner"
 import { PageTitle } from "@/components/page-title"
+import { Can } from "@/features/permissions/components/can"
+import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -31,99 +31,20 @@ import { StatusBadge } from "@/components/ui/status-badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { CoordinatorContributions } from "./coordinator-contributions"
 import { useMyServiceHours } from "../hooks"
+import { downloadMyBadgeCertificate, type ServiceHoursOverview } from "../api"
 
-const artworkColorCache = new Map<string, Promise<string | null>>()
+const pageClassName =
+  "mx-auto w-full min-w-0 max-w-[1500px] space-y-6 p-5 sm:p-7 lg:p-8"
 
-function getArtworkColor(source: string) {
-  const cached = artworkColorCache.get(source)
-  if (cached) return cached
-
-  const colorPromise = new Promise<string | null>((resolve) => {
-    const image = new window.Image()
-    image.crossOrigin = "anonymous"
-    image.onload = () => {
-      try {
-        const canvas = document.createElement("canvas")
-        canvas.width = 32
-        canvas.height = 32
-        const context = canvas.getContext("2d", { willReadFrequently: true })
-        if (!context) {
-          resolve(null)
-          return
-        }
-
-        context.drawImage(image, 0, 0, canvas.width, canvas.height)
-        const pixels = context.getImageData(
-          0,
-          0,
-          canvas.width,
-          canvas.height
-        ).data
-        const vividColors = new Map<string, { count: number; rgb: number[] }>()
-        const neutralColors = new Map<
-          string,
-          { count: number; rgb: number[] }
-        >()
-
-        for (let index = 0; index < pixels.length; index += 4) {
-          const red = pixels[index]
-          const green = pixels[index + 1]
-          const blue = pixels[index + 2]
-          const alpha = pixels[index + 3]
-          if (alpha < 128) continue
-
-          const brightness = (red + green + blue) / 3
-          if (brightness > 246 || brightness < 18) continue
-
-          const key = [red, green, blue]
-            .map((channel) => Math.floor(channel / 32))
-            .join("-")
-          const colors =
-            Math.max(red, green, blue) - Math.min(red, green, blue) > 35
-              ? vividColors
-              : neutralColors
-          const bucket = colors.get(key)
-          if (bucket) {
-            bucket.count += alpha
-            bucket.rgb[0] += red * alpha
-            bucket.rgb[1] += green * alpha
-            bucket.rgb[2] += blue * alpha
-          } else {
-            colors.set(key, {
-              count: alpha,
-              rgb: [red * alpha, green * alpha, blue * alpha],
-            })
-          }
-        }
-
-        const colors = vividColors.size > 0 ? vividColors : neutralColors
-        const dominant = [...colors.values()].sort(
-          (first, second) => second.count - first.count
-        )[0]
-        if (!dominant) {
-          resolve(null)
-          return
-        }
-
-        resolve(
-          `#${dominant.rgb
-            .map((channel) =>
-              Math.round(channel / dominant.count)
-                .toString(16)
-                .padStart(2, "0")
-            )
-            .join("")}`
-        )
-      } catch {
-        resolve(null)
-      }
-    }
-    image.onerror = () => resolve(null)
-    image.src = source
-  })
-
-  artworkColorCache.set(source, colorPromise)
-  return colorPromise
+function ServiceProgressTitle() {
+  return (
+    <header className="space-y-1">
+      <PageTitle icon={Trophy}>Service Progress</PageTitle>
+      <p className="text-sm text-muted-foreground">
+        Track your verified hours, reviews, and badges.
+      </p>
+    </header>
+  )
 }
 
 export function ProfileServiceHours({
@@ -131,26 +52,38 @@ export function ProfileServiceHours({
 }: {
   fullPage?: boolean
 }) {
-  const [artworkColors, setArtworkColors] = useState<Record<string, string>>({})
   const [badgeCollectionTab, setBadgeCollectionTab] = useState<
     "all" | "earned" | "up-next"
   >("all")
   const [milestoneWindowStartOverride, setMilestoneWindowStartOverride] =
     useState<number | null>(null)
   const query = useMyServiceHours()
+  const { data: user } = useCurrentUser()
+  const certificateDownload = useMutation({
+    mutationFn: downloadMyBadgeCertificate,
+    onSuccess: (blob) => {
+      const url = URL.createObjectURL(blob)
+      const anchor = document.createElement("a")
+      anchor.href = url
+      anchor.download = "VMIS-badge-certificate.pdf"
+      document.body.append(anchor)
+      anchor.click()
+      anchor.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    },
+    onError: (error) =>
+      toast.error(error.message || "Could not download the certificate."),
+  })
   if (query.isPending)
     return fullPage ? (
-      <main className="mx-auto w-full max-w-none space-y-6 p-5 sm:p-7 lg:p-8">
-        <div className="space-y-2">
-          <PageTitle icon={Trophy}>Volunteer Progress</PageTitle>
-          <Skeleton className="h-5 w-96 max-w-full" />
+      <div className={pageClassName}>
+        <ServiceProgressTitle />
+        <div role="status" className="space-y-6">
+          <span className="sr-only">Loading service progress</span>
+          <Skeleton className="h-24 w-full" />
+          <Skeleton className="h-32 w-full" />
         </div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Skeleton className="h-28" />
-          <Skeleton className="h-28" />
-        </div>
-        <Skeleton className="h-52" />
-      </main>
+      </div>
     ) : (
       <Card>
         <CardContent className="space-y-3 p-6">
@@ -161,17 +94,12 @@ export function ProfileServiceHours({
     )
   if (query.isError)
     return fullPage ? (
-      <main className="mx-auto w-full max-w-none space-y-6 p-5 sm:p-7 lg:p-8">
-        <div className="space-y-2">
-          <PageTitle icon={Trophy}>Volunteer Progress</PageTitle>
-          <p className="text-sm text-muted-foreground">
-            Follow your verified hours, pending attendance reviews, and badges.
-          </p>
-        </div>
+      <div className={pageClassName}>
+        <ServiceProgressTitle />
         <Card>
           <CardContent className="p-6">
-            <p className="text-sm text-muted-foreground">
-              Your volunteer-hour progress could not be loaded.
+            <p role="alert" className="text-sm text-muted-foreground">
+              Your service progress could not be loaded.
             </p>
             <Button
               className="mt-3"
@@ -183,7 +111,7 @@ export function ProfileServiceHours({
             </Button>
           </CardContent>
         </Card>
-      </main>
+      </div>
     ) : (
       <Card>
         <CardContent className="p-6">
@@ -225,67 +153,35 @@ export function ProfileServiceHours({
         is_earned: false,
       })),
     ]
-  ).sort(
-    (first, second) =>
-      first.threshold_hours - second.threshold_hours ||
-      first.display_order - second.display_order
   )
+    .slice()
+    .sort(
+      (first, second) =>
+        first.threshold_hours - second.threshold_hours ||
+        first.display_order - second.display_order
+    )
   const nextMilestone =
     journey.find((item) => item.threshold_hours > verifiedHours) ??
     journey.find((item) => !item.is_earned)
-  const lastEarnedBadge = data.badges[data.badges.length - 1]
   const earnedBadges = journey.filter((step) => step.is_earned)
   const upcomingBadges = journey.filter((step) => !step.is_earned)
   const nextBadge = upcomingBadges[0]
-  const currentMilestoneIndex = journey.findIndex(
-    (step) => step.threshold_hours >= verifiedHours
-  )
-  const currentMilestoneIsExact =
-    currentMilestoneIndex >= 0 &&
-    journey[currentMilestoneIndex].threshold_hours === verifiedHours
-  const milestonePath = [
-    ...journey.map((step, index) => ({
-      type: "milestone" as const,
-      step,
-      order:
-        index +
-        (currentMilestoneIndex >= 0 &&
-        !currentMilestoneIsExact &&
-        index >= currentMilestoneIndex
-          ? 1
-          : 0),
-      isCurrent: currentMilestoneIsExact && index === currentMilestoneIndex,
-    })),
-    ...(!currentMilestoneIsExact
-      ? [
-          {
-            type: "current" as const,
-            order:
-              currentMilestoneIndex >= 0
-                ? currentMilestoneIndex
-                : journey.length,
-          },
-        ]
-      : []),
-  ].sort((first, second) => first.order - second.order)
+  const nextBadgeHours = nextBadge
+    ? `${verifiedHours.toLocaleString()} of ${Number(nextBadge.threshold_hours).toLocaleString()} volunteer hours`
+    : ""
   const milestoneWindowSize = 5
-  const currentPositionIndex = Math.max(
-    0,
-    milestonePath.findIndex((item) => item.type === "current" || item.isCurrent)
-  )
   const lastMilestoneWindowStart = Math.max(
     0,
-    milestonePath.length - milestoneWindowSize
+    journey.length - milestoneWindowSize
   )
-  const defaultMilestoneWindowStart = Math.min(
-    lastMilestoneWindowStart,
-    Math.max(0, currentPositionIndex - Math.floor(milestoneWindowSize / 2))
-  )
+  const defaultMilestoneWindowStart = nextBadge
+    ? Math.max(0, journey.indexOf(nextBadge) - 2)
+    : lastMilestoneWindowStart
   const milestoneWindowStart = Math.min(
     lastMilestoneWindowStart,
-    Math.max(0, milestoneWindowStartOverride ?? defaultMilestoneWindowStart)
+    milestoneWindowStartOverride ?? defaultMilestoneWindowStart
   )
-  const visibleMilestones = milestonePath.slice(
+  const visibleMilestones = journey.slice(
     milestoneWindowStart,
     milestoneWindowStart + milestoneWindowSize
   )
@@ -295,8 +191,6 @@ export function ProfileServiceHours({
       : badgeCollectionTab === "up-next"
         ? upcomingBadges
         : journey
-  const earnedJourneyCount = earnedBadges.length
-  const currentJourneyIndex = journey.findIndex((step) => !step.is_earned)
   const profileBadgePreview = [
     ...earnedBadges.slice(-3),
     ...upcomingBadges.slice(0, 3),
@@ -444,247 +338,117 @@ export function ProfileServiceHours({
     )
   }
 
+  const hasCoordinatorService =
+    Number(data.coordinator_hours) > 0 ||
+    Boolean(
+      user?.role_codes?.some(
+        (role) =>
+          role === "CLUSTER_COORDINATOR" || role === "DZONGKHAG_COORDINATOR"
+      )
+    )
+
   return (
-    <main className="mx-auto w-full max-w-none space-y-6 p-5 sm:p-7 lg:p-8">
-      <div className="space-y-2">
-        <PageTitle icon={Trophy}>Volunteer Progress</PageTitle>
-        <p className="text-sm text-muted-foreground">
-          Track your verified volunteer hours, attendance reviews, milestones,
-          and badges earned through events.
-        </p>
-      </div>
+    <div className={pageClassName}>
+      <ServiceProgressTitle />
+      <ServiceHoursSummary
+        data={data}
+        hasCoordinatorService={hasCoordinatorService}
+      />
 
-      <section
-        aria-labelledby="journey-heading"
-        className="grid overflow-hidden rounded-xl border border-border bg-accent/20 lg:min-h-[340px] lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]"
-      >
-        <div className="flex flex-col justify-center gap-5 p-6 sm:p-8 lg:p-10">
-          <p className="flex items-center gap-2 text-xs font-semibold tracking-[0.14em] text-muted-foreground uppercase">
-            <span
-              aria-hidden="true"
-              className="size-2 rounded-full bg-primary"
-            />
-            {lastEarnedBadge
-              ? `BADGE EARNED - ${lastEarnedBadge.name}`
-              : "YOUR VOLUNTEER JOURNEY"}
-          </p>
-          <div className="space-y-3">
-            <h2
-              id="journey-heading"
-              className="max-w-xl text-2xl leading-tight font-bold tracking-tight sm:text-3xl"
-            >
-              Good things grow when you show up.
+      <section aria-labelledby="next-milestone-heading">
+        <Card>
+          <CardHeader className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <h2 id="next-milestone-heading" className="text-base font-semibold">
+              Next milestone
             </h2>
-            <p className="max-w-lg text-sm leading-6 text-muted-foreground sm:text-base">
-              You’re making a difference, one hour at a time. Your next chapter
-              is closer than you think.
-            </p>
-          </div>
-
-          {nextBadge ? (
-            <div className="max-w-xl space-y-4">
-              <div className="flex items-center gap-3">
-                <div className="grid size-12 shrink-0 place-items-center rounded-2xl border border-border bg-background/90">
-                  {nextBadge.artwork_url ? (
-                    <Image
-                      src={nextBadge.artwork_url}
-                      alt=""
-                      width={36}
-                      height={36}
-                      unoptimized
-                      className="size-9 object-contain"
-                    />
-                  ) : (
-                    <Award aria-hidden="true" className="size-6 text-primary" />
-                  )}
-                </div>
-                <p className="text-sm font-medium text-muted-foreground">
-                  Your next little win: <strong>{nextBadge.name}</strong>
-                </p>
-              </div>
-              <p className="text-sm leading-6 text-muted-foreground">
-                {nextBadge.remaining_hours > 0 ? (
-                  <>
-                    You’re {Number(nextBadge.remaining_hours).toLocaleString()}{" "}
-                    volunteer hours away from your{" "}
-                    <strong>{nextBadge.name}</strong> badge.
-                  </>
-                ) : nextBadge.award_method === "MANUAL" ? (
-                  <>
-                    You’ve reached the <strong>{nextBadge.name}</strong>{" "}
-                    milestone. It is ready for programme review.
-                  </>
-                ) : (
-                  <>
-                    Your <strong>{nextBadge.name}</strong> badge is being
-                    processed.
-                  </>
-                )}
-              </p>
+            <Can permission="activities.read">
+              <Button
+                size="sm"
+                role="link"
+                nativeButton={false}
+                render={<Link href="/dashboard/volunteer-events" />}
+              >
+                Find an activity
+                <ArrowRight aria-hidden="true" data-icon="inline-end" />
+              </Button>
+            </Can>
+          </CardHeader>
+          <CardContent>
+            {nextBadge ? (
               <div className="space-y-2">
-                <div className="flex items-center justify-between gap-3 text-sm">
-                  <span>Volunteer hours</span>
-                  <span className="font-semibold">
-                    {verifiedHours.toLocaleString()} /{" "}
-                    {Number(nextBadge.threshold_hours).toLocaleString()}
-                  </span>
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                  <div className="flex min-w-0 items-center gap-2">
+                    {nextBadge.artwork_url && (
+                      <BadgeArtwork source={nextBadge.artwork_url} />
+                    )}
+                    <p
+                      id="next-badge-name"
+                      className="font-medium wrap-anywhere"
+                    >
+                      {nextBadge.name}
+                    </p>
+                  </div>
+                  <p className="text-muted-foreground tabular-nums">
+                    {nextBadgeHours}
+                  </p>
                 </div>
                 <Progress
                   value={nextBadge.progress_percent}
-                  aria-label={nextBadge.name + " badge progress"}
-                  className="[&_[data-slot=progress-indicator]]:bg-primary [&_[data-slot=progress-track]]:bg-muted"
+                  aria-labelledby="next-badge-name"
+                  getAriaValueText={() => nextBadgeHours}
+                  className="[&_[data-slot=progress-indicator]]:bg-primary-button"
                 />
+                {Number(nextBadge.remaining_hours) === 0 && (
+                  <p className="text-muted-foreground">
+                    {nextBadge.award_method === "MANUAL"
+                      ? "Threshold reached. Ready for badge review."
+                      : "Threshold reached. Badge award pending."}
+                  </p>
+                )}
               </div>
-              <Button
-                nativeButton={false}
-                render={<Link href="/dashboard/volunteer-events" />}
-                className="w-full gap-2 sm:w-fit"
-              >
-                Find my next activity
-                <ArrowRight aria-hidden="true" className="size-4" />
-              </Button>
-            </div>
-          ) : (
-            <div className="max-w-xl space-y-4">
-              <p className="text-sm leading-6 text-muted-foreground">
+            ) : (
+              <p className="text-muted-foreground">
                 {journey.length > 0
-                  ? `${verifiedHours.toLocaleString()} verified volunteer hours are moving you along your personal milestone path.`
-                  : `${verifiedHours.toLocaleString()} verified volunteer hours so far. Badge milestones will appear here when configured.`}
+                  ? "You’ve earned all current milestone badges."
+                  : "No volunteer-hour milestones are currently configured."}
               </p>
-              <Button
-                nativeButton={false}
-                render={<Link href="/dashboard/volunteer-events" />}
-                className="w-full gap-2 sm:w-fit"
-              >
-                Find my next activity
-                <ArrowRight aria-hidden="true" className="size-4" />
-              </Button>
-            </div>
-          )}
-        </div>
-
-        <div className="relative min-h-56 sm:min-h-72 lg:min-h-full">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute top-5 left-5 z-10 text-muted-foreground sm:top-7 sm:left-8"
-          >
-            <p className="font-serif text-[0.9375rem] leading-tight text-primary-text italic sm:text-[1.125rem]">
-              small steps,
-              <br />
-              beautiful things.
-            </p>
-            <svg
-              viewBox="0 0 130 55"
-              className="mt-1 ml-8 h-10 w-28 text-primary-text sm:ml-12 sm:h-12 sm:w-32"
-              fill="none"
-            >
-              <path
-                d="M7 4c7 23 19 33 43 34 21 1 42-5 65-15m0 0-18-2m18 2-12 14"
-                stroke="currentColor"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth="1.6"
-              />
-            </svg>
-          </div>
-          <Image
-            src="/images/volunteer-progress-journey.svg"
-            alt=""
-            aria-hidden="true"
-            fill
-            priority
-            sizes="(min-width: 1024px) 50vw, 100vw"
-            unoptimized
-            className="object-contain object-bottom lg:object-right-bottom"
-          />
-          <div className="absolute right-4 bottom-4 rounded-xl border border-border bg-background/90 px-4 py-2 text-xs font-medium sm:right-8 sm:bottom-6">
-            Your story is still unfolding
-          </div>
-        </div>
-      </section>
-
-      <section
-        aria-label="Volunteer hours"
-        className="grid gap-4 sm:grid-cols-2"
-      >
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base font-medium text-muted-foreground">
-              Verified volunteer hours
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-[2.025rem] leading-10 font-semibold tracking-tight">
-              {Number(data.verified_hours).toLocaleString()}
-            </p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Counted toward your badges and milestones
-            </p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="flex items-center gap-2 text-base font-medium text-muted-foreground">
-              <Clock3 className="size-4" />
-              Awaiting coordinator review
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-[2.025rem] leading-10 font-semibold tracking-tight">
-              {Number(data.pending_hours).toLocaleString()}
-              <span className="ml-2 text-base font-normal">hours</span>
-            </p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Added to your verified total after attendance is confirmed.
-            </p>
+            )}
           </CardContent>
         </Card>
       </section>
 
-      <CoordinatorHourTotals
-        coordinator={data.coordinator_hours}
-        combined={data.combined_hours ?? data.verified_hours}
-      />
-      <CoordinatorContributions />
+      <CoordinatorContributions hideWhenEmpty={!hasCoordinatorService} />
 
-      <section
-        aria-label="Volunteer milestones"
-        className="grid min-w-0 grid-cols-1"
-      >
-        <div className="min-w-0 rounded-xl border bg-card p-5 sm:p-6">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <h2 className="text-lg font-semibold">Your milestones</h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                See the hour targets you have reached and what comes next.
-              </p>
-            </div>
-            {milestonePath.length > milestoneWindowSize && (
+      <section aria-labelledby="milestones-heading">
+        <Card>
+          <CardHeader className="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="milestones-heading" className="text-base font-semibold">
+              Volunteer milestones
+            </h2>
+            {journey.length > milestoneWindowSize && (
               <div className="flex flex-wrap items-center gap-2">
-                <span className="mr-1 text-sm text-muted-foreground">
+                <span
+                  className="text-muted-foreground tabular-nums"
+                  aria-live="polite"
+                >
                   {milestoneWindowStart + 1}–
-                  {Math.min(
-                    milestoneWindowStart + milestoneWindowSize,
-                    milestonePath.length
-                  )}{" "}
-                  of {milestonePath.length}
+                  {milestoneWindowStart + visibleMilestones.length} of{" "}
+                  {journey.length}
                 </span>
                 <Button
-                  type="button"
                   variant="outline"
                   size="sm"
                   disabled={milestoneWindowStart === 0}
                   onClick={() =>
                     setMilestoneWindowStartOverride(
-                      Math.max(0, milestoneWindowStart - 3)
+                      Math.max(0, milestoneWindowStart - milestoneWindowSize)
                     )
                   }
                 >
-                  <ChevronLeft aria-hidden="true" className="size-4" />
+                  <ChevronLeft aria-hidden="true" data-icon="inline-start" />
                   Previous
                 </Button>
                 <Button
-                  type="button"
                   variant="outline"
                   size="sm"
                   disabled={milestoneWindowStart >= lastMilestoneWindowStart}
@@ -692,303 +456,165 @@ export function ProfileServiceHours({
                     setMilestoneWindowStartOverride(
                       Math.min(
                         lastMilestoneWindowStart,
-                        milestoneWindowStart + 3
+                        milestoneWindowStart + milestoneWindowSize
                       )
                     )
                   }
                 >
                   Next
-                  <ChevronRight aria-hidden="true" className="size-4" />
+                  <ChevronRight aria-hidden="true" data-icon="inline-end" />
                 </Button>
               </div>
             )}
-          </div>
-          <ol className="relative mt-6 grid grid-cols-1 gap-5 before:absolute before:top-3 before:bottom-3 before:left-3 before:w-px before:bg-border before:content-[''] lg:grid-cols-5 lg:gap-3 lg:before:top-3 lg:before:right-[10%] lg:before:bottom-auto lg:before:left-[10%] lg:before:h-px lg:before:w-auto">
-            {visibleMilestones.map((item) => {
-              const isCurrent = item.type === "current" || item.isCurrent
-              const isReached =
-                item.type === "milestone" &&
-                item.step.threshold_hours <= verifiedHours
-              const isNext =
-                item.type === "milestone" &&
-                !isReached &&
-                item.step.id === nextMilestone?.id
-
-              return (
-                <li
-                  key={
-                    item.type === "current" ? "current-position" : item.step.id
-                  }
-                  className="relative z-10 flex items-start gap-3 lg:flex-col lg:items-center lg:text-center"
-                >
-                  <span
-                    className={`grid size-6 shrink-0 place-items-center rounded-full border ${
-                      isCurrent
-                        ? "-ml-0.5 size-7 border-2 border-primary bg-background text-primary ring-4 ring-accent"
-                        : isReached
-                          ? "border-primary bg-primary text-primary-foreground"
-                          : "border-border bg-background text-muted-foreground"
-                    }`}
+          </CardHeader>
+          <CardContent>
+            {journey.length ? (
+              <ol className="divide-y">
+                {visibleMilestones.map((step) => (
+                  <li
+                    key={step.id}
+                    className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2 first:pt-0 last:pb-0"
                   >
-                    {isCurrent ? (
-                      <UsersRound aria-hidden="true" className="size-3.5" />
-                    ) : isReached ? (
-                      <Check aria-hidden="true" className="size-3.5" />
-                    ) : (
-                      <Flag aria-hidden="true" className="size-3" />
-                    )}
-                  </span>
-                  <div className="min-w-0 flex-1 pb-1 lg:w-full lg:flex-none lg:pb-0">
-                    {item.type === "current" ? (
-                      <>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="font-semibold">
-                            {verifiedHours.toLocaleString()} hours
-                          </p>
-                          <Badge variant="outline">You are here</Badge>
-                        </div>
-                        <p className="mt-1 text-sm text-muted-foreground">
-                          Your current verified hours
-                        </p>
-                      </>
-                    ) : (
-                      <>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="font-semibold">
-                            {Number(item.step.threshold_hours).toLocaleString()}{" "}
-                            hours
-                          </p>
-                          {item.isCurrent ? (
-                            <Badge variant="outline">You are here</Badge>
-                          ) : isNext ? (
-                            <Badge variant="secondary">Up next</Badge>
-                          ) : null}
-                        </div>
-                        <p className="mt-1 text-sm text-muted-foreground">
-                          {item.step.name}
-                        </p>
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          {isReached
-                            ? "Reached"
-                            : `${Number(item.step.threshold_hours - verifiedHours).toLocaleString()} hours to go`}
-                        </p>
-                      </>
-                    )}
-                  </div>
-                </li>
-              )
-            })}
-          </ol>
-        </div>
+                    <div className="min-w-0">
+                      <p className="font-medium wrap-anywhere">{step.name}</p>
+                      <p className="text-muted-foreground tabular-nums">
+                        {Number(step.threshold_hours).toLocaleString()}{" "}
+                        volunteer hours
+                      </p>
+                    </div>
+                    <StatusBadge>
+                      {step.is_earned
+                        ? "Earned"
+                        : Number(step.remaining_hours) === 0
+                          ? "Reached"
+                          : step.id === nextBadge?.id
+                            ? "Up next"
+                            : "Upcoming"}
+                    </StatusBadge>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p className="text-muted-foreground">No milestones to show.</p>
+            )}
+          </CardContent>
+        </Card>
       </section>
 
       <section
         aria-labelledby="badge-collection-heading"
-        className="min-w-0 space-y-5"
+        className="min-w-0 space-y-3"
       >
-        <div className="min-w-0 space-y-5">
-          <div>
-            <div className="mt-2 flex flex-wrap items-center gap-3">
-              <h2
-                id="badge-collection-heading"
-                className="text-[1.2rem] font-bold tracking-tight sm:text-2xl"
-              >
-                Your badge collection
-              </h2>
-              <Badge className="border border-border bg-secondary text-secondary-foreground">
-                {earnedJourneyCount}/{journey.length}
-              </Badge>
-            </div>
-            <p className="mt-2 text-sm text-muted-foreground">
-              Each one tells a story of the difference you make.
-            </p>
-          </div>
-
-          <Tabs
-            value={badgeCollectionTab}
-            onValueChange={(value) =>
-              setBadgeCollectionTab(value as typeof badgeCollectionTab)
-            }
-            className="w-full"
-          >
-            <TabsList aria-label="Badge collection filters">
-              <TabsTrigger value="all">
-                All badges <Badge variant="secondary">{journey.length}</Badge>
-              </TabsTrigger>
-              <TabsTrigger value="earned">
-                Earned <Badge variant="secondary">{earnedBadges.length}</Badge>
-              </TabsTrigger>
-              <TabsTrigger value="up-next">
-                Up next{" "}
-                <Badge variant="secondary">{upcomingBadges.length}</Badge>
-              </TabsTrigger>
-            </TabsList>
-
-            <TabsContent value={badgeCollectionTab} className="mt-5">
-              {visibleBadges.length > 0 ? (
-                <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
-                  {visibleBadges.map((step) => {
-                    const isCurrent =
-                      !step.is_earned &&
-                      currentJourneyIndex ===
-                        journey.findIndex((item) => item.id === step.id)
-                    const Icon = step.is_earned
-                      ? Check
-                      : isCurrent
-                        ? UsersRound
-                        : step.id === journey[journey.length - 1]?.id
-                          ? Mountain
-                          : Flag
-                    const badgeColor = step.artwork_url
-                      ? artworkColors[step.id]
-                      : undefined
-                    const frameColor = badgeColor
-                      ? `color-mix(in srgb, ${badgeColor} ${step.is_earned ? "82%" : isCurrent ? "62%" : "28%"}, #ffffff)`
-                      : step.is_earned || isCurrent
-                        ? "var(--primary)"
-                        : "#a3a3a3"
-
-                    return (
-                      <li
-                        key={step.id}
-                        className={`relative flex min-w-0 flex-col items-center rounded-xl border p-5 text-center transition-colors ${
-                          isCurrent
-                            ? "border-primary/25 bg-accent/40"
-                            : "border-border bg-card"
-                        }`}
-                      >
-                        {!step.is_earned && (
-                          <Badge
-                            variant={isCurrent ? "outline" : "secondary"}
-                            className="absolute top-3 right-3 text-[10px] uppercase"
-                          >
-                            {isCurrent ? "Up next" : "Locked"}
-                          </Badge>
-                        )}
-                        <div className="relative mt-5 grid size-28 place-items-center">
-                          <svg
-                            aria-hidden="true"
-                            viewBox="0 0 100 112"
-                            className="absolute inset-0 size-full"
-                          >
-                            <polygon
-                              points="50,3 95,29 95,81 50,109 5,81 5,29"
-                              fill={step.is_earned ? "#fffaf3" : "#fafafa"}
-                              stroke={frameColor}
-                              strokeWidth="1.5"
-                            />
-                            <polygon
-                              points="50,13 85,34 85,76 50,98 15,76 15,34"
-                              fill={
-                                badgeColor
-                                  ? `color-mix(in srgb, ${badgeColor} ${step.is_earned ? "16%" : "8%"}, #ffffff)`
-                                  : step.is_earned
-                                    ? "#fff0dd"
-                                    : "#f1f1f1"
-                              }
-                              stroke={frameColor}
-                              strokeWidth="1"
-                            />
-                          </svg>
-                          {step.artwork_url ? (
-                            <Image
-                              src={step.artwork_url}
-                              alt=""
-                              width={68}
-                              height={68}
-                              unoptimized
-                              onLoad={() => {
-                                void getArtworkColor(step.artwork_url!).then(
-                                  (color) => {
-                                    if (color) {
-                                      setArtworkColors((current) => ({
-                                        ...current,
-                                        [step.id]: color,
-                                      }))
-                                    }
-                                  }
-                                )
-                              }}
-                              className={`relative z-10 size-16 object-contain ${
-                                step.is_earned || isCurrent
-                                  ? ""
-                                  : "opacity-55 grayscale"
-                              }`}
-                            />
-                          ) : (
-                            <Icon
-                              aria-hidden="true"
-                              className={`relative z-10 size-8 ${
-                                step.is_earned || isCurrent
-                                  ? "text-foreground"
-                                  : "text-muted-foreground"
-                              }`}
-                            />
-                          )}
-                          <span
-                            aria-hidden="true"
-                            className="absolute bottom-1 z-20 size-2 rotate-45 border border-white bg-primary"
-                          />
-                        </div>
-                        <h3 className="mt-3 font-semibold">{step.name}</h3>
-                        <p className="mt-1 min-h-10 text-sm text-muted-foreground">
-                          {step.description ||
-                            `${Number(step.threshold_hours).toLocaleString()} volunteer hours`}
+        <h2 id="badge-collection-heading" className="text-base font-semibold">
+          Badge collection
+        </h2>
+        <Tabs
+          value={badgeCollectionTab}
+          onValueChange={(value) =>
+            setBadgeCollectionTab(value as typeof badgeCollectionTab)
+          }
+        >
+          <TabsList aria-label="Badge collection filters">
+            <TabsTrigger value="all">All badges</TabsTrigger>
+            <TabsTrigger value="earned">Earned</TabsTrigger>
+            <TabsTrigger value="up-next">Upcoming</TabsTrigger>
+          </TabsList>
+          <TabsContent value={badgeCollectionTab} className="mt-2">
+            {visibleBadges.length > 0 ? (
+              <ul className="divide-y rounded-xl border bg-card px-4">
+                {visibleBadges.map((step) => (
+                  <li
+                    key={step.id}
+                    className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3"
+                  >
+                    <BadgeArtwork source={step.artwork_url} />
+                    <div className="min-w-0 flex-1 basis-32">
+                      <h3 className="font-medium wrap-anywhere">{step.name}</h3>
+                      {step.description && (
+                        <p className="wrap-anywhere text-muted-foreground">
+                          {step.description}
                         </p>
-                        {step.is_earned ? (
-                          <span className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-emerald-700">
-                            <Check aria-hidden="true" className="size-4" />
-                            Earned
-                          </span>
-                        ) : isCurrent && step.remaining_hours === 0 ? (
-                          <span className="mt-3 text-sm font-medium text-secondary-foreground">
-                            {step.award_method === "MANUAL"
-                              ? "Ready for review"
-                              : "Award processing"}
-                          </span>
-                        ) : (
-                          <span className="mt-3 text-sm text-muted-foreground">
-                            {isCurrent
-                              ? `${Number(step.remaining_hours).toLocaleString()} hours to go`
-                              : "Keep going"}
-                          </span>
-                        )}
-                      </li>
-                    )
-                  })}
-                </ul>
-              ) : (
-                <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
-                  {badgeCollectionTab === "earned"
-                    ? "Your earned badges will appear here."
-                    : badgeCollectionTab === "up-next"
-                      ? "You’ve earned every active badge. Keep volunteering for the next milestone."
-                      : "Badge milestones will appear here when configured for volunteer hours."}
-                </p>
-              )}
-            </TabsContent>
-          </Tabs>
-        </div>
+                      )}
+                    </div>
+                    <StatusBadge>
+                      {step.is_earned
+                        ? "Earned"
+                        : Number(step.remaining_hours) === 0
+                          ? step.award_method === "MANUAL"
+                            ? "Ready for review"
+                            : "Award pending"
+                          : `${Number(step.remaining_hours).toLocaleString()} h remaining`}
+                    </StatusBadge>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="rounded-xl border bg-card p-4 text-muted-foreground">
+                {badgeCollectionTab === "earned"
+                  ? "No earned badges yet."
+                  : badgeCollectionTab === "up-next"
+                    ? "No upcoming badges."
+                    : "No badges to show."}
+              </p>
+            )}
+          </TabsContent>
+        </Tabs>
       </section>
 
+      {data.badges.some((badge) => badge.certificate_status) && (
+        <Card>
+          <CardHeader>
+            <h2 className="text-base font-semibold">Badge certificates</h2>
+          </CardHeader>
+          <CardContent>
+            <ul className="divide-y">
+              {data.badges
+                .filter((badge) => badge.certificate_status)
+                .map((badge) => (
+                  <li
+                    key={badge.id}
+                    className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                  >
+                    <span className="min-w-0 font-medium wrap-anywhere">
+                      {badge.certificate_badge_name ?? badge.name}
+                    </span>
+                    {badge.certificate_status === "ISSUED" ? (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        aria-label={`Download certificate for ${badge.certificate_badge_name ?? badge.name}`}
+                        disabled={certificateDownload.isPending}
+                        onClick={() => certificateDownload.mutate(badge.id)}
+                      >
+                        {certificateDownload.isPending &&
+                        certificateDownload.variables === badge.id
+                          ? "Downloading…"
+                          : "Download certificate"}
+                      </Button>
+                    ) : (
+                      <StatusBadge>Issuing</StatusBadge>
+                    )}
+                  </li>
+                ))}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
       <section className="space-y-3" aria-labelledby="activity-heading">
-        <div>
-          <h2 id="activity-heading" className="text-lg font-semibold">
-            Recent activity
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            See hours confirmed for your event participation.
-          </p>
-        </div>
+        <h2 id="activity-heading" className="text-base font-semibold">
+          Volunteer activity history
+        </h2>
         {data.entries.length > 0 ? (
-          <ul className="divide-y rounded-xl border px-4">
+          <ul className="divide-y rounded-xl border bg-card px-4 text-sm">
             {data.entries.map((entry) => (
               <li
                 key={`${entry.event_id}-${entry.status}`}
                 className="flex flex-wrap items-center justify-between gap-3 py-4"
               >
                 <div className="min-w-0">
-                  <p className="font-medium">{entry.event_title}</p>
+                  <p className="font-medium wrap-anywhere">
+                    {entry.event_title}
+                  </p>
                   <p className="text-sm text-muted-foreground">
                     {entry.source === "EVENT_CREDIT"
                       ? "Event volunteer-hour credit"
@@ -997,7 +623,7 @@ export function ProfileServiceHours({
                         : "Check-in and check-out"}
                   </p>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-3">
                   <StatusBadge>
                     {entry.status === "VERIFIED"
                       ? "Verified"
@@ -1005,7 +631,7 @@ export function ProfileServiceHours({
                         ? "In review"
                         : "Needs follow-up"}
                   </StatusBadge>
-                  <span className="min-w-20 text-right font-medium">
+                  <span className="font-medium tabular-nums">
                     {Number(entry.hours).toLocaleString()} h
                   </span>
                 </div>
@@ -1019,36 +645,90 @@ export function ProfileServiceHours({
           </p>
         )}
       </section>
-    </main>
+    </div>
   )
 }
 
-function CoordinatorHourTotals({
-  coordinator,
-  combined,
+function ServiceHoursSummary({
+  data,
+  hasCoordinatorService,
 }: {
-  coordinator?: number
-  combined: number
+  data: ServiceHoursOverview
+  hasCoordinatorService: boolean
 }) {
-  if (coordinator === undefined) return null
+  const hasCoordinatorHours =
+    hasCoordinatorService &&
+    data.coordinator_hours != null &&
+    data.combined_hours != null
+
   return (
-    <dl className="grid gap-4 rounded-lg bg-muted/50 p-4 sm:grid-cols-2">
-      <div>
-        <dt className="text-sm text-muted-foreground">
-          Verified coordinator hours
-        </dt>
-        <dd className="text-xl font-semibold">
-          {Number(coordinator).toLocaleString()}
-        </dd>
-      </div>
-      <div>
-        <dt className="text-sm text-muted-foreground">
-          Combined verified hours
-        </dt>
-        <dd className="text-xl font-semibold">
-          {Number(combined).toLocaleString()}
-        </dd>
-      </div>
-    </dl>
+    <section aria-label="Service hours summary">
+      <Card>
+        <CardContent>
+          <dl className="grid grid-cols-2 gap-x-4 sm:gap-x-6">
+            <div className="row-span-2 grid min-w-0 grid-rows-subgrid">
+              <dt className="font-medium text-muted-foreground">
+                {hasCoordinatorHours
+                  ? "Combined verified hours"
+                  : "Verified volunteer hours"}
+              </dt>
+              <dd className="mt-1 text-2xl font-semibold tabular-nums">
+                {Number(
+                  hasCoordinatorHours
+                    ? data.combined_hours
+                    : data.verified_hours
+                ).toLocaleString()}
+              </dd>
+            </div>
+            <div className="row-span-2 grid min-w-0 grid-rows-subgrid">
+              <dt className="font-medium text-muted-foreground">
+                Volunteer hours awaiting review
+              </dt>
+              <dd className="mt-1 text-2xl font-semibold tabular-nums">
+                {Number(data.pending_hours).toLocaleString()}
+              </dd>
+            </div>
+          </dl>
+          {hasCoordinatorHours && (
+            <dl className="mt-3 grid grid-cols-2 gap-x-4 border-t pt-3 sm:gap-x-6">
+              <div className="min-w-0">
+                <dt className="text-muted-foreground">
+                  Verified volunteer hours
+                </dt>
+                <dd className="font-medium tabular-nums">
+                  {Number(data.verified_hours).toLocaleString()}
+                </dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-muted-foreground">
+                  Verified coordinator hours
+                </dt>
+                <dd className="font-medium tabular-nums">
+                  {Number(data.coordinator_hours).toLocaleString()}
+                </dd>
+              </div>
+            </dl>
+          )}
+        </CardContent>
+      </Card>
+    </section>
+  )
+}
+
+function BadgeArtwork({ source }: { source: string | null }) {
+  return source ? (
+    <Image
+      src={source}
+      alt=""
+      width={32}
+      height={32}
+      unoptimized
+      className="size-8 shrink-0 object-contain"
+    />
+  ) : (
+    <Award
+      aria-hidden="true"
+      className="size-5 shrink-0 text-muted-foreground"
+    />
   )
 }

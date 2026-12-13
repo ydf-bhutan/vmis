@@ -6,7 +6,8 @@ export type CertificateVerification = {
   certificate_id: string
   certificate_number: string
   volunteer_name: string
-  event_title: string
+  event_title: string | null
+  badge_name?: string | null
   volunteer_hours: number | string
   issued_at: string
   status: "VALID" | "REVOKED" | "INVALID"

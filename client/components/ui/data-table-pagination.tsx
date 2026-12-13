@@ -54,8 +54,8 @@ export function DataTablePagination({
   return (
     <div className="flex flex-col gap-3 border-t border-border bg-card px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
       <p className="text-muted-foreground">Page {currentPage}</p>
-      <div className="flex items-center justify-between gap-3 sm:justify-end">
-        <div className="flex items-center gap-1">
+      <div className="flex min-w-0 items-center justify-between gap-3 sm:justify-end">
+        <div className="flex flex-wrap items-center gap-1">
           {buttons.map((button) => (
             <Button
               key={button.label}

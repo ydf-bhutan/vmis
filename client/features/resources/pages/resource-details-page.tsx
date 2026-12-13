@@ -164,6 +164,27 @@ export function ResourceDetailsPage({ resourceId }: { resourceId: string }) {
         </section>
       )}
 
+      {record.learning_platform_url && (
+        <section aria-label="Learning platform" className="space-y-3">
+          <h2 className="font-semibold">Learning platform</h2>
+          <Button
+            nativeButton={false}
+            role="link"
+            render={
+              <a
+                href={record.learning_platform_url}
+                target="_blank"
+                rel="noopener noreferrer"
+              />
+            }
+            variant="outline"
+          >
+            Visit learning platform{" "}
+            <ExternalLink className="size-4" aria-hidden="true" />
+          </Button>
+        </section>
+      )}
+
       {record.attachments.length > 0 && (
         <section aria-label="Resource documents" className="space-y-3">
           <h2 className="font-semibold">Documents</h2>

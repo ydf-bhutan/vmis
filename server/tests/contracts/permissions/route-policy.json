@@ -1593,6 +1593,39 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/admin/volunteer-applications",
+    "authenticated": true,
+    "all": [
+      "volunteers.applications_review"
+    ],
+    "any": [],
+    "endpoint": "app.modules.volunteers.routers.applications.list_queue",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/volunteer-applications/{identifier}",
+    "authenticated": true,
+    "all": [
+      "volunteers.applications_review"
+    ],
+    "any": [],
+    "endpoint": "app.modules.volunteers.routers.applications.read_application",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/volunteer-applications/{identifier}/decision",
+    "authenticated": true,
+    "all": [
+      "volunteers.applications_review"
+    ],
+    "any": [],
+    "endpoint": "app.modules.volunteers.routers.applications.decide_application",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/admin/volunteer-consents",
     "authenticated": true,
     "all": [],
@@ -2573,6 +2606,61 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/events/certificate-requests",
+    "authenticated": true,
+    "all": [
+      "certificates.review_events"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.list_certificate_requests",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/certificate-requests/{request_id}",
+    "authenticated": true,
+    "all": [
+      "certificates.review_events"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.get_certificate_request_review",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/events/certificate-requests/{request_id}/approve",
+    "authenticated": true,
+    "all": [
+      "certificates.review_events"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.approve_certificate_request",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/events/certificate-requests/{request_id}/reject",
+    "authenticated": true,
+    "all": [
+      "certificates.review_events"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.reject_certificate_request",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/events/certificate-requests/{request_id}/retry",
+    "authenticated": true,
+    "all": [
+      "certificates.review_events"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.retry_certificate_request",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/events/certificate-templates",
     "authenticated": true,
     "all": [
@@ -2650,6 +2738,17 @@
     ],
     "any": [],
     "endpoint": "app.modules.events.routers.events.preview_docx_certificate_template",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/certificates/badges/{award_id}/pdf",
+    "authenticated": true,
+    "all": [
+      "profile.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.download_my_badge_certificate",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -2878,6 +2977,28 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/events/{event_id}/certificate-requests",
+    "authenticated": true,
+    "all": [
+      "events.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.get_event_certificate_requests",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/events/{event_id}/certificate-requests",
+    "authenticated": true,
+    "all": [
+      "events.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.submit_event_certificate_request",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/events/{event_id}/certificate/me",
     "authenticated": true,
     "all": [
@@ -2896,17 +3017,6 @@
     ],
     "any": [],
     "endpoint": "app.modules.events.routers.events.download_my_event_certificate",
-    "policy": "permission-and-domain-scope"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/events/{event_id}/certificates/issue",
-    "authenticated": true,
-    "all": [
-      "events.update"
-    ],
-    "any": [],
-    "endpoint": "app.modules.events.routers.events.issue_event_certificates",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -4521,10 +4631,12 @@
     "method": "POST",
     "path": "/api/v1/me/volunteer-registration",
     "authenticated": true,
-    "all": [],
+    "all": [
+      "profile.update"
+    ],
     "any": [],
     "endpoint": "app.modules.volunteers.routers.own.register_volunteer_account",
-    "policy": "authenticated-owner-or-role-workflow"
+    "policy": "permission-and-domain-scope"
   },
   {
     "method": "GET",

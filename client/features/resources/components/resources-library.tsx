@@ -1,21 +1,22 @@
 "use client"
 
+import { ListToolbar } from "@/components/list-toolbar"
+import { SearchField } from "@/components/search-field"
 import { useEffect, useRef, useState } from "react"
 import Image from "next/image"
 import Link from "next/link"
 import {
   ArrowUpRight,
   FileText,
+  Globe,
   LibraryBig,
   Play,
   RotateCcw,
-  Search,
 } from "lucide-react"
 import { ListEmptyState } from "@/components/empty-state"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
 import {
   Select,
   SelectContent,
@@ -39,9 +40,10 @@ const sortItems = [
 
 function ResourceCard({ resource }: { resource: PublicResourceSummary }) {
   const video = resource.youtube_video_id
+  const platform = resource.learning_platform_url
   return (
     <li className="min-w-0">
-      <Card className="h-full gap-0 overflow-hidden bg-card py-0 shadow-none ring-1 ring-border">
+      <Card className="h-full gap-0 py-0 shadow-none">
         {video ? (
           <Link
             href={`/resources/${resource.id}`}
@@ -64,7 +66,11 @@ function ResourceCard({ resource }: { resource: PublicResourceSummary }) {
           </Link>
         ) : (
           <div className="grid aspect-video place-items-center bg-muted/40 text-muted-foreground">
-            <FileText className="size-12 stroke-1" aria-hidden="true" />
+            {platform ? (
+              <Globe className="size-12 stroke-1" aria-hidden="true" />
+            ) : (
+              <FileText className="size-12 stroke-1" aria-hidden="true" />
+            )}
           </div>
         )}
         <CardContent className="flex flex-1 flex-col gap-4 p-5 sm:p-6">
@@ -75,9 +81,11 @@ function ResourceCard({ resource }: { resource: PublicResourceSummary }) {
             <span className="text-xs text-muted-foreground">
               {video
                 ? "Video"
-                : resource.attachment_count
-                  ? `${resource.attachment_count} document${resource.attachment_count === 1 ? "" : "s"}`
-                  : "Resource"}
+                : platform
+                  ? "Learning platform"
+                  : resource.attachment_count
+                    ? `${resource.attachment_count} document${resource.attachment_count === 1 ? "" : "s"}`
+                    : "Resource"}
             </span>
           </div>
           <h3 className="text-lg leading-snug font-semibold break-words">
@@ -104,9 +112,14 @@ function ResourceCard({ resource }: { resource: PublicResourceSummary }) {
               variant="outline"
               size="sm"
               nativeButton={false}
+              role="link"
               render={<Link href={`/resources/${resource.id}`} />}
             >
-              {video ? "Watch video" : "View resource"}{" "}
+              {video
+                ? "Watch video"
+                : platform
+                  ? "View platform"
+                  : "View resource"}{" "}
               <ArrowUpRight aria-hidden="true" />
             </Button>
           </div>
@@ -119,13 +132,14 @@ function ResourceCard({ resource }: { resource: PublicResourceSummary }) {
 export function ResourcesLibrary() {
   const [search, setSearch] = useState("")
   const debouncedSearch = useDebouncedValue(search.trim(), 350)
+  const searchTerm = search.trim() ? debouncedSearch : ""
   const [material, setMaterial] =
     useState<PublicResourceFilters["material"]>("ALL")
   const [category, setCategory] = useState("ALL")
   const [categoryName, setCategoryName] = useState("")
   const [sort, setSort] = useState<PublicResourceFilters["sort"]>("newest")
   const query = usePublicResources({
-    search: debouncedSearch,
+    search: searchTerm,
     material,
     category,
     sort,
@@ -152,7 +166,7 @@ export function ResourcesLibrary() {
     ).values()
   )
   const filtered = Boolean(
-    debouncedSearch || material !== "ALL" || category !== "ALL"
+    search.trim() || material !== "ALL" || category !== "ALL"
   )
 
   return (
@@ -170,8 +184,8 @@ export function ResourcesLibrary() {
             Explore the library
           </h2>
           <p className="text-muted-foreground">
-            Browse guidance, documents and videos shared by Y-VIA. These
-            resources are available to everyone.
+            Browse guidance, documents, videos and learning platforms shared by
+            Y-VIA. These resources are available to everyone.
           </p>
         </div>
         <div className="space-y-4">
@@ -181,12 +195,16 @@ export function ResourcesLibrary() {
               if (
                 value === "ALL" ||
                 value === "DOCUMENTS" ||
-                value === "VIDEOS"
+                value === "VIDEOS" ||
+                value === "PLATFORMS"
               )
                 setMaterial(value)
             }}
           >
-            <TabsList aria-label="Resource format">
+            <TabsList
+              aria-label="Resource format"
+              className="h-auto max-w-full flex-wrap"
+            >
               <TabsTrigger value="ALL">All</TabsTrigger>
               <TabsTrigger value="DOCUMENTS">
                 <FileText aria-hidden="true" /> Documents
@@ -194,23 +212,40 @@ export function ResourcesLibrary() {
               <TabsTrigger value="VIDEOS">
                 <Play aria-hidden="true" /> Videos
               </TabsTrigger>
+              <TabsTrigger value="PLATFORMS">
+                <Globe aria-hidden="true" /> Learning platforms
+              </TabsTrigger>
             </TabsList>
           </Tabs>
-          <div className="flex min-w-0 flex-wrap items-center gap-3">
-            <div className="relative w-full sm:w-80 lg:w-96">
-              <Search
-                aria-hidden="true"
-                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-              />
-              <Input
-                aria-label="Search resources"
-                placeholder="Search resources"
-                value={search}
-                maxLength={200}
-                onChange={(event) => setSearch(event.target.value)}
-                className="bg-card pl-9"
-              />
-            </div>
+          <ListToolbar
+            actions={
+              <Button
+                variant="outline"
+                size="icon"
+                className="bg-card"
+                aria-label="Refresh resources"
+                title="Refresh resources"
+                aria-busy={query.isFetching}
+                disabled={query.isFetching}
+                onClick={() => void query.refetch()}
+              >
+                <RotateCcw
+                  aria-hidden="true"
+                  className={
+                    query.isFetching
+                      ? "motion-safe:animate-spin motion-safe:[animation-direction:reverse]"
+                      : undefined
+                  }
+                />
+              </Button>
+            }
+          >
+            <SearchField
+              label="Search resources"
+              value={search}
+              maxLength={200}
+              onChange={(next) => setSearch(next)}
+            />
             <div className="min-w-0 flex-1 basis-48 sm:max-w-64">
               <PublicResourceCategoryFilter
                 value={category}
@@ -249,35 +284,29 @@ export function ResourcesLibrary() {
                 </SelectContent>
               </Select>
             </div>
-            <Button
-              variant="outline"
-              size="icon"
-              className="ml-auto bg-card"
-              aria-label="Refresh resources"
-              title="Refresh resources"
-              aria-busy={query.isFetching}
-              disabled={query.isFetching}
-              onClick={() => void query.refetch()}
-            >
-              <RotateCcw
-                aria-hidden="true"
-                className={
-                  query.isFetching
-                    ? "motion-safe:animate-spin motion-safe:[animation-direction:reverse]"
-                    : undefined
-                }
-              />
-            </Button>
-          </div>
+          </ListToolbar>
         </div>
         {query.isPending ? (
           <div
             role="status"
             aria-label="Loading resources"
+            aria-busy="true"
             className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3"
           >
             {[0, 1, 2].map((item) => (
-              <Skeleton key={item} className="h-64 rounded-xl" />
+              <Card
+                key={item}
+                aria-hidden="true"
+                className="gap-0 py-0 shadow-none"
+              >
+                <Skeleton className="aspect-video rounded-none" />
+                <CardContent className="flex flex-1 flex-col gap-4 p-5 sm:p-6">
+                  <Skeleton className="h-5 w-28" />
+                  <Skeleton className="h-6 w-4/5" />
+                  <Skeleton className="h-5 w-24" />
+                  <Skeleton className="mt-2 h-7 w-28" />
+                </CardContent>
+              </Card>
             ))}
           </div>
         ) : query.isError && !query.data ? (
@@ -288,7 +317,10 @@ export function ResourcesLibrary() {
             </Button>
           </div>
         ) : resources.length ? (
-          <ul className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          <ul
+            aria-busy={isFetching || search.trim() !== searchTerm}
+            className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3"
+          >
             {resources.map((resource) => (
               <ResourceCard key={resource.id} resource={resource} />
             ))}
@@ -297,7 +329,7 @@ export function ResourcesLibrary() {
           <ListEmptyState
             icon={LibraryBig}
             title="Resources are on their way"
-            description="Public documents and videos will appear here when they are available."
+            description="Public resources will appear here when they are available."
             filtered={filtered}
             onReset={() => {
               setSearch("")

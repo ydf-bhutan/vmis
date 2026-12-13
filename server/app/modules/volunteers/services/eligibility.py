@@ -9,6 +9,7 @@ from app.modules.locations.models import Country
 from app.modules.organizations.models import Organization, OrganizationMembership
 from app.modules.users.models import User, UserProfile, UserStatus
 from app.modules.volunteers.repositories import current_consent
+from app.modules.volunteers.repositories.applications import latest_application
 from app.modules.volunteers.schemas import VolunteerEligibility
 from app.shared.dates import business_today
 
@@ -30,7 +31,11 @@ def requires_consent(settings: Settings, age: int | None) -> bool:
 
 
 async def calculate(
-    db: AsyncSession, settings: Settings, user_id: uuid.UUID
+    db: AsyncSession,
+    settings: Settings,
+    user_id: uuid.UUID,
+    *,
+    include_application: bool = False,
 ) -> VolunteerEligibility:
     from app.modules.onboarding.services.review_policy import effective_settings
 
@@ -38,6 +43,7 @@ async def calculate(
     user = await db.get(User, user_id)
     profile = await db.get(UserProfile, user_id)
     enrolled = bool(user and user.volunteer_enrolled_at)
+    application = await latest_application(db, user_id) if include_application else None
     consent = await current_consent(db, user_id)
     membership = await db.scalar(
         select(OrganizationMembership)
@@ -61,7 +67,9 @@ async def calculate(
         if profile and profile.date_of_birth
         else None
     )
-    needed = enrolled and requires_consent(settings, age)
+    needed = bool(
+        enrolled or (application and application.status == "PENDING")
+    ) and requires_consent(settings, age)
     active = bool(user and user.status == UserStatus.ACTIVE)
     email = bool(user and user.email_verified_at)
     nationality = (
@@ -105,4 +113,8 @@ async def calculate(
         consent_status=consent.status if consent else None,
         eligible_for_participation=not reasons,
         blocking_reasons=reasons,
+        application_status=application.status if application else None,
+        application_review_comment=application.review_comment
+        if application and application.status == "REJECTED"
+        else None,
     )

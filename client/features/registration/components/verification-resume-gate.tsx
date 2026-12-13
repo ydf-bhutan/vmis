@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
 import { Button } from "@/components/ui/button"
+import { LoginFormSkeleton } from "@/features/auth/components/login-form-skeleton"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { postLoginPath } from "@/features/auth/lib/login-return"
 import {
@@ -65,7 +66,8 @@ export function VerificationResumeGate({
       )
     }
   }
-  if (pending) return <RegistrationFormSkeleton />
+  if (pending)
+    return loginPage ? <LoginFormSkeleton /> : <RegistrationFormSkeleton />
   if (error)
     return (
       <div className="space-y-4">

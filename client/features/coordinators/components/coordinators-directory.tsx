@@ -1,19 +1,13 @@
 "use client"
 
+import { ToolbarFilter } from "@/components/toolbar-filter"
+import { ListToolbar } from "@/components/list-toolbar"
+import { SearchField } from "@/components/search-field"
 import { useState } from "react"
 import Link from "next/link"
-import { ArrowRight, Search } from "lucide-react"
+import { ArrowRight } from "lucide-react"
 
 import { ListEmptyState } from "@/components/empty-state"
-import { Field } from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { useQuery } from "@tanstack/react-query"
 import { Button } from "@/components/ui/button"
 import { useDebouncedValue } from "@/features/locations/hooks/use-debounced-value"
@@ -101,82 +95,36 @@ export function CoordinatorsDirectory({
 
         {!featured && (
           <div className="mt-8 max-w-5xl">
-            <div
-              role="search"
-              aria-label="Filter coordinators"
-              className="grid gap-4 md:grid-cols-2 lg:grid-cols-[minmax(16rem,24rem)_11rem_13rem]"
-            >
-              <Field className="md:col-span-2 lg:col-span-1">
-                <div className="relative">
-                  <Search
-                    aria-hidden="true"
-                    className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2"
-                  />
-                  <Input
-                    id="coordinator-search"
-                    type="search"
-                    value={search}
-                    onChange={(event) => {
-                      setSearch(event.target.value)
-                      setPage(1)
-                    }}
-                    placeholder="Search by name or organization / institution"
-                    aria-label="Search by name or organization / institution"
-                    className="border bg-white pl-10"
-                  />
-                </div>
-              </Field>
-              <Field>
-                <Select
-                  items={dzongkhagItems}
-                  value={dzongkhag}
-                  onValueChange={(value) => {
-                    setDzongkhag(value ?? "all")
-                    setPage(1)
-                  }}
-                >
-                  <SelectTrigger
-                    id="coordinator-dzongkhag"
-                    aria-label="Filter by dzongkhag"
-                    className="border bg-white px-3.5"
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent align="start">
-                    {dzongkhagItems.map((item) => (
-                      <SelectItem key={item.value} value={item.value}>
-                        {item.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </Field>
-              <Field>
-                <Select
-                  items={organizationItems}
-                  value={organization}
-                  onValueChange={(value) => {
-                    setOrganization(value ?? "all")
-                    setPage(1)
-                  }}
-                >
-                  <SelectTrigger
-                    id="coordinator-organization"
-                    aria-label="Filter by organization / institution"
-                    className="border bg-white px-3.5"
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent align="start">
-                    {organizationItems.map((item) => (
-                      <SelectItem key={item.value} value={item.value}>
-                        {item.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </Field>
-            </div>
+            <ListToolbar role="search" aria-label="Filter coordinators">
+              <SearchField
+                label="Search coordinators"
+                id="coordinator-search"
+                type="search"
+                value={search}
+                onChange={(next) => {
+                  setSearch(next)
+                  setPage(1)
+                }}
+              />
+              <ToolbarFilter
+                label="Dzongkhag"
+                options={dzongkhagItems}
+                value={dzongkhag}
+                onChange={(value) => {
+                  setDzongkhag(value)
+                  setPage(1)
+                }}
+              />
+              <ToolbarFilter
+                label="Organization / Institution"
+                options={organizationItems}
+                value={organization}
+                onChange={(value) => {
+                  setOrganization(value)
+                  setPage(1)
+                }}
+              />
+            </ListToolbar>
           </div>
         )}
 

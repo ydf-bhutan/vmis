@@ -1,5 +1,6 @@
 "use client"
 
+import { SearchField } from "@/components/search-field"
 import { StatusBadge } from "@/components/ui/status-badge"
 
 import { useEffect, useState } from "react"
@@ -19,7 +20,6 @@ import {
   LoaderCircle,
   Pencil,
   Plus,
-  Search,
   Trash2,
   UsersRound,
   X,
@@ -53,6 +53,7 @@ import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   Table,
+  TableFrame,
   TableBody,
   TableCell,
   TableHead,
@@ -609,19 +610,14 @@ function EventsContent() {
           </>
         }
       >
-        <div className="relative w-full sm:w-[420px] lg:w-[460px]">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={search}
-            onChange={(event) => {
-              setSearch(event.target.value)
-              setPage(1)
-            }}
-            placeholder="Search event, type, location or organiser"
-            aria-label="Search events"
-            className="bg-card pl-9"
-          />
-        </div>
+        <SearchField
+          label="Search events"
+          value={search}
+          onChange={(next) => {
+            setSearch(next)
+            setPage(1)
+          }}
+        />
       </FilterBar>
       {eventsQuery.isError ? (
         <div role="alert" className="rounded-xl border bg-card p-5">
@@ -635,7 +631,7 @@ function EventsContent() {
           </Button>
         </div>
       ) : eventsQuery.isPending ? (
-        <div className="space-y-3 rounded-xl border bg-card p-5">
+        <div className="space-y-3 rounded-lg border bg-card p-5">
           {Array.from({ length: 7 }, (_, index) => (
             <Skeleton key={index} className="h-9 w-full" />
           ))}
@@ -662,242 +658,234 @@ function EventsContent() {
           }
         />
       ) : (
-        <div className="overflow-hidden rounded-xl border bg-card">
-          <div className="overflow-x-auto">
-            <Table className="min-w-[1050px]">
-              <TableHeader>
-                <TableRow className="bg-muted/50">
-                  <TableHead>Event</TableHead>
-                  <TableHead>Event type</TableHead>
-                  <TableHead>Date & time</TableHead>
-                  <TableHead>Location</TableHead>
-                  <TableHead>Volunteers</TableHead>
-                  <TableHead>Participated</TableHead>
-                  <TableHead>Hour</TableHead>
-                  <TableHead>Event status</TableHead>
-                  <TableHead className="w-12 text-right">Action</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {records.map((event) => {
-                  const ownsEvent =
-                    currentUser.data?.id === event.created_by_user_id
-                  const canManage =
-                    ownsEvent ||
-                    (event.status !== "REJECTED" &&
-                      access.can("events.manage_all"))
-                  const draft =
-                    event.status === "DRAFT" || event.status === "REJECTED"
-                  const published =
-                    event.status === "OPEN" || event.status === "FULL"
-                  const upcoming =
-                    published &&
-                    event.start_at !== null &&
-                    clientNow !== undefined &&
-                    Date.parse(event.start_at) > clientNow
-                  const noProtectedHistory =
-                    event.has_protected_history === false
-                  const canEdit =
-                    (canManage || (event.can_co_manage && published)) &&
-                    access.can("events.update") &&
-                    (draft || (upcoming && !event.change_request_pending))
-                  const canPublish =
-                    canManage &&
-                    draft &&
-                    access.can("events.publish") &&
-                    submissionPolicy.isSuccess
-                  const canUnpublish =
-                    canManage &&
-                    upcoming &&
-                    noProtectedHistory &&
-                    !event.change_request_pending &&
-                    access.can("events.publish")
-                  const canDelete =
-                    canManage &&
-                    noProtectedHistory &&
-                    event.status !== "PENDING_APPROVAL" &&
-                    event.status !== "ARCHIVED" &&
-                    (!event.change_request_pending ||
-                      event.status === "CANCELLED") &&
-                    access.can("events.delete")
-                  const canReview =
-                    event.status === "PENDING_APPROVAL" &&
-                    access.can("events.approve")
-                  const canCancel =
-                    canManage &&
-                    (published || event.status === "PENDING_APPROVAL") &&
-                    access.can("events.cancel")
-                  return (
-                    <TableRow key={event.id}>
-                      <TableCell className="w-[250px] max-w-[250px] overflow-hidden">
-                        <Link
-                          href={
-                            draft && canEdit
-                              ? `/dashboard/events/${event.id}/edit`
-                              : `/dashboard/events/${event.id}`
-                          }
-                          title={event.title}
-                          className="block truncate font-medium hover:text-primary-text"
+        <TableFrame>
+          <Table className="min-w-[1050px]">
+            <TableHeader>
+              <TableRow className="bg-muted/50">
+                <TableHead>Event</TableHead>
+                <TableHead>Event type</TableHead>
+                <TableHead>Date & time</TableHead>
+                <TableHead>Location</TableHead>
+                <TableHead>Volunteers</TableHead>
+                <TableHead>Participated</TableHead>
+                <TableHead>Hour</TableHead>
+                <TableHead>Event status</TableHead>
+                <TableHead className="w-12 text-right">Action</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {records.map((event) => {
+                const ownsEvent =
+                  currentUser.data?.id === event.created_by_user_id
+                const canManage =
+                  ownsEvent ||
+                  (event.status !== "REJECTED" &&
+                    access.can("events.manage_all"))
+                const draft =
+                  event.status === "DRAFT" || event.status === "REJECTED"
+                const published =
+                  event.status === "OPEN" || event.status === "FULL"
+                const upcoming =
+                  published &&
+                  event.start_at !== null &&
+                  clientNow !== undefined &&
+                  Date.parse(event.start_at) > clientNow
+                const noProtectedHistory = event.has_protected_history === false
+                const canEdit =
+                  (canManage || (event.can_co_manage && published)) &&
+                  access.can("events.update") &&
+                  (draft || (upcoming && !event.change_request_pending))
+                const canPublish =
+                  canManage &&
+                  draft &&
+                  access.can("events.publish") &&
+                  submissionPolicy.isSuccess
+                const canUnpublish =
+                  canManage &&
+                  upcoming &&
+                  noProtectedHistory &&
+                  !event.change_request_pending &&
+                  access.can("events.publish")
+                const canDelete =
+                  canManage &&
+                  noProtectedHistory &&
+                  event.status !== "PENDING_APPROVAL" &&
+                  event.status !== "ARCHIVED" &&
+                  (!event.change_request_pending ||
+                    event.status === "CANCELLED") &&
+                  access.can("events.delete")
+                const canReview =
+                  event.status === "PENDING_APPROVAL" &&
+                  access.can("events.approve")
+                const canCancel =
+                  canManage &&
+                  (published || event.status === "PENDING_APPROVAL") &&
+                  access.can("events.cancel")
+                return (
+                  <TableRow key={event.id}>
+                    <TableCell className="w-[250px] max-w-[250px] overflow-hidden">
+                      <Link
+                        href={
+                          draft && canEdit
+                            ? `/dashboard/events/${event.id}/edit`
+                            : `/dashboard/events/${event.id}`
+                        }
+                        title={event.title}
+                        className="block truncate font-medium hover:text-primary-text"
+                      >
+                        {event.title}
+                      </Link>
+                    </TableCell>
+                    <TableCell>{event.event_type_name}</TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      {formatEventDate(event.start_at, event.timezone_name)}
+                    </TableCell>
+                    <TableCell className="max-w-[180px]">
+                      {event.venue_name ? (
+                        <span
+                          className="block truncate"
+                          title={richTextToPlainText(event.venue_name)}
                         >
-                          {event.title}
+                          {richTextToPlainText(event.venue_name)}
+                        </span>
+                      ) : event.participation_format === "VIRTUAL" ? (
+                        "Online"
+                      ) : (
+                        "—"
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      {access.can("registrations.read") ? (
+                        <Link
+                          className="hover:text-primary-text"
+                          href={`/dashboard/events/${event.id}/participants`}
+                        >
+                          {event.registered_count} / {event.capacity ?? "—"}
                         </Link>
-                      </TableCell>
-                      <TableCell>{event.event_type_name}</TableCell>
-                      <TableCell className="whitespace-nowrap">
-                        {formatEventDate(event.start_at, event.timezone_name)}
-                      </TableCell>
-                      <TableCell className="max-w-[180px]">
-                        {event.venue_name ? (
-                          <span
-                            className="block truncate"
-                            title={richTextToPlainText(event.venue_name)}
-                          >
-                            {richTextToPlainText(event.venue_name)}
-                          </span>
-                        ) : event.participation_format === "VIRTUAL" ? (
-                          "Online"
-                        ) : (
-                          "—"
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        {access.can("registrations.read") ? (
-                          <Link
-                            className="hover:text-primary-text"
-                            href={`/dashboard/events/${event.id}/participants`}
-                          >
-                            {event.registered_count} / {event.capacity ?? "—"}
-                          </Link>
-                        ) : (
-                          <>
-                            {event.registered_count} / {event.capacity ?? "—"}
-                          </>
-                        )}
-                      </TableCell>
-                      <TableCell>{event.participated_count}</TableCell>
-                      <TableCell>
-                        {event.service_hours !== null
-                          ? `${Number(event.service_hours).toLocaleString()} hrs`
-                          : "Not set"}
-                      </TableCell>
-                      <TableCell>
-                        <StatusBadge>{eventDisplayStatus(event)}</StatusBadge>
-                      </TableCell>
+                      ) : (
+                        <>
+                          {event.registered_count} / {event.capacity ?? "—"}
+                        </>
+                      )}
+                    </TableCell>
+                    <TableCell>{event.participated_count}</TableCell>
+                    <TableCell>
+                      {event.service_hours !== null
+                        ? `${Number(event.service_hours).toLocaleString()} hrs`
+                        : "Not set"}
+                    </TableCell>
+                    <TableCell>
+                      <StatusBadge>{eventDisplayStatus(event)}</StatusBadge>
+                    </TableCell>
 
-                      <TableCell className="text-right">
-                        <DropdownMenu>
-                          <DropdownMenuTrigger
-                            render={
-                              <Button
-                                variant="ghost"
-                                size="icon-sm"
-                                aria-label={`Actions for ${event.title}`}
-                              />
-                            }
-                          >
-                            <EllipsisVertical className="size-4" />
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end" className="min-w-44">
-                            {canEdit && (
+                    <TableCell className="text-right">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger
+                          render={
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label={`Actions for ${event.title}`}
+                            />
+                          }
+                        >
+                          <EllipsisVertical className="size-4" />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="min-w-44">
+                          {canEdit && (
+                            <DropdownMenuItem
+                              render={
+                                <Link
+                                  href={`/dashboard/events/${event.id}/edit`}
+                                />
+                              }
+                            >
+                              <Pencil className="size-4" aria-hidden="true" />
+                              Edit event
+                            </DropdownMenuItem>
+                          )}
+                          {canPublish && (
+                            <DropdownMenuItem
+                              onClick={() => openAction("PUBLISH", event)}
+                            >
+                              <Send className="size-4" aria-hidden="true" />
+                              {publishLabel}
+                            </DropdownMenuItem>
+                          )}
+                          {canUnpublish && (
+                            <DropdownMenuItem
+                              onClick={() => openAction("UNPUBLISH", event)}
+                            >
+                              <EyeOff className="size-4" aria-hidden="true" />
+                              Unpublish event
+                            </DropdownMenuItem>
+                          )}
+                          {canReview && (
+                            <>
                               <DropdownMenuItem
-                                render={
-                                  <Link
-                                    href={`/dashboard/events/${event.id}/edit`}
-                                  />
-                                }
+                                onClick={() => openAction("APPROVE", event)}
                               >
-                                <Pencil className="size-4" aria-hidden="true" />
-                                Edit event
+                                <Check className="size-4" aria-hidden="true" />
+                                Approve event
                               </DropdownMenuItem>
-                            )}
-                            {canPublish && (
                               <DropdownMenuItem
-                                onClick={() => openAction("PUBLISH", event)}
+                                onClick={() => openAction("REJECT", event)}
                               >
-                                <Send className="size-4" aria-hidden="true" />
-                                {publishLabel}
-                              </DropdownMenuItem>
-                            )}
-                            {canUnpublish && (
-                              <DropdownMenuItem
-                                onClick={() => openAction("UNPUBLISH", event)}
-                              >
-                                <EyeOff className="size-4" aria-hidden="true" />
-                                Unpublish event
-                              </DropdownMenuItem>
-                            )}
-                            {canReview && (
-                              <>
-                                <DropdownMenuItem
-                                  onClick={() => openAction("APPROVE", event)}
-                                >
-                                  <Check
-                                    className="size-4"
-                                    aria-hidden="true"
-                                  />
-                                  Approve event
-                                </DropdownMenuItem>
-                                <DropdownMenuItem
-                                  onClick={() => openAction("REJECT", event)}
-                                >
-                                  <CircleX
-                                    className="size-4"
-                                    aria-hidden="true"
-                                  />
-                                  Reject event
-                                </DropdownMenuItem>
-                              </>
-                            )}
-                            {canCancel && (
-                              <DropdownMenuItem
-                                onClick={() => openAction("CANCEL", event)}
-                              >
-                                <CalendarX2
+                                <CircleX
                                   className="size-4"
                                   aria-hidden="true"
                                 />
-                                Cancel event
+                                Reject event
                               </DropdownMenuItem>
-                            )}
+                            </>
+                          )}
+                          {canCancel && (
                             <DropdownMenuItem
-                              render={
-                                <Link href={`/dashboard/events/${event.id}`} />
-                              }
+                              onClick={() => openAction("CANCEL", event)}
                             >
-                              <Eye className="size-4" aria-hidden="true" />
-                              View details
+                              <CalendarX2
+                                className="size-4"
+                                aria-hidden="true"
+                              />
+                              Cancel event
                             </DropdownMenuItem>
-                            {canDelete && (
-                              <>
-                                <DropdownMenuSeparator />
-                                <DropdownMenuItem
-                                  variant="destructive"
-                                  onClick={() => openAction("DELETE", event)}
-                                >
-                                  <Trash2
-                                    className="size-4"
-                                    aria-hidden="true"
-                                  />
-                                  Delete event
-                                </DropdownMenuItem>
-                              </>
-                            )}
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      </TableCell>
-                    </TableRow>
-                  )
-                })}
-              </TableBody>
-            </Table>
-          </div>
+                          )}
+                          <DropdownMenuItem
+                            render={
+                              <Link href={`/dashboard/events/${event.id}`} />
+                            }
+                          >
+                            <Eye className="size-4" aria-hidden="true" />
+                            View details
+                          </DropdownMenuItem>
+                          {canDelete && (
+                            <>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem
+                                variant="destructive"
+                                onClick={() => openAction("DELETE", event)}
+                              >
+                                <Trash2 className="size-4" aria-hidden="true" />
+                                Delete event
+                              </DropdownMenuItem>
+                            </>
+                          )}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </TableCell>
+                  </TableRow>
+                )
+              })}
+            </TableBody>
+          </Table>
+
           <DataTablePagination
             page={Math.min(page, totalPages)}
             pageSize={eventsQuery.data.meta.page_size}
             totalItems={eventsQuery.data.meta.total_items}
             onPageChange={setPage}
           />
-        </div>
+        </TableFrame>
       )}
       <AlertDialog
         open={Boolean(action)}

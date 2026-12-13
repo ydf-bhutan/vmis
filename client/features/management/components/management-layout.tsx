@@ -3,7 +3,9 @@
 import {
   Children,
   createContext,
+  Fragment,
   isValidElement,
+  useId,
   useState,
   type ReactNode,
   type ComponentProps,
@@ -11,7 +13,11 @@ import {
 import { ChevronDown, RotateCcw, SlidersHorizontal } from "lucide-react"
 import { ListToolbar } from "@/components/list-toolbar"
 import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 import {
   Collapsible,
   CollapsibleContent,
@@ -19,6 +25,7 @@ import {
 } from "@/components/ui/collapsible"
 import {
   Table,
+  TableFrame,
   TableBody,
   TableCell,
   TableHead,
@@ -26,6 +33,11 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
+import {
+  DataTableSkeletonFooter,
+  DataTableSkeletonRows,
+} from "@/components/data-table-skeleton"
+import { Skeleton } from "@/components/ui/skeleton"
 import { TableSortButton } from "@/components/ui/table-sort"
 import { ariaSort, type SortDirection } from "@/lib/table-sort"
 
@@ -53,39 +65,28 @@ export function FilterBar({
   filterLabel?: string
 }) {
   const [open, setOpen] = useState(false)
+  const filterCountId = useId()
   return (
-    <Collapsible open={open} onOpenChange={setOpen} className="mb-4 space-y-3">
-      <ListToolbar
-        actions={
-          <>
-            <Button
-              variant="outline"
-              size="icon"
-              onClick={onRefresh}
-              disabled={refreshing}
-              className="shrink-0 bg-card text-muted-foreground"
-              aria-label="Refresh records"
-              title="Refresh records"
-            >
-              <RotateCcw
-                className={`size-3.5 ${refreshing ? "motion-safe:animate-spin motion-safe:[animation-direction:reverse]" : ""}`}
-              />
-            </Button>
-            {action}
-          </>
-        }
-      >
+    <Collapsible open={open} onOpenChange={setOpen} className="mb-4">
+      <ListToolbar actions={action}>
         <FilterToolbarContext.Provider value={true}>
           {children}
         </FilterToolbarContext.Provider>
         {advanced && (
           <CollapsibleTrigger
-            render={<Button variant="outline" className="gap-2 bg-card" />}
+            render={
+              <Button
+                variant="outline"
+                className="min-w-32 justify-start gap-2 bg-card"
+                aria-describedby={activeCount ? filterCountId : undefined}
+              />
+            }
           >
             <SlidersHorizontal className="size-4 text-muted-foreground" />
             {filterLabel}
+            {activeCount > 0 && <span aria-hidden="true">({activeCount})</span>}
             <ChevronDown
-              className={`size-3.5 transition-transform ${open ? "rotate-180" : ""}`}
+              className={`ml-auto size-3.5 transition-transform ${open ? "rotate-180" : ""}`}
             />
           </CollapsibleTrigger>
         )}
@@ -100,15 +101,36 @@ export function FilterBar({
             Clear filters
           </Button>
         )}
-        {activeCount > 0 && (
-          <Badge variant="secondary" className="font-normal">
-            {activeCount} {activeCount === 1 ? "filter" : "filters"} applied
-          </Badge>
-        )}
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                variant="outline"
+                size="icon"
+                onClick={onRefresh}
+                disabled={refreshing}
+                aria-label="Refresh records"
+                aria-busy={refreshing}
+                className="bg-card text-muted-foreground"
+              />
+            }
+          >
+            <RotateCcw
+              aria-hidden="true"
+              className={`size-3.5 ${refreshing ? "motion-safe:animate-spin motion-safe:[animation-direction:reverse]" : ""}`}
+            />
+          </TooltipTrigger>
+          <TooltipContent>Refresh records</TooltipContent>
+        </Tooltip>
       </ListToolbar>
+      {advanced && activeCount > 0 && (
+        <span id={filterCountId} className="sr-only">
+          {activeCount} {activeCount === 1 ? "filter" : "filters"} applied
+        </span>
+      )}
       {advanced && (
-        <CollapsibleContent className="rounded-lg border border-border bg-card">
-          <div className="grid items-start gap-5 p-4 sm:p-5 lg:grid-cols-2">
+        <CollapsibleContent className="@container/advanced-filters mt-3 rounded-lg border border-border bg-card">
+          <div className="grid items-start gap-5 p-4 sm:p-5 @min-2xl/advanced-filters:grid-cols-2">
             {advanced}
           </div>
         </CollapsibleContent>
@@ -137,16 +159,24 @@ export function ManagementPagination(
           {totalItems}
         </span>
       </p>
-      <div className="flex items-center justify-between gap-4">
-        <span className="text-xs whitespace-nowrap text-muted-foreground">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <span className="text-xs text-muted-foreground">
           Page {current} of {pages}
         </span>
-        <div className="[&>div]:border-0 [&>div]:bg-transparent [&>div]:p-0 [&>div>p]:hidden">
+        <div className="min-w-0 [&>div]:border-0 [&>div]:bg-transparent [&>div]:p-0 [&>div>p]:hidden">
           <DataTablePagination {...props} />
         </div>
       </div>
     </div>
   )
+}
+
+function recordCellContents(children: ReactNode): ReactNode[] {
+  return Children.toArray(children).flatMap((cell) => {
+    if (!isValidElement<{ children: ReactNode }>(cell)) return [cell]
+    if (cell.type === Fragment) return recordCellContents(cell.props.children)
+    return [cell.props.children]
+  })
 }
 
 export function RecordsTable({
@@ -155,21 +185,23 @@ export function RecordsTable({
   footer,
   selection,
   sort,
+  loading = false,
 }: {
   headers: string[]
   children: ReactNode
   footer?: ReactNode
   selection?: ReactNode
   sort?: { column: number; direction: SortDirection; onToggle: () => void }
+  loading?: boolean
 }) {
   const rows = Children.toArray(children)
   const statusIndex = headers.findIndex((header) =>
     header.toLowerCase().includes("status")
   )
-  const actionIndex = headers.findIndex((header) => header === "Actions")
+  const actionIndex = headers.findIndex((header) => /^actions?$/i.test(header))
   return (
-    <div className="min-w-0 overflow-hidden rounded-lg border border-border bg-card">
-      <div className="hidden md:block">
+    <TableFrame className="@container/records" aria-busy={loading}>
+      <div className="hidden @min-2xl/records:block">
         <Table className="[&_td]:px-3 [&_td]:py-2.5 [&_td]:align-middle [&_td_[data-slot=button][data-variant=link]]:font-medium [&_td_[data-slot=button][data-variant=link]]:text-foreground [&_td:first-child]:max-w-sm [&_td:last-child]:w-16 [&_td:last-child]:text-right">
           <TableHeader>
             <TableRow className="bg-muted/60 hover:bg-muted/60">
@@ -199,11 +231,17 @@ export function RecordsTable({
               ))}
             </TableRow>
           </TableHeader>
-          <TableBody>{children}</TableBody>
+          <TableBody>
+            {loading ? (
+              <DataTableSkeletonRows columns={headers.length} rows={3} avatar />
+            ) : (
+              children
+            )}
+          </TableBody>
         </Table>
       </div>
       {sort && (
-        <div className="flex justify-end border-b border-border px-4 py-2 md:hidden">
+        <div className="flex justify-end border-b border-border px-4 py-2 @min-2xl/records:hidden">
           <TableSortButton
             label={headers[sort.column]}
             direction={sort.direction}
@@ -212,56 +250,80 @@ export function RecordsTable({
         </div>
       )}
       {selection && (
-        <div className="border-b p-4 md:hidden">
+        <div className="border-b p-4 @min-2xl/records:hidden">
           {selection}
           <span className="ml-3 text-sm text-muted-foreground">
             Select this page
           </span>
         </div>
       )}
-      <div className="divide-y divide-border md:hidden">
-        {rows.map((row, rowIndex) => {
-          if (!isValidElement<{ children: ReactNode }>(row)) return null
-          const cells = Children.toArray(row.props.children).map((cell) =>
-            isValidElement<{ children: ReactNode }>(cell)
-              ? cell.props.children
-              : cell
-          )
-          return (
-            <article
-              key={row.key ?? rowIndex}
-              className="space-y-4 p-4"
-              aria-label={`Record ${rowIndex + 1}`}
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0 flex-1 [&_[data-slot=button]]:h-auto [&_[data-slot=button]]:p-0 [&_[data-slot=button]]:text-left [&_[data-slot=button]]:whitespace-normal">
-                  {cells[0]}
+      <div className="divide-y divide-border @min-2xl/records:hidden">
+        {loading
+          ? [0, 1, 2].map((row) => (
+              <div key={row} aria-hidden="true" className="space-y-4 p-4">
+                <div className="flex items-center gap-3">
+                  <Skeleton className="size-9 shrink-0 rounded-full" />
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <Skeleton className="h-4 w-36 max-w-full" />
+                    <Skeleton className="h-4 w-28 max-w-full" />
+                  </div>
+                  {actionIndex >= 0 && <Skeleton className="size-7 shrink-0" />}
                 </div>
-                {actionIndex >= 0 && cells[actionIndex]}
+                {statusIndex >= 0 && <Skeleton className="h-5 w-20" />}
+                <div className="grid grid-cols-2 gap-x-4 gap-y-3">
+                  {headers.map((header, index) =>
+                    index === 0 ||
+                    index === statusIndex ||
+                    index === actionIndex ? null : (
+                      <div key={header} className="min-w-0 space-y-1">
+                        <span className="block text-xs text-muted-foreground">
+                          {header}
+                        </span>
+                        <Skeleton className="h-5 w-3/4" />
+                      </div>
+                    )
+                  )}
+                </div>
               </div>
-              {statusIndex >= 0 && <div>{cells[statusIndex]}</div>}
-              <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
-                {headers.map((header, index) =>
-                  index === 0 ||
-                  index === statusIndex ||
-                  index === actionIndex ? null : (
-                    <div key={header} className="min-w-0">
-                      <dt className="mb-1 text-xs text-muted-foreground">
-                        {header}
-                      </dt>
-                      <dd className="text-sm [overflow-wrap:anywhere]">
-                        {cells[index]}
-                      </dd>
+            ))
+          : rows.map((row, rowIndex) => {
+              if (!isValidElement<{ children: ReactNode }>(row)) return null
+              const cells = recordCellContents(row.props.children)
+              return (
+                <article
+                  key={row.key ?? rowIndex}
+                  className="space-y-4 p-4"
+                  aria-label={`Record ${rowIndex + 1}`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1 wrap-anywhere [&_[data-slot=button]]:h-auto [&_[data-slot=button]]:max-w-full [&_[data-slot=button]]:p-0 [&_[data-slot=button]]:text-left [&_[data-slot=button]]:whitespace-normal">
+                      {cells[0]}
                     </div>
-                  )
-                )}
-              </dl>
-            </article>
-          )
-        })}
+                    {actionIndex >= 0 && cells[actionIndex]}
+                  </div>
+                  {statusIndex >= 0 && <div>{cells[statusIndex]}</div>}
+                  <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
+                    {headers.map((header, index) =>
+                      index === 0 ||
+                      index === statusIndex ||
+                      index === actionIndex ? null : (
+                        <div key={header} className="min-w-0">
+                          <dt className="mb-1 text-xs text-muted-foreground">
+                            {header}
+                          </dt>
+                          <dd className="text-sm [overflow-wrap:anywhere]">
+                            {cells[index]}
+                          </dd>
+                        </div>
+                      )
+                    )}
+                  </dl>
+                </article>
+              )
+            })}
       </div>
-      {footer}
-    </div>
+      {loading ? <DataTableSkeletonFooter /> : footer}
+    </TableFrame>
   )
 }
 

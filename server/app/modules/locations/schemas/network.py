@@ -43,3 +43,8 @@ class GewogNetwork(BaseModel):
 
 class DzongkhagNetworkDetail(DzongkhagNetwork):
     gewogs: list[GewogNetwork]
+
+
+class NetworkSnapshot(BaseModel):
+    overview: NetworkOverview
+    districts: dict[uuid.UUID, DzongkhagNetworkDetail]

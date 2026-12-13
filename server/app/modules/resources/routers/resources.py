@@ -128,7 +128,7 @@ async def list_resources(
     search: str | None = Query(None, max_length=200),
     status: ResourceStatus | None = None,
     category_id: uuid.UUID | None = None,
-    material_type: Literal["DOCUMENTS", "VIDEOS", "ANY"] | None = None,
+    material_type: Literal["DOCUMENTS", "VIDEOS", "PLATFORMS", "ANY"] | None = None,
     sort_by: Literal["name", "resource_date", "created_at"] = "created_at",
     sort_order: Literal["asc", "desc"] = "desc",
     actor: FileActor = Depends(get_file_actor),

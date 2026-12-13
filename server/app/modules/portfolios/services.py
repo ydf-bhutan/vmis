@@ -304,7 +304,9 @@ async def portfolio_view(
             if pending_request
             else None,
         ),
-        eligibility=await calculate(db, settings, user.id),
+        eligibility=await calculate(
+            db, settings, user.id, include_application=actor.user_id == user.id
+        ),
         organization_assignments=[assignment(row, name) for row, name in orgs],
         administrative_area_assignments=[assignment(row, name) for row, name in areas],
     )

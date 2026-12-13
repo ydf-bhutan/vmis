@@ -79,7 +79,6 @@ const fieldStep: Record<EventField, number> = {
   skillIds: 2,
   audience: 3,
   feedbackQuestions: 3,
-  certificateReleaseEnabled: 3,
 }
 
 const changeLabelField: Record<string, EventField> = {
@@ -107,7 +106,6 @@ const changeLabelField: Record<string, EventField> = {
   "Individual audience": "audience",
   "Organization / Institution audience": "audience",
   "Dzongkhag audience": "audience",
-  "Event certificates": "certificateReleaseEnabled",
   "Feedback questionnaire": "feedbackQuestions",
 }
 

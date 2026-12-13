@@ -82,6 +82,7 @@ export function HeroSection() {
   const [isPaused, setIsPaused] = useState(false)
   const [isDocumentVisible, setIsDocumentVisible] = useState(true)
   const [imageFlight, setImageFlight] = useState<ImageFlight | null>(null)
+  const [firstImageLoaded, setFirstImageLoaded] = useState(false)
   const previewPositionsRef = useRef(
     new Map<number, Pick<DOMRect, "left" | "top">>()
   )
@@ -328,22 +329,33 @@ export function HeroSection() {
         }}
       >
         <div className="absolute inset-0" aria-hidden="true">
-          {slides.map((item, index) => (
-            <Image
-              key={item.image.src}
-              src={item.image}
-              alt=""
-              fill
-              preload={index === 0}
-              loading={index === 0 ? undefined : "eager"}
-              fetchPriority={index === 0 ? undefined : "low"}
-              sizes="100vw"
-              className={cn(
-                "object-cover object-center",
-                index === backgroundSlide ? "opacity-100" : "opacity-0"
-              )}
-            />
-          ))}
+          {slides.map((item, index) =>
+            index === 0 ||
+            index === activeSlide ||
+            index === backgroundSlide ||
+            firstImageLoaded ? (
+              <Image
+                key={item.image.src}
+                src={item.image}
+                alt=""
+                fill
+                preload={index === 0}
+                loading={index === 0 ? undefined : "eager"}
+                fetchPriority={index === 0 ? undefined : "low"}
+                onLoad={
+                  index === 0 ? () => setFirstImageLoaded(true) : undefined
+                }
+                onError={
+                  index === 0 ? () => setFirstImageLoaded(true) : undefined
+                }
+                sizes="100vw"
+                className={cn(
+                  "object-cover object-center",
+                  index === backgroundSlide ? "opacity-100" : "opacity-0"
+                )}
+              />
+            ) : null
+          )}
         </div>
 
         <div className="hero-shade absolute inset-0 z-[2]" aria-hidden="true" />

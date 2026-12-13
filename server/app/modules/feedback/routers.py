@@ -48,7 +48,7 @@ async def get_feedback_form(
 ):
     private(response)
     services.submitter_role(actor)
-    return ApiResponse(data=await services.current_form(db))
+    return ApiResponse(data=await services.current_form(db, actor.user_id))
 
 
 @router.post(

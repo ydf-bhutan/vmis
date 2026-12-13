@@ -1,4 +1,6 @@
 "use client"
+import { ListToolbar } from "@/components/list-toolbar"
+import { SearchField } from "@/components/search-field"
 import { StatusBadge } from "@/components/ui/status-badge"
 import { ListEmptyState } from "@/components/empty-state"
 import { PageTitle } from "@/components/page-title"
@@ -13,7 +15,6 @@ import {
   EllipsisVertical,
   Pencil,
   Plus,
-  Search,
   SlidersHorizontal,
   Trash2,
   Trophy,
@@ -35,11 +36,11 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import {
   Table,
+  TableFrame,
   TableBody,
   TableCell,
   TableHead,
@@ -146,21 +147,33 @@ function Content() {
           Create and manage recognition rules for volunteer or coordinator
           milestones.
         </p>
-        <div className="mt-7 mb-4 flex flex-wrap items-center gap-3">
-          <div className="relative w-full sm:w-[280px]">
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              className="bg-card pl-9"
-              value={search}
-              maxLength={255}
-              onChange={(e) => {
-                setSearch(e.target.value)
-                setPage(1)
-              }}
-              placeholder="Search rules"
-              aria-label="Search rules"
-            />
-          </div>
+        <ListToolbar
+          className="mt-7 mb-4"
+          actions={
+            <>
+              <CatalogBulkActions />
+              {!showEmptyCreate && access.can("badge_rules.create") && (
+                <Button
+                  nativeButton={false}
+                  render={<Link href="/dashboard/badge-rules/new" />}
+                  variant="default"
+                >
+                  <Plus className="size-4" />
+                  Add Rule
+                </Button>
+              )}
+            </>
+          }
+        >
+          <SearchField
+            label="Search rules"
+            value={search}
+            maxLength={255}
+            onChange={(next) => {
+              setSearch(next)
+              setPage(1)
+            }}
+          />
           <CatalogStatusFilter
             value={filters.status}
             onChange={(value) => filter("status", value)}
@@ -175,20 +188,7 @@ function Content() {
             <SlidersHorizontal className="size-4" />
             More filters{count ? ` (${count})` : ""}
           </Button>
-          <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
-            <CatalogBulkActions />{" "}
-            {!showEmptyCreate && access.can("badge_rules.create") && (
-              <Button
-                nativeButton={false}
-                render={<Link href="/dashboard/badge-rules/new" />}
-                variant="default"
-              >
-                <Plus className="size-4" />
-                Add Rule
-              </Button>
-            )}
-          </div>
-        </div>
+        </ListToolbar>
         {expanded && (
           <div
             id="badge-filters"
@@ -305,7 +305,7 @@ function Content() {
             }
           />
         ) : (
-          <div className="min-w-0 overflow-hidden rounded-lg border bg-card">
+          <TableFrame>
             <Table className="min-w-[1100px] table-fixed text-sm">
               <TableHeader>
                 <TableRow>
@@ -437,7 +437,7 @@ function Content() {
               totalItems={query.data.meta.total_items}
               onPageChange={setPage}
             />
-          </div>
+          </TableFrame>
         )}
         <AlertDialog
           open={Boolean(deleting)}

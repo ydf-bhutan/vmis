@@ -38,7 +38,6 @@ export type FormValues = {
   sdgIds: string[]
   gnhPillarIds: string[]
   visibleToAll: boolean
-  certificateReleaseEnabled: boolean
   timezoneName: string
   feedbackQuestions: EventFeedbackQuestion[]
   audienceUsers: EventAudienceTarget[]
@@ -82,7 +81,6 @@ export type EventField =
   | "gnhPillarIds"
   | "audience"
   | "feedbackQuestions"
-  | "certificateReleaseEnabled"
 
 export type EventFormUpdate = <K extends keyof FormValues>(
   key: K,

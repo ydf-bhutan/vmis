@@ -11,6 +11,7 @@ type Actor =
   | "member"
   | "viewer"
   | "staff"
+  | "coordinator"
   | "security"
   | "applicant"
   | "candidate"

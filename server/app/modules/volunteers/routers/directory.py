@@ -23,6 +23,7 @@ from app.modules.onboarding.services.review_policy import (
     get_programme_settings as get_settings,
 )
 from app.modules.organizations.models import Organization, OrganizationMembership
+from app.modules.service_hours.directory import directory_hours
 from app.modules.users.models import User, UserProfile, UserStatus
 from app.modules.users.services.avatars import avatar_download
 from app.modules.volunteers.repositories import profile_with_programme
@@ -158,6 +159,7 @@ async def directory(
         db, statement.order_by(User.username, User.id), pagination
     )
     ids = [u.id for u in rows]
+    hours = await directory_hours(db, ids) if "hours.read" in actor.permissions else {}
     profiles = {
         p.user_id: p
         for p in await db.scalars(
@@ -177,6 +179,8 @@ async def directory(
                 middle_name=profiles[u.id].middle_name if u.id in profiles else None,
                 last_name=profiles[u.id].last_name if u.id in profiles else None,
                 account_status=u.status.value,
+                verified_volunteer_hours=hours[u.id][0] if u.id in hours else None,
+                verified_coordinator_hours=hours[u.id][1] if u.id in hours else None,
             )
             for u in rows
         ],

@@ -49,6 +49,11 @@ against the published question and enforces a single selection for multiple
 choice. Written answers are trimmed, limited to 1,000 characters, and reject
 unsupported control characters. Optional questions may be skipped.
 
+In **Manage questions**, choose **Face rating** as the answer format to show
+five labeled faces in the respondent form. A face rating uses the same numeric
+answers, analytics, response history, and exports as a star rating. Changing
+only the display format preserves the question key and its historical analysis.
+
 Required active questions must be answered, inactive questions cannot be
 submitted, and the submitted form must still be current. Request models reject
 unknown fields so clients cannot set ownership, role, status or timestamps. The
@@ -56,6 +61,33 @@ client supplies a request UUID and the database enforces one result per
 user/request pair so a retry does not create a duplicate. A transactional,
 per-user 60-second cooldown returns `429` with `Retry-After` for a different
 rapid submission.
+
+## Dashboard invitation
+
+The dashboard home can invite signed-in accounts with the existing
+`feedback.submit` dashboard permission to answer the published form. The
+invitation is quiet during onboarding, other pages, dialogs, or use of the
+assistant. It waits until the second eligible dashboard home visit and 30
+seconds in the foreground of that visit. Visits starting within 30 seconds
+are counted together. Foreground time pauses after one minute without activity
+or while an overlay is open. Focused text fields and recent clicks or typing
+defer the invitation.
+
+The browser coordinates timing for each account across tabs. It shows the
+invitation once per session, with a new session after 30 minutes without
+eligible dashboard activity. Both dismissal controls snooze it for 30 days.
+An existing response for the published version suppresses the invitation,
+including responses submitted through the full Feedback page. If the browser
+cannot coordinate state across tabs, the invitation stays hidden. The Feedback
+page remains available.
+
+The card uses the first active face rating in form order. If there is none, it
+uses the overall five-point rating, then the first required or optional rating.
+It can send that answer directly when there are no
+other required questions. When other required questions are present, the
+invitation opens the full form with the selected rating. The handoff
+is tied to the account and form version and stays in memory. A newly published
+form must be reviewed before sending. Retries use the original request UUID.
 
 Written feedback is stored as plain text and rendered through React text nodes;
 HTML and JavaScript are never interpreted. SQLAlchemy binds database values
@@ -67,7 +99,8 @@ are not supported, so this domain has no upload surface or executable-file path.
 
 Submitter routes:
 
-- `GET /api/v1/feedback/form`
+- `GET /api/v1/feedback/form` includes `has_submitted` for the signed-in account
+  and current form version.
 - `POST /api/v1/feedback/submissions`
 - `GET /api/v1/feedback/submissions/me`
 - `GET /api/v1/feedback/submissions/me/{submission_id}`
@@ -113,6 +146,16 @@ separately configurable owner-deletion permission and its initial role grants.
 Revision `20261113_0091` adds question configuration and choice answers while
 retaining old questions and responses. It refuses downgrade while new question
 formats or incompatible answers exist.
+Revision `20261213_0151` seeds a face rating first in the form and any open
+draft. It preserves the wording and key of an active overall rating. If a
+custom form has no active overall rating, it adds an optional question and
+keeps the existing required questions. A form at the 100-question limit
+reuses an active rating when available. The seed retains older versions and
+their responses on rollback.
+Revision `20261213_0152` reduces the untouched default form to an overall face
+rating, an optional ease-of-use rating, and an optional improvement question.
+It retains the original question keys and archived responses. Customized forms
+and unpublished drafts are left for administrators to manage.
 Upgrade the database with
 the matching application release. Downgrade refuses to discard collected submissions
 or restore constraints that existing data violates.

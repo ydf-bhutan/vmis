@@ -5,6 +5,7 @@ import { BadgeCheck, Plus, Trophy } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ListToolbar } from "@/components/list-toolbar"
+import { ToolbarFilter } from "@/components/toolbar-filter"
 import { PageTitle } from "@/components/page-title"
 import { ListEmptyState } from "@/components/empty-state"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
@@ -13,7 +14,6 @@ import { useManagementQuery } from "@/features/management/hooks/use-management-m
 import { ReviewRecordLink } from "@/features/management/components/review-record-link"
 import { ReviewAvatar } from "@/features/management/components/review-avatar"
 import {
-  Choice,
   SearchField,
   QueryState,
   RecordsTable,
@@ -114,7 +114,7 @@ function RecordsList({ staff }: { staff: boolean }) {
             setPage(1)
           }}
         />
-        <Choice
+        <ToolbarFilter
           label="Status"
           value={status || "all"}
           onChange={(v) => {
@@ -122,7 +122,7 @@ function RecordsList({ staff }: { staff: boolean }) {
             setPage(1)
           }}
           options={[
-            { value: "all", label: "Status" },
+            { value: "all", label: "All statuses" },
             { value: "PENDING", label: "Awaiting review" },
             { value: "REVISION_REQUIRED", label: "Changes requested" },
             { value: "APPROVED", label: "Approved" },

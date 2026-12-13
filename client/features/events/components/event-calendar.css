@@ -1,6 +1,11 @@
+.vmis-event-calendar {
+  --event-calendar-height: clamp(30rem, 68vh, 48rem);
+  min-height: var(--event-calendar-height);
+}
+
 .vmis-event-calendar .sx-react-calendar-wrapper {
   width: 100%;
-  height: clamp(30rem, 68vh, 48rem);
+  height: var(--event-calendar-height);
 }
 
 .vmis-event-calendar .sx__calendar-wrapper {

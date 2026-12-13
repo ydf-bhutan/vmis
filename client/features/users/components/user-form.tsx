@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import { ShieldCheck, UserRound, UserRoundPlus } from "lucide-react"
-import { ProfileSection } from "@/components/profile-section"
+import { ProfileField, ProfileSection } from "@/components/profile-section"
 import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -43,10 +43,12 @@ export function UserForm({
   const router = useRouter(),
     client = useQueryClient(),
     actor = useCurrentUser()
+  const volunteerAccount =
+    mode === "edit" && user?.roleCodes?.includes("VOLUNTEER")
   const roles = useQuery({
     queryKey: ["assignable-roles", actor.data?.id],
     queryFn: getAssignableRoles,
-    enabled: Boolean(actor.data?.id),
+    enabled: Boolean(actor.data?.id) && !volunteerAccount,
   })
   const [draft, setDraft] = useState<ManagedUserInput>({
     firstName: user?.firstName ?? "",
@@ -147,7 +149,11 @@ export function UserForm({
       </div>
     </>
   )
-  const roleFields = (
+  const roleFields = volunteerAccount ? (
+    <dl>
+      <ProfileField label="Assigned role" value={user?.role} />
+    </dl>
+  ) : (
     <>
       <Choice
         label="Assigned role"

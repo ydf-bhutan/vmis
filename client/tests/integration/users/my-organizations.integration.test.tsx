@@ -156,7 +156,7 @@ describe("owner organization workspace", () => {
     const table = await screen.findByRole("table", {
       name: "My Organizations / Institutions",
     })
-    expect(within(table).getByText("Coordinator")).toBeVisible()
+    expect(await within(table).findByText("Coordinator")).toBeVisible()
     expect(within(table).getByText("Member")).toBeVisible()
     expect(within(table).getByRole("link", { name: "Manage" })).toHaveAttribute(
       "href",

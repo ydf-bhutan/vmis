@@ -12,7 +12,7 @@ Backend code lives in the resources module with separate `recognition_levels` an
 
 See [API contracts and Bruno requests](../../../server/vmis-api-docs/badge%20rules/README.md). Migration `20261008_0020` creates both tables and grants five management permissions to ADMIN; the RBAC seeder includes the same grants. Run `uv sync` for the new XML parser. Existing private storage configuration supplies upload/signing credentials.
 
-This feature configures recognition rules. Automatic is a stored strategy; saving a rule does not run an award engine, compute hours or tenure, create user recognition records, or issue certificates. Those services are separate future modules.
+The verified service-hours ledger awards eligible automatic volunteer-hour badges. Enable **Award a certificate when earned** to create an entitlement when a volunteer earns the badge. The setting defaults to off and applies to future awards. Volunteers download issued certificates in Service Progress.
 
 ## Verification
 

@@ -210,7 +210,9 @@ export function EmailVerification({
       )}
       {error && (
         <Alert variant="destructive" role="alert">
-          <AlertDescription>{error}</AlertDescription>
+          <AlertDescription id="verification-token-error">
+            {error}
+          </AlertDescription>
         </Alert>
       )}
       <Field>
@@ -236,7 +238,11 @@ export function EmailVerification({
           inputMode="numeric"
           disabled={busy || verified || expired || !challenge}
           aria-invalid={invalidCode}
-          aria-describedby="verification-token-help"
+          aria-describedby={
+            error
+              ? "verification-token-error verification-token-help"
+              : "verification-token-help"
+          }
           onKeyDown={(event) => {
             if (event.key === "Enter") {
               event.preventDefault()

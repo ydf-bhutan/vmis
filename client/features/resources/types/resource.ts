@@ -25,6 +25,7 @@ export type ResourceSummary = {
   access_label: string
   attachment_count: number
   youtube_video_id: string | null
+  learning_platform_url?: string | null
   created_at: string
   updated_at: string
 }
@@ -64,6 +65,7 @@ export type ResourceInput = {
   resource_date: string
   description: string
   youtube_url: string | null
+  learning_platform_url?: string | null
   access_all: boolean
   role_ids: string[]
   is_public: boolean
@@ -77,6 +79,7 @@ export type PublicResourceSummary = Pick<
   | "resource_date"
   | "attachment_count"
   | "youtube_video_id"
+  | "learning_platform_url"
 >
 
 export type PublicResource = PublicResourceSummary & {

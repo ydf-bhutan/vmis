@@ -29,11 +29,14 @@ export function NavigationSearchProvider({
 }: {
   children: ReactNode
 }) {
-  const [open, setOpen] = useState(false)
+  const [openFor, setOpenFor] = useState<string>()
   const router = useRouter()
   const { setOpenMobile } = useSidebar()
   const { searchGroups, accountId } = useNavigation()
+  const open = Boolean(accountId && openFor === accountId)
+  const setOpen = (next: boolean) => setOpenFor(next ? accountId : undefined)
   useEffect(() => {
+    if (!accountId) return
     const onKeyDown = (event: KeyboardEvent) => {
       if (
         event.key.toLowerCase() === "k" &&
@@ -42,12 +45,12 @@ export function NavigationSearchProvider({
         !event.isComposing
       ) {
         event.preventDefault()
-        setOpen((value) => !value)
+        setOpenFor((owner) => (owner === accountId ? undefined : accountId))
       }
     }
     window.addEventListener("keydown", onKeyDown)
     return () => window.removeEventListener("keydown", onKeyDown)
-  }, [])
+  }, [accountId])
   return (
     <SearchContext.Provider value={() => setOpen(true)}>
       {children}
@@ -57,7 +60,7 @@ export function NavigationSearchProvider({
         title="Go to a page"
         description="Search pages available to your account. Use the arrow keys to choose a page and Enter to open it."
         showCloseButton
-        className="top-[12svh] max-h-[76svh] sm:max-w-xl"
+        className="top-[min(12dvh,4rem)] max-h-[calc(100dvh-min(12dvh,4rem)-1rem)] sm:max-w-xl"
       >
         <Command
           key={`${accountId}:${open}`}
@@ -74,9 +77,9 @@ export function NavigationSearchProvider({
           <CommandInput
             placeholder="Search pages…"
             aria-label="Search pages"
-            className="pr-9"
+            className="pr-12"
           />
-          <CommandList className="max-h-[min(55svh,24rem)] overscroll-contain">
+          <CommandList className="max-h-[min(calc(100dvh-min(12dvh,4rem)-5rem),24rem)] overscroll-contain">
             <CommandEmpty>No matching pages. Try another name.</CommandEmpty>
             {searchGroups.map((group) => (
               <CommandGroup key={group.id} heading={group.label}>
@@ -97,7 +100,7 @@ export function NavigationSearchProvider({
                     className="gap-3"
                   >
                     <item.icon aria-hidden="true" />
-                    <span>{item.label}</span>
+                    <span className="min-w-0 wrap-anywhere">{item.label}</span>
                   </CommandItem>
                 ))}
               </CommandGroup>

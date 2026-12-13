@@ -127,7 +127,7 @@ describe("registration account and authenticated API", () => {
 
     let output: Awaited<ReturnType<typeof result.current.register>> | undefined
     await act(async () => {
-      output = await result.current.register("volunteer", account)
+      output = await result.current.register(account)
     })
 
     expect(output).toMatchObject({

@@ -22,7 +22,10 @@ from app.modules.onboarding.services.common import (
 from app.modules.organizations import repositories as repo
 from app.modules.organizations.services.organizations import active_organization
 from app.modules.roles.models import Role, UserRole
-from app.modules.roles.repositories.roles import assign_account_role, get_default_role
+from app.modules.roles.repositories.roles import (
+    assign_account_role,
+    get_participant_role,
+)
 from app.modules.users.models import User, UserStatus
 
 
@@ -80,7 +83,7 @@ async def ensure_role(
 async def revoke_assignment_role_if_unused(
     db: AsyncSession, actor: WorkflowActor, user_id: uuid.UUID, *, area: bool
 ) -> None:
-    """Restore the default role when no same-type appointment remains.
+    """Restore the participant role when no same-type appointment remains.
 
     Caller holds the user's row lock and has flushed the ended assignment.
     """
@@ -101,9 +104,9 @@ async def revoke_assignment_role_if_unused(
     relation = await db.get(UserRole, (user_id, role.id))
     if relation is None:
         return
-    await assign_account_role(
-        db, user_id, await get_default_role(db), assigned_by=actor.user_id
-    )
+    user = found(await db.get(User, user_id), "Account")
+    restored = await get_participant_role(db, user)
+    await assign_account_role(db, user_id, restored, assigned_by=actor.user_id)
     await emit(
         db,
         actor,
@@ -111,7 +114,11 @@ async def revoke_assignment_role_if_unused(
         user_id,
         "ROLE_REVOKED",
         recipient=user_id,
-        data={"role": code, "reason": "last_assignment_ended"},
+        data={
+            "role": code,
+            "restored_role": restored.code,
+            "reason": "last_assignment_ended",
+        },
     )
 
 

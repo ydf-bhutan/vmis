@@ -58,6 +58,7 @@ def read(row: Rule) -> BadgeRuleRead:
         measurement_type=row.measurement_type,
         threshold_value=row.threshold_value,
         award_method=row.award_method,
+        award_certificate_when_earned=row.award_certificate_when_earned,
         effective_at=row.effective_at,
         expires_at=row.expires_at,
         is_active=row.is_active,
@@ -124,6 +125,10 @@ def apply_fields(row: Rule, data: BadgeRuleCreate | BadgeRuleUpdate):
         "expires_at",
     ):
         setattr(row, key, getattr(data, key))
+    if isinstance(data, BadgeRuleCreate) or (
+        "award_certificate_when_earned" in data.model_fields_set
+    ):
+        row.award_certificate_when_earned = data.award_certificate_when_earned
     if data.is_active is not None:
         row.is_active = data.is_active
         row.level.is_active = data.is_active

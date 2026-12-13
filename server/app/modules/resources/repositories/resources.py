@@ -63,6 +63,7 @@ def eager(statement, *, public_only: bool = False, summary_only: bool = False):
                     Resource.resource_category_id,
                     Resource.resource_date,
                     Resource.youtube_video_id,
+                    Resource.learning_platform_url,
                 ),
                 selectinload(Resource.category),
                 raiseload(Resource.roles),
@@ -124,7 +125,7 @@ async def list_rows(
     category_id: uuid.UUID | None,
     sort_by: Literal["name", "resource_date", "created_at"],
     sort_order: Literal["asc", "desc"],
-    material_type: Literal["DOCUMENTS", "VIDEOS", "ANY"] | None = None,
+    material_type: Literal["DOCUMENTS", "VIDEOS", "PLATFORMS", "ANY"] | None = None,
     public_only: bool = False,
 ) -> tuple[list[Resource], PaginationMeta]:
     statement = eager(
@@ -157,6 +158,8 @@ async def list_rows(
         )
     elif material_type == "VIDEOS":
         statement = statement.where(Resource.youtube_video_id.is_not(None))
+    elif material_type == "PLATFORMS":
+        statement = statement.where(Resource.learning_platform_url.is_not(None))
     elif material_type == "ANY":
         statement = statement.where(
             or_(

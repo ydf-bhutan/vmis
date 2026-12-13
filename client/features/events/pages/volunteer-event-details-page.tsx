@@ -455,12 +455,7 @@ function VolunteerEventDetailsContent({
     participated &&
     completed &&
     !event.current_user_attendance_review_required
-  const canGetCertificate =
-    event.certificate_release_enabled &&
-    registered &&
-    (participated || event.current_user_has_certificate) &&
-    completed &&
-    event.cancelled_at === null
+  const canGetCertificate = event.current_user_has_certificate
   const canViewFeedback =
     canGiveFeedback || event.current_user_feedback !== null
   const eventStatusLabel =
@@ -598,7 +593,7 @@ function VolunteerEventDetailsContent({
       if (error instanceof ApiError && error.status === 404) {
         setCertificateNotIssued(true)
         setCertificateError(
-          "Your attendance is confirmed, but the event organizer hasn’t issued your certificate yet. Certificates are issued after your service hours are verified."
+          "This certificate is currently unavailable. Reload the event for the latest status."
         )
       } else {
         setCertificateError(
@@ -631,7 +626,7 @@ function VolunteerEventDetailsContent({
       if (error instanceof ApiError && error.status === 404) {
         setCertificateNotIssued(true)
         setCertificateError(
-          "Your attendance is confirmed, but the event organizer hasn’t issued your certificate yet. Certificates are issued after your service hours are verified."
+          "This certificate is currently unavailable. Reload the event for the latest status."
         )
       } else {
         toast.error(
@@ -1372,8 +1367,8 @@ function VolunteerEventDetailsContent({
               <CardHeader>
                 <CardTitle>Event certificate</CardTitle>
                 <CardDescription>
-                  The event organizer can issue your certificate after your
-                  attendance and service hours are verified.
+                  Your participation certificate is ready to preview or
+                  download.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">

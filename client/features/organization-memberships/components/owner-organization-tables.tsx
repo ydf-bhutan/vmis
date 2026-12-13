@@ -5,7 +5,12 @@ import { Badge } from "@/components/ui/badge"
 import Link from "next/link"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
 import {
+  DataTableSkeletonFooter,
+  DataTableSkeletonRows,
+} from "@/components/data-table-skeleton"
+import {
   Table,
+  TableFrame,
   TableBody,
   TableCell,
   TableHead,
@@ -28,6 +33,7 @@ type Paging = {
   page: number
   totalItems: number
   onPageChange: (page: number) => void
+  loading?: boolean
 }
 
 export function OwnOrganizationsTable({
@@ -36,6 +42,7 @@ export function OwnOrganizationsTable({
   onOpen,
   onAction,
   editable,
+  loading,
   ...paging
 }: Paging & {
   rows: OwnOrganizationEntry[]
@@ -45,7 +52,7 @@ export function OwnOrganizationsTable({
   editable: boolean
 }) {
   return (
-    <div className="min-w-0 overflow-x-auto rounded-lg border bg-card">
+    <TableFrame aria-busy={loading}>
       <Table
         aria-label="My Organizations / Institutions"
         className="min-w-[700px]"
@@ -59,7 +66,8 @@ export function OwnOrganizationsTable({
           </TableRow>
         </TableHeader>
         <TableBody>
-          {rows.map((entry) => {
+          {loading && <DataTableSkeletonRows columns={4} rows={3} avatar />}
+          {(loading ? [] : rows).map((entry) => {
             const row = entry.membership
             const actions = row
               ? [
@@ -100,7 +108,10 @@ export function OwnOrganizationsTable({
                       decorative
                     />
                     {row ? (
-                      <Link href={hrefFor(row.id)} className="hover:text-primary-text">
+                      <Link
+                        href={hrefFor(row.id)}
+                        className="hover:text-primary-text"
+                      >
                         {entry.organization_name}
                       </Link>
                     ) : (
@@ -164,8 +175,12 @@ export function OwnOrganizationsTable({
           })}
         </TableBody>
       </Table>
-      <DataTablePagination {...paging} pageSize={20} />
-    </div>
+      {loading ? (
+        <DataTableSkeletonFooter />
+      ) : (
+        <DataTablePagination {...paging} pageSize={20} />
+      )}
+    </TableFrame>
   )
 }
 
@@ -175,6 +190,7 @@ export function OwnerMembershipTable({
   onAction,
   hrefFor,
   onOpen,
+  loading,
   ...paging
 }: Paging & {
   rows: OwnMembership[]
@@ -184,7 +200,7 @@ export function OwnerMembershipTable({
   onAction: (row: OwnMembership, action: "leave" | "make-primary") => void
 }) {
   return (
-    <div className="min-w-0 overflow-hidden rounded-lg border bg-card">
+    <TableFrame aria-busy={loading}>
       <Table
         aria-label="Organization / Institution memberships"
         className="min-w-[900px] table-fixed text-sm"
@@ -201,7 +217,8 @@ export function OwnerMembershipTable({
           </TableRow>
         </TableHeader>
         <TableBody>
-          {rows.map((row) => {
+          {loading && <DataTableSkeletonRows columns={5} rows={3} />}
+          {(loading ? [] : rows).map((row) => {
             const actions = [
               {
                 label: "View details",
@@ -265,8 +282,12 @@ export function OwnerMembershipTable({
           })}
         </TableBody>
       </Table>
-      <DataTablePagination {...paging} pageSize={20} />
-    </div>
+      {loading ? (
+        <DataTableSkeletonFooter />
+      ) : (
+        <DataTablePagination {...paging} pageSize={20} />
+      )}
+    </TableFrame>
   )
 }
 
@@ -274,6 +295,7 @@ export function OwnerOrganizationRequestsTable({
   rows,
   hrefFor,
   onOpen,
+  loading,
   ...paging
 }: Paging & {
   rows: OrganizationRequest[]
@@ -281,7 +303,7 @@ export function OwnerOrganizationRequestsTable({
   onOpen: (id: string) => void
 }) {
   return (
-    <div className="min-w-0 overflow-hidden rounded-lg border bg-card">
+    <TableFrame aria-busy={loading}>
       <Table
         aria-label="Organization / Institution requests"
         className="min-w-[900px] table-fixed text-sm"
@@ -298,7 +320,8 @@ export function OwnerOrganizationRequestsTable({
           </TableRow>
         </TableHeader>
         <TableBody>
-          {rows.map((row) => (
+          {loading && <DataTableSkeletonRows columns={5} rows={3} />}
+          {(loading ? [] : rows).map((row) => (
             <TableRow key={row.id}>
               <TableCell className="font-medium">
                 <Link
@@ -345,7 +368,11 @@ export function OwnerOrganizationRequestsTable({
           ))}
         </TableBody>
       </Table>
-      <DataTablePagination {...paging} pageSize={20} />
-    </div>
+      {loading ? (
+        <DataTableSkeletonFooter />
+      ) : (
+        <DataTablePagination {...paging} pageSize={20} />
+      )}
+    </TableFrame>
   )
 }

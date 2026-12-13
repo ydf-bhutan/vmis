@@ -451,11 +451,6 @@ export function VolunteerRegistrationForm() {
       if (!authenticated.account.verified)
         throw new Error("Verify your email before continuing.")
       const ownerId = authenticated.account.id
-      const currentStatus = await registrationRequest<OnboardingStatus>(
-        "/me/onboarding-status"
-      )
-      if (!currentStatus.volunteer.volunteer_role)
-        await registrationRequest("/me/volunteer-registration", "POST")
       const personal = {
         ...personalPayload(draft),
         address_text: draft.address.trim() || null,
@@ -487,6 +482,7 @@ export function VolunteerRegistrationForm() {
         )
       const { organization, membership, canonicalId } =
         await persistOrganization(ownerId)
+      await registrationRequest("/me/volunteer-registration", "POST")
       let savedConsent = consentCheckpoint.current ?? existingConsent
       if (!savedConsent) {
         try {
@@ -648,10 +644,11 @@ export function VolunteerRegistrationForm() {
     return (
       <Card>
         <CardContent>
-          <h2 className="text-xl font-semibold">Participation details saved</h2>
+          <h2 className="text-xl font-semibold">
+            Volunteer application submitted
+          </h2>
           <p role="status" className="mt-3 text-sm leading-6">
-            Your details are saved to your existing VMIS account. Your other
-            roles and appointments are unchanged.
+            View your application status from your profile.
           </p>
           {result.organization && (
             <p className="mt-3 text-sm">
@@ -674,7 +671,7 @@ export function VolunteerRegistrationForm() {
           <p className="mt-4 text-sm text-muted-foreground">
             {result.status.volunteer.eligible_for_participation
               ? "You meet the current participation requirements."
-              : "Participation becomes available once the required membership and consent reviews are complete."}
+              : "Participation becomes available after volunteer approval and any required affiliation and consent reviews."}
           </p>
           <Button
             className="mt-5"

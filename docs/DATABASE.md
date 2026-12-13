@@ -94,6 +94,15 @@ back requires restoring the pre-migration backup. The existing
 `app.seeders.restore_admin` command can restore the Administrator role's access
 to the role editor when run with `--restore-role-management`.
 
+Revision `20261212_0147` restores **Volunteer** as a system role and adds the
+volunteer application review queue. Existing enrollments become approved
+applications with their original enrollment date. Existing enrolled **User**
+accounts move to **Volunteer**. Accounts with coordinator, administrator or
+custom roles retain their assignments. The migration preserves the Volunteer
+role ID used by existing content audiences and moves the default event
+participation and testimonial grants from **User** to **Volunteer**.
+Deploy the matching server and client after taking a restorable backup.
+
 ## Source of truth
 
 Revision `20261119_0110` stores reviewed public coordinator profiles, portrait references, and revision history. A profile's draft and published pointers and each history entry can reference only a revision owned by that profile. Applying the migration leaves the directory empty until a profile is approved for a coordinator with an active appointment.
@@ -484,3 +493,15 @@ Revision `20261119_0108` adds nationality country and CID availability to privat
 Revision `20261125_0122` adds `events.attendance_finalized_at`. It records the transaction that completed roster review preparation. The scheduled end drives completion even before that transaction runs. A partial index on due events supports the reconciliation job and an event index on certificates supports roster-scoped issuance and reporting. Run `uv run alembic upgrade head` from `server/` against the confirmed development database. Existing development data can be retained. Apply the usual RBAC and catalog seeds when creating an empty development database.
 
 The registration identifies one volunteer's participation in an event. Composite foreign keys tie daily attendance to a registration and a session in the same event. Daily rows drive the registration's summary and its single service-hour ledger record. Event-wide attendance is authoritative for events without daily rows. Certificates are unique per registration and retain signed snapshots. Badge awards are unique per volunteer and recognition rule. Coordinator contributions have their own event/user identity and versioned history. Progress merges known coordinator and participant credit ranges when calculating combined hours.
+
+Revision `20261213_0150` removes the old event release flag and retains issued
+certificate IDs, signatures, snapshots, and revocation records. It introduces
+`event_certificate_requests` for the requester, rationale and decision, and
+`event_certificate_recipients` for the approved registrations and hours. A
+partial unique index allows only one pending or approved request per event.
+Legacy certificates count as previously issued and are excluded from future
+approvals, including when a legacy event only issued some certificates.
+`volunteer_awards` captures the certificate entitlement and retry date for
+newly earned badges. A unique award foreign key on `event_certificates` prevents
+duplicate badge certificates while preserving the registration identity check.
+Use a pre-migration backup if a deployment must roll back this revision.

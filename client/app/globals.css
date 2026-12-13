@@ -388,3 +388,16 @@
     @apply font-sans;
   }
 }
+
+@media (width < 48rem), (pointer: coarse) {
+  :is(input, textarea):is(
+      [data-slot="input"],
+      [data-slot="input-group-control"],
+      [data-slot="command-input"],
+      [data-slot="combobox-chip-input"]
+    ):not(.sr-only),
+  [data-slot="textarea"],
+  [contenteditable="true"] {
+    font-size: max(1rem, 16px);
+  }
+}

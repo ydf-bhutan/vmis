@@ -50,7 +50,7 @@ export function GuestGate({
       try {
         const user = await queryClient.fetchQuery({
           queryKey: userQueryKeys.current(),
-          queryFn: getCurrentUser,
+          queryFn: ({ signal }) => getCurrentUser(signal),
           staleTime: 0,
           retry: false,
         })
@@ -101,7 +101,13 @@ export function GuestGate({
 
   if (admission.status === "error") {
     return (
-      <main className="grid min-h-svh place-items-center p-6">
+      <div
+        className={
+          pendingFallback
+            ? "grid min-h-44 place-items-center"
+            : "grid min-h-svh place-items-center p-6"
+        }
+      >
         <section
           aria-labelledby="guest-session-error"
           className="max-w-sm text-center"
@@ -122,20 +128,24 @@ export function GuestGate({
             Try again
           </Button>
         </section>
-      </main>
+      </div>
     )
   }
 
   if (pendingFallback && admission.status === "checking") return pendingFallback
 
   return (
-    <main
+    <div
       role="status"
-      className="grid min-h-svh place-items-center text-sm text-muted-foreground"
+      className={
+        pendingFallback
+          ? "grid min-h-44 place-items-center text-center text-sm text-muted-foreground"
+          : "grid min-h-svh place-items-center text-sm text-muted-foreground"
+      }
     >
       {admission.status === "redirecting"
         ? "You’re already signed in. Opening your account…"
         : "Checking your session…"}
-    </main>
+    </div>
   )
 }

@@ -14,28 +14,37 @@ These rules describe current code at the assessment revision. Settings defaults 
 
 ## Roles and effective authority
 
-Each account has exactly one role. Public signup assigns **User**. Volunteer
-enrollment is tracked independently, so an enrolled coordinator can still
-participate in events under the same profile, affiliation and consent rules.
+Each account has exactly one assigned role. Public signup assigns **User**.
+Under **My profile**, a verified user can submit a volunteer application.
+Reviewers with the **Review volunteer applications** grant decide submissions
+in **Volunteer Applications**. Approval assigns **Volunteer** to a **User**
+account and records the approval, audit entry and notification in one
+transaction. Rejection requires a reason and allows a new application. Pending
+and rejected applications leave the current role in place. An approved
+coordinator keeps the coordinator role and can participate under the same
+profile, affiliation and consent rules.
 
 | System role | Default authority |
 | --- | --- |
-| Administrator | All 50 permissions, including system-wide administration and review. |
+| Administrator | System-wide administration and review, including volunteer applications and role permission management. |
 | Cluster Coordinator | Manage assigned Organizations / Institutions, their volunteers, and scoped events and reviews. |
 | Dzongkhag Coordinator | Manage assigned Dzongkhags and their volunteers, scoped events, Organization / Institution reviews, and limited account administration. |
-| User | Manage own profile, browse events, and participate when eligible. |
+| User | Manage own profile, browse events, and apply to volunteer or coordinate. |
+| Volunteer | Manage own profile, browse and participate in events when eligible, and submit testimonials. |
 
 System role names, descriptions, status and deletion are protected. Authorized
 operators can change their permission grants and manage custom roles. A custom
 role can be deleted after it has no account or content references. The catalog
-groups related actions into 50 grants and keeps scoped access separate from
+groups related actions and keeps scoped access separate from
 system-wide access. Backend checks still validate ownership, state and live
 coordinator assignments. Seeding preserves changes to existing role grants.
 
 Approving a coordinator application or manually appointing a coordinator replaces
 the account role. Users can hold multiple assignments of the same type. End the
 existing appointments before switching coordinator type. Ending the last
-assignment returns the account to User and preserves volunteer enrollment.
+assignment restores **Volunteer** for an approved volunteer and **User** for
+other accounts. While a coordinator awaits PSEA clearance, participation and
+self-service use that same baseline role, with the existing scoped read access.
 The Administrator account cannot be appointed as a coordinator.
 
 [Permission groups](../server/app/modules/permissions/groups.py), [system role defaults](../server/app/modules/roles/defaults.py), [permission resolution](../server/app/modules/permissions/repositories/permissions.py).
@@ -43,7 +52,7 @@ The Administrator account cannot be appointed as a coordinator.
 ## Account and session rules
 
 - Identity email/username is normalized and unique case-insensitively among accounts that have not been deleted, including pending, suspended and deactivated accounts. Public registration generates a username when omitted; users can change it through their own profile. Deleted accounts release these login identifiers for fresh registration. Passwords are 12–128 characters; whitespace is not silently changed. First name is required, middle/last names optional.
-- Public registration creates ACTIVE + User with email verification required. The legacy volunteer-specific endpoint also records enrollment. Administrator invitation creates PENDING with an unusable initial credential and an account action token.
+- Public registration creates ACTIVE + User with email verification required. The signed-in volunteer application endpoint submits a review request for a completed personal profile. Administrator invitation creates PENDING with an unusable initial credential and an account action token.
 - Login, refresh and ordinary bearer access require an active, nondeleted account with verified email. Five failed password attempts lock authentication for 15 minutes. Unknown accounts use dummy hash verification and generic failure. Correct credentials for an unverified account can obtain only a 15-minute email-verification credential, which ordinary private routes reject.
 - Access JWT validates issuer/type/time/password version against current account. Refresh cookies are HttpOnly/SameSite Lax and rotate a hashed DB session token under lock.
 - Logout revokes refresh state; access JWT is not blacklisted and can remain valid until expiry unless current status/password checks invalidate it.
@@ -73,7 +82,7 @@ Each Organization / Institution and Dzongkhag can have at most one active coordi
 
 My Organizations / Institutions combines current memberships and live direct coordinator assignments by Organization / Institution; an assignment does not create or approve membership. Dzongkhag assignments are shown separately. A management link requires the relevant permission and live scope, and the destination rechecks authorization. Ending an assignment removes its management scope without ending an independent membership.
 
-[Eligibility calculation](../server/app/modules/volunteers/services/eligibility.py) requires an ACTIVE account, verified email, active VOLUNTEER role, first name and DOB, required active primary affiliation, and VERIFIED current consent when policy requires it. It returns stable blocking reasons. Event registration also enforces event-specific participation requirements.
+[Eligibility calculation](../server/app/modules/volunteers/services/eligibility.py) requires an active, verified account, approved volunteer enrollment, a complete personal profile, active primary affiliation when required, and verified current consent when required. The event endpoint also checks the effective role's participation permission and event-specific requirements.
 
 When both approved and pending primary affiliations exist, eligibility selects the
 active affiliation first. A dashboard profile edit that selects an existing current

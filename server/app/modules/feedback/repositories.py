@@ -24,6 +24,16 @@ def submission_eager(statement):
     )
 
 
+async def has_submission(
+    db: AsyncSession, user_id: uuid.UUID, form_version_id: uuid.UUID
+) -> bool:
+    statement = select(FeedbackSubmission.id).where(
+        FeedbackSubmission.user_id == user_id,
+        FeedbackSubmission.form_version_id == form_version_id,
+    )
+    return bool(await db.scalar(select(statement.exists())))
+
+
 async def current_form(db: AsyncSession, *, lock: bool = False):
     statement = (
         select(FeedbackFormVersion)

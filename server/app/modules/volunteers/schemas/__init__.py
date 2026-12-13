@@ -1,5 +1,6 @@
 import uuid
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Annotated, ClassVar, Literal
 
 from pydantic import (
@@ -219,6 +220,8 @@ class VolunteerDirectoryEntry(Input):
     middle_name: str | None = None
     last_name: str | None
     account_status: str
+    verified_volunteer_hours: Decimal | None = None
+    verified_coordinator_hours: Decimal | None = None
 
 
 class VolunteerDirectoryDetail(VolunteerDirectoryEntry):
@@ -238,6 +241,8 @@ class VolunteerEligibility(Input):
     consent_status: str | None
     eligible_for_participation: bool
     blocking_reasons: list[str]
+    application_status: Literal["PENDING", "APPROVED", "REJECTED"] | None = None
+    application_review_comment: str | None = None
 
 
 VolunteerDirectoryDetail.model_rebuild()

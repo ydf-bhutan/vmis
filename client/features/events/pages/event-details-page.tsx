@@ -5,15 +5,7 @@ import { useRouter } from "next/navigation"
 import { useDeferredValue, useEffect, useState, type FormEvent } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
-import {
-  ArrowLeft,
-  BadgeCheck,
-  CalendarDays,
-  Check,
-  Pencil,
-  Share2,
-  X,
-} from "lucide-react"
+import { ArrowLeft, CalendarDays, Check, Pencil, Share2, X } from "lucide-react"
 import { PageTitle } from "@/components/page-title"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import {
@@ -34,7 +26,6 @@ import { PermissionGate } from "@/features/permissions/components/permission-gat
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import {
   useEvent,
-  invalidateEventParticipation,
   useEventAttendanceQrs,
   useEventFeedback,
   useEventFeedbackSummary,
@@ -48,7 +39,6 @@ import {
   getEventReportAttachmentDownloadUrl,
   downloadEventReportDocument,
   deleteEventReportDraft,
-  issueEventCertificates,
   cancelEvent,
   reviewEvent,
   reviewEventChangeRequest,
@@ -72,6 +62,7 @@ import { formatEventDate } from "@/features/events/lib/event-time"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import type { EventStatus } from "@/features/events/api/events-api"
 import { EventParticipantsPage } from "@/features/events/pages/event-participants-page"
+import { EventCertificateRequests } from "@/features/events/components/event-details/event-certificate-requests"
 import { EventDetailsOverviewTab } from "@/features/events/components/event-details/event-details-overview-tab"
 import { EventReportTab } from "@/features/events/components/event-details/event-report-tab"
 import { EventFeedbackTab } from "@/features/events/components/event-details/event-feedback-tab"
@@ -279,29 +270,6 @@ function EventDetailsContent({
     (currentUser.data?.id === event?.created_by_user_id ||
       access.can("events.manage_all")) &&
     ["OPEN", "FULL", "COMPLETED", "ARCHIVED"].includes(status)
-  const canIssueCertificates = Boolean(
-    event &&
-    (status === "COMPLETED" || status === "ARCHIVED") &&
-    event.cancelled_at === null &&
-    event.certificate_release_enabled &&
-    access.can("events.update") &&
-    canManageEvent
-  )
-  const issueCertificatesMutation = useMutation({
-    mutationFn: () => issueEventCertificates(eventId),
-    onSuccess: async (issued) => {
-      await invalidateEventParticipation(queryClient, eventId)
-      toast.success(
-        issued.length
-          ? `Issued ${issued.length} certificate${issued.length === 1 ? "" : "s"}.`
-          : "No new certificates were issued. Confirmed attendance and verified hours are required."
-      )
-    },
-    onError: (error) =>
-      toast.error(
-        error instanceof Error ? error.message : "Could not issue certificates."
-      ),
-  })
   const reviewMutation = useMutation({
     mutationFn: (decision: "APPROVE" | "REJECT") =>
       reviewEvent(eventId, {
@@ -806,20 +774,6 @@ function EventDetailsContent({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          {canIssueCertificates && (
-            <Button
-              type="button"
-              variant="outline"
-              disabled={issueCertificatesMutation.isPending}
-              onClick={() => issueCertificatesMutation.mutate()}
-              className="gap-2"
-            >
-              <BadgeCheck className="size-4" />
-              {issueCertificatesMutation.isPending
-                ? "Issuing certificates..."
-                : "Issue certificates"}
-            </Button>
-          )}
           {event.published_at && (
             <Button
               type="button"
@@ -909,6 +863,17 @@ function EventDetailsContent({
         </Alert>
       )}
 
+      {currentUser.data?.id &&
+        canManageEvent &&
+        access.can("events.update") &&
+        !event.cancelled_at &&
+        (status === "COMPLETED" || status === "ARCHIVED") && (
+          <EventCertificateRequests
+            eventId={eventId}
+            userId={currentUser.data.id}
+          />
+        )}
+
       <Tabs
         value={
           activeTab === "contributions" && !canManageContributions
@@ -974,7 +939,7 @@ function EventDetailsContent({
       >
         <AlertDialogPortal>
           <AlertDialogBackdrop />
-          <AlertDialogPopup className="max-w-2xl gap-6 rounded-2xl p-6 sm:p-8">
+          <AlertDialogPopup className="max-w-2xl gap-6 p-6 sm:p-8">
             <div className="space-y-2">
               <AlertDialogTitle>
                 {reviewDecision === "APPROVE"

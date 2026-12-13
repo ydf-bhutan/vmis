@@ -167,7 +167,8 @@ export function ProfilePage({
               />
             ) : view === "photo" ? (
               <AvatarEditor data={data} onClose={close} />
-            ) : data.eligibility.volunteer_role ? (
+            ) : data.eligibility.volunteer_role ||
+              data.eligibility.application_status === "PENDING" ? (
               <ProfileConsentManager
                 data={data}
                 onClose={close}

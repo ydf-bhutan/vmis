@@ -40,6 +40,7 @@ import {
   FeedbackQuestionEditorCard,
 } from "../components/feedback-question-card"
 import { publishFeedbackSettings, saveFeedbackSettings } from "../api"
+import { FeedbackFaceRatingPreview } from "../components/feedback-face-rating"
 import { feedbackKeys, useFeedbackSettings } from "../hooks"
 import type { FeedbackQuestionDraft, FeedbackQuestionType } from "../types"
 
@@ -54,6 +55,8 @@ const formatLabels: Record<FeedbackQuestionType, string> = {
 }
 
 function QuestionPreview({ question }: { question: FeedbackQuestionDraft }) {
+  if (question.question_type === "RATING" && question.rating_style === "FACES")
+    return <FeedbackFaceRatingPreview />
   if (question.question_type === "RATING")
     return (
       <div
@@ -192,15 +195,23 @@ function QuestionEditor({
           </div>
           <Choice
             label="Answer format"
-            value={value.question_type}
+            value={
+              value.rating_style === "FACES"
+                ? "FACE_RATING"
+                : value.question_type
+            }
             onChange={(next) => {
-              const questionType = next as FeedbackQuestionType
+              const questionType = (
+                next === "FACE_RATING" ? "RATING" : next
+              ) as FeedbackQuestionType
+              const ratingStyle = next === "FACE_RATING" ? "FACES" : null
               setValue((current) =>
                 questionType === current.question_type
-                  ? current
+                  ? { ...current, rating_style: ratingStyle }
                   : {
                       ...current,
                       question_type: questionType,
+                      rating_style: ratingStyle,
                       text_limit: [
                         "TEXT",
                         "SHORT_ANSWER",
@@ -224,6 +235,7 @@ function QuestionEditor({
             }}
             options={[
               { value: "RATING", label: "Rating" },
+              { value: "FACE_RATING", label: "Face rating" },
               { value: "LINEAR_SCALE", label: "Linear scale" },
               { value: "MULTIPLE_CHOICE", label: "Multiple choice" },
               { value: "CHECKBOX", label: "Checkboxes" },
@@ -631,7 +643,11 @@ export function FeedbackSettingsPage({
                   key={question.question_key}
                   number={index + 1}
                   prompt={question.prompt}
-                  format={formatLabels[question.question_type]}
+                  format={
+                    question.rating_style === "FACES"
+                      ? "Face rating"
+                      : formatLabels[question.question_type]
+                  }
                   required={question.is_required}
                   hidden={!question.is_active}
                   actions={

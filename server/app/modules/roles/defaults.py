@@ -13,6 +13,7 @@ SYSTEM_ROLES = {
         "Coordinates assigned Dzongkhags.",
     ),
     "USER": ("User", "Basic account access and self-service."),
+    "VOLUNTEER": ("Volunteer", "Participates in VMIS as an approved volunteer."),
 }
 
 USER_PERMISSIONS = {
@@ -20,11 +21,10 @@ USER_PERMISSIONS = {
     "account.self_service",
     "files.own",
     "events.browse",
-    "events.participate",
-    "testimonials.submit",
     "feedback.participate",
 }
-COORDINATOR_PERMISSIONS = USER_PERMISSIONS | {
+VOLUNTEER_PERMISSIONS = USER_PERMISSIONS | {"events.participate", "testimonials.submit"}
+COORDINATOR_PERMISSIONS = VOLUNTEER_PERMISSIONS | {
     "assistant.shortlisting.use",
     "assistant.reporting.use",
     "organizations.scoped",
@@ -56,6 +56,7 @@ DEFAULT_GRANTS = {
         "access.assign",
     },
     "USER": USER_PERMISSIONS,
+    "VOLUNTEER": VOLUNTEER_PERMISSIONS,
 }
 
-LEGACY_ROLE_CODES = frozenset({"APPLICANT", "VOLUNTEER", "COORDINATOR"})
+LEGACY_ROLE_CODES = frozenset({"APPLICANT", "COORDINATOR"})

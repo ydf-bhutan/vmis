@@ -1,5 +1,6 @@
 "use client"
 
+import { SearchField } from "@/components/search-field"
 import "temporal-polyfill/global"
 import "@schedule-x/theme-default/dist/index.css"
 import "./event-calendar.css"
@@ -18,14 +19,13 @@ import {
 import { createCalendarControlsPlugin } from "@schedule-x/calendar-controls"
 import { createEventsServicePlugin } from "@schedule-x/events-service"
 import { ScheduleXCalendar, useCalendarApp } from "@schedule-x/react"
-import { CalendarPlus, ChevronLeft, ChevronRight, Search } from "lucide-react"
+import { CalendarPlus, ChevronLeft, ChevronRight } from "lucide-react"
 
 import { ListToolbar } from "@/components/list-toolbar"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
 import {
   Select,
   SelectContent,
@@ -34,6 +34,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { StatusBadge } from "@/components/ui/status-badge"
+import { Skeleton } from "@/components/ui/skeleton"
 import type {
   EventCalendarRange,
   EventStatus,
@@ -299,19 +300,11 @@ export function EventCalendar() {
           )
         }
       >
-        <div className="relative w-full min-w-0 sm:max-w-xs">
-          <Search
-            aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-          />
-          <Input
-            aria-label="Search calendar events"
-            placeholder="Search events"
-            className="bg-card pl-9"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-        </div>
+        <SearchField
+          label="Search calendar events"
+          value={search}
+          onChange={(next) => setSearch(next)}
+        />
         <Select
           items={statuses}
           value={status}
@@ -399,7 +392,7 @@ export function EventCalendar() {
                     ))}
                   </SelectContent>
                 </Select>
-                <div className="w-36">
+                <div className="w-40 max-w-full">
                   <label htmlFor="event-calendar-date" className="sr-only">
                     Calendar date
                   </label>
@@ -434,11 +427,17 @@ export function EventCalendar() {
             </CardTitle>
             <p className="text-xs text-muted-foreground">{timezone}</p>
           </CardHeader>
-          <CardContent className="space-y-3">
+          <CardContent className="space-y-3" aria-busy={query.isFetching}>
             {query.isPending ? (
-              <p role="status" className="text-sm text-muted-foreground">
-                Loading events…
-              </p>
+              <div
+                className="space-y-1.5"
+                aria-label="Loading events"
+                role="status"
+              >
+                <Skeleton className="h-5 w-3/4" />
+                <Skeleton className="h-4 w-2/3" />
+                <Skeleton className="h-5 w-20" />
+              </div>
             ) : agenda.length ? (
               <ul className="divide-y divide-border">
                 {agenda.map(({ record, venue }) => (

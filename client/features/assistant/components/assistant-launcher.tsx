@@ -1,10 +1,12 @@
 "use client"
 
 import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react"
+import dynamic from "next/dynamic"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { Maximize2, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
 import {
   ResizableHandle,
   ResizablePanel,
@@ -12,8 +14,24 @@ import {
 } from "@/components/ui/resizable"
 import { cn } from "cn"
 import { VimoIcon } from "./vimo-icon"
-import { AssistantWorkspace } from "./assistant-workspace"
 import { useAssistantSession } from "./assistant-session"
+
+const AssistantWorkspace = dynamic(
+  () =>
+    import("./assistant-workspace").then((module) => module.AssistantWorkspace),
+  {
+    loading: () => (
+      <div
+        role="status"
+        aria-label="Loading Vimo"
+        className="w-full space-y-4 p-4"
+      >
+        <Skeleton className="h-9 w-32" />
+        <Skeleton className="h-24 w-full" />
+      </div>
+    ),
+  }
+)
 
 const fullPage = "/dashboard/assistant"
 const launcherId = "vimo-launcher"
@@ -64,8 +82,12 @@ export function AssistantLauncher() {
 
 export function AssistantDockLayout({ children }: { children: ReactNode }) {
   const pathname = usePathname()
-  const { openAssistant, setOpenAssistant, setReportContext } =
-    useAssistantSession()
+  const {
+    openAssistant,
+    hasOpenedAssistant,
+    setOpenAssistant,
+    setReportContext,
+  } = useAssistantSession()
   const onFullPage = pathname.replace(/\/+$/, "") === fullPage
   const visible = openAssistant && !onFullPage
   const desktop = useSyncExternalStore(
@@ -145,7 +167,7 @@ export function AssistantDockLayout({ children }: { children: ReactNode }) {
             }
           }}
         >
-          {!onFullPage && (
+          {!onFullPage && hasOpenedAssistant && (
             <AssistantWorkspace
               compact
               visible={visible}

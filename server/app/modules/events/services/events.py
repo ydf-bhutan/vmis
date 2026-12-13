@@ -44,6 +44,7 @@ from app.modules.events.models import (
     EventApprovalRequest,
     EventAudienceUser,
     EventCertificate,
+    EventCertificateRequest,
     EventCertificateTemplateAsset,
     EventCertificateTemplateVersion,
     EventDzongkhag,
@@ -183,7 +184,6 @@ APPROVAL_REQUIRED_EVENT_FIELDS = (
     "audience_user_ids",
     "organization_ids",
     "dzongkhag_ids",
-    "certificate_release_enabled",
     "feedback_questions",
 )
 EVENT_CHANGE_FIELD_LABELS = {
@@ -211,7 +211,6 @@ EVENT_CHANGE_FIELD_LABELS = {
     "audience_user_ids": "Individual audience",
     "organization_ids": "Organization / Institution audience",
     "dzongkhag_ids": "Dzongkhag audience",
-    "certificate_release_enabled": "Event certificates",
     "feedback_questions": "Feedback questionnaire",
 }
 
@@ -486,7 +485,6 @@ async def volunteer_event_detail(
         feedback = event_feedback_read(saved_feedback) if saved_feedback else None
     has_certificate = bool(
         registration
-        and event.certificate_release_enabled
         and event_data.status in {"COMPLETED", "ARCHIVED"}
         and await db.scalar(
             select(
@@ -2307,9 +2305,14 @@ async def list_certificate_templates(
     templates = list(rows)
     referenced_ids = set(
         await db.scalars(
-            select(Event.certificate_template_version_id).where(
-                Event.certificate_template_version_id.is_not(None)
-            )
+            select(Event.certificate_template_version_id)
+            .where(Event.certificate_template_version_id.is_not(None))
+            .union(
+                select(EventCertificate.template_version_id),
+                select(EventCertificateRequest.template_version_id).where(
+                    EventCertificateRequest.template_version_id.is_not(None)
+                ),
+            ),
         )
     )
     return [
@@ -3791,7 +3794,6 @@ def event_read(
                 if link.file.deleted_at is None
             ],
             "banner_image": _event_banner_read(event),
-            "certificate_release_enabled": event.certificate_release_enabled,
             "timezone_name": event.timezone_name,
             "feedback_questions": [
                 EventFeedbackQuestion.model_validate(question)
@@ -4220,7 +4222,6 @@ def _event_change_current_values(event: Event) -> dict:
         "audience_user_ids": [link.user_id for link in event.audience_user_links],
         "organization_ids": [link.organization_id for link in event.organization_links],
         "dzongkhag_ids": [link.dzongkhag_id for link in event.dzongkhag_links],
-        "certificate_release_enabled": event.certificate_release_enabled,
         "feedback_questions": event.feedback_questions or [],
         "service_hours": event.service_hours,
     }
@@ -4665,7 +4666,7 @@ async def _change_field_value(
             return str(value).replace("_", " ").title()
         if field == "visibility_scope":
             return "All volunteers" if value == "ALL_VOLUNTEERS" else "Restricted"
-        if field == "allowance_provided" or field == "certificate_release_enabled":
+        if field == "allowance_provided":
             return "Yes" if value else "No"
         if field == "allowance_amount":
             return f"Nu. {value}"
@@ -5092,6 +5093,7 @@ async def protected_event_ids(
         ServiceHourRecord,
         CoordinatorServiceContribution,
         EventCertificate,
+        EventCertificateRequest,
     )
     return set(
         await db.scalars(

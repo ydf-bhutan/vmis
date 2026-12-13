@@ -8,7 +8,7 @@ function useSessionState(ownerId?: string) {
   const [prompt, setPrompt] = useState("")
   const [resetOpen, setResetOpen] = useState(false)
   const [copiedId, setCopiedId] = useState<string | null>(null)
-  const [openAssistant, setOpenAssistant] = useState(false)
+  const [dockOpen, setOpenAssistant] = useState<boolean | null>(null)
   const [shortlistContext, setShortlistContext] = useState<string | null>(null)
   const [reportContext, setReportContext] = useState<{
     pathname: string
@@ -25,7 +25,8 @@ function useSessionState(ownerId?: string) {
     setResetOpen,
     copiedId,
     setCopiedId,
-    openAssistant,
+    openAssistant: dockOpen === true,
+    hasOpenedAssistant: dockOpen !== null,
     setOpenAssistant,
     shortlistContext,
     setShortlistContext,

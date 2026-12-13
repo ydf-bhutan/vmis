@@ -55,12 +55,13 @@ export const dashboardPageShapes: Record<string, readonly string[]> = {
   ],
   "volunteer-shortlisting": ["", "new", ":id", ":id/edit"],
   "volunteer-consents": ["", ":id"],
+  "volunteer-applications": ["", ":id"],
   "organization-memberships": ["", ":id"],
   "onboarding-settings": [""],
   "report-routing": [""],
   "assistant-settings": [""],
   "portfolio-review-settings": [""],
-  feedback: ["", ":id"],
+  feedback: ["", "respond", ":id"],
   reports: [
     "",
     "dzongkhags",
@@ -96,6 +97,7 @@ export const dashboardPageShapes: Record<string, readonly string[]> = {
   testimonials: ["", ":id", "mine", "mine/:id"],
   "audit-logs": ["", ":id"],
   "certificate-templates": [""],
+  "certificate-requests": ["", ":id"],
   notifications: [""],
   assistant: [""],
   profile: [
@@ -176,6 +178,7 @@ export function dashboardRouteAccess(pathname: string): RouteAccess | null {
     case "portfolio-review-settings":
       return { all: ["portfolio_records.settings.read"] }
     case "feedback":
+      if (parts[0] === "respond") return { all: ["feedback.submit"] }
       return { self: true }
     case "feedback-settings":
       return { self: true }
@@ -213,6 +216,8 @@ export function dashboardRouteAccess(pathname: string): RouteAccess | null {
       return { all: ["organizations.types.manage"] }
     case "certificate-templates":
       return { all: ["certificate_templates.read"] }
+    case "certificate-requests":
+      return { all: ["certificates.review_events"] }
     case "locations":
       return { all: ["locations.read"] }
     case "organizations":
@@ -251,6 +256,8 @@ export function dashboardRouteAccess(pathname: string): RouteAccess | null {
       }
     case "coordinator-applications":
       return { all: ["coordinators.applications.read_all"] }
+    case "volunteer-applications":
+      return { all: ["volunteers.applications_review"] }
     case "volunteer-shortlisting":
     case "volunteers":
       return { any: ["volunteers.read_all", "volunteers.read_scoped"] }

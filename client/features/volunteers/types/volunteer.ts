@@ -8,6 +8,8 @@ export type Volunteer = {
   middle_name: string | null
   last_name: string | null
   account_status: string
+  verified_volunteer_hours?: string | number | null
+  verified_coordinator_hours?: string | number | null
 }
 export type VolunteerDetail = Volunteer & {
   profile:

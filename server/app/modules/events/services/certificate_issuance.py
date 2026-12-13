@@ -1,4 +1,4 @@
-"""Organizer-controlled, idempotent event certificate issuance."""
+"""Signed certificate snapshots, ownership and public verification."""
 
 import hashlib
 import hmac
@@ -9,14 +9,12 @@ from decimal import Decimal
 from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 from app.core.config import get_settings
 from app.modules.events.models import (
     Event,
     EventCertificate,
     EventCertificateTemplateVersion,
-    EventRegistration,
 )
 from app.modules.events.schemas.event import EventCertificateRead
 from app.modules.events.services.certificate_signing import (
@@ -26,17 +24,14 @@ from app.modules.events.services.certificate_signing import (
     verify_payload,
 )
 from app.modules.events.services.events import (
-    _flag_missing_checkouts_for_review,
-    _lock_certificate_templates,
+    _sample_certificate_template,
     require_event_management_access,
 )
-from app.modules.service_hours.models import ServiceHourRecord
 from app.modules.users.models import User
-from app.modules.users.repositories.users import undeleted_user_exists
 
 
-def _name(registration: EventRegistration) -> str:
-    profile = registration.volunteer.profile
+def recipient_name(user: User) -> str:
+    profile = user.profile
     return (
         profile.full_name
         if profile and profile.full_name
@@ -48,7 +43,7 @@ def _name(registration: EventRegistration) -> str:
             )
             if part
         )
-        or registration.volunteer.email
+        or user.email
     )
 
 
@@ -71,180 +66,130 @@ def _cid_digest(cid: str | None) -> str:
     ).hexdigest()
 
 
-async def issue_event_certificates(
-    db: AsyncSession, event_id: uuid.UUID, actor_id: uuid.UUID
-) -> list[EventCertificateRead]:
-    event = await db.scalar(
-        select(Event)
-        .where(Event.id == event_id)
-        .options(selectinload(Event.event_type), selectinload(Event.sessions))
-        .with_for_update()
-    )
-    if event is None:
-        raise HTTPException(404, "Event not found")
-    await require_event_management_access(db, event, actor_id)
-    now = datetime.now(UTC)
-    effective_status = event.status
-    if effective_status == "OPEN" and event.end_at and event.end_at <= now:
-        effective_status = "COMPLETED"
-    if (
-        effective_status not in {"COMPLETED", "ARCHIVED"}
-        or event.cancelled_at is not None
-    ):
-        raise HTTPException(
-            409, "Certificates can be issued after the event is completed"
-        )
-    if not event.certificate_release_enabled:
-        raise HTTPException(409, "Certificate release is disabled for this event")
-
-    await _flag_missing_checkouts_for_review(db, event)
-    candidates = (
-        await db.execute(
-            select(EventRegistration, ServiceHourRecord.hours)
-            .join(
-                ServiceHourRecord,
-                ServiceHourRecord.registration_id == EventRegistration.id,
-            )
-            .where(
-                EventRegistration.event_id == event.id,
-                EventRegistration.status == "REGISTERED",
-                undeleted_user_exists(EventRegistration.volunteer_user_id),
-                EventRegistration.attendance_status == "PRESENT",
-                EventRegistration.attendance_review_required.is_(False),
-                ServiceHourRecord.status == "VERIFIED",
-                ~select(EventCertificate.id)
-                .where(EventCertificate.registration_id == EventRegistration.id)
-                .exists(),
-            )
-            .options(
-                selectinload(EventRegistration.volunteer).selectinload(User.profile)
-            )
-            .order_by(EventRegistration.id)
-            .with_for_update(of=EventRegistration)
-        )
-    ).all()
-    if not candidates:
-        await db.commit()
-        return []
-
-    # Serialize selection with activation so every new issuance uses the
-    # administrator's active version, even when this event was issued before.
-    await _lock_certificate_templates(db)
+async def active_certificate_template(
+    db: AsyncSession, template_id: uuid.UUID | None = None
+) -> EventCertificateTemplateVersion:
+    query = select(EventCertificateTemplateVersion)
     template = await db.scalar(
-        select(EventCertificateTemplateVersion)
-        .where(EventCertificateTemplateVersion.is_active.is_(True))
-        .with_for_update()
+        query.where(
+            EventCertificateTemplateVersion.id == template_id
+            if template_id
+            else EventCertificateTemplateVersion.is_active.is_(True)
+        ).with_for_update(read=True, key_share=True)
     )
     if template is None:
-        raise HTTPException(503, "Certificate template is not configured")
-    if template.html_template is not None:
-        raise HTTPException(
-            422,
-            "The active certificate template uses unsupported HTML. Activate a DOCX, PNG, or JPEG template before issuing certificates.",
-        )
-    event.certificate_template_version_id = template.id
+        raise HTTPException(503, "An active certificate template is required")
+    return template
 
-    issued: list[EventCertificateRead] = []
-    settings = get_settings()
-    for registration, verified_hours in candidates:
-        now = datetime.now(UTC)
-        raw_cid = (
-            registration.volunteer.profile.cid
-            if registration.volunteer.profile
-            else None
-        )
-        certificate_id = uuid.uuid4()
-        snapshot = EventCertificateRead.model_validate(
-            {
-                "certificate_number": f"VOL-{certificate_id}",
-                "volunteer_name": _name(registration),
-                "volunteer_cid": _masked_cid(raw_cid),
-                "volunteer_hours": Decimal(verified_hours),
-                "event_id": event.id,
-                "event_title": event.title,
-                "event_type_name": event.event_type.name,
-                "event_start_at": event.start_at,
-                "event_end_at": event.end_at,
-                "timezone_name": event.timezone_name,
-                "issued_at": now,
-                "template_name": template.template_name,
-                "brand_label": template.brand_label,
-                "certificate_title": template.certificate_title,
-                "intro_text": template.intro_text,
-                "participation_text": template.participation_text,
-                "accent_color": template.accent_color,
-                "orientation": template.orientation,
-                "organization_name": template.organization_name,
-                "organization_logo_data": template.organization_logo_data,
-                "background_svg": template.background_svg,
-                "html_template": template.html_template,
-                "document_template_data": template.document_template_data,
-                "document_template_format": template.document_template_format,
-                "text_color": template.text_color,
-                "font_family": template.font_family,
-                "signature_blocks": template.signature_blocks,
-                "layout_json": template.layout_json,
-                "show_event_type": template.show_event_type,
-                "show_event_date": template.show_event_date,
-                "show_certificate_number": template.show_certificate_number,
+
+def sign_certificate(
+    template: EventCertificateTemplateVersion,
+    volunteer: User,
+    verified_hours: Decimal,
+    *,
+    event: Event | None = None,
+    registration_id: uuid.UUID | None = None,
+    approved_by_user_id: uuid.UUID | None = None,
+    badge_award_id: uuid.UUID | None = None,
+    badge_name: str | None = None,
+) -> EventCertificate:
+    certificate_id = uuid.uuid4()
+    issued_at = datetime.now(UTC)
+    raw_cid = volunteer.profile.cid if volunteer.profile else None
+    snapshot = _sample_certificate_template(template).model_copy(
+        update={
+            "certificate_number": f"VOL-{certificate_id}",
+            "volunteer_name": recipient_name(volunteer),
+            "volunteer_cid": _masked_cid(raw_cid),
+            "volunteer_hours": verified_hours,
+            "event_id": event.id if event else None,
+            "event_title": event.title if event else "",
+            "event_type_name": event.event_type.name if event else "",
+            "event_start_at": event.start_at if event else None,
+            "event_end_at": event.end_at if event else None,
+            "timezone_name": event.timezone_name if event else "Asia/Thimphu",
+            "badge_name": badge_name,
+            "issued_at": issued_at,
+        }
+    )
+    if badge_name:
+        # Event artwork and DOCX text may contain fixed participation wording.
+        # Carry over approved branding and signatures with VMIS badge wording.
+        snapshot = snapshot.model_copy(
+            update={
+                "brand_label": "VMIS ? VOLUNTEER RECOGNITION",
+                "certificate_title": "Certificate of Recognition",
+                "intro_text": "This certifies that",
+                "participation_text": "earned the volunteer badge",
+                "layout_json": None,
+                "html_template": None,
+                "background_svg": None,
+                "document_template_format": None,
+                "document_template_data": None,
             }
         )
-        snapshot_data = snapshot.model_dump(mode="json")
-        snapshot_data["html_template"] = template.html_template
-        snapshot_data["document_template_data"] = template.document_template_data
-        snapshot_data["document_template_format"] = template.document_template_format
-        cid_hash = _cid_digest(raw_cid)
-        payload = canonical_payload(str(certificate_id), snapshot_data, cid_hash)
-        algorithm, signature, public_key, key_id = sign_payload(payload)
-        row = EventCertificate(
-            id=certificate_id,
-            event_id=event.id,
-            registration_id=registration.id,
-            volunteer_user_id=registration.volunteer_user_id,
-            template_version_id=template.id,
-            snapshot=snapshot_data,
-            cid_hash=cid_hash,
-            signature=signature,
-            signature_algorithm=algorithm,
-            public_key_pem=public_key,
-            key_id=key_id,
-            issued_by_user_id=actor_id,
-            issued_at=now,
-        )
-        db.add(row)
-        issued.append(
-            snapshot.model_copy(
-                update={
-                    "verification_url": f"{settings.frontend_url.rstrip('/')}/verify/{certificate_id}"
-                }
-            )
-        )
+    snapshot_data = snapshot.model_dump(mode="json")
+    snapshot_data["html_template"] = snapshot.html_template
+    snapshot_data["document_template_data"] = snapshot.document_template_data
+    cid_hash = _cid_digest(raw_cid)
+    payload = canonical_payload(str(certificate_id), snapshot_data, cid_hash)
+    algorithm, signature, public_key, key_id = sign_payload(payload)
+    return EventCertificate(
+        id=certificate_id,
+        event_id=event.id if event else None,
+        registration_id=registration_id,
+        badge_award_id=badge_award_id,
+        volunteer_user_id=volunteer.id,
+        template_version_id=template.id,
+        snapshot=snapshot_data,
+        cid_hash=cid_hash,
+        signature=signature,
+        signature_algorithm=algorithm,
+        public_key_pem=public_key,
+        key_id=key_id,
+        issued_by_user_id=approved_by_user_id,
+        issued_at=issued_at,
+    )
 
-    await db.commit()
-    return issued
+
+def issued_certificate_read(row: EventCertificate) -> EventCertificateRead:
+    return EventCertificateRead.model_validate(
+        {
+            **row.snapshot,
+            "issued_at": row.issued_at,
+            "verification_url": f"{get_settings().frontend_url.rstrip('/')}/verify/{row.id}",
+        }
+    )
 
 
 async def get_volunteer_event_certificate(
     db: AsyncSession, event_id: uuid.UUID, user_id: uuid.UUID
 ) -> EventCertificateRead:
     row = await db.scalar(
-        select(EventCertificate)
-        .join(Event, Event.id == EventCertificate.event_id)
-        .where(
+        select(EventCertificate).where(
             EventCertificate.event_id == event_id,
             EventCertificate.volunteer_user_id == user_id,
             EventCertificate.status == "ISSUED",
-            Event.certificate_release_enabled.is_(True),
         )
     )
     if row is None:
         raise HTTPException(404, "No certificate has been issued for this event")
-    data = dict(row.snapshot)
-    data["issued_at"] = row.issued_at
-    data["verification_url"] = (
-        f"{get_settings().frontend_url.rstrip('/')}/verify/{row.id}"
+    return issued_certificate_read(row)
+
+
+async def get_volunteer_badge_certificate(
+    db: AsyncSession, award_id: uuid.UUID, user_id: uuid.UUID
+) -> EventCertificateRead:
+    row = await db.scalar(
+        select(EventCertificate).where(
+            EventCertificate.badge_award_id == award_id,
+            EventCertificate.volunteer_user_id == user_id,
+            EventCertificate.status == "ISSUED",
+        )
     )
-    return EventCertificateRead.model_validate(data)
+    if row is None:
+        raise HTTPException(404, "No certificate has been issued for this badge")
+    return issued_certificate_read(row)
 
 
 async def public_certificate_verification(
@@ -269,7 +214,8 @@ async def public_certificate_verification(
         "certificate_id": row.id,
         "certificate_number": row.snapshot.get("certificate_number"),
         "volunteer_name": row.snapshot.get("volunteer_name"),
-        "event_title": row.snapshot.get("event_title"),
+        "event_title": row.snapshot.get("event_title") or None,
+        "badge_name": row.snapshot.get("badge_name"),
         "volunteer_hours": row.snapshot.get("volunteer_hours"),
         "issued_at": row.issued_at,
         "status": "REVOKED"
@@ -303,7 +249,7 @@ async def revoke_certificate(
     row = await db.get(EventCertificate, certificate_id, with_for_update=True)
     if row is None:
         raise HTTPException(404, "Certificate not found")
-    event = await db.get(Event, row.event_id)
+    event = await db.get(Event, row.event_id) if row.event_id else None
     if event is None:
         raise HTTPException(404, "Event not found")
     await require_event_management_access(db, event, actor_id)

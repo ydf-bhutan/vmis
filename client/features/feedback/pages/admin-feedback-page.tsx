@@ -1,5 +1,7 @@
 "use client"
 
+import { SearchField } from "@/components/search-field"
+import { ListToolbar } from "@/components/list-toolbar"
 import { useState, type ComponentProps } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import {
@@ -16,7 +18,6 @@ import {
   ChevronLeft,
   ChevronRight,
   MessageSquareText,
-  Search,
   Star,
   Trash2,
 } from "lucide-react"
@@ -39,8 +40,6 @@ import {
   type ChartConfig,
 } from "@/components/ui/chart"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Choice } from "@/features/locations/components/management-controls"
@@ -146,36 +145,6 @@ function formatDate(value: string) {
     hour: "2-digit",
     minute: "2-digit",
   }).format(new Date(value))
-}
-
-function SearchField({
-  id,
-  label,
-  value,
-  onChange,
-}: {
-  id: string
-  label: string
-  value: string
-  onChange: (value: string) => void
-}) {
-  return (
-    <div className="grid w-full max-w-xs gap-2">
-      <Label htmlFor={id} className="sr-only">
-        {label}
-      </Label>
-      <div className="relative">
-        <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          id={id}
-          className="bg-white pl-9"
-          placeholder={label}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-        />
-      </div>
-    </div>
-  )
 }
 
 function ExportMenu({
@@ -310,7 +279,13 @@ function SummaryTab({
           </Card>
         ))}
       </div>
-      <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,20rem)_11rem_1fr] [&>div>label]:sr-only">
+      <ListToolbar
+        actions={
+          permissions.can("feedback.export") && (
+            <ExportMenu view="summary" filters={filters} />
+          )
+        }
+      >
         <SearchField
           id="summary-search"
           label="Search questions"
@@ -320,6 +295,7 @@ function SummaryTab({
           }
         />
         <Choice
+          toolbar
           label="Role"
           value={filters.role_code || "all"}
           onChange={(value) =>
@@ -330,12 +306,7 @@ function SummaryTab({
           }
           options={roleOptions}
         />
-        {permissions.can("feedback.export") && (
-          <div className="justify-self-end">
-            <ExportMenu view="summary" filters={filters} />
-          </div>
-        )}
-      </div>
+      </ListToolbar>
       {query.data.ratings.length ? (
         <div className="grid gap-5">
           {query.data.ratings.map((question) => {
@@ -449,20 +420,6 @@ function SummaryTab({
                         No responses for this question in the selected period.
                       </p>
                     )}
-                    <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-xs text-muted-foreground">
-                      {rows.map((row) => (
-                        <span
-                          key={row.rating}
-                          className="flex items-center gap-1.5"
-                        >
-                          <span
-                            className="size-2.5 rounded-sm"
-                            style={{ backgroundColor: row.fill }}
-                          />
-                          {row.rating}
-                        </span>
-                      ))}
-                    </div>
                   </TabsContent>
                 </Tabs>
               </section>
@@ -586,7 +543,13 @@ function QuestionTab({
       : (selectedQuestion?.responses ?? 0)
   return (
     <div className="space-y-6">
-      <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,20rem)_11rem] lg:grid-cols-[minmax(0,20rem)_11rem_11rem_1fr] [&>div>label]:sr-only">
+      <ListToolbar
+        actions={
+          permissions.can("feedback.export") && (
+            <ExportMenu view="question" filters={filters} />
+          )
+        }
+      >
         {selectedQuestion?.kind === "text" && (
           <SearchField
             id="response-search"
@@ -596,6 +559,7 @@ function QuestionTab({
           />
         )}
         <Choice
+          toolbar
           label="Role"
           value={filters.role_code || "all"}
           onChange={(value) =>
@@ -605,6 +569,7 @@ function QuestionTab({
         />
         {selectedQuestion?.kind === "text" && (
           <Choice
+            toolbar
             label="Sort responses"
             value={sortOrder}
             onChange={(value) => {
@@ -617,12 +582,7 @@ function QuestionTab({
             ]}
           />
         )}
-        {permissions.can("feedback.export") && (
-          <div className="justify-self-end">
-            <ExportMenu view="question" filters={filters} />
-          </div>
-        )}
-      </div>
+      </ListToolbar>
       <Card>
         <CardContent className="flex min-w-0 flex-col gap-4 px-5 sm:px-6 md:flex-row md:items-end">
           <div className="min-w-0 flex-1">
@@ -837,7 +797,13 @@ function IndividualTab({
     }))
   return (
     <div className="space-y-6">
-      <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,20rem)_11rem] lg:grid-cols-[minmax(0,20rem)_11rem_11rem_1fr] [&>div>label]:sr-only">
+      <ListToolbar
+        actions={
+          permissions.can("feedback.export") && (
+            <ExportMenu view="individual" filters={filters} />
+          )
+        }
+      >
         <SearchField
           id="individual-search"
           label="Search respondents"
@@ -845,6 +811,7 @@ function IndividualTab({
           onChange={(value) => update("search", value)}
         />
         <Choice
+          toolbar
           label="Role"
           value={filters.role_code || "all"}
           onChange={(value) =>
@@ -853,6 +820,7 @@ function IndividualTab({
           options={roleOptions}
         />
         <Choice
+          toolbar
           label="Sort"
           value={filters.sort_order}
           onChange={(value) => update("sort_order", value as "asc" | "desc")}
@@ -861,12 +829,7 @@ function IndividualTab({
             { value: "asc", label: "Oldest first" },
           ]}
         />
-        {permissions.can("feedback.export") && (
-          <div className="justify-self-end">
-            <ExportMenu view="individual" filters={filters} />
-          </div>
-        )}
-      </div>
+      </ListToolbar>
       {list.isPending ? (
         <Skeleton className="h-96" />
       ) : list.isError ? (

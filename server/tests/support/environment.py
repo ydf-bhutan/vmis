@@ -57,6 +57,7 @@ def configure_test_environment() -> None:
         STORAGE_ENABLED="false",
         NOTIFICATIONS_WORKER_IN_APP="false",
         EMAIL_WORKER_IN_APP="false",
+        READ_CACHE_ENABLED="false",
     )
     # Applies to every Settings() constructed by the tests, not only get_settings().
     Settings.model_config["env_file"] = None

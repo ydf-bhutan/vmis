@@ -22,6 +22,17 @@ async def get_default_role(session: AsyncSession) -> Role:
     return role
 
 
+async def get_participant_role(session: AsyncSession, user: User) -> Role:
+    if user.volunteer_enrolled_at is None:
+        return await get_default_role(session)
+    role = await session.scalar(
+        select(Role).where(Role.code == "VOLUNTEER", Role.is_active.is_(True))
+    )
+    if role is None:
+        raise RuntimeError("Volunteer role is unavailable; apply the RBAC migration")
+    return role
+
+
 async def assign_account_role(
     session: AsyncSession,
     user_id: uuid.UUID,
@@ -47,8 +58,7 @@ async def assign_account_role(
 
 
 def audience_role_available():
-    # The inactive Volunteer identifier targets enrollment for existing content.
-    return Role.is_active.is_(True) | (Role.code == "VOLUNTEER")
+    return Role.is_active.is_(True)
 
 
 async def audience_role_ids(

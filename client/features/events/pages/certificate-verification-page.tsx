@@ -75,8 +75,12 @@ export function CertificateVerificationPage({
                   <dd className="font-medium">{certificate.volunteer_name}</dd>
                 </div>
                 <div>
-                  <dt className="text-sm text-muted-foreground">Event</dt>
-                  <dd className="font-medium">{certificate.event_title}</dd>
+                  <dt className="text-sm text-muted-foreground">
+                    {certificate.badge_name ? "Badge earned" : "Event"}
+                  </dt>
+                  <dd className="font-medium">
+                    {certificate.badge_name ?? certificate.event_title}
+                  </dd>
                 </div>
                 <div>
                   <dt className="text-sm text-muted-foreground">

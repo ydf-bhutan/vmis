@@ -78,13 +78,13 @@ export function Header({
           : "sticky top-5 mt-5 sm:top-6 sm:mt-6",
         expanded
           ? "w-[calc(100%-2.5rem)] max-w-7xl sm:w-[calc(100%-4rem)]"
-          : "w-[calc(100%-4rem)] max-w-[980px] sm:w-[calc(100%-6rem)]"
+          : "w-[calc(100%-2.5rem)] max-w-[980px] sm:w-[calc(100%-6rem)]"
       )}
     >
       <nav
         aria-label="Main navigation"
         className={cn(
-          "relative flex h-[60px] items-center justify-between rounded-[18px] border px-3 transition-[background-color,border-color,box-shadow,backdrop-filter] duration-500 motion-reduce:transition-none sm:px-4",
+          "relative flex h-[60px] items-center justify-between rounded-2xl border px-3 transition-[background-color,border-color,box-shadow,backdrop-filter] duration-500 motion-reduce:transition-none sm:px-4",
           overHero
             ? "border-white/60 bg-background/80 shadow-[0_8px_32px_rgb(41_35_29/0.1)] backdrop-blur-xl"
             : variant === "hero"
@@ -199,9 +199,9 @@ export function Header({
             </SheetTrigger>
             <SheetContent
               side="right"
-              className="gap-0 border-border bg-background data-[side=right]:w-[min(22rem,88vw)]"
+              className="gap-0 overflow-hidden border-border bg-background data-[side=right]:w-[min(22rem,88vw)]"
             >
-              <SheetHeader className="border-b border-border/70 px-5 py-6">
+              <SheetHeader className="shrink-0 border-b border-border/70 py-4 pr-16 pl-5">
                 <SheetTitle className="text-lg">Explore Y-VIA</SheetTitle>
                 <SheetDescription>
                   Find your way around the volunteer community.
@@ -209,7 +209,7 @@ export function Header({
               </SheetHeader>
               <nav
                 aria-label="Mobile navigation"
-                className="flex flex-col gap-1 px-3 py-4"
+                className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain px-3 py-3"
               >
                 {navigation.map((item) => (
                   <Link
@@ -218,7 +218,7 @@ export function Header({
                     aria-current={pathname === item.href ? "page" : undefined}
                     onClick={() => setMenuOpen(false)}
                     className={cn(
-                      "flex min-h-12 items-center rounded-xl px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                      "flex min-h-11 shrink-0 items-center rounded-lg px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                       pathname === item.href &&
                         "bg-primary/10 text-primary-text"
                     )}
@@ -227,9 +227,9 @@ export function Header({
                   </Link>
                 ))}
               </nav>
-              <SheetFooter className="border-t border-border/70 px-5 py-5">
+              <SheetFooter className="grid shrink-0 grid-cols-2 border-t border-border/70 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
                 {currentUser.isPending ? (
-                  <Skeleton className="h-11 w-full" />
+                  <Skeleton className="col-span-2 h-11 w-full" />
                 ) : user ? (
                   <>
                     <Button

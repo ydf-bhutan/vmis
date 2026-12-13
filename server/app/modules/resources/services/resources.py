@@ -108,8 +108,8 @@ async def replace_roles(db: AsyncSession, row: Resource, data) -> None:
 async def attach(
     service: FileService, actor: FileActor, row: Resource, file_id: uuid.UUID
 ):
-    if row.youtube_video_id:
-        raise HTTPException(422, "A YouTube resource cannot also contain documents")
+    if row.youtube_video_id or row.learning_platform_url:
+        raise HTTPException(422, "This resource cannot also contain documents")
     file = await service.promote_file(
         actor, file_id, allowed_purposes={"RESOURCE_ATTACHMENT"}
     )
@@ -136,6 +136,7 @@ async def create(service: FileService, actor: FileActor, data: ResourceCreate):
         row = Resource(
             name=data.name,
             youtube_video_id=extract_youtube_video_id(data.youtube_url),
+            learning_platform_url=data.learning_platform_url,
             resource_category_id=data.resource_category_id,
             resource_date=data.resource_date,
             description=sanitize_html(data.description),
@@ -167,10 +168,15 @@ async def update(
             if "youtube_url" in data.model_fields_set
             else row.youtube_video_id
         )
-        if video_id and (row.attachments or data.attachment_file_ids):
-            raise HTTPException(
-                422, "A document resource cannot also contain a YouTube video"
-            )
+        platform_url = (
+            data.learning_platform_url
+            if "learning_platform_url" in data.model_fields_set
+            else row.learning_platform_url
+        )
+        if (video_id and platform_url) or (
+            (video_id or platform_url) and (row.attachments or data.attachment_file_ids)
+        ):
+            raise HTTPException(422, "Choose one material format for each resource")
         await validate_category(service.db, data.resource_category_id)
         is_public = (
             data.is_public if "is_public" in data.model_fields_set else row.is_public
@@ -186,6 +192,8 @@ async def update(
         row.description = sanitize_html(data.description)
         if "youtube_url" in data.model_fields_set:
             row.youtube_video_id = extract_youtube_video_id(data.youtube_url)
+        if "learning_platform_url" in data.model_fields_set:
+            row.learning_platform_url = data.learning_platform_url
         if data.status is not None:
             row.status = data.status
         row.updated_by_user_id = actor.user_id
@@ -280,6 +288,7 @@ async def read(db: AsyncSession, row: Resource) -> ResourceRead:
         resource_date=row.resource_date,
         description=row.description,
         youtube_video_id=row.youtube_video_id,
+        learning_platform_url=row.learning_platform_url,
         status=ResourceStatus(row.status),
         access_all=row.access_all,
         is_public=row.is_public,
@@ -307,6 +316,7 @@ async def summary(db: AsyncSession, row: Resource) -> ResourceSummary:
         access_label=access_label(row, roles),
         attachment_count=len(row.attachments),
         youtube_video_id=row.youtube_video_id,
+        learning_platform_url=row.learning_platform_url,
         created_at=row.created_at,
         updated_at=row.updated_at,
     )
@@ -322,6 +332,7 @@ def public_summary(row: Resource) -> PublicResourceSummary:
         if row.public_attachment_count is not None
         else len(row.attachments),
         youtube_video_id=row.youtube_video_id,
+        learning_platform_url=row.learning_platform_url,
     )
 
 

@@ -5,11 +5,17 @@ import { useRouter } from "next/navigation"
 
 import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
-import { ApiError } from "@/lib/api/http"
+import { ApiError, isTransientApiError } from "@/lib/api/http"
 import { loginReturnPath } from "@/features/auth/lib/login-return"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 
-export function AuthGate({ children }: { children: ReactNode }) {
+export function AuthGate({
+  children,
+  pendingFallback,
+}: {
+  children: ReactNode
+  pendingFallback?: ReactNode
+}) {
   const router = useRouter()
   const currentUser = useCurrentUser()
   const isUnauthorized =
@@ -28,18 +34,23 @@ export function AuthGate({ children }: { children: ReactNode }) {
 
   if (currentUser.isPending || isUnauthorized) {
     return (
-      <main
-        role="status"
-        className="grid min-h-svh place-items-center text-sm text-muted-foreground"
-      >
-        Checking your session...
-      </main>
+      pendingFallback ?? (
+        <main
+          role="status"
+          className="grid min-h-svh place-items-center text-sm text-muted-foreground"
+        >
+          Checking your session...
+        </main>
+      )
     )
   }
 
-  if (currentUser.isError) {
+  if (
+    currentUser.isError &&
+    (!currentUser.data || !isTransientApiError(currentUser.error))
+  ) {
     return (
-      <main className="grid min-h-svh place-items-center p-6">
+      <main className="grid min-h-64 place-items-center p-6">
         <section
           aria-labelledby="session-error-heading"
           className="max-w-sm text-center"
@@ -54,6 +65,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
             type="button"
             className="mt-5"
             onClick={() => void currentUser.refetch()}
+            disabled={currentUser.isFetching}
           >
             Try again
           </Button>

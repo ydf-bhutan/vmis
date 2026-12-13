@@ -1,4 +1,4 @@
-"use client"
+﻿"use client"
 import { ReviewAvatar } from "@/features/management/components/review-avatar"
 import { PortfolioContent } from "@/features/portfolios/components/portfolio-content"
 import { usePortfolio } from "@/features/portfolios/hooks"
@@ -189,9 +189,7 @@ function VolunteerDirectory({
   const [location, setLocation] = useState<LocationSummary | null>(null)
   const countries = useCountryOptions(false)
   const country =
-    countryChoice ??
-    countries.data?.find((item) => item.is_bhutan)?.id ??
-    ""
+    countryChoice ?? countries.data?.find((item) => item.is_bhutan)?.id ?? ""
   const access = usePermissions()
   const canSkills = access.can("skills.read")
   const canHours = access.can("hours.read")
@@ -452,7 +450,7 @@ function VolunteerDirectory({
         }
       >
         <SearchField
-          label="Search name, username or email"
+          label="Search volunteers"
           value={search}
           onChange={(next) => {
             setSearch(next)
@@ -519,13 +517,23 @@ function VolunteerDirectory({
               </Button>
             ) : null
           }
-          loading={query.isPending || filtersSettling}
           error={query.error}
           retry={() => void query.refetch()}
-          empty={!query.data?.data.length}
+          empty={
+            !query.isPending && !filtersSettling && !query.data?.data.length
+          }
         >
           <RecordsTable
-            headers={["Volunteer", "Username", "Account status", "Actions"]}
+            loading={query.isPending || filtersSettling}
+            headers={[
+              "Volunteer",
+              "Username",
+              ...(canHours
+                ? ["Verified volunteer hours", "Verified coordinator hours"]
+                : []),
+              "Account status",
+              "Actions",
+            ]}
             footer={
               <DataTablePagination
                 page={page}
@@ -567,6 +575,20 @@ function VolunteerDirectory({
                   </div>
                 </TableCell>
                 <TableCell>{row.username}</TableCell>
+                {canHours && (
+                  <>
+                    <TableCell>
+                      {row.verified_volunteer_hours == null
+                        ? "Unavailable"
+                        : `${Number(row.verified_volunteer_hours).toLocaleString()} h`}
+                    </TableCell>
+                    <TableCell>
+                      {row.verified_coordinator_hours == null
+                        ? "Unavailable"
+                        : `${Number(row.verified_coordinator_hours).toLocaleString()} h`}
+                    </TableCell>
+                  </>
+                )}
                 <TableCell>
                   <WorkflowStatus status={row.account_status} />
                 </TableCell>

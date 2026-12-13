@@ -47,6 +47,7 @@ async def scoped_cluster_coordinators(
     stmt = (
         select(
             assignment.id,
+            assignment.user_id,
             name.label("full_name"),
             Organization.name.label("organization_name"),
             assignment.started_at,

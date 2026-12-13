@@ -1,5 +1,6 @@
 "use client"
 
+import { SearchField } from "@/components/search-field"
 import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import Image from "next/image"
@@ -13,7 +14,6 @@ import {
   Play,
   Plus,
   RotateCcw,
-  Search,
   SlidersHorizontal,
 } from "lucide-react"
 import { toast } from "sonner"
@@ -32,7 +32,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
   Popover,
@@ -51,6 +50,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import {
   Table,
+  TableFrame,
   TableBody,
   TableCell,
   TableHead,
@@ -138,7 +138,11 @@ function formatDate(value: string) {
 }
 
 function ResourceMaterials({ record }: { record: ResourceSummary }) {
-  if (!record.attachment_count && !record.youtube_video_id) {
+  if (
+    !record.attachment_count &&
+    !record.youtube_video_id &&
+    !record.learning_platform_url
+  ) {
     return <span className="text-muted-foreground">No materials attached</span>
   }
 
@@ -155,6 +159,9 @@ function ResourceMaterials({ record }: { record: ResourceSummary }) {
         <Badge variant="outline" className="gap-1.5">
           <Play aria-hidden="true" /> Video
         </Badge>
+      )}
+      {record.learning_platform_url && (
+        <Badge variant="outline">Learning platform</Badge>
       )}
     </div>
   )
@@ -189,9 +196,11 @@ function ResourceCover({ record }: { record: ResourceSummary }) {
     <div className="flex aspect-video items-center justify-center gap-3 bg-muted/60 text-muted-foreground">
       <FileText className="size-8" aria-hidden="true" />
       <span className="text-sm font-medium">
-        {record.attachment_count > 0
-          ? `${record.attachment_count} ${record.attachment_count === 1 ? "document" : "documents"}`
-          : "Learning resource"}
+        {record.learning_platform_url
+          ? "Learning platform"
+          : record.attachment_count > 0
+            ? `${record.attachment_count} ${record.attachment_count === 1 ? "document" : "documents"}`
+            : "Learning resource"}
       </span>
     </div>
   )
@@ -518,7 +527,7 @@ export function ResourcesManagementPage() {
     if (!tableQuery.data) return null
     const page = tableQuery.data
     return (
-      <div className="min-w-0 overflow-hidden rounded-lg border bg-card">
+      <TableFrame>
         <Table
           className={
             manager ? "min-w-[1120px] text-sm" : "min-w-[760px] text-sm"
@@ -616,7 +625,7 @@ export function ResourcesManagementPage() {
           </TableBody>
         </Table>
         {renderPagination()}
-      </div>
+      </TableFrame>
     )
   }
 
@@ -661,19 +670,14 @@ export function ResourcesManagementPage() {
             </>
           }
         >
-          <div className="relative w-full sm:w-96">
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={search}
-              onChange={(event) => {
-                setSearch(event.target.value)
-                setFilter("page", 1)
-              }}
-              placeholder="Search resources"
-              aria-label="Search resources"
-              className="bg-card pl-9"
-            />
-          </div>
+          <SearchField
+            label="Search resources"
+            value={search}
+            onChange={(next) => {
+              setSearch(next)
+              setFilter("page", 1)
+            }}
+          />
           <Popover>
             <PopoverTrigger
               render={<Button variant="outline" className="bg-card" />}

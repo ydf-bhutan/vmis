@@ -1,6 +1,6 @@
 "use client"
 
-import { useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import {
   getFeedbackAnalytics,
@@ -11,8 +11,14 @@ import {
   listQualitativeFeedback,
   listMyFeedbackSubmissions,
   getMyFeedbackSubmission,
+  submitFeedback,
 } from "./api"
-import type { FeedbackFilters, QualitativeFeedbackFilters } from "./types"
+import { recordPromptSubmission } from "./prompt-state"
+import type {
+  FeedbackFilters,
+  FeedbackForm,
+  QualitativeFeedbackFilters,
+} from "./types"
 
 export const feedbackKeys = ["overall-feedback"] as const
 
@@ -20,11 +26,31 @@ function useAccountId() {
   return useCurrentUser().data?.id ?? "anonymous"
 }
 
-export function useFeedbackForm() {
+export function useFeedbackForm({ refreshWhileOpen = true } = {}) {
   const accountId = useAccountId()
   return useQuery({
     queryKey: [...feedbackKeys, accountId, "form"],
     queryFn: ({ signal }) => getFeedbackForm(signal),
+    refetchOnMount: "always",
+    refetchOnWindowFocus: refreshWhileOpen,
+    refetchOnReconnect: refreshWhileOpen,
+  })
+}
+
+export function useSubmitFeedback(form: FeedbackForm, onSubmitted: () => void) {
+  const accountId = useAccountId()
+  const cache = useQueryClient()
+  return useMutation({
+    mutationFn: submitFeedback,
+    onSuccess: () => {
+      onSubmitted()
+      void recordPromptSubmission(accountId, form.version)
+      const queryKey = [...feedbackKeys, accountId] as const
+      cache.setQueryData<FeedbackForm>([...queryKey, "form"], (current) =>
+        current?.id === form.id ? { ...current, has_submitted: true } : current
+      )
+      void cache.invalidateQueries({ queryKey })
+    },
   })
 }
 

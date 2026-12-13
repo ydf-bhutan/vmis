@@ -47,7 +47,7 @@ async def get_user_permission_codes(
             UserRole.user_id == user_id,
             Role.code.in_({"CLUSTER_COORDINATOR", "DZONGKHAG_COORDINATOR"}),
             Role.is_active.is_(True),
-            effective_role_code(Role.code, user_id, now) == "USER",
+            effective_role_code(Role.code, user_id, now).in_({"USER", "VOLUNTEER"}),
             (UserRole.expires_at.is_(None)) | (UserRole.expires_at > now),
             Permission.is_active.is_(True),
             Permission.code.in_(PERMISSION_GROUPS),
@@ -60,7 +60,8 @@ async def get_user_permission_codes(
             pending_grants.add_columns(literal(False))
         )
     )
-    full, pending = set(), set()
+    full: set[str] = set()
+    pending: set[str] = set()
     for code, full_access in grants:
         (full if full_access else pending).add(code)
     return effective_permissions(full) | (

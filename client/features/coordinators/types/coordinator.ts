@@ -27,6 +27,8 @@ export type Assignment = RecordMetadata & {
   source: string
 }
 export type Coordinator = {
+  verified_volunteer_hours?: string | number | null
+  verified_coordinator_hours?: string | number | null
   account_status?: string | null
   full_name?: string | null
   id: string
@@ -41,6 +43,8 @@ export type CoordinatorDetail = {
   administrative_area_assignments: Assignment[]
 }
 export type ScopedClusterCoordinator = {
+  verified_volunteer_hours?: string | number | null
+  verified_coordinator_hours?: string | number | null
   id: string
   full_name: string
   organization_name: string

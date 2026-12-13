@@ -211,7 +211,9 @@ async def test_nonrequired_consent_does_not_block_finish(workflow):
     assert await w["db"].scalar(select(func.count()).select_from(VolunteerConsent)) == 0
 
 
-async def test_join_volunteer_grants_access_only_after_valid_final_submission(workflow):
+async def test_join_volunteer_submits_for_review_only_after_valid_final_submission(
+    workflow,
+):
     w = workflow
     _org, body = await prepared(w)
     area = await w["db"].get(Location, uuid.UUID(w["area"]))
@@ -223,6 +225,7 @@ async def test_join_volunteer_grants_access_only_after_valid_final_submission(wo
     saved = await flows.call(w, "PUT", BASE, body, as_user=owner)
     status = await flows.call(w, "GET", "/me/onboarding-status", as_user=owner)
     assert not status["volunteer"]["volunteer_role"]
+    assert status["volunteer"]["application_status"] is None
     await flows.call(
         w,
         "POST",
@@ -233,6 +236,7 @@ async def test_join_volunteer_grants_access_only_after_valid_final_submission(wo
     )
     status = await flows.call(w, "GET", "/me/onboarding-status", as_user=owner)
     assert not status["volunteer"]["volunteer_role"]
+    assert status["volunteer"]["application_status"] is None
     body["version"] = saved["version"]
     body["consent_file_id"] = await flows.ready_document(w, owner)
     saved = await flows.call(w, "PUT", BASE, body, as_user=owner)
@@ -243,6 +247,17 @@ async def test_join_volunteer_grants_access_only_after_valid_final_submission(wo
         {"version": saved["version"], "join_volunteer": True},
         as_user=owner,
     )
-    assert result["eligibility"]["volunteer_role"]
+    assert not result["eligibility"]["volunteer_role"]
+    assert result["eligibility"]["application_status"] == "PENDING"
+    assert {role["code"] for role in result["roles"]} == {"USER"}
     assert result["eligibility"]["consent_status"] == "PENDING"
     assert not result["eligibility"]["eligible_for_participation"]
+    repeated = await flows.call(
+        w,
+        "POST",
+        BASE + "/finish",
+        {"version": saved["version"], "join_volunteer": True},
+        as_user=owner,
+    )
+    assert repeated["eligibility"]["application_status"] == "PENDING"
+    assert len(await flows.call(w, "GET", "/admin/volunteer-applications")) == 1

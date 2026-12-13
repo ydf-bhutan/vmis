@@ -3,6 +3,7 @@ import {
   clearAccessToken,
   getSessionRevision,
   setAccessToken,
+  updateSessionAccessToken,
 } from "@/features/auth/lib/access-token"
 import type {
   LoginCredentials,
@@ -62,6 +63,8 @@ export async function login(
   sessionChanges += 1
   try {
     const token = await getTurnstileToken?.("login")
+    // Let an earlier refresh response finish writing its cookie before login.
+    await refreshRequest?.promise.catch(() => undefined)
     const response = await apiRequest<
       TokenResponse | ApiResponse<{ challenge_token: string }>
     >("/api/v1/auth/login", {
@@ -113,11 +116,11 @@ export function refreshAccessToken(): Promise<string> {
       .then(({ data }) => {
         if (getSessionRevision() !== revision)
           throw new ApiError("Your session changed. Sign in again.", 401)
-        setAccessToken(data.access_token)
+        updateSessionAccessToken(revision, data.access_token)
         return data.access_token
       })
       .catch((error: unknown) => {
-        if (getSessionRevision() === revision) clearAccessToken()
+        updateSessionAccessToken(revision, null)
         throw error
       })
       .finally(() => {
@@ -133,6 +136,7 @@ export async function logout(): Promise<void> {
   clearAccessToken()
   sessionChanges += 1
   try {
+    await refreshRequest?.promise.catch(() => undefined)
     await apiRequest<ApiResponse<null>>("/api/v1/auth/logout", {
       method: "POST",
     })
@@ -148,6 +152,7 @@ export async function completeAuthenticatorLogin(
   const revision = getSessionRevision()
   sessionChanges += 1
   try {
+    await refreshRequest?.promise.catch(() => undefined)
     const response = await apiRequest<TokenResponse>("/api/v1/auth/mfa/login", {
       method: "POST",
       body: JSON.stringify({ challenge_token: challengeToken, code }),

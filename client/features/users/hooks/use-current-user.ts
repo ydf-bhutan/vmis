@@ -6,7 +6,7 @@ import { userQueryKeys } from "@/features/users/api/query-keys"
 export function useCurrentUser() {
   return useQuery({
     queryKey: userQueryKeys.current(),
-    queryFn: getCurrentUser,
+    queryFn: ({ signal }) => getCurrentUser(signal),
     refetchOnWindowFocus: "always",
     enabled: typeof window !== "undefined",
   })

@@ -31,6 +31,7 @@ class BadgeRuleFields(BaseModel):
         None, gt=0, max_digits=12, decimal_places=2, allow_inf_nan=False
     )
     award_method: AwardMethod
+    award_certificate_when_earned: bool = False
     effective_at: AwareDatetime
     expires_at: AwareDatetime | None = None
     display_order: int = Field(0, ge=0, le=100000, strict=True)
@@ -103,6 +104,7 @@ class BadgeRuleRead(BaseModel):
     measurement_type: Measurement
     threshold_value: Decimal | None
     award_method: AwardMethod
+    award_certificate_when_earned: bool
     effective_at: datetime
     expires_at: datetime | None
     is_active: bool

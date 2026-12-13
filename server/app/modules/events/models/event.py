@@ -51,9 +51,6 @@ class Event(IdentityTimestamps, Base):
     banner_file_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("files.id", ondelete="RESTRICT"), nullable=True
     )
-    certificate_release_enabled: Mapped[bool] = mapped_column(
-        Boolean, default=True, server_default=text("true"), nullable=False
-    )
     certificate_template_version_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("event_certificate_template_versions.id", ondelete="RESTRICT"),
         nullable=True,

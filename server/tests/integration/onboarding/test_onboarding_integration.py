@@ -605,7 +605,14 @@ async def test_dzongkhag_coordinator_directory_is_read_only_and_local(workflow):
     assert [(r["id"], r["organization_name"]) for r in results] == [
         (assignments[0]["id"], "Assigned Dzongkhag School")
     ]
-    assert set(results[0]) == {"id", "organization_name", "full_name", "started_at"}
+    assert set(results[0]) == {
+        "id",
+        "organization_name",
+        "full_name",
+        "started_at",
+        "verified_volunteer_hours",
+        "verified_coordinator_hours",
+    }
     assert await call(w, "GET", f"{path}?search=Outside", as_user="applicant") == []
     await call(w, "GET", path, as_user="other_applicant", expected=403)
     await call(w, "GET", "/admin/coordinators", as_user="applicant", expected=403)
@@ -986,7 +993,13 @@ async def test_new_workflow_seeders_are_idempotent(workflow):
         == before
         == 6
     )
-    assert {"ADMIN", "USER", "CLUSTER_COORDINATOR", "DZONGKHAG_COORDINATOR"} == set(
+    assert {
+        "ADMIN",
+        "USER",
+        "VOLUNTEER",
+        "CLUSTER_COORDINATOR",
+        "DZONGKHAG_COORDINATOR",
+    } == set(
         await w["db"].scalars(select(Role.code).where(Role.is_system_role.is_(True)))
     )
 

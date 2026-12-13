@@ -1,5 +1,7 @@
 "use client"
 
+import { ListToolbar } from "@/components/list-toolbar"
+import { SearchField } from "@/components/search-field"
 import { useState } from "react"
 import Link from "next/link"
 import { ChevronRight, Search, Shapes } from "lucide-react"
@@ -7,8 +9,6 @@ import { EmptyState } from "@/components/empty-state"
 import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
 import { useNavigation } from "../hooks/use-navigation"
 import { catalogPermissions } from "../lib/navigation"
@@ -42,29 +42,24 @@ function CatalogHub() {
           profiles, organizations / institutions and activities.
         </p>
       </div>
-      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative w-full sm:max-w-md">
-          <Label htmlFor="catalog-search" className="sr-only">
-            Search categories and frameworks
-          </Label>
-          <Search
-            aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-          />
-          <Input
-            id="catalog-search"
-            type="search"
-            placeholder="Search skills, SDGs, locations…"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            className="bg-card pl-9"
-          />
-        </div>
-        <p role="status" className="text-xs text-muted-foreground">
-          {count} {count === 1 ? "catalog" : "catalogs"}
-          {query ? " found" : " available"}
-        </p>
-      </div>
+      <ListToolbar
+        className="mb-6"
+        actions={
+          <p role="status" className="text-xs text-muted-foreground">
+            {count} {count === 1 ? "catalog" : "catalogs"}
+            {query ? " found" : " available"}
+          </p>
+        }
+      >
+        <SearchField
+          label="Search categories and frameworks"
+          placeholder="Search skills, SDGs, locations…"
+          id="catalog-search"
+          type="search"
+          value={query}
+          onChange={(next) => setQuery(next)}
+        />
+      </ListToolbar>
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
         {filtered.map((group) => (
           <section

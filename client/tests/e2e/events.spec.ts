@@ -38,8 +38,8 @@ test("eligible volunteers can register and withdraw, with staff-only roster acce
       viewerHeaders
     )
     expect(denied.status()).toBe(403)
-    expect((await denied.json()).detail.blocking_reasons).toContain(
-      "VOLUNTEER_ROLE_NOT_ASSIGNED"
+    expect((await denied.json()).detail).toBe(
+      "Insufficient permissions: requires registrations.create"
     )
   } finally {
     await context.close()

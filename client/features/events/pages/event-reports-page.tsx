@@ -1,10 +1,11 @@
 "use client"
 
+import { SearchField } from "@/components/search-field"
 import { StatusBadge } from "@/components/ui/status-badge"
 
 import Link from "next/link"
 import { useState } from "react"
-import { EllipsisVertical, Eye, FileText, Search } from "lucide-react"
+import { EllipsisVertical, Eye, FileText } from "lucide-react"
 import { ListEmptyState } from "@/components/empty-state"
 import { ListToolbar } from "@/components/list-toolbar"
 import { PageTitle } from "@/components/page-title"
@@ -16,7 +17,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Input } from "@/components/ui/input"
 import {
   Select,
   SelectContent,
@@ -27,6 +27,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   Table,
+  TableFrame,
   TableBody,
   TableCell,
   TableHead,
@@ -69,26 +70,14 @@ function EventReportsContent() {
       </header>
 
       <ListToolbar className="rounded-lg border border-border bg-card p-3">
-        <div className="relative w-full min-w-56 flex-1">
-          <Search
-            aria-hidden="true"
-            className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-          />
-          <Input
-            aria-label="Search event reports"
-            className="pl-9"
-            placeholder={
-              permissions.can("events.manage_all")
-                ? "Search event, type, or submitter"
-                : "Search by event or event type"
-            }
-            value={search}
-            onChange={(event) => {
-              setSearch(event.target.value)
-              setPage(1)
-            }}
-          />
-        </div>
+        <SearchField
+          label="Search event reports"
+          value={search}
+          onChange={(value) => {
+            setSearch(value)
+            setPage(1)
+          }}
+        />
         <Select
           value={status}
           onValueChange={(value) => {
@@ -148,7 +137,7 @@ function EventReportsContent() {
           }
         />
       ) : result?.data.length ? (
-        <div className="overflow-hidden rounded-lg border border-border bg-card">
+        <TableFrame>
           <Table>
             <TableHeader>
               <TableRow className="bg-muted/40 hover:bg-muted/40">
@@ -249,7 +238,7 @@ function EventReportsContent() {
             totalItems={result.meta.total_items}
             onPageChange={setPage}
           />
-        </div>
+        </TableFrame>
       ) : (
         <ListEmptyState
           title={

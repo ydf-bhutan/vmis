@@ -117,7 +117,6 @@ const blank: FormValues = {
   sdgIds: [],
   gnhPillarIds: [],
   visibleToAll: true,
-  certificateReleaseEnabled: true,
   timezoneName: DEFAULT_EVENT_TIME_ZONE,
   feedbackQuestions: [],
   audienceUsers: [],
@@ -262,7 +261,6 @@ function formFromRecord(record: EventRecord): FormValues {
     audienceUsers: record.audience_users ?? [],
     organizationIds: record.audience_organizations.map((row) => row.id),
     dzongkhagIds: record.audience_dzongkhags.map((row) => row.id),
-    certificateReleaseEnabled: record.certificate_release_enabled,
     timezoneName,
     feedbackQuestions: record.feedback_questions ?? [],
   }
@@ -366,7 +364,6 @@ function toInput(
     gnh_pillar_ids: values.gnhPillarIds,
     attachment_file_ids: attachmentIds,
     banner_file_id: bannerFileId,
-    certificate_release_enabled: values.certificateReleaseEnabled,
     timezone_name: values.timezoneName,
     feedback_questions: values.feedbackQuestions,
   }
@@ -1453,14 +1450,14 @@ function EventFormEditor({
       )}
       <nav
         aria-label="Event form progress"
-        className="@container mb-5 rounded-lg border bg-card px-4 py-5 sm:px-6"
+        className="@container mb-5 rounded-lg border bg-card px-3 py-3 sm:px-6 sm:py-5"
       >
-        <ol className="flex">
+        <ol className="grid grid-cols-2 gap-1 @xl:flex @xl:gap-0">
           {steps.map((item, index) => (
             <li
               key={item.title}
               aria-current={step === index ? "step" : undefined}
-              className="flex min-w-0 flex-1 items-start @md:flex-[1_1_auto] @md:items-center @md:last:flex-none"
+              className="flex min-w-0 items-center @xl:flex-[1_1_auto] @xl:last:flex-none"
             >
               <Button
                 type="button"
@@ -1469,7 +1466,7 @@ function EventFormEditor({
                   questionEditing || saving || publishMutation.isPending
                 }
                 onClick={() => void navigateToStep(index)}
-                className="h-auto min-w-0 flex-1 flex-col gap-2 px-1 py-1 text-center whitespace-normal @md:flex-none @md:flex-row @md:gap-2.5 @md:text-left @md:whitespace-nowrap"
+                className="h-auto min-w-0 flex-1 justify-start gap-1.5 px-1 py-1 text-left whitespace-normal @xl:flex-none @xl:gap-2.5"
               >
                 <span
                   aria-hidden="true"
@@ -1478,7 +1475,7 @@ function EventFormEditor({
                   {index + 1}
                 </span>
                 <span
-                  className={`max-w-full min-w-0 text-xs leading-tight break-words @md:text-sm @md:whitespace-nowrap ${index <= step ? "font-semibold text-primary-text" : "font-medium text-muted-foreground"}`}
+                  className={`min-w-0 text-xs leading-tight @xl:text-sm ${index <= step ? "font-semibold text-primary-text" : "font-medium text-muted-foreground"}`}
                 >
                   <span className="sr-only">Step {index + 1}: </span>
                   {item.title}
@@ -1487,7 +1484,7 @@ function EventFormEditor({
               {index < steps.length - 1 && (
                 <span
                   aria-hidden="true"
-                  className={`mx-4 hidden h-px min-w-0 flex-1 @md:block @lg:mx-6 ${index < step ? "bg-primary-button" : "bg-border"}`}
+                  className={`mx-4 hidden h-px min-w-0 flex-1 @xl:block @3xl:mx-6 ${index < step ? "bg-primary-button" : "bg-border"}`}
                 />
               )}
             </li>

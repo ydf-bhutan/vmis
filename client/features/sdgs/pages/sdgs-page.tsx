@@ -1,4 +1,6 @@
 "use client"
+import { ListToolbar } from "@/components/list-toolbar"
+import { SearchField } from "@/components/search-field"
 import { StatusBadge } from "@/components/ui/status-badge"
 import { ListEmptyState } from "@/components/empty-state"
 import { PageTitle } from "@/components/page-title"
@@ -9,17 +11,17 @@ import { nextSortDirection, type SortDirection } from "@/lib/table-sort"
 import { useState } from "react"
 import Link from "next/link"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { Globe, Plus, Search } from "lucide-react"
+import { Globe, Plus } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
 
-import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import {
   Table,
+  TableFrame,
   TableBody,
   TableCell,
   TableHead,
@@ -117,21 +119,33 @@ function Content() {
             </p>
           </div>
         </div>
-        <div className="mb-4 flex flex-wrap items-center gap-3">
-          <div className="relative w-full sm:w-[280px]">
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={search}
-              maxLength={255}
-              onChange={(event) => {
-                setSearch(event.target.value)
-                setPage(1)
-              }}
-              placeholder="Search SDGs by name or description..."
-              aria-label="Search SDGs"
-              className="bg-card pl-9"
-            />
-          </div>
+        <ListToolbar
+          className="mb-4"
+          actions={
+            <>
+              <CatalogBulkActions />
+              {!showEmptyCreate && access.can("sdgs.create") && (
+                <Button
+                  nativeButton={false}
+                  render={<Link href="/dashboard/sdgs/new" />}
+                  className="gap-2 bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
+                >
+                  <Plus className="size-4" />
+                  Add SDG
+                </Button>
+              )}
+            </>
+          }
+        >
+          <SearchField
+            label="Search SDGs"
+            value={search}
+            maxLength={255}
+            onChange={(next) => {
+              setSearch(next)
+              setPage(1)
+            }}
+          />
           <CatalogStatusFilter
             value={status}
             onChange={(value) => {
@@ -139,20 +153,7 @@ function Content() {
               setPage(1)
             }}
           />
-          <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
-            <CatalogBulkActions />
-            {!showEmptyCreate && access.can("sdgs.create") && (
-              <Button
-                nativeButton={false}
-                render={<Link href="/dashboard/sdgs/new" />}
-                className="gap-2 bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
-              >
-                <Plus className="size-4" />
-                Add SDG
-              </Button>
-            )}
-          </div>
-        </div>
+        </ListToolbar>
         {query.isError ? (
           <div role="alert" className="rounded-lg border bg-card p-5">
             <p>{query.error.message || "Could not load SDGs."}</p>
@@ -199,91 +200,90 @@ function Content() {
             }
           />
         ) : (
-          <div className="overflow-hidden rounded-lg border border-border bg-card">
-            <div className="overflow-x-auto">
-              <Table className="w-full min-w-[900px] border-collapse text-left text-sm">
-                <TableHeader>
-                  <TableRow>
-                    <SortableTableHead
-                      className="w-[25%] px-3 py-2"
-                      label="SDG Name"
-                      direction={sortOrder}
-                      onSort={() => {
-                        setSortOrder(nextSortDirection(sortOrder))
-                        setPage(1)
-                      }}
-                      selection={<BulkSelectAll />}
-                    />
-                    <TableHead className="px-3 py-2">SDG Description</TableHead>
-                    <TableHead className="w-36 px-3 py-2">Status</TableHead>
-                    <TableHead className="w-20 px-3 py-2">Action</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {query.data.data.map((sdg) => (
-                    <TableRow key={sdg.id}>
-                      <TableCell className="px-3 py-2 font-medium">
-                        <BulkSelectRow id={sdg.id} name={sdg.name}>
-                          <Link
-                            href={`/dashboard/sdgs/${sdg.id}/edit`}
-                            className="hover:text-primary-text"
-                          >
-                            {sdg.name}
-                          </Link>
-                        </BulkSelectRow>
-                      </TableCell>
-                      <TableCell className="px-3 py-2">
-                        {sdg.description || (
-                          <span className="text-muted-foreground italic">
-                            No description
-                          </span>
-                        )}
-                      </TableCell>
-                      <TableCell className="px-3 py-2">
-                        <div className="flex items-center gap-2">
-                          <Switch
-                            checked={sdg.is_active}
-                            disabled={
-                              !access.can("sdgs.deactivate") ||
-                              statusMutation.isPending
-                            }
-                            onCheckedChange={(active) =>
-                              statusMutation.mutate({ id: sdg.id, active })
-                            }
-                            aria-label={`${sdg.is_active ? "Deactivate" : "Activate"} ${sdg.name}`}
-                          />
-                          <StatusBadge>
-                            {sdg.is_active ? "Active" : "Inactive"}
-                          </StatusBadge>
-                        </div>
-                      </TableCell>
-                      <TableCell className="px-3 py-2">
-                        <CatalogRowActions
-                          name={sdg.name}
-                          singular="SDG"
-                          editHref={`/dashboard/sdgs/${sdg.id}/edit`}
-                          canEdit={access.can("sdgs.update")}
-                          canDelete={access.can("sdgs.delete")}
-                          onDelete={async () => {
-                            await deleteOpportunityCatalogRecord("sdgs", sdg.id)
-                            await queryClient.invalidateQueries({
-                              queryKey: opportunityCatalogKeys.all("sdgs"),
-                            })
-                          }}
+          <TableFrame>
+            <Table className="w-full min-w-[900px] border-collapse text-left text-sm">
+              <TableHeader>
+                <TableRow>
+                  <SortableTableHead
+                    className="w-[25%] px-3 py-2"
+                    label="SDG Name"
+                    direction={sortOrder}
+                    onSort={() => {
+                      setSortOrder(nextSortDirection(sortOrder))
+                      setPage(1)
+                    }}
+                    selection={<BulkSelectAll />}
+                  />
+                  <TableHead className="px-3 py-2">SDG Description</TableHead>
+                  <TableHead className="w-36 px-3 py-2">Status</TableHead>
+                  <TableHead className="w-20 px-3 py-2">Action</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {query.data.data.map((sdg) => (
+                  <TableRow key={sdg.id}>
+                    <TableCell className="px-3 py-2 font-medium">
+                      <BulkSelectRow id={sdg.id} name={sdg.name}>
+                        <Link
+                          href={`/dashboard/sdgs/${sdg.id}/edit`}
+                          className="hover:text-primary-text"
+                        >
+                          {sdg.name}
+                        </Link>
+                      </BulkSelectRow>
+                    </TableCell>
+                    <TableCell className="px-3 py-2">
+                      {sdg.description || (
+                        <span className="text-muted-foreground italic">
+                          No description
+                        </span>
+                      )}
+                    </TableCell>
+                    <TableCell className="px-3 py-2">
+                      <div className="flex items-center gap-2">
+                        <Switch
+                          checked={sdg.is_active}
+                          disabled={
+                            !access.can("sdgs.deactivate") ||
+                            statusMutation.isPending
+                          }
+                          onCheckedChange={(active) =>
+                            statusMutation.mutate({ id: sdg.id, active })
+                          }
+                          aria-label={`${sdg.is_active ? "Deactivate" : "Activate"} ${sdg.name}`}
                         />
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+                        <StatusBadge>
+                          {sdg.is_active ? "Active" : "Inactive"}
+                        </StatusBadge>
+                      </div>
+                    </TableCell>
+                    <TableCell className="px-3 py-2">
+                      <CatalogRowActions
+                        name={sdg.name}
+                        singular="SDG"
+                        editHref={`/dashboard/sdgs/${sdg.id}/edit`}
+                        canEdit={access.can("sdgs.update")}
+                        canDelete={access.can("sdgs.delete")}
+                        onDelete={async () => {
+                          await deleteOpportunityCatalogRecord("sdgs", sdg.id)
+                          await queryClient.invalidateQueries({
+                            queryKey: opportunityCatalogKeys.all("sdgs"),
+                          })
+                        }}
+                      />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+
             <DataTablePagination
               page={Math.min(page, totalPages)}
               pageSize={query.data.meta.page_size}
               totalItems={query.data.meta.total_items}
               onPageChange={setPage}
             />
-          </div>
+          </TableFrame>
         )}
       </main>
     </CatalogBulkProvider>

@@ -42,6 +42,51 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe("public resource library", () => {
+  it("filters learning platforms and opens their detail page", async () => {
+    const requests: URL[] = []
+    const platform = {
+      ...row,
+      name: "Online learning",
+      attachment_count: 0,
+      learning_platform_url: "https://example.com/course",
+    }
+    server.use(
+      http.get(base, ({ request }) => {
+        requests.push(new URL(request.url))
+        return HttpResponse.json(page([platform]))
+      }),
+      http.get(`${base}/resource-1`, () =>
+        HttpResponse.json({
+          data: { ...platform, description: "", attachments: [] },
+        })
+      )
+    )
+    const user = userEvent.setup()
+    const library = renderWithProviders(<ResourcesLibrary />)
+    await screen.findByRole("heading", { name: "Online learning" })
+    await user.click(screen.getByRole("tab", { name: "Learning platforms" }))
+    await waitFor(() =>
+      expect(requests.at(-1)?.searchParams.get("material_type")).toBe(
+        "PLATFORMS"
+      )
+    )
+    expect(screen.getByRole("link", { name: /View platform/ })).toHaveAttribute(
+      "href",
+      "/resources/resource-1"
+    )
+    library.unmount()
+    library.queryClient.clear()
+    const detail = renderWithProviders(
+      <PublicResourcePage resourceId="resource-1" />
+    )
+    const link = await screen.findByRole("link", {
+      name: /Visit learning platform/,
+    })
+    expect(link).toHaveAttribute("href", "https://example.com/course")
+    expect(link).toHaveAttribute("rel", "noopener noreferrer")
+    detail.unmount()
+    detail.queryClient.clear()
+  })
   it("browses anonymously, debounces search and loads the next page", async () => {
     const requests: URL[] = []
     server.use(

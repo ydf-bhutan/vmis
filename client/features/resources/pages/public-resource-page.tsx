@@ -119,6 +119,24 @@ export function PublicResourcePage({ resourceId }: { resourceId: string }) {
                 dangerouslySetInnerHTML={{ __html: record.description }}
               />
             )}
+            {record.learning_platform_url && (
+              <section className="space-y-4 rounded-xl border bg-card p-5 sm:p-6">
+                <h2 className="text-xl font-semibold">Learning platform</h2>
+                <Button
+                  nativeButton={false}
+                  role="link"
+                  render={
+                    <a
+                      href={record.learning_platform_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    />
+                  }
+                >
+                  Visit learning platform <ExternalLink aria-hidden="true" />
+                </Button>
+              </section>
+            )}
             {record.attachments.length > 0 && (
               <section
                 className="space-y-4"

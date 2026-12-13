@@ -1058,7 +1058,10 @@ async function browserChecks() {
             await s.page
               .getByRole("menuitemradio", { name: "Active", exact: true })
               .click()
-            await main.getByText("1 filter applied", { exact: true }).waitFor()
+            await main
+              .getByRole("button", { name: "Filters", exact: true })
+              .getByText("(1)", { exact: true })
+              .waitFor()
             await main
               .getByRole("button", { name: "Clear filters", exact: true })
               .click()

@@ -18,3 +18,12 @@ export function clearAccessToken(): void {
   revision += 1
   accessToken = null
 }
+
+// Rotation belongs to the same session. Explicit sign-in and sign-out advance
+// the revision so requests from the previous account cannot be replayed.
+export function updateSessionAccessToken(
+  expectedRevision: number,
+  token: string | null
+): void {
+  if (revision === expectedRevision) accessToken = token
+}

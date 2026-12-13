@@ -48,8 +48,9 @@ async def workflow(files_api, monkeypatch):
     await seed_types(db)
     admin_role = await db.scalar(select(Role).where(Role.code == "ADMIN"))
     user_role = await db.scalar(select(Role).where(Role.code == "USER"))
+    volunteer_role = await db.scalar(select(Role).where(Role.code == "VOLUNTEER"))
     await assign_account_role(db, admin_id, admin_role)
-    await assign_account_role(db, vol_id, user_role)
+    await assign_account_role(db, vol_id, volunteer_role)
     for uid, label in [(vol_id, "Volunteer"), (admin_id, "Admin")]:
         user = await db.get(User, uid)
         user.email_verified_at = now()
@@ -78,7 +79,8 @@ async def workflow(files_api, monkeypatch):
         )
         db.add(user)
         await db.flush()
-        db.add(UserRole(user_id=user.id, role_id=user_role.id))
+        role = volunteer_role if label == "other_volunteer" else user_role
+        db.add(UserRole(user_id=user.id, role_id=role.id))
         db.add(
             UserProfile(
                 user_id=user.id,

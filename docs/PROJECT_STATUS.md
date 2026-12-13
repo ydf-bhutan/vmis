@@ -35,7 +35,8 @@ Production deployment, real provider delivery, current database revision and acc
 This refresh inspected source paths, relevant routers/services, CI definitions and documentation. No application tests/builds, database operations, provider calls or production checks ran. Dated test reports retain their original evidence only; use [testing](TESTING.md) for current execution instructions.
 
 Event-work integration adds attendance-backed service-hour credits, automatic
-hour-threshold badges, volunteer progress, staged event changes, and persisted
-signed certificates with public verification and revocation. Issuance requires
-an organization signing key; DOCX-to-PDF conversion requires LibreOffice. See
+hour-threshold badges, volunteer progress, and staged event changes. Eligible
+event certificates require administrator approval, and badge rules can enable
+automatic certificates for newly earned volunteer badges. The reconciliation
+worker uses the organization signing key and the configured PDF runtime. See
 [certificate signing](../server/docs/certificate-signing.md) and the database guide.

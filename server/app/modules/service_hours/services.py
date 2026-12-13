@@ -3,12 +3,13 @@ from datetime import UTC, datetime
 from decimal import Decimal
 
 from fastapi import HTTPException
-from sqlalchemy import func, select, union_all
+from sqlalchemy import case, func, literal, select, union_all
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.badge_rules.models.recognition_level import RecognitionLevel
 from app.modules.badge_rules.models.recognition_rule import RecognitionRule
+from app.modules.events.models.certificate import EventCertificate
 from app.modules.events.models.event import (
     Event,
     EventRegistration,
@@ -315,26 +316,34 @@ async def _award_automatic_hour_badges(
         )
         or 0
     )
-    rules = (
-        await db.scalars(
-            _unearned_automatic_hour_rules(volunteer_user_id, verified_hours, now)
-        )
-    ).all()
-    if not rules:
-        return False
+    # Capture the rule and the badge name in the same statement that awards it.
+    eligible = _unearned_automatic_hour_rules(
+        volunteer_user_id, verified_hours, now
+    ).with_only_columns(
+        func.gen_random_uuid(),
+        literal(volunteer_user_id),
+        RecognitionRule.id,
+        literal(verified_hours),
+        RecognitionRule.threshold_value,
+        literal(now),
+        case((RecognitionRule.award_certificate_when_earned, RecognitionLevel.name)),
+        case((RecognitionRule.award_certificate_when_earned, literal(now))),
+    )
     result = await db.execute(
         insert(VolunteerAward)
-        .values(
+        .from_select(
             [
-                {
-                    "volunteer_user_id": volunteer_user_id,
-                    "recognition_rule_id": rule.id,
-                    "verified_hours_at_award": verified_hours,
-                    "threshold_at_award": rule.threshold_value,
-                    "awarded_at": now,
-                }
-                for rule in rules
-            ]
+                "id",
+                "volunteer_user_id",
+                "recognition_rule_id",
+                "verified_hours_at_award",
+                "threshold_at_award",
+                "awarded_at",
+                "certificate_badge_name",
+                "certificate_retry_at",
+            ],
+            eligible,
+            include_defaults=False,
         )
         .on_conflict_do_nothing(
             index_elements=["volunteer_user_id", "recognition_rule_id"]
@@ -523,7 +532,9 @@ async def my_service_hours(
     )
     earned_rows = (
         await db.execute(
-            select(VolunteerAward, RecognitionRule, RecognitionLevel)
+            select(
+                VolunteerAward, RecognitionRule, RecognitionLevel, EventCertificate.id
+            )
             .join(
                 RecognitionRule,
                 VolunteerAward.recognition_rule_id == RecognitionRule.id,
@@ -531,6 +542,11 @@ async def my_service_hours(
             .join(
                 RecognitionLevel,
                 RecognitionRule.recognition_level_id == RecognitionLevel.id,
+            )
+            .outerjoin(
+                EventCertificate,
+                (EventCertificate.badge_award_id == VolunteerAward.id)
+                & (EventCertificate.status == "ISSUED"),
             )
             .where(VolunteerAward.volunteer_user_id == volunteer_user_id)
             .order_by(RecognitionLevel.display_order, VolunteerAward.awarded_at)
@@ -546,10 +562,18 @@ async def my_service_hours(
             awarded_at=award.awarded_at,
             artwork_url=await _artwork_url(files, file_actor, level),
             celebration_pending=award.celebration_seen_at is None,
+            certificate_status=(
+                "ISSUED"
+                if certificate_id
+                else "ISSUING"
+                if award.certificate_retry_at
+                else None
+            ),
+            certificate_badge_name=award.certificate_badge_name,
         )
-        for award, _rule, level in earned_rows
+        for award, _rule, level, certificate_id in earned_rows
     ]
-    awarded_rules = {rule.id for _award, rule, _level in earned_rows}
+    awarded_rules = {rule.id for _award, rule, _level, _certificate_id in earned_rows}
     rule_rows = (
         await db.execute(
             select(RecognitionRule, RecognitionLevel)

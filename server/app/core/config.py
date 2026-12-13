@@ -161,6 +161,7 @@ class Settings(BaseSettings):
     notification_retention_days: int = Field(180, ge=7, le=3650)
     notification_max_streams_per_user: int = Field(5, ge=1, le=20)
     redis_url: SecretStr = SecretStr("redis://127.0.0.1:6379/0")
+    read_cache_enabled: bool = True
     notification_namespace: str = Field("vmis", pattern=r"^[a-zA-Z0-9_-]{1,40}$")
     celery_worker_concurrency: int = Field(2, ge=1, le=32)
     db_pool_size: int = Field(5, ge=1, le=100)

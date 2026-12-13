@@ -31,6 +31,7 @@ from app.modules.users.models import User, UserProfile
 from app.modules.volunteers import repositories as repo
 from app.modules.volunteers.models import VolunteerConsent as Consent
 from app.modules.volunteers.models import VolunteerConsentAction as Action
+from app.modules.volunteers.repositories.applications import latest_application
 from app.modules.volunteers.schemas import (
     ConsentActionRead,
     ConsentCreate,
@@ -39,6 +40,17 @@ from app.modules.volunteers.schemas import (
     ConsentUpdate,
 )
 from app.shared.review_text import review_plain_text, review_reason
+
+
+async def require_consent_submission_access(
+    db: AsyncSession, actor: WorkflowActor
+) -> None:
+    if not actor.volunteer_enrolled:
+        application = await latest_application(db, actor.user_id)
+        if application is None or application.status != "PENDING":
+            raise HTTPException(
+                403, "Submit a volunteer application before submitting consent"
+            )
 
 
 async def owned_current(
@@ -170,7 +182,6 @@ async def history(
 async def submit(
     db: AsyncSession, actor: WorkflowActor, data: ConsentCreate, files: FileService
 ) -> Consent:
-    actor.require_volunteer_enrollment()
     async with mutation(db):
         await lock_users(db, actor.user_id)
         return await apply_submit(db, actor, data, files)
@@ -180,7 +191,7 @@ async def apply_submit(
     db: AsyncSession, actor: WorkflowActor, data: ConsentCreate, files: FileService
 ) -> Consent:
     """Caller owns the transaction and locks the owner before applying consent."""
-    actor.require_volunteer_enrollment()
+    await require_consent_submission_access(db, actor)
     current = await repo.current_consent(db, actor.user_id)
     if current and current.status != "REJECTED":
         raise HTTPException(
@@ -223,7 +234,6 @@ async def apply_submit(
 async def edit(
     db: AsyncSession, actor: WorkflowActor, data: ConsentUpdate, files: FileService
 ) -> Consent:
-    actor.require_volunteer_enrollment()
     async with mutation(db):
         await lock_users(db, actor.user_id)
         return await apply_edit(db, actor, data, files)
@@ -233,7 +243,7 @@ async def apply_edit(
     db: AsyncSession, actor: WorkflowActor, data: ConsentUpdate, files: FileService
 ) -> Consent:
     """Caller owns the transaction and locks the owner before applying consent."""
-    actor.require_volunteer_enrollment()
+    await require_consent_submission_access(db, actor)
     row = await owned_current(db, actor, lock=True)
     if row.status != "REVISION_REQUIRED":
         raise HTTPException(409, "Only revision-required consent may be edited")
@@ -251,7 +261,6 @@ async def apply_edit(
 
 
 async def resubmit(db: AsyncSession, actor: WorkflowActor) -> Consent:
-    actor.require_volunteer_enrollment()
     async with mutation(db):
         await lock_users(db, actor.user_id)
         return await apply_resubmit(db, actor)
@@ -259,7 +268,7 @@ async def resubmit(db: AsyncSession, actor: WorkflowActor) -> Consent:
 
 async def apply_resubmit(db: AsyncSession, actor: WorkflowActor) -> Consent:
     """Caller owns the transaction and locks the owner before applying consent."""
-    actor.require_volunteer_enrollment()
+    await require_consent_submission_access(db, actor)
     row = await owned_current(db, actor, lock=True)
     previous = transition(row, "PENDING", allowed={"REVISION_REQUIRED"})
     row.submitted_at = now()

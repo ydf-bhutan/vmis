@@ -122,6 +122,10 @@ class VolunteerAward(IdentityTimestamps, Base):
     celebration_seen_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True)
     )
+    certificate_badge_name: Mapped[str | None] = mapped_column(String(255))
+    certificate_retry_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
 
     __table_args__ = (
         UniqueConstraint(
@@ -129,7 +133,14 @@ class VolunteerAward(IdentityTimestamps, Base):
             "recognition_rule_id",
             name="uq_volunteer_award_rule",
         ),
+        UniqueConstraint("id", "volunteer_user_id", name="uq_volunteer_award_owner"),
         Index("ix_volunteer_award_user", "volunteer_user_id", "awarded_at"),
+        Index(
+            "ix_volunteer_award_certificate_due",
+            "certificate_retry_at",
+            "id",
+            postgresql_where=text("certificate_retry_at IS NOT NULL"),
+        ),
     )
 
 

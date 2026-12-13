@@ -1,7 +1,8 @@
 import { ApiError, apiRequest } from "@/lib/api/http"
 import {
-  clearAccessToken,
   getAccessToken,
+  getSessionRevision,
+  updateSessionAccessToken,
 } from "@/features/auth/lib/access-token"
 import { refreshAccessToken } from "@/features/auth/api/auth-api"
 
@@ -10,28 +11,49 @@ export async function authenticatedApiRequest<T>(
   init: RequestInit = {},
   responseType: "json" | "blob" = "json"
 ): Promise<T> {
-  function sendWithToken(token: string): Promise<T> {
-    const headers = new Headers(init.headers)
-    headers.set("Authorization", `Bearer ${token}`)
-    return responseType === "blob"
-      ? apiRequest<T>(path, { ...init, headers }, "blob")
-      : apiRequest<T>(path, { ...init, headers })
+  const session = getSessionRevision()
+
+  function checkRequest() {
+    init.signal?.throwIfAborted()
+    if (getSessionRevision() !== session)
+      throw new ApiError("Your session changed. Sign in again.", 401)
   }
 
+  async function sendWithToken(token: string): Promise<T> {
+    checkRequest()
+    const headers = new Headers(init.headers)
+    headers.set("Authorization", `Bearer ${token}`)
+    const result = await (responseType === "blob"
+      ? apiRequest<T>(path, { ...init, headers }, "blob")
+      : apiRequest<T>(path, { ...init, headers }))
+    checkRequest()
+    return result
+  }
+
+  checkRequest()
   let accessToken = getAccessToken()
   if (!accessToken) accessToken = await refreshAccessToken()
 
   try {
     return await sendWithToken(accessToken)
   } catch (error) {
+    checkRequest()
     if (!(error instanceof ApiError) || error.status !== 401) throw error
-    clearAccessToken()
-    accessToken = await refreshAccessToken()
+    const currentToken = getAccessToken()
+    accessToken =
+      currentToken && currentToken !== accessToken
+        ? currentToken
+        : await refreshAccessToken()
     try {
       return await sendWithToken(accessToken)
     } catch (retryError) {
-      if (retryError instanceof ApiError && retryError.status === 401)
-        clearAccessToken()
+      checkRequest()
+      if (
+        retryError instanceof ApiError &&
+        retryError.status === 401 &&
+        getAccessToken() === accessToken
+      )
+        updateSessionAccessToken(session, null)
       throw retryError
     }
   }

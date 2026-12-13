@@ -1,5 +1,4 @@
 import asyncio
-import base64
 import re
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -73,10 +72,23 @@ from app.modules.events.schemas import (
     EventWithdrawalInput,
     PublicCertificateVerificationRead,
 )
+from app.modules.events.schemas.certificate_requests import (
+    CertificateApprovalInput,
+    CertificateRejectionInput,
+    CertificateRequestInput,
+    CertificateRequestRead,
+    CertificateRequestStatus,
+    CertificateReviewRead,
+    EventCertificateRequestsRead,
+)
 from app.modules.events.schemas.event import EventEditorOptions, EventFeedbackAnswerRead
-from app.modules.events.services import certificate_issuance
+from app.modules.events.services import certificate_issuance, certificate_requests
 from app.modules.events.services import events as service
 from app.modules.events.services.certificate_document import fill_certificate_docx
+from app.modules.events.services.certificate_output import (
+    certificate_layout_assets,
+    certificate_pdf_response,
+)
 from app.modules.events.services.certificate_pdf import render_certificate_pdf
 from app.modules.events.services.certificate_rendering import render_certificate_html
 from app.modules.events.services.options import editor_options
@@ -115,55 +127,6 @@ def _event_export_content_disposition(
     safe_title = re.sub(r'[\x00-\x1f\x7f<>:"/\\|?*]+', "-", event_title)
     safe_title = " ".join(safe_title.split()).strip(" .-")[:120].rstrip(" .-")
     return content_disposition(f"{safe_title or 'Event'} - {description}.{extension}")
-
-
-async def _certificate_layout_assets(
-    session: AsyncSession, files: FileService, certificate: EventCertificateRead
-) -> dict[str, str]:
-    layout = certificate.layout_json
-    if layout is None:
-        return {}
-    asset_ids = {
-        element.file_id
-        for element in layout.elements
-        if element.type == "image" and element.file_id is not None
-    }
-    if not asset_ids:
-        return {}
-    rows = await session.scalars(select(File).where(File.id.in_(asset_ids)))
-    files_by_id = {row.id: row for row in rows}
-    assets: dict[str, str] = {}
-    for file_id in asset_ids:
-        file = files_by_id.get(file_id)
-        if (
-            file is None
-            or file.status != FileStatus.READY
-            or file.is_temporary
-            or file.deleted_at is not None
-            or file.purpose != "GENERAL_PRIVATE_IMAGE"
-            or file.size_bytes is None
-            or file.size_bytes <= 0
-            or file.size_bytes > 5 * 1024 * 1024
-            or file.detected_mime_type not in {"image/png", "image/jpeg"}
-            or file.etag is None
-        ):
-            raise HTTPException(503, "A certificate image is unavailable")
-        info = await files.storage.head_object(file.bucket, file.object_key)
-        if (
-            info.size_bytes != file.size_bytes
-            or info.etag != file.etag
-            or info.metadata.get("file-id") != str(file.id)
-        ):
-            raise HTTPException(503, "A certificate image failed integrity checks")
-        await files.ensure_clean_for_read(file, info)
-        content = await files.storage.get_object_range(
-            file.bucket, file.object_key, file.size_bytes, etag=file.etag
-        )
-        if len(content) != file.size_bytes:
-            raise HTTPException(503, "A certificate image is incomplete")
-        encoded = base64.b64encode(content).decode("ascii")
-        assets[str(file.id)] = f"data:{file.detected_mime_type};base64,{encoded}"
-    return assets
 
 
 @router.get(
@@ -252,7 +215,7 @@ async def preview_active_certificate_template(
         else:
             document = render_certificate_html(
                 certificate,
-                await _certificate_layout_assets(session, files, certificate),
+                await certificate_layout_assets(session, files, certificate),
             )
             pdf = await render_certificate_pdf(
                 document, landscape=certificate.orientation == "LANDSCAPE"
@@ -1570,6 +1533,127 @@ async def event_calendar(
     )
 
 
+@router.get(
+    "/certificate-requests",
+    response_model=PaginatedApiResponse[CertificateRequestRead],
+)
+async def list_certificate_requests(
+    response: Response,
+    status_filter: CertificateRequestStatus | None = Query(
+        default=None, alias="status"
+    ),
+    pagination: PaginationParams = Depends(pagination_params),
+    actor: User = Depends(require_permission("certificates.review_events")),
+    session: AsyncSession = Depends(get_db),
+) -> PaginatedApiResponse[CertificateRequestRead]:
+    response.headers["Cache-Control"] = "no-store"
+    data, meta = await certificate_requests.review_queue(
+        session, pagination, status_filter
+    )
+    return PaginatedApiResponse(data=data, meta=meta)
+
+
+@router.get(
+    "/certificate-requests/{request_id}",
+    response_model=ApiResponse[CertificateReviewRead],
+)
+async def get_certificate_request_review(
+    request_id: uuid.UUID,
+    response: Response,
+    actor: User = Depends(require_permission("certificates.review_events")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[CertificateReviewRead]:
+    response.headers["Cache-Control"] = "no-store"
+    return ApiResponse(
+        data=await certificate_requests.review_details(session, request_id)
+    )
+
+
+@router.post(
+    "/certificate-requests/{request_id}/approve",
+    response_model=ApiResponse[CertificateRequestRead],
+)
+async def approve_certificate_request(
+    request_id: uuid.UUID,
+    data: CertificateApprovalInput,
+    actor: User = Depends(require_permission("certificates.review_events")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[CertificateRequestRead]:
+    return ApiResponse(
+        data=await certificate_requests.decide_certificate_request(
+            session, request_id, actor.id, recipient_version=data.recipient_version
+        )
+    )
+
+
+@router.post(
+    "/certificate-requests/{request_id}/reject",
+    response_model=ApiResponse[CertificateRequestRead],
+)
+async def reject_certificate_request(
+    request_id: uuid.UUID,
+    data: CertificateRejectionInput,
+    actor: User = Depends(require_permission("certificates.review_events")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[CertificateRequestRead]:
+    return ApiResponse(
+        data=await certificate_requests.decide_certificate_request(
+            session, request_id, actor.id, rejection_reason=data.reason
+        )
+    )
+
+
+@router.post(
+    "/certificate-requests/{request_id}/retry",
+    response_model=ApiResponse[CertificateRequestRead],
+)
+async def retry_certificate_request(
+    request_id: uuid.UUID,
+    actor: User = Depends(require_permission("certificates.review_events")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[CertificateRequestRead]:
+    return ApiResponse(
+        data=await certificate_requests.retry_approved_issuance(
+            session, request_id, actor.id
+        )
+    )
+
+
+@router.get(
+    "/{event_id}/certificate-requests",
+    response_model=ApiResponse[EventCertificateRequestsRead],
+)
+async def get_event_certificate_requests(
+    event_id: uuid.UUID,
+    response: Response,
+    actor: User = Depends(require_permission("events.update")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[EventCertificateRequestsRead]:
+    response.headers["Cache-Control"] = "no-store"
+    return ApiResponse(
+        data=await certificate_requests.event_certificate_requests(
+            session, event_id, actor.id
+        )
+    )
+
+
+@router.post(
+    "/{event_id}/certificate-requests",
+    response_model=ApiResponse[CertificateRequestRead],
+)
+async def submit_event_certificate_request(
+    event_id: uuid.UUID,
+    data: CertificateRequestInput,
+    actor: User = Depends(require_permission("events.update")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[CertificateRequestRead]:
+    return ApiResponse(
+        data=await certificate_requests.submit_certificate_request(
+            session, event_id, actor.id, data.rationale
+        )
+    )
+
+
 @router.get("/{event_id}", response_model=ApiResponse[EventRead])
 async def get_event(
     event_id: uuid.UUID,
@@ -1885,7 +1969,7 @@ async def my_event_certificate(
             if certificate.document_template_format == "DOCX"
             else render_certificate_html(
                 certificate,
-                await _certificate_layout_assets(session, files, certificate),
+                await certificate_layout_assets(session, files, certificate),
                 template_html=certificate.html_template,
             )
         }
@@ -1909,68 +1993,21 @@ async def download_my_event_certificate(
     certificate = await certificate_issuance.get_volunteer_event_certificate(
         session, event_id, actor.id
     )
-    try:
-        if (
-            certificate.document_template_format == "DOCX"
-            and certificate.document_template_data
-        ):
-            docx = fill_certificate_docx(
-                certificate, certificate.document_template_data
-            )
-            pdf = await asyncio.to_thread(
-                convert_event_report_docx_to_pdf,
-                docx,
-                get_settings().libreoffice_path,
-            )
-        else:
-            document = render_certificate_html(
-                certificate,
-                await _certificate_layout_assets(session, files, certificate),
-                template_html=certificate.html_template,
-            )
-            pdf = await render_certificate_pdf(
-                document, landscape=certificate.orientation == "LANDSCAPE"
-            )
-    except Exception as error:
-        detail = (
-            "DOCX certificate conversion is unavailable. Install LibreOffice on the API host or set LIBREOFFICE_PATH."
-            if certificate.document_template_format == "DOCX"
-            else "Certificate PDF rendering is unavailable. Check the API host's Chromium installation and logs."
-        )
-        raise HTTPException(
-            status_code=503,
-            detail=detail,
-        ) from error
-    filename = f"VMIS-Certificate-{certificate.certificate_number}.pdf"
-    return Response(
-        content=pdf,
-        media_type="application/pdf",
-        headers={
-            "Cache-Control": "no-store",
-            "Content-Disposition": (
-                f'{"inline" if inline else "attachment"}; filename="{filename}"'
-            ),
-        },
-    )
+    return await certificate_pdf_response(session, files, certificate, inline=inline)
 
 
-@router.post(
-    "/{event_id}/certificates/issue",
-    response_model=ApiResponse[list[EventCertificateRead]],
-)
-async def issue_event_certificates(
-    event_id: uuid.UUID,
-    response: Response,
-    actor: User = Depends(require_permission("events.update")),
+@router.get("/certificates/badges/{award_id}/pdf")
+async def download_my_badge_certificate(
+    award_id: uuid.UUID,
+    inline: bool = Query(default=False),
+    actor: User = Depends(require_permission("profile.read")),
+    files: FileService = Depends(get_file_service),
     session: AsyncSession = Depends(get_db),
-) -> ApiResponse[list[EventCertificateRead]]:
-    response.headers["Cache-Control"] = "no-store"
-    issued = await certificate_issuance.issue_event_certificates(
-        session, event_id, actor.id
+) -> Response:
+    certificate = await certificate_issuance.get_volunteer_badge_certificate(
+        session, award_id, actor.id
     )
-    return ApiResponse(
-        message=f"Issued {len(issued)} event certificate(s)", data=issued
-    )
+    return await certificate_pdf_response(session, files, certificate, inline=inline)
 
 
 @router.get(
@@ -2008,8 +2045,8 @@ async def verify_certificate_cid(
     from app.modules.events.models import EventCertificate
 
     certificate = await session.get(EventCertificate, certificate_id)
-    if certificate is None:
-        raise HTTPException(404, "Certificate not found")
+    if certificate is None or certificate.event_id is None:
+        raise HTTPException(404, "Event certificate not found")
     event = await repo.get_event(session, certificate.event_id)
     if event is None:
         raise HTTPException(404, "Event not found")

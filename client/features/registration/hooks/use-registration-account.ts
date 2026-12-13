@@ -52,7 +52,6 @@ export function useRegistrationAccount(getTurnstileToken?: GetTurnstileToken) {
     return { account: active, profile: details.profile, details }
   }, [])
   async function register(
-    kind: "volunteer" | "applicant",
     data: AccountInput,
     onAuthenticated?: () => void,
     intent: RegistrationOption = "volunteer"
@@ -62,8 +61,6 @@ export function useRegistrationAccount(getTurnstileToken?: GetTurnstileToken) {
       const status = await registrationRequest<OnboardingStatus>(
         "/me/onboarding-status"
       )
-      if (kind === "volunteer" && !status.volunteer.volunteer_role)
-        await registrationRequest("/me/volunteer-registration", "POST")
       const active = { ...account, verified: status.account.email_verified }
       setAccount(active)
       return {
@@ -110,8 +107,6 @@ export function useRegistrationAccount(getTurnstileToken?: GetTurnstileToken) {
     )
     active.verified = status.account.email_verified
     setAccount({ ...active })
-    if (kind === "volunteer" && !status.volunteer.volunteer_role)
-      await registrationRequest("/me/volunteer-registration", "POST")
     return {
       account: active,
       profile: await registrationRequest<PersonalProfile>("/me/profile"),

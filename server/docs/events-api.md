@@ -56,9 +56,15 @@ visible event. Guests sign in to check eligibility and register.
 | GET | `/{event_id}/certificate/me` | `activities.read` | Retrieve certificate details after verified attendance |
 | GET | `/{event_id}/certificate/me/pdf` | `activities.read` | Download the issued certificate PDF |
 | GET | `/certificate-templates/active/preview/pdf` | `events.create`, `events.update`, or `certificate_templates.read` | Preview the currently active template as a sample PDF while planning an event; no certificate is issued |
-| POST | `/{event_id}/certificates/issue` | `events.update` + event owner/manager | Issue immutable certificates for confirmed attendees of a completed event |
+| GET, POST | `/{event_id}/certificate-requests` | `events.update` + current event management scope | Read status and eligible count, or request certificates with a rationale |
+| GET | `/certificate-requests` | `certificates.review_events` | List requests with optional status and pagination |
+| GET | `/certificate-requests/{request_id}` | `certificates.review_events` | Read the current eligible count and the recipient version for review |
+| POST | `/certificate-requests/{request_id}/approve` | `certificates.review_events` | Approve the reviewed recipient version and queue generation |
+| POST | `/certificate-requests/{request_id}/reject` | `certificates.review_events` | Reject with a reason and retain the decision |
+| POST | `/certificate-requests/{request_id}/retry` | `certificates.review_events` | Resume an approved issuance after generation fails |
+| GET | `/certificates/badges/{award_id}/pdf` | `profile.read` + certificate ownership | Download an issued badge certificate |
 | GET | `/certificates/{certificate_id}/verify` | Public | Check current status and integrity of a certificate |
-| POST | `/certificates/{certificate_id}/verify-cid` | Public | Optionally compare a supplied CID without returning it |
+| POST | `/certificates/{certificate_id}/verify-cid` | `events.read` + event management scope | Optionally compare a supplied CID without returning it |
 | POST | `/certificates/{certificate_id}/revoke` | `events.update` + event owner/manager | Revoke an issued certificate with a reason |
 | PUT | `/{event_id}` | `events.update` | Edit a draft, rejected event, or upcoming published event |
 | POST | `/{event_id}/publish` | `events.publish` | Publish directly or submit for approval based on coordinator scope |
@@ -124,7 +130,6 @@ The editor sends a generated UUID as `draft_id` with its first `POST /api/v1/eve
   "gnh_pillar_ids": [],
   "attachment_file_ids": [],
   "banner_file_id": null,
-  "certificate_release_enabled": true,
   "timezone_name": "Asia/Thimphu"
 }
 ```
@@ -175,7 +180,15 @@ The notification worker queues one QR attendance reminder when a published, non-
 
 `POST /api/v1/events/attendance/scan` accepts `{ "qr_payload": "<attendance link or legacy QR JSON>" }`. It requires `activities.read` and an active `VOLUNTEER` role. The volunteer event page sends this request only after the volunteer confirms Check in or Check out. Opening a QR link while signed out returns the volunteer to that event page after sign-in. The volunteer must have an active registration. For daily-session events, each scan must use the QR for that session and happen during its scheduled hours; check-out requires a check-in for the same session. Single-session events keep the event-wide scan flow. Scans are idempotent for each volunteer, event day, and action. Invalid QR content returns 422; unregistered volunteers receive 403; scans outside the applicable hours or check-out before check-in return 409. The response includes the session ID and date when applicable. The My Participation page uses the browser camera with native QR detection when available and a JavaScript image decoder otherwise; it opens the event page for confirmation. Text-paste remains available when camera access fails.
 
-`POST /api/v1/events/{event_id}/certificates/issue` is available to the event creator, an administrator with `events.manage_all`, or an assigned co-manager with a live coordinator assignment. Each caller needs `events.update`. The event must be completed (including an `OPEN` event whose end time has passed) or archived, not cancelled, and certificate release must be enabled. VMIS takes the name, masked CID, event, verified service hours and template from database records, issues one UUID certificate for each active `PRESENT` registration without a pending attendance review and with a verified service-hour record, and signs a canonical snapshot with the configured Ed25519 or RSA private key. Repeated calls do not duplicate certificates. Set `CERTIFICATE_SIGNING_PRIVATE_KEY_PEM` through the API secret manager; without it signing an eligible certificate returns 503. CID is hashed and included in the signed record but is never returned by public verification. The volunteer `GET /{event_id}/certificate/me` and PDF route only read an issued record. `GET /certificates/{certificate_id}/verify` is login-free and returns current `VALID`, `REVOKED`, or `INVALID` state. `POST /certificates/{certificate_id}/verify-cid` requires `events.read` and event management access; it accepts a CID in the JSON body and returns only whether it matches. `POST /certificates/{certificate_id}/revoke` requires the event owner/manager and stores the actor, time and reason. DOCX certificate PDF conversion uses LibreOffice; other certificate PDFs use local Playwright/Chromium. A PAdES/X.509 PDF binary signature is not applied.
+Event managers with live coordinator scope can submit a `rationale` after the event ends. A separate authorized reviewer approves the request. Completed events that were later archived remain eligible when they were never cancelled. The coordinator's view shows up to 20 recent requests. The administrator queue retains all requests and decisions. A rejection requires a `reason` and opens the event for another request.
+
+The approval endpoint accepts the `recipient_version` from the review detail. VMIS locks the event, rechecks the registration and verified service-hour records, and returns 409 if recipients or their approved hours changed. Eligible recipients have a registered, present attendance record without an unresolved review and verified service hours. Previously issued registrations, including revoked certificates, remain in history. An approval records the registration IDs and hours before any generation begins. The same approved request is used on retry, with one issued certificate per registration. The review states are `PENDING`, `REJECTED`, `ISSUING`, `ISSUED`, and `FAILED`.
+
+The existing reconciliation worker generates and signs each approved certificate and notifies its recipient when ready. The first successful certificate pins the template version for the remaining recipients. Approval and rejection each notify the requester. Repeated approvals return the same issuance. If signing or rendering fails, an administrator can retry the remaining recipients without reopening approval.
+
+For badge rules, `award_certificate_when_earned` defaults to false. The verified-hours award transaction captures the badge name and certificate entitlement for new awards. The worker retries failed badge certificates automatically. Badge documents use the active approved template's branding and signatures with VMIS recognition wording. The certificate uses the badge name captured at award time and appears in Volunteer Progress.
+
+The event and badge download routes require certificate ownership and read a signed snapshot. Public verification reports the event title or badge earned, the certificate status, and its signature validity. CID matching remains available for event managers. Downloaded PDFs are rendered from the approved snapshot using Chromium or LibreOffice. The signature covers the record and its verification link supports authenticity checks.
 
 Certificate issuance selects the administrator's currently active template under the same transaction lock used for template activation. An event's previously selected template version does not override that choice for new certificates. Each already issued certificate retains its signed snapshot and original design. A correction changes eligibility for future issuance. An issued certificate remains valid until an authorized organizer explicitly revokes it. Issuance writes an entire batch in one transaction. The PDF can be downloaded again from the signed snapshot after a rendering or file-service failure.
 
@@ -229,7 +242,6 @@ Upload attachments through the existing private file API using `GENERAL_PRIVATE_
 
 An optional event banner uses the same private file upload flow with purpose `GENERAL_PRIVATE_IMAGE`. Upload a PNG or JPEG up to 5 MB, then submit its verified file ID as `banner_file_id`; set it to `null` to remove the current banner. Event responses include `banner_image` metadata. Retrieve its display URL through the event attachment download URL endpoint, which applies the same event visibility checks and returns a short-lived signed URL. The volunteer event detail page's Share action shares its signed-in dashboard URL; recipients must sign in and satisfy normal permission and audience checks.
 
-`certificate_release_enabled` controls whether volunteers with verified attendance can retrieve the event certificate after completion. It defaults to `true` for existing and new events. When disabled, the volunteer detail page hides certificate actions and the certificate endpoint returns `404`.
 
 Certificate designs are managed through `GET/POST /api/v1/events/certificate-templates`, `POST /api/v1/events/certificate-templates/{template_id}/activate`, and `DELETE /api/v1/events/certificate-templates/{template_id}`. The active version is selected when certificates are issued. DOCX versions supply the whole document; visual versions can use PNG or JPEG background artwork. Legacy HTML versions cannot be activated. Each issued certificate snapshots its selected immutable template; later edits do not change prior output.
 

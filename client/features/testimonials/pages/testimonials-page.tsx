@@ -1,10 +1,11 @@
 "use client"
 
+import { SearchField } from "@/components/search-field"
 import { StatusBadge } from "@/components/ui/status-badge"
 import { useState } from "react"
 import Link from "next/link"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { Eye, MessageSquareQuote, Plus, Search, Send } from "lucide-react"
+import { Eye, MessageSquareQuote, Plus, Send } from "lucide-react"
 import { toast } from "sonner"
 
 import { ListEmptyState } from "@/components/empty-state"
@@ -17,6 +18,7 @@ import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   Table,
+  TableFrame,
   TableBody,
   TableCell,
   TableHead,
@@ -344,37 +346,31 @@ export function TestimonialsPage({ view }: { view?: "own" } = {}) {
         className="mt-7 mb-4"
         actions={!showEmptyCreate ? submitAction : undefined}
       >
-        <div className="relative w-full sm:max-w-xs">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={search}
-            maxLength={200}
-            onChange={(event) => {
-              setSearch(event.target.value)
-              setFilter("page", 1)
-            }}
-            placeholder="Search testimonials..."
-            aria-label="Search testimonials"
-            className="bg-card pl-9"
-          />
-        </div>
-        <div className="w-full sm:w-40 [&_label]:sr-only">
-          <Choice
-            label="Status"
-            value={filters.status}
-            onChange={(value) =>
-              setFilter("status", value as TestimonialFilters["status"])
-            }
-            options={[
-              { value: "ALL", label: "Status" },
-              { value: "PENDING", label: "Pending" },
-              { value: "PUBLISHED", label: "Published" },
-              { value: "REJECTED", label: "Rejected" },
-              { value: "UNPUBLISHED", label: "Unpublished" },
-              { value: "WITHDRAWN", label: "Withdrawn" },
-            ]}
-          />
-        </div>
+        <SearchField
+          label="Search testimonials"
+          value={search}
+          maxLength={200}
+          onChange={(next) => {
+            setSearch(next)
+            setFilter("page", 1)
+          }}
+        />
+        <Choice
+          toolbar
+          label="Status"
+          value={filters.status}
+          onChange={(value) =>
+            setFilter("status", value as TestimonialFilters["status"])
+          }
+          options={[
+            { value: "ALL", label: "All statuses" },
+            { value: "PENDING", label: "Pending" },
+            { value: "PUBLISHED", label: "Published" },
+            { value: "REJECTED", label: "Rejected" },
+            { value: "UNPUBLISHED", label: "Unpublished" },
+            { value: "WITHDRAWN", label: "Withdrawn" },
+          ]}
+        />
         <div className="w-full sm:w-48">
           <Label htmlFor="testimonial-activity-filter" className="sr-only">
             Related activity
@@ -390,49 +386,48 @@ export function TestimonialsPage({ view }: { view?: "own" } = {}) {
           />
         </div>
         {mode === "admin" && (
-          <div className="w-full sm:w-44 [&_label]:sr-only">
-            <Choice
-              label="User Type"
-              value={filters.user_type}
-              onChange={(value) =>
-                setFilter("user_type", value as TestimonialFilters["user_type"])
-              }
-              options={[
-                { value: "ALL", label: "All users" },
-                { value: "VOLUNTEER", label: "Volunteer" },
-                { value: "CLUSTER_COORDINATOR", label: "Cluster Coordinator" },
-                {
-                  value: "DZONGKHAG_COORDINATOR",
-                  label: "Dzongkhag Coordinator",
-                },
-              ]}
-            />
-          </div>
+          <Choice
+            toolbar
+            label="User Type"
+            value={filters.user_type}
+            onChange={(value) =>
+              setFilter("user_type", value as TestimonialFilters["user_type"])
+            }
+            options={[
+              { value: "ALL", label: "All users" },
+              { value: "VOLUNTEER", label: "Volunteer" },
+              { value: "CLUSTER_COORDINATOR", label: "Cluster Coordinator" },
+              {
+                value: "DZONGKHAG_COORDINATOR",
+                label: "Dzongkhag Coordinator",
+              },
+            ]}
+          />
         )}
         {mode === "admin" && (
-          <div className="w-full sm:w-40 [&_label]:sr-only">
-            <Choice
-              label="Sort by date"
-              value={filters.sort_order}
-              onChange={(value) =>
-                setFilter("sort_order", value as "asc" | "desc")
-              }
-              options={[
-                { value: "desc", label: "Newest first" },
-                { value: "asc", label: "Oldest first" },
-              ]}
-            />
-          </div>
+          <Choice
+            toolbar
+            label="Sort by date"
+            value={filters.sort_order}
+            onChange={(value) =>
+              setFilter("sort_order", value as "asc" | "desc")
+            }
+            options={[
+              { value: "desc", label: "Newest first" },
+              { value: "asc", label: "Oldest first" },
+            ]}
+          />
         )}
         {mode === "admin" && (
           <>
-            <div className="w-full sm:w-40">
-              <Label htmlFor="testimonial-from" className="sr-only">
+            <div className="flex max-w-full items-center gap-2">
+              <Label htmlFor="testimonial-from" className="shrink-0">
                 Submitted from
               </Label>
               <Input
                 id="testimonial-from"
                 type="date"
+                className="w-auto"
                 value={filters.submitted_from}
                 max={filters.submitted_to || undefined}
                 onChange={(event) =>
@@ -440,13 +435,14 @@ export function TestimonialsPage({ view }: { view?: "own" } = {}) {
                 }
               />
             </div>
-            <div className="w-full sm:w-40">
-              <Label htmlFor="testimonial-to" className="sr-only">
+            <div className="flex max-w-full items-center gap-2">
+              <Label htmlFor="testimonial-to" className="shrink-0">
                 Submitted to
               </Label>
               <Input
                 id="testimonial-to"
                 type="date"
+                className="w-auto"
                 value={filters.submitted_to}
                 min={filters.submitted_from || undefined}
                 onChange={(event) =>
@@ -494,85 +490,84 @@ export function TestimonialsPage({ view }: { view?: "own" } = {}) {
           createAction={submitAction}
         />
       ) : (
-        <div className="overflow-hidden rounded-lg border bg-card">
-          <div className="overflow-x-auto">
-            <Table
-              className={mode === "admin" ? "min-w-[880px]" : "min-w-[600px]"}
-            >
-              <TableHeader>
-                <TableRow>
-                  {mode === "admin" && <TableHead>Submitter</TableHead>}
-                  <TableHead>Testimonial</TableHead>
-                  {mode === "admin" && <TableHead>Related Activity</TableHead>}
-                  <TableHead>Status</TableHead>
-                  {mode === "own" && <TableHead>Related Activity</TableHead>}
-                  <TableHead>Submitted</TableHead>
-                  <TableHead className="w-16">
-                    <span className="sr-only">View</span>
-                  </TableHead>
+        <TableFrame>
+          <Table
+            className={mode === "admin" ? "min-w-[880px]" : "min-w-[600px]"}
+          >
+            <TableHeader>
+              <TableRow>
+                {mode === "admin" && <TableHead>Submitter</TableHead>}
+                <TableHead>Testimonial</TableHead>
+                {mode === "admin" && <TableHead>Related Activity</TableHead>}
+                <TableHead>Status</TableHead>
+                {mode === "own" && <TableHead>Related Activity</TableHead>}
+                <TableHead>Submitted</TableHead>
+                <TableHead className="w-16">
+                  <span className="sr-only">View</span>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {query.data.data.map((record) => (
+                <TableRow key={record.id}>
+                  {mode === "admin" && (
+                    <TableCell>
+                      <p className="font-medium">{record.submitter_name}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {record.user_type}
+                      </p>
+                    </TableCell>
+                  )}
+                  <TableCell className="font-medium">
+                    <Link
+                      href={`${detailPath}/${record.id}`}
+                      className="block max-w-xs break-words whitespace-normal hover:text-primary-text"
+                    >
+                      {record.title}
+                    </Link>
+                  </TableCell>
+                  {mode === "admin" && (
+                    <TableCell className="max-w-xs truncate">
+                      {record.related_activity || "-"}
+                    </TableCell>
+                  )}
+                  <TableCell>
+                    <StatusBadge>
+                      {record.deleted_at
+                        ? "Deleted"
+                        : statusLabel(record.status)}
+                    </StatusBadge>
+                  </TableCell>
+                  {mode === "own" && (
+                    <TableCell className="max-w-xs truncate">
+                      {record.related_activity || "-"}
+                    </TableCell>
+                  )}
+                  <TableCell>{formatDate(record.created_at)}</TableCell>
+                  <TableCell>
+                    <Button
+                      nativeButton={false}
+                      render={<Link href={`${detailPath}/${record.id}`} />}
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`View ${record.title}`}
+                      title="View testimonial"
+                    >
+                      <Eye className="size-4" />
+                    </Button>
+                  </TableCell>
                 </TableRow>
-              </TableHeader>
-              <TableBody>
-                {query.data.data.map((record) => (
-                  <TableRow key={record.id}>
-                    {mode === "admin" && (
-                      <TableCell>
-                        <p className="font-medium">{record.submitter_name}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {record.user_type}
-                        </p>
-                      </TableCell>
-                    )}
-                    <TableCell className="font-medium">
-                      <Link
-                        href={`${detailPath}/${record.id}`}
-                        className="block max-w-xs break-words whitespace-normal hover:text-primary-text"
-                      >
-                        {record.title}
-                      </Link>
-                    </TableCell>
-                    {mode === "admin" && (
-                      <TableCell className="max-w-xs truncate">
-                        {record.related_activity || "-"}
-                      </TableCell>
-                    )}
-                    <TableCell>
-                      <StatusBadge>
-                        {record.deleted_at
-                          ? "Deleted"
-                          : statusLabel(record.status)}
-                      </StatusBadge>
-                    </TableCell>
-                    {mode === "own" && (
-                      <TableCell className="max-w-xs truncate">
-                        {record.related_activity || "-"}
-                      </TableCell>
-                    )}
-                    <TableCell>{formatDate(record.created_at)}</TableCell>
-                    <TableCell>
-                      <Button
-                        nativeButton={false}
-                        render={<Link href={`${detailPath}/${record.id}`} />}
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={`View ${record.title}`}
-                        title="View testimonial"
-                      >
-                        <Eye className="size-4" />
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+              ))}
+            </TableBody>
+          </Table>
+
           <DataTablePagination
             page={filters.page}
             pageSize={query.data.meta.page_size}
             totalItems={query.data.meta.total_items}
             onPageChange={(page) => setFilter("page", page)}
           />
-        </div>
+        </TableFrame>
       )}
     </main>
   )

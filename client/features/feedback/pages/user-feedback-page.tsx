@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import {
   CheckCircle2,
@@ -32,6 +32,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   Table,
+  TableFrame,
   TableBody,
   TableCell,
   TableHead,
@@ -41,15 +42,20 @@ import {
 import { Textarea } from "@/components/ui/textarea"
 import { QueryState } from "@/features/management/components/workflow-ui"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
-import { deleteMyFeedbackSubmission, submitFeedback } from "../api"
+import { useCurrentUser } from "@/features/users/hooks/use-current-user"
+import { ApiError } from "@/lib/api/http"
+import { FeedbackFaceRating } from "../components/feedback-face-rating"
+import { deleteMyFeedbackSubmission } from "../api"
 import {
   feedbackKeys,
   useFeedbackForm,
   useMyFeedbackSubmissions,
+  useSubmitFeedback,
 } from "../hooks"
 import type {
   FeedbackAnswerInput,
   FeedbackForm,
+  FeedbackHandoff,
   FeedbackQuestion,
 } from "../types"
 
@@ -94,6 +100,18 @@ function RatingQuestion({
   const max =
     question.question_type === "LINEAR_SCALE" ? (question.scale_max ?? 5) : 5
   const isRating = question.question_type === "RATING"
+  if (isRating && question.rating_style === "FACES")
+    return (
+      <div className="max-w-sm">
+        <FeedbackFaceRating
+          label={question.prompt}
+          rating={value}
+          disabled={disabled}
+          onChange={onChange}
+        />
+      </div>
+    )
+
   return (
     <div className={isRating ? "w-full" : "w-full max-w-xl"}>
       <RadioGroup
@@ -156,31 +174,42 @@ function RatingQuestion({
   )
 }
 
-function FeedbackFormContent({ form }: { form: FeedbackForm }) {
-  const cache = useQueryClient()
-  const [answers, setAnswers] = useState<AnswerState>({})
+function FeedbackFormContent({
+  form,
+  handoff,
+  reloadForm,
+}: {
+  form: FeedbackForm
+  handoff?: FeedbackHandoff
+  reloadForm: () => Promise<boolean>
+}) {
+  const [answers, setAnswers] = useState<AnswerState>(() => {
+    if (!handoff?.answer || handoff.formId !== form.id || handoff.reviewLatest)
+      return {}
+    return { [handoff.answer.questionId]: handoff.answer.rating }
+  })
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [submitted, setSubmitted] = useState(false)
   const [requestId, setRequestId] = useState(() => crypto.randomUUID())
+  const [reviewRequired, setReviewRequired] = useState(false)
+  const [reloading, setReloading] = useState(false)
 
   const questions = useMemo(
     () => [...form.questions].sort((a, b) => a.position - b.position),
     [form.questions]
   )
-  const mutation = useMutation({
-    mutationFn: (payload: FeedbackAnswerInput[]) =>
-      submitFeedback({
-        form_version_id: form.id,
-        request_id: requestId,
-        answers: payload,
-      }),
-    onSuccess: async () => {
-      setSubmitted(true)
-      toast.success("Thank you. Your feedback has been submitted.")
-      await cache.invalidateQueries({ queryKey: feedbackKeys })
-    },
-    onError: (error) => toast.error(error.message),
+  const mutation = useSubmitFeedback(form, () => {
+    setSubmitted(true)
+    toast.success("Thank you. Your feedback has been submitted.")
   })
+
+  async function reviewCurrentForm() {
+    setReloading(true)
+    if (!(await reloadForm())) {
+      toast.error("Could not load the current feedback form. Please try again.")
+    }
+    setReloading(false)
+  }
 
   function validate() {
     const nextErrors: Record<string, string> = {}
@@ -258,10 +287,48 @@ function FeedbackFormContent({ form }: { form: FeedbackForm }) {
       noValidate
       onSubmit={(event) => {
         event.preventDefault()
+        if (reviewRequired || mutation.isPending) return
         const payload = validate()
-        if (payload) mutation.mutate(payload)
+        if (payload) {
+          mutation.mutate(
+            {
+              form_version_id: form.id,
+              request_id: requestId,
+              answers: payload,
+            },
+            {
+              onError: (error) => {
+                if (error instanceof ApiError && error.status === 409) {
+                  setReviewRequired(true)
+                } else {
+                  toast.error(error.message)
+                }
+              },
+            }
+          )
+        }
       }}
     >
+      {handoff && (handoff.reviewLatest || handoff.formId !== form.id) && (
+        <p role="status" className="text-sm text-muted-foreground">
+          The form changed. Please review the current questions before sending.
+        </p>
+      )}
+      {reviewRequired && (
+        <div className="space-y-2">
+          <p role="alert">
+            The form changed. Load the current questions before sending.
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={reloading}
+            onClick={() => void reviewCurrentForm()}
+          >
+            {reloading ? "Loading…" : "Review current form"}
+          </Button>
+        </div>
+      )}
       {questions.map((question, index) => (
         <Card key={question.id}>
           <CardContent className="px-5 py-1 sm:px-6 sm:py-2">
@@ -426,7 +493,7 @@ function FeedbackFormContent({ form }: { form: FeedbackForm }) {
         </p>
       )}
       <div className="flex justify-end pt-2">
-        <Button type="submit" disabled={mutation.isPending}>
+        <Button type="submit" disabled={mutation.isPending || reviewRequired}>
           <Send className="size-4" />
           {mutation.isPending ? "Submitting..." : "Submit feedback"}
         </Button>
@@ -483,7 +550,7 @@ function FeedbackHistory() {
           <QueryState error={list.error} retry={() => void list.refetch()} />
         </div>
       ) : list.data.data.length ? (
-        <div className="mt-6 overflow-hidden rounded-lg border bg-card">
+        <TableFrame className="mt-6">
           <Table className="min-w-[34rem]">
             <TableHeader>
               <TableRow>
@@ -544,7 +611,7 @@ function FeedbackHistory() {
             totalItems={list.data.meta.total_items}
             onPageChange={setPage}
           />
-        </div>
+        </TableFrame>
       ) : (
         <div className="mt-6">
           <EmptyState
@@ -586,10 +653,36 @@ function FeedbackHistory() {
   )
 }
 
-export function UserFeedbackPage({ embedded = false }: { embedded?: boolean }) {
+export function UserFeedbackPage({
+  embedded = false,
+  fromPrompt = false,
+}: {
+  embedded?: boolean
+  fromPrompt?: boolean
+}) {
+  const cache = useQueryClient()
+  const accountId = useCurrentUser().data?.id
+  const [handoff] = useState(() =>
+    fromPrompt && accountId
+      ? cache.getQueryData<FeedbackHandoff>([
+          ...feedbackKeys,
+          accountId,
+          "handoff",
+        ])
+      : undefined
+  )
+  const [reviewingCurrent, setReviewingCurrent] = useState(false)
+  useEffect(() => {
+    if (fromPrompt && accountId) {
+      cache.removeQueries({
+        queryKey: [...feedbackKeys, accountId, "handoff"],
+        exact: true,
+      })
+    }
+  }, [accountId, cache, fromPrompt])
   const Container = embedded ? "div" : "main"
-  const formQuery = useFeedbackForm()
-  if (formQuery.isPending)
+  const formQuery = useFeedbackForm({ refreshWhileOpen: false })
+  if (formQuery.isPending || (fromPrompt && !formQuery.isFetchedAfterMount))
     return (
       <Container
         className={
@@ -603,7 +696,7 @@ export function UserFeedbackPage({ embedded = false }: { embedded?: boolean }) {
         <FormSkeleton />
       </Container>
     )
-  if (formQuery.isError)
+  if (!formQuery.data)
     return (
       <Container
         className={
@@ -633,7 +726,18 @@ export function UserFeedbackPage({ embedded = false }: { embedded?: boolean }) {
       <p className="mt-1 text-sm text-muted-foreground">
         Tell us about your overall VMIS experience.
       </p>
-      <FeedbackFormContent key={formQuery.data.id} form={formQuery.data} />
+      <FeedbackFormContent
+        key={formQuery.data.id}
+        form={formQuery.data}
+        handoff={reviewingCurrent ? undefined : handoff}
+        reloadForm={async () => {
+          const latest = await formQuery.refetch()
+          if (!latest.isSuccess || latest.data.id === formQuery.data?.id)
+            return false
+          setReviewingCurrent(true)
+          return true
+        }}
+      />
       <FeedbackHistory />
     </Container>
   )

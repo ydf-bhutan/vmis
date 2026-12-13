@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 
 from app.core.config import get_settings
 from app.core.health import router as health_router
+from app.core.read_cache import ReadCache
 from app.db.session import check_database_connection, close_database_connection
 from app.integrations.object_storage import get_object_storage
 from app.integrations.object_storage.exceptions import (
@@ -86,12 +87,20 @@ async def lifespan(application: FastAPI):
                 )
     assistant_runtime = AssistantRuntime(configured)
     application.state.assistant_runtime = assistant_runtime
+    read_cache = (
+        ReadCache.from_settings(configured) if configured.read_cache_enabled else None
+    )
+    application.state.read_cache = read_cache
     try:
         async with app_notification_workers(configured):
             yield
     finally:
         try:
-            await assistant_runtime.close()
+            try:
+                if read_cache is not None:
+                    await read_cache.close()
+            finally:
+                await assistant_runtime.close()
         finally:
             await close_database_connection()
             if storage:

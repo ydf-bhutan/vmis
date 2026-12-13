@@ -20,13 +20,13 @@ import {
   HeartHandshake,
   Inbox,
   Loader2,
-  Search,
   ShieldCheck,
   UsersRound,
 } from "lucide-react"
 import { toast } from "sonner"
 import { PageTitle } from "@/components/page-title"
 import { EmptyState } from "@/components/empty-state"
+import { ToolbarFilter } from "@/components/toolbar-filter"
 import { Button } from "@/components/ui/button"
 import { StatusBadge } from "@/components/ui/status-badge"
 import { Label } from "@/components/ui/label"
@@ -53,10 +53,8 @@ import {
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
 } from "@/components/ui/dropdown-menu"
-import { ChevronDown, EllipsisVertical, SlidersHorizontal } from "lucide-react"
+import { ChevronDown, EllipsisVertical } from "lucide-react"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { getManagedUser } from "@/features/users/api/users-api"
 import { useVolunteer } from "@/features/volunteers/hooks/use-volunteers"
@@ -83,83 +81,14 @@ import { FilterToolbarContext } from "./management-layout"
 import {
   Choice as ExistingChoice,
   QueryState as ExistingQueryState,
-  SearchField as ExistingSearchField,
 } from "@/features/locations/components/management-controls"
 
 export function Choice(props: ComponentProps<typeof ExistingChoice>) {
   const compact = useContext(FilterToolbarContext)
-  if (!compact) return <ExistingChoice {...props} />
-  const selected = props.options.find((option) => option.value === props.value)
-  const text =
-    !props.value || props.value === "all"
-      ? props.label
-      : (selected?.label ?? props.placeholder ?? props.value)
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            variant="outline"
-            disabled={props.disabled}
-            className="max-w-full gap-2 bg-card"
-          />
-        }
-        aria-label={
-          text === props.label ? props.label : `${props.label}: ${text}`
-        }
-        title={text}
-      >
-        <SlidersHorizontal className="size-4 shrink-0 text-muted-foreground" />
-        <span className="truncate">{text}</span>
-        <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="start"
-        className="w-max max-w-[calc(100vw-2rem)]"
-      >
-        <DropdownMenuRadioGroup
-          value={props.value}
-          onValueChange={props.onChange}
-        >
-          {props.options.map((option) => (
-            <DropdownMenuRadioItem
-              key={option.value}
-              value={option.value}
-              closeOnClick
-              className="py-2 whitespace-normal sm:whitespace-nowrap"
-            >
-              {option.label}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
+  return compact ? <ToolbarFilter {...props} /> : <ExistingChoice {...props} />
 }
 
-export function SearchField(props: ComponentProps<typeof ExistingSearchField>) {
-  const id = useId()
-  const compact = useContext(FilterToolbarContext)
-  return (
-    <div
-      className={compact ? "w-full min-w-0 sm:max-w-sm" : "min-w-0 space-y-2"}
-    >
-      {!compact && <Label htmlFor={id}>Search</Label>}
-      <div className="relative">
-        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          id={id}
-          disabled={props.disabled}
-          aria-label={props.label}
-          placeholder={props.label}
-          value={props.value}
-          onChange={(event) => props.onChange(event.target.value)}
-          className="w-full bg-card pl-9"
-        />
-      </div>
-    </div>
-  )
-}
+export { SearchField } from "@/components/search-field"
 export function QueryState(props: ComponentProps<typeof ExistingQueryState>) {
   if (props.error)
     return (
@@ -193,6 +122,7 @@ export function QueryState(props: ComponentProps<typeof ExistingQueryState>) {
       <div
         role="status"
         aria-label="Loading records"
+        aria-busy="true"
         className="space-y-5 rounded-xl border border-border bg-card p-5"
       >
         <Skeleton className="h-4 w-40" />

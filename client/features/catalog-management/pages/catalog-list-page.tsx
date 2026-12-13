@@ -1,4 +1,6 @@
 "use client"
+import { ListToolbar } from "@/components/list-toolbar"
+import { SearchField } from "@/components/search-field"
 import { StatusBadge } from "@/components/ui/status-badge"
 import { ListEmptyState } from "@/components/empty-state"
 import { PageTitle } from "@/components/page-title"
@@ -9,23 +11,17 @@ import { nextSortDirection, type SortDirection } from "@/lib/table-sort"
 import { useState } from "react"
 import Link from "next/link"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import {
-  BadgeCheck,
-  BriefcaseBusiness,
-  Plus,
-  Search,
-  Shapes,
-} from "lucide-react"
+import { BadgeCheck, BriefcaseBusiness, Plus, Shapes } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
 
-import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import {
   Table,
+  TableFrame,
   TableBody,
   TableCell,
   TableHead,
@@ -128,21 +124,33 @@ function Content({ kind }: { kind: CatalogKind }) {
         <p className="mt-1 text-sm text-muted-foreground">
           {config.description}
         </p>
-        <div className="mt-7 mb-4 flex flex-wrap items-center gap-3">
-          <div className="relative w-full sm:w-[280px]">
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={search}
-              maxLength={255}
-              onChange={(event) => {
-                setSearch(event.target.value)
-                setPage(1)
-              }}
-              aria-label={`Search ${config.plural}`}
-              placeholder={`Search ${config.plural}`}
-              className="bg-card pl-9"
-            />
-          </div>
+        <ListToolbar
+          className="mt-7 mb-4"
+          actions={
+            <>
+              <CatalogBulkActions />
+              {!showEmptyCreate &&
+                access.can(`${config.permission}.create`) && (
+                  <Button
+                    nativeButton={false}
+                    render={<Link href={`/dashboard/${kind}/new`} />}
+                  >
+                    <Plus className="size-4" />
+                    Add {config.singular}
+                  </Button>
+                )}
+            </>
+          }
+        >
+          <SearchField
+            label={`Search ${config.plural}`}
+            value={search}
+            maxLength={255}
+            onChange={(next) => {
+              setSearch(next)
+              setPage(1)
+            }}
+          />
           <CatalogStatusFilter
             value={status}
             onChange={(value) => {
@@ -150,19 +158,7 @@ function Content({ kind }: { kind: CatalogKind }) {
               setPage(1)
             }}
           />
-          <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
-            <CatalogBulkActions />{" "}
-            {!showEmptyCreate && access.can(`${config.permission}.create`) && (
-              <Button
-                nativeButton={false}
-                render={<Link href={`/dashboard/${kind}/new`} />}
-              >
-                <Plus className="size-4" />
-                Add {config.singular}
-              </Button>
-            )}
-          </div>
-        </div>
+        </ListToolbar>
         {query.isError ? (
           <div role="alert" className="rounded-lg border bg-card p-5">
             <p>{query.error.message || `Could not load ${config.plural}.`}</p>
@@ -208,7 +204,7 @@ function Content({ kind }: { kind: CatalogKind }) {
             }
           />
         ) : (
-          <div className="min-w-0 overflow-hidden rounded-lg border bg-card">
+          <TableFrame>
             <Table className="min-w-[760px] table-fixed text-sm">
               <TableHeader>
                 <TableRow>
@@ -292,7 +288,7 @@ function Content({ kind }: { kind: CatalogKind }) {
               totalItems={query.data.meta.total_items}
               onPageChange={setPage}
             />
-          </div>
+          </TableFrame>
         )}
       </main>
     </CatalogBulkProvider>

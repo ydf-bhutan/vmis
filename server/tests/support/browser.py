@@ -5,6 +5,7 @@ import asyncio
 import json
 import os
 import re
+from contextlib import suppress
 from datetime import UTC, date, datetime, timedelta
 from uuid import uuid4
 
@@ -44,6 +45,7 @@ async def seed_scenarios(run_id: str, password: str, projects: list[str]) -> Non
         AssistantConversationTurn,
     )
     from app.modules.auth.services.security import hash_password
+    from app.modules.coordinators.models import OrganizationCoordinatorAssignment
     from app.modules.event_types.models import EventType
     from app.modules.events.models import Event, EventRegistration, EventSession
     from app.modules.locations.models import Country
@@ -109,6 +111,7 @@ async def seed_scenarios(run_id: str, password: str, projects: list[str]) -> Non
                     "member",
                     "viewer",
                     "staff",
+                    "coordinator",
                     "security",
                     "applicant",
                     "candidate",
@@ -126,12 +129,19 @@ async def seed_scenarios(run_id: str, password: str, projects: list[str]) -> Non
                     db.add(actor)
                     actors[name] = actor.id
                 await db.flush()
+                role_codes = {
+                    "staff": "ADMIN",
+                    "coordinator": "CLUSTER_COORDINATOR",
+                    "profile": "VOLUNTEER",
+                    "volunteer": "VOLUNTEER",
+                    "minor": "VOLUNTEER",
+                }
                 for name, user_id in actors.items():
                     db.add_all(
                         [
                             UserRole(
                                 user_id=user_id,
-                                role_id=roles["ADMIN" if name == "staff" else "USER"],
+                                role_id=roles[role_codes.get(name, "USER")],
                             ),
                             UserProfile(
                                 user_id=user_id,
@@ -154,6 +164,7 @@ async def seed_scenarios(run_id: str, password: str, projects: list[str]) -> Non
                     )
                 conversation_id = uuid4()
                 appointment_org_id = uuid4()
+                coordinator_org_id = uuid4()
                 db.add(
                     Organization(
                         id=appointment_org_id,
@@ -172,6 +183,15 @@ async def seed_scenarios(run_id: str, password: str, projects: list[str]) -> Non
                         title="E2E volunteering conversation",
                         updated_at=now,
                         last_turn=1,
+                    )
+                )
+                db.add(
+                    Organization(
+                        id=coordinator_org_id,
+                        name=f"E2E Certificate School {project} {run_id}",
+                        organization_type_id=school.id,
+                        country_id=country.id,
+                        status="ACTIVE",
                     )
                 )
                 db.add(
@@ -194,6 +214,13 @@ async def seed_scenarios(run_id: str, password: str, projects: list[str]) -> Non
                 await seed_reviews(db, actors, appointment_org_id, skill.id, now)
                 db.add_all(
                     [
+                        OrganizationCoordinatorAssignment(
+                            user_id=actors["coordinator"],
+                            organization_id=coordinator_org_id,
+                            started_at=now - timedelta(days=1),
+                            assigned_by_user_id=actors["staff"],
+                            source="ADMIN_MANUAL",
+                        ),
                         EventSession(
                             event_id=completed_event_id,
                             session_order=0,
@@ -261,6 +288,34 @@ async def seed_scenarios(run_id: str, password: str, projects: list[str]) -> Non
         await close_database_connection()
 
 
+async def serve_browser_api(port: int) -> None:
+    import uvicorn
+
+    from app.db.session import get_session_factory
+    from app.modules.events.services.certificate_generation import (
+        reconcile_certificates,
+    )
+
+    async def generate_certificates():
+        while True:
+            async with get_session_factory()() as db:
+                await reconcile_certificates(db)
+            await asyncio.sleep(1)
+
+    # Exercise the same durable reconciler without requiring Redis or SMTP in E2E.
+    worker = asyncio.create_task(generate_certificates())
+    try:
+        await uvicorn.Server(
+            uvicorn.Config(
+                "app.main:app", host="127.0.0.1", port=port, access_log=False
+            )
+        ).serve()
+    finally:
+        worker.cancel()
+        with suppress(asyncio.CancelledError):
+            await worker
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, required=True)
@@ -314,7 +369,6 @@ def main() -> None:
         ONBOARDING_CONSENT_POLICY="UNDER_AGE",
     )
 
-    import uvicorn
     from alembic.config import Config
 
     from alembic import command
@@ -322,7 +376,7 @@ def main() -> None:
     asyncio.run(require_empty_database(target))
     command.upgrade(Config("alembic.ini"), "head")
     asyncio.run(seed_scenarios(run_id, password, projects))
-    uvicorn.run("app.main:app", host="127.0.0.1", port=args.port, access_log=False)
+    asyncio.run(serve_browser_api(args.port))
 
 
 if __name__ == "__main__":

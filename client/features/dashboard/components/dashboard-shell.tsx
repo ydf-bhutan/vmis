@@ -5,6 +5,9 @@ import Link from "next/link"
 import Image from "next/image"
 import { usePathname } from "next/navigation"
 import { Award, PartyPopper } from "lucide-react"
+import { AuthGate } from "@/features/auth/components/auth-gate"
+import { isTransientApiError } from "@/lib/api/http"
+import { Skeleton } from "@/components/ui/skeleton"
 import { NotificationBell } from "@/features/notifications/components/notification-bell"
 import {
   AssistantDockLayout,
@@ -12,6 +15,7 @@ import {
 } from "@/features/assistant/components/assistant-launcher"
 import { AssistantSessionProvider } from "@/features/assistant/components/assistant-session"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
+import { DashboardFeedbackPrompt } from "@/features/feedback/components/dashboard-feedback-prompt"
 import {
   publicCoordinatorDirectoryRoute,
   publicCoordinatorProfileBase,
@@ -23,6 +27,7 @@ import {
 } from "@/features/volunteer-shortlisting/lib/routes"
 
 import { AppSidebar } from "@/features/dashboard/components/app-sidebar"
+import { DashboardSessionPending } from "./dashboard-session-pending"
 import { NavigationSearch, NavigationSearchProvider } from "./navigation-search"
 import { CatalogNavigation } from "./catalog-navigation"
 import { DashboardRouteGate } from "@/features/permissions/components/dashboard-route-gate"
@@ -171,7 +176,7 @@ const dashboardPages: DashboardPage[] = [
     title: "Discover Events",
     details: "Event Details",
   },
-  { route: "/dashboard/volunteer-progress", title: "Volunteer Progress" },
+  { route: "/dashboard/volunteer-progress", title: "Service Progress" },
   { route: "/dashboard/notifications", title: "Notifications" },
   {
     route: "/dashboard/badge-rules",
@@ -220,6 +225,11 @@ const dashboardPages: DashboardPage[] = [
     route: "/dashboard/coordinator-applications",
     title: "Coordinator Applications",
     details: "Coordinator Application",
+  },
+  {
+    route: "/dashboard/volunteer-applications",
+    title: "Volunteer Applications",
+    details: "Volunteer Application",
   },
   {
     route: "/dashboard/coordinators",
@@ -305,7 +315,7 @@ function formatRouteName(segment: string) {
     .join(" ")
 }
 
-function DashboardHeader() {
+function DashboardHeader({ ready }: { ready: boolean }) {
   const { data: user } = useCurrentUser()
   const pathname = usePathname().replace(/\/+$/, "") || "/"
 
@@ -317,7 +327,8 @@ function DashboardHeader() {
   const isEdit = Boolean(page) && pathname.endsWith("/edit")
   const isNested = Boolean(page) && pathname !== page?.route
   const rolesQuery = useRoles(
-    page?.route === "/dashboard/roles-permissions" &&
+    ready &&
+      page?.route === "/dashboard/roles-permissions" &&
       isEdit &&
       Boolean(user?.permissions.includes("roles.read"))
   )
@@ -412,7 +423,10 @@ function DashboardHeader() {
           className="-ml-1 shrink-0"
         />
 
-        <Separator orientation="vertical" className="my-auto h-4 shrink-0" />
+        <Separator
+          orientation="vertical"
+          className="my-auto hidden h-4 shrink-0 sm:block"
+        />
 
         <CatalogNavigation
           nestedContext={isNested ? nestedTitle : undefined}
@@ -451,8 +465,8 @@ function DashboardHeader() {
               {isNested &&
               pathname !== "/dashboard/my-organizations/organization" ? (
                 <>
-                  <BreadcrumbSeparator />
-                  <BreadcrumbItem className="min-w-0">
+                  <BreadcrumbSeparator className="max-sm:hidden" />
+                  <BreadcrumbItem className="min-w-0 max-sm:hidden">
                     <BreadcrumbPage className="truncate">
                       {nestedTitle}
                     </BreadcrumbPage>
@@ -465,16 +479,55 @@ function DashboardHeader() {
       </div>
 
       <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-        <NavigationSearch compact />
-        <AssistantLauncher />
-        <NotificationBell />
+        {ready ? (
+          <>
+            <NavigationSearch compact />
+            <AssistantLauncher />
+            <NotificationBell />
+          </>
+        ) : (
+          <>
+            <Skeleton className="size-7" />
+            {pathname !== "/dashboard/assistant" && (
+              <Skeleton className="h-7 w-7 sm:w-16" />
+            )}
+            <Skeleton className="size-8" />
+          </>
+        )}
       </div>
     </header>
   )
 }
 
 export function DashboardShell({ children }: { children: ReactNode }) {
-  const { data: user } = useCurrentUser()
+  const pathname = usePathname().replace(/\/+$/, "") || "/dashboard"
+  const page = dashboardPages.find(
+    (item) => pathname === item.route || pathname.startsWith(`${item.route}/`)
+  )
+  const sectionTitle =
+    page?.title ?? formatRouteName(pathname.split("/")[2] ?? "dashboard")
+  const pendingTitle = pathname.endsWith("/new")
+    ? (page?.add ?? `Add ${sectionTitle}`)
+    : pathname.endsWith("/edit")
+      ? (page?.edit ?? `Edit ${sectionTitle}`)
+      : sectionTitle
+  const currentUser = useCurrentUser()
+  const user =
+    !currentUser.error || isTransientApiError(currentUser.error)
+      ? currentUser.data
+      : undefined
+  const [workspaceSession, setWorkspaceSession] = useState({
+    ownerId: user?.id,
+    revision: 0,
+  })
+  if (workspaceSession.ownerId !== user?.id) {
+    // The initial pending shell has no private state to reset. Discard the
+    // previous assistant and page state when an admitted account changes.
+    setWorkspaceSession({
+      ownerId: user?.id,
+      revision: workspaceSession.revision + (workspaceSession.ownerId ? 1 : 0),
+    })
+  }
   const serviceHoursQuery = useMyServiceHours(
     Boolean(user?.permissions.includes("hours.read"))
   )
@@ -483,14 +536,16 @@ export function DashboardShell({ children }: { children: ReactNode }) {
     userId: string
     awardId: string
   } | null>(null)
-  const celebration = serviceHoursQuery.data?.badges.find(
-    (badge) =>
-      badge.celebration_pending &&
-      !(
-        dismissedCelebration?.userId === user?.id &&
-        dismissedCelebration?.awardId === badge.id
+  const celebration = user?.permissions.includes("hours.read")
+    ? serviceHoursQuery.data?.badges.find(
+        (badge) =>
+          badge.celebration_pending &&
+          !(
+            dismissedCelebration?.userId === user?.id &&
+            dismissedCelebration?.awardId === badge.id
+          )
       )
-  )
+    : undefined
   const dismissCelebration = () => {
     if (!celebration || !user || acknowledgeBadge.isPending) return
     setDismissedCelebration({ userId: user.id, awardId: celebration.id })
@@ -498,110 +553,128 @@ export function DashboardShell({ children }: { children: ReactNode }) {
   }
 
   return (
-    <AssistantSessionProvider key={user?.id ?? "signed-out"} ownerId={user?.id}>
-      <SidebarProvider defaultOpen>
-        <NavigationSearchProvider>
-          <Dialog
-            open={Boolean(celebration)}
-            onOpenChange={(open) => {
-              if (!open) dismissCelebration()
-            }}
+    <SidebarProvider defaultOpen>
+      <NavigationSearchProvider>
+        <AppSidebar ready={Boolean(user)} />
+        <SidebarInset className="min-w-0 bg-background">
+          <AssistantSessionProvider
+            key={workspaceSession.revision}
+            ownerId={user?.id}
           >
-            {celebration && (
-              <DialogContent className="max-w-md overflow-hidden border-amber-200 bg-gradient-to-b from-amber-50 via-card to-amber-100 p-0 text-center sm:max-w-lg">
-                <div className="relative overflow-hidden px-6 pt-8 pb-6 sm:px-10">
-                  <PartyPopper
-                    aria-hidden="true"
-                    className="absolute top-8 left-8 size-8 rotate-[-20deg] text-primary motion-safe:animate-bounce"
-                  />
-                  <PartyPopper
-                    aria-hidden="true"
-                    className="absolute top-8 right-8 size-8 scale-x-[-1] rotate-[20deg] text-amber-600 motion-safe:animate-bounce"
-                    style={{ animationDelay: "180ms" }}
-                  />
-                  <span
-                    aria-hidden="true"
-                    className="absolute top-20 left-[22%] size-2 rotate-45 bg-primary motion-safe:animate-bounce"
-                    style={{ animationDelay: "80ms" }}
-                  />
-                  <span
-                    aria-hidden="true"
-                    className="absolute top-28 right-[22%] size-2 rounded-full bg-sky-500 motion-safe:animate-bounce"
-                    style={{ animationDelay: "260ms" }}
-                  />
-                  <span
-                    aria-hidden="true"
-                    className="absolute top-36 left-[15%] size-2 rounded-full bg-amber-400 motion-safe:animate-bounce"
-                    style={{ animationDelay: "340ms" }}
-                  />
-
-                  <div className="relative mx-auto grid h-48 w-56 place-items-start justify-center">
-                    <div
+            <Dialog
+              open={Boolean(celebration)}
+              onOpenChange={(open) => {
+                if (!open) dismissCelebration()
+              }}
+            >
+              {celebration && (
+                <DialogContent className="max-w-md overflow-hidden border-amber-200 bg-gradient-to-b from-amber-50 via-card to-amber-100 p-0 text-center sm:max-w-lg">
+                  <div className="relative overflow-hidden px-6 pt-8 pb-6 sm:px-10">
+                    <PartyPopper
                       aria-hidden="true"
-                      className="absolute bottom-0 z-0 flex gap-3"
-                    >
-                      <span className="h-24 w-14 -rotate-6 bg-sky-400 shadow-md [clip-path:polygon(0_0,100%_0,86%_100%,50%_78%,14%_100%)]" />
-                      <span className="h-24 w-14 rotate-6 bg-sky-500 shadow-md [clip-path:polygon(0_0,100%_0,86%_100%,50%_78%,14%_100%)]" />
-                    </div>
-                    <div className="relative z-10 mt-1 grid size-36 place-items-center rounded-full border-[9px] border-sky-300 bg-gradient-to-b from-sky-100 to-sky-500 shadow-xl ring-4 ring-white">
-                      <div className="grid size-24 place-items-center rounded-full border-[5px] border-amber-200 bg-gradient-to-br from-yellow-100 via-amber-300 to-yellow-500 shadow-inner">
-                        {celebration.artwork_url ? (
-                          <Image
-                            src={celebration.artwork_url}
-                            alt=""
-                            width={72}
-                            height={72}
-                            unoptimized
-                            className="size-16 rounded-full bg-white/85 object-contain p-2"
-                          />
-                        ) : (
-                          <Award
-                            aria-hidden="true"
-                            className="size-12 text-amber-900"
-                          />
-                        )}
+                      className="absolute top-8 left-8 size-8 rotate-[-20deg] text-primary motion-safe:animate-bounce"
+                    />
+                    <PartyPopper
+                      aria-hidden="true"
+                      className="absolute top-8 right-8 size-8 scale-x-[-1] rotate-[20deg] text-amber-600 motion-safe:animate-bounce"
+                      style={{ animationDelay: "180ms" }}
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-20 left-[22%] size-2 rotate-45 bg-primary motion-safe:animate-bounce"
+                      style={{ animationDelay: "80ms" }}
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-28 right-[22%] size-2 rounded-full bg-sky-500 motion-safe:animate-bounce"
+                      style={{ animationDelay: "260ms" }}
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-36 left-[15%] size-2 rounded-full bg-amber-400 motion-safe:animate-bounce"
+                      style={{ animationDelay: "340ms" }}
+                    />
+
+                    <div className="relative mx-auto grid h-48 w-56 place-items-start justify-center">
+                      <div
+                        aria-hidden="true"
+                        className="absolute bottom-0 z-0 flex gap-3"
+                      >
+                        <span className="h-24 w-14 -rotate-6 bg-sky-400 shadow-md [clip-path:polygon(0_0,100%_0,86%_100%,50%_78%,14%_100%)]" />
+                        <span className="h-24 w-14 rotate-6 bg-sky-500 shadow-md [clip-path:polygon(0_0,100%_0,86%_100%,50%_78%,14%_100%)]" />
+                      </div>
+                      <div className="relative z-10 mt-1 grid size-36 place-items-center rounded-full border-[9px] border-sky-300 bg-gradient-to-b from-sky-100 to-sky-500 shadow-xl ring-4 ring-white">
+                        <div className="grid size-24 place-items-center rounded-full border-[5px] border-amber-200 bg-gradient-to-br from-yellow-100 via-amber-300 to-yellow-500 shadow-inner">
+                          {celebration.artwork_url ? (
+                            <Image
+                              src={celebration.artwork_url}
+                              alt=""
+                              width={72}
+                              height={72}
+                              unoptimized
+                              className="size-16 rounded-full bg-white/85 object-contain p-2"
+                            />
+                          ) : (
+                            <Award
+                              aria-hidden="true"
+                              className="size-12 text-amber-900"
+                            />
+                          )}
+                        </div>
+                      </div>
+                      <div className="absolute bottom-6 z-20 w-full -rotate-1 border-y-2 border-amber-700/20 bg-amber-400 px-3 py-2 font-semibold text-amber-950 shadow-md">
+                        {celebration.name}
                       </div>
                     </div>
-                    <div className="absolute bottom-6 z-20 w-full -rotate-1 border-y-2 border-amber-700/20 bg-amber-400 px-3 py-2 font-semibold text-amber-950 shadow-md">
-                      {celebration.name}
+
+                    <div className="mt-2 space-y-2">
+                      <DialogTitle className="text-2xl font-bold text-primary">
+                        Congratulations!
+                      </DialogTitle>
+                      <DialogDescription className="mx-auto max-w-sm text-base">
+                        Your volunteer hours earned you a new badge. Keep
+                        showing up and see where your journey takes you.
+                      </DialogDescription>
+                      <p className="text-sm font-medium text-muted-foreground">
+                        {Number(celebration.threshold_hours).toLocaleString()}{" "}
+                        volunteer hours reached
+                      </p>
                     </div>
-                  </div>
 
-                  <div className="mt-2 space-y-2">
-                    <DialogTitle className="text-2xl font-bold text-primary">
-                      Congratulations!
-                    </DialogTitle>
-                    <DialogDescription className="mx-auto max-w-sm text-base">
-                      Your volunteer hours earned you a new badge. Keep showing
-                      up and see where your journey takes you.
-                    </DialogDescription>
-                    <p className="text-sm font-medium text-muted-foreground">
-                      {Number(celebration.threshold_hours).toLocaleString()}{" "}
-                      volunteer hours reached
-                    </p>
+                    <Button
+                      className="mt-5 min-w-36"
+                      onClick={dismissCelebration}
+                      disabled={acknowledgeBadge.isPending}
+                    >
+                      {acknowledgeBadge.isPending ? "Saving..." : "Keep going"}
+                    </Button>
                   </div>
-
-                  <Button
-                    className="mt-5 min-w-36"
-                    onClick={dismissCelebration}
-                    disabled={acknowledgeBadge.isPending}
-                  >
-                    {acknowledgeBadge.isPending ? "Saving..." : "Keep going"}
-                  </Button>
-                </div>
-              </DialogContent>
+                </DialogContent>
+              )}
+            </Dialog>
+            <DashboardHeader ready={Boolean(user)} />
+            <AuthGate
+              pendingFallback={
+                <DashboardSessionPending
+                  pathname={pathname}
+                  title={pendingTitle}
+                />
+              }
+            >
+              <AssistantDockLayout>
+                <DashboardRouteGate>{children}</DashboardRouteGate>
+              </AssistantDockLayout>
+            </AuthGate>
+            {user?.permissions.includes("feedback.submit") && (
+              <DashboardFeedbackPrompt
+                key={user.id}
+                accountId={user.id}
+                celebrationOpen={Boolean(celebration)}
+              />
             )}
-          </Dialog>
-          <AppSidebar />
-
-          <SidebarInset className="min-w-0 bg-background">
-            <DashboardHeader />
-            <AssistantDockLayout>
-              <DashboardRouteGate>{children}</DashboardRouteGate>
-            </AssistantDockLayout>
-          </SidebarInset>
-        </NavigationSearchProvider>
-      </SidebarProvider>
-    </AssistantSessionProvider>
+          </AssistantSessionProvider>
+        </SidebarInset>
+      </NavigationSearchProvider>
+    </SidebarProvider>
   )
 }

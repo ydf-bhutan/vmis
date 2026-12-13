@@ -1,4 +1,4 @@
-import type { Metadata } from "next"
+import type { Metadata, Viewport } from "next"
 import localFont from "next/font/local"
 
 import "lenis/dist/lenis.css"
@@ -23,6 +23,10 @@ export const metadata: Metadata = {
   title: "VMIS — Volunteer. Lead. Grow.",
   description:
     "Discover Y-VIA volunteering opportunities, track verified service, and build a digital portfolio with Bhutan's Volunteer Management Information System.",
+}
+
+export const viewport: Viewport = {
+  interactiveWidget: "resizes-content",
 }
 
 export default function RootLayout({

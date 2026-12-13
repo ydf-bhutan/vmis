@@ -174,10 +174,10 @@ export function SecurityPanel({
               newPassword
               error={errors.confirm_password}
             />
-            <div className="rounded-lg border border-border bg-muted/30 p-3 text-sm text-muted-foreground">
+            <p className="border-t pt-3 text-sm text-muted-foreground">
               Changing your password signs you out on all devices, including
               this one. You will need to sign in again.
-            </div>
+            </p>
             {errors.request && (
               <p role="alert" className="text-sm text-destructive">
                 {errors.request}

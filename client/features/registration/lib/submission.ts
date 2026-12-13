@@ -59,46 +59,25 @@ export async function submitOrganization(
 export async function submitMembership(
   organizationId: string
 ): Promise<Membership> {
+  let requestError: unknown
+  try {
+    await registrationRequest("/me/portfolio/organization", "PUT", {
+      organization_id: organizationId,
+    })
+  } catch (error) {
+    if (!(error instanceof ApiError) || ![0, 409].includes(error.status))
+      throw error
+    requestError = error
+  }
   const rows = await ownRecords<Membership>("/me/organization-memberships")
-  const current = rows.find(
+  const match = rows.find(
     (row) =>
       row.organization_id === organizationId &&
-      ["PENDING", "ACTIVE"].includes(row.status)
+      row.is_primary &&
+      ["PENDING", "REVISION_REQUIRED", "ACTIVE"].includes(row.status)
   )
-  if (current) {
-    if (current.status === "ACTIVE" && !current.is_primary)
-      return registrationRequest<Membership>(
-        `/me/organization-memberships/${current.id}/make-primary`,
-        "POST"
-      )
-    if (!current.is_primary)
-      throw new Error(
-        "This organization / institution membership is still pending. Complete its review before making it your primary affiliation."
-      )
-    return current
-  }
-  try {
-    return await registrationRequest<Membership>(
-      "/me/organization-memberships",
-      "POST",
-      { organization_id: organizationId, is_primary: true }
-    )
-  } catch (error) {
-    if (
-      error instanceof ApiError &&
-      (error.status === 0 || error.status === 409)
-    ) {
-      const match = (
-        await ownRecords<Membership>("/me/organization-memberships")
-      ).find(
-        (row) =>
-          row.organization_id === organizationId &&
-          ["PENDING", "ACTIVE"].includes(row.status)
-      )
-      if (match) return match
-    }
-    throw error
-  }
+  if (match) return match
+  throw requestError ?? new Error("Your affiliation could not be confirmed.")
 }
 export async function submitApplication(
   payload: Record<string, unknown>

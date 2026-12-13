@@ -110,7 +110,6 @@ export type EventRecord = {
   gnh_pillars: EventCatalogItem[]
   attachments: EventAttachment[]
   banner_image?: EventBannerImage | null
-  certificate_release_enabled: boolean
   timezone_name: string
   feedback_questions?: EventFeedbackQuestion[]
   feedback_questions_locked?: boolean
@@ -171,7 +170,6 @@ export type EventInput = {
   gnh_pillar_ids: string[]
   attachment_file_ids: string[]
   banner_file_id: string | null
-  certificate_release_enabled: boolean
   timezone_name: string
   feedback_questions: EventFeedbackQuestion[]
 }
@@ -1291,21 +1289,15 @@ export async function previewMyEventCertificate(id: string) {
     { headers: { Accept: "application/pdf" } }
   )
 }
-export async function issueEventCertificates(id: string) {
-  return (
-    await authenticatedApiRequest<ApiResponse<EventCertificate[]>>(
-      `/api/v1/events/${encodeURIComponent(id)}/certificates/issue`,
-      { method: "POST" }
-    )
-  ).data
-}
 export async function getEventAttachmentDownloadUrl(
   eventId: string,
-  fileId: string
+  fileId: string,
+  signal?: AbortSignal
 ) {
   return (
     await authenticatedApiRequest<ApiResponse<EventAttachmentDownload>>(
-      `/api/v1/events/${encodeURIComponent(eventId)}/attachments/${encodeURIComponent(fileId)}/download-url`
+      `/api/v1/events/${encodeURIComponent(eventId)}/attachments/${encodeURIComponent(fileId)}/download-url`,
+      signal ? { signal } : undefined
     )
   ).data
 }

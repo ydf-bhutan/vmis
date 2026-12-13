@@ -599,12 +599,10 @@ export function EventFormAudienceStep({
       {fieldErrors.audience && <FieldError>{fieldErrors.audience}</FieldError>}
       <div className="flex flex-col gap-3 rounded-lg border bg-card px-4 py-4 md:flex-row md:items-start md:gap-4">
         <div className="min-w-0 flex-1">
-          <Label htmlFor="event-certificate-release">
-            Enable certificate release
-          </Label>
+          <p className="text-sm font-medium">Event certificates</p>
           <p className="text-sm text-muted-foreground">
-            Volunteers with verified attendance can preview and download a
-            certificate after the event is completed.
+            After the event is completed, coordinators can request certificates
+            for administrator review.
           </p>
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-3">
@@ -621,26 +619,8 @@ export function EventFormAudienceStep({
               Preview current certificate
             </span>
           </Button>
-          <Switch
-            id="event-certificate-release"
-            checked={values.certificateReleaseEnabled}
-            aria-invalid={Boolean(fieldErrors.certificateReleaseEnabled)}
-            aria-describedby={
-              fieldErrors.certificateReleaseEnabled
-                ? "event-certificate-release-error"
-                : undefined
-            }
-            onCheckedChange={(checked) =>
-              update("certificateReleaseEnabled", checked)
-            }
-          />
         </div>
       </div>
-      {fieldErrors.certificateReleaseEnabled && (
-        <FieldError id="event-certificate-release-error">
-          {fieldErrors.certificateReleaseEnabled}
-        </FieldError>
-      )}
       <Dialog
         open={certificatePreviewOpen}
         onOpenChange={(open) => {

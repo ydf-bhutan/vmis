@@ -6,6 +6,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.read_cache import CacheSlot, ReadCacheDependency, cached_read
 from app.db.session import get_db
 from app.modules.files.routers.dependencies import get_file_service
 from app.modules.files.services.files import FileService
@@ -29,48 +30,72 @@ router = APIRouter(prefix="/api/v1/public/resources", tags=["public-resources"])
 
 @router.get("", response_model=PaginatedApiResponse[PublicResourceSummary])
 async def list_public_resources(
+    cache: ReadCacheDependency,
     pagination: PaginationParams = Depends(pagination_params),
     search: str | None = Query(None, max_length=200),
     category_id: uuid.UUID | None = None,
-    material_type: Literal["DOCUMENTS", "VIDEOS", "ANY"] | None = None,
+    material_type: Literal["DOCUMENTS", "VIDEOS", "PLATFORMS", "ANY"] | None = None,
     sort_by: Literal["name", "resource_date", "created_at"] = "created_at",
     sort_order: Literal["asc", "desc"] = "desc",
     db: AsyncSession = Depends(get_db),
 ):
-    rows, meta = await repo.list_rows(
-        db,
-        pagination,
-        manage=False,
-        role_ids=set(),
-        public_only=True,
-        search=search,
-        status=None,
-        category_id=category_id,
-        material_type=material_type,
-        sort_by=sort_by,
-        sort_order=sort_order,
+    model = PaginatedApiResponse[PublicResourceSummary]
+
+    async def load() -> PaginatedApiResponse[PublicResourceSummary]:
+        rows, meta = await repo.list_rows(
+            db,
+            pagination,
+            manage=False,
+            role_ids=set(),
+            public_only=True,
+            search=search,
+            status=None,
+            category_id=category_id,
+            material_type=material_type,
+            sort_by=sort_by,
+            sort_order=sort_order,
+        )
+        return model(data=[service.public_summary(row) for row in rows], meta=meta)
+
+    slot = (
+        CacheSlot(
+            "resources",
+            f"browse-{pagination.page_size}-{material_type or 'all'}",
+            ttl=120,
+        )
+        if pagination.page == 1
+        and pagination.page_size in (12, 20)
+        and not search
+        and category_id is None
+        and sort_by == "created_at"
+        and sort_order == "desc"
+        else None
     )
-    return PaginatedApiResponse(
-        data=[service.public_summary(row) for row in rows], meta=meta
-    )
+    return await cached_read(cache, db, slot, model, load)
 
 
 @router.get("/categories", response_model=PaginatedApiResponse[ReferenceRead])
 async def list_public_categories(
+    cache: ReadCacheDependency,
     pagination: PaginationParams = Depends(pagination_params),
     db: AsyncSession = Depends(get_db),
 ):
-    rows, meta = await repo.list_visible_categories(
-        db,
-        pagination,
-        manage=False,
-        role_ids=set(),
-        public_only=True,
+    model = PaginatedApiResponse[ReferenceRead]
+
+    async def load() -> PaginatedApiResponse[ReferenceRead]:
+        rows, meta = await repo.list_visible_categories(
+            db, pagination, manage=False, role_ids=set(), public_only=True
+        )
+        return model(
+            data=[ReferenceRead(id=row.id, name=row.name) for row in rows], meta=meta
+        )
+
+    slot = (
+        CacheSlot("resources", "categories", ttl=120)
+        if pagination.page == 1 and pagination.page_size == 20
+        else None
     )
-    return PaginatedApiResponse(
-        data=[ReferenceRead(id=row.id, name=row.name) for row in rows],
-        meta=meta,
-    )
+    return await cached_read(cache, db, slot, model, load)
 
 
 @router.get("/{resource_id}", response_model=ApiResponse[PublicResourceRead])

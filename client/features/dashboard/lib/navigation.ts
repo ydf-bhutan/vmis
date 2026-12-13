@@ -248,7 +248,7 @@ export const navigationGroups: NavigationGroup[] = [
         permissions: ["profile.read"],
       },
       {
-        label: "Volunteer Progress",
+        label: "Service Progress",
         href: "/dashboard/volunteer-progress",
         icon: Trophy,
         permissions: ["hours.read"],
@@ -320,6 +320,12 @@ export const navigationGroups: NavigationGroup[] = [
         permissions: ["events.read"],
       },
       {
+        label: "Certificate Requests",
+        href: "/dashboard/certificate-requests",
+        icon: Award,
+        permissions: ["certificates.review_events"],
+      },
+      {
         label: "Event Calendar",
         href: "/dashboard/event-calendar",
         icon: CalendarDays,
@@ -361,6 +367,12 @@ export const navigationGroups: NavigationGroup[] = [
         href: "/dashboard/coordinator-applications",
         icon: ClipboardList,
         permissions: ["coordinators.applications.read_all"],
+      },
+      {
+        label: "Volunteer Applications",
+        href: "/dashboard/volunteer-applications",
+        icon: ClipboardList,
+        permissions: ["volunteers.applications_review"],
       },
       {
         label: "Consent Verification",

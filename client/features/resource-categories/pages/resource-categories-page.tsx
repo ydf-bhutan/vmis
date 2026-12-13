@@ -1,4 +1,6 @@
 "use client"
+import { ListToolbar } from "@/components/list-toolbar"
+import { SearchField } from "@/components/search-field"
 import { StatusBadge } from "@/components/ui/status-badge"
 import { ListEmptyState } from "@/components/empty-state"
 import { PageTitle } from "@/components/page-title"
@@ -13,16 +15,16 @@ import { useMemo, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import Link from "next/link"
-import { Folder, Plus, Search } from "lucide-react"
+import { Folder, Plus } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
 
-import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import {
   Table,
+  TableFrame,
   TableBody,
   TableCell,
   TableHead,
@@ -144,44 +146,41 @@ export function ResourceCategoriesPage() {
           </div>
         </div>
 
-        <div className="mb-4 flex flex-wrap items-center gap-3">
-          <div className="contents">
-            <div className="relative w-full sm:w-[280px]">
-              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={search}
-                onChange={(event) => {
-                  setSearch(event.target.value)
-                  setPage(1)
-                }}
-                placeholder="Search resource categories"
-                aria-label="Search resource categories"
-                className="bg-card pl-9"
-              />
-            </div>
-            <div>
-              <CatalogStatusFilter
-                value={status.toLowerCase() as CatalogStatus}
-                onChange={(value) => {
-                  setStatus(value.toUpperCase() as StatusFilter)
-                  setPage(1)
-                }}
-              />
-            </div>
+        <ListToolbar
+          className="mb-4"
+          actions={
+            <>
+              <CatalogBulkActions />
+              {!showEmptyCreate && access.can("resource_categories.create") && (
+                <Button
+                  nativeButton={false}
+                  render={<Link href="/dashboard/resource-categories/new" />}
+                  className="gap-2"
+                >
+                  <Plus className="size-4" /> Add Resource Category
+                </Button>
+              )}
+            </>
+          }
+        >
+          <SearchField
+            label="Search resource categories"
+            value={search}
+            onChange={(next) => {
+              setSearch(next)
+              setPage(1)
+            }}
+          />
+          <div>
+            <CatalogStatusFilter
+              value={status.toLowerCase() as CatalogStatus}
+              onChange={(value) => {
+                setStatus(value.toUpperCase() as StatusFilter)
+                setPage(1)
+              }}
+            />
           </div>
-          <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
-            <CatalogBulkActions />{" "}
-            {!showEmptyCreate && access.can("resource_categories.create") && (
-              <Button
-                nativeButton={false}
-                render={<Link href="/dashboard/resource-categories/new" />}
-                className="gap-2"
-              >
-                <Plus className="size-4" /> Add Resource Category
-              </Button>
-            )}
-          </div>
-        </div>
+        </ListToolbar>
 
         {categoriesQuery.isError ? (
           <div
@@ -255,95 +254,94 @@ export function ResourceCategoriesPage() {
             }
           />
         ) : (
-          <div className="overflow-hidden rounded-lg border border-border bg-card">
-            <div className="overflow-x-auto">
-              <Table className="w-full min-w-[760px] table-fixed border-collapse text-left text-sm">
-                <colgroup>
-                  <col className="w-[29%]" />
-                  <col className="w-[40%]" />
-                  <col className="w-[25%]" />
-                  <col className="w-[6%]" />
-                </colgroup>
-                <TableHeader className="bg-muted/60 text-xs font-medium text-muted-foreground">
-                  <TableRow>
-                    <SortableTableHead
-                      className="px-4 py-2"
-                      label="Resource Category Name"
-                      direction={sortOrder}
-                      onSort={() => {
-                        setSortOrder(nextSortDirection(sortOrder))
-                        setPage(1)
-                      }}
-                      selection={<BulkSelectAll />}
-                    />
-                    <TableHead className="px-4 py-2">Description</TableHead>
-                    <TableHead className="px-4 py-2">Status</TableHead>
-                    <TableHead className="px-2 py-2">
-                      <span className="sr-only">Actions</span>
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody className="divide-y divide-border">
-                  {visible.map((category) => (
-                    <TableRow key={category.id} className="hover:bg-muted/30">
-                      <TableCell
-                        className="truncate px-4 py-2 font-medium"
-                        title={category.name}
-                      >
-                        <BulkSelectRow id={category.id} name={category.name}>
-                          {category.name}
-                        </BulkSelectRow>
-                      </TableCell>
-                      <TableCell
-                        className="truncate px-4 py-2 text-muted-foreground"
-                        title={category.description ?? "No description"}
-                      >
-                        {category.description || (
-                          <span className="italic">No description</span>
-                        )}
-                      </TableCell>
-                      <TableCell className="px-4 py-2">
-                        <div className="flex items-center gap-2">
-                          <Switch
-                            checked={category.is_active}
-                            onCheckedChange={(active) =>
-                              statusMutation.mutate({ id: category.id, active })
-                            }
-                            disabled={statusMutation.isPending}
-                            aria-label={`${category.is_active ? "Deactivate" : "Activate"} ${category.name}`}
-                          />
-                          <StatusBadge>
-                            {category.is_active ? "Active" : "Inactive"}
-                          </StatusBadge>
-                        </div>
-                      </TableCell>
-                      <TableCell className="px-2 py-2">
-                        <CatalogRowActions
-                          name={category.name}
-                          singular="Resource category"
-                          editHref={`/dashboard/resource-categories/${category.id}/edit`}
-                          canEdit={access.can("resource_categories.update")}
-                          canDelete={access.can("resource_categories.delete")}
-                          onDelete={async () => {
-                            await deleteResourceCategory(category.id)
-                            await queryClient.invalidateQueries({
-                              queryKey: resourceCategoryKeys.all,
-                            })
-                          }}
+          <TableFrame>
+            <Table className="w-full min-w-[760px] table-fixed border-collapse text-left text-sm">
+              <colgroup>
+                <col className="w-[29%]" />
+                <col className="w-[40%]" />
+                <col className="w-[25%]" />
+                <col className="w-[6%]" />
+              </colgroup>
+              <TableHeader className="bg-muted/60 text-xs font-medium text-muted-foreground">
+                <TableRow>
+                  <SortableTableHead
+                    className="px-4 py-2"
+                    label="Resource Category Name"
+                    direction={sortOrder}
+                    onSort={() => {
+                      setSortOrder(nextSortDirection(sortOrder))
+                      setPage(1)
+                    }}
+                    selection={<BulkSelectAll />}
+                  />
+                  <TableHead className="px-4 py-2">Description</TableHead>
+                  <TableHead className="px-4 py-2">Status</TableHead>
+                  <TableHead className="px-2 py-2">
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody className="divide-y divide-border">
+                {visible.map((category) => (
+                  <TableRow key={category.id} className="hover:bg-muted/30">
+                    <TableCell
+                      className="truncate px-4 py-2 font-medium"
+                      title={category.name}
+                    >
+                      <BulkSelectRow id={category.id} name={category.name}>
+                        {category.name}
+                      </BulkSelectRow>
+                    </TableCell>
+                    <TableCell
+                      className="truncate px-4 py-2 text-muted-foreground"
+                      title={category.description ?? "No description"}
+                    >
+                      {category.description || (
+                        <span className="italic">No description</span>
+                      )}
+                    </TableCell>
+                    <TableCell className="px-4 py-2">
+                      <div className="flex items-center gap-2">
+                        <Switch
+                          checked={category.is_active}
+                          onCheckedChange={(active) =>
+                            statusMutation.mutate({ id: category.id, active })
+                          }
+                          disabled={statusMutation.isPending}
+                          aria-label={`${category.is_active ? "Deactivate" : "Activate"} ${category.name}`}
                         />
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+                        <StatusBadge>
+                          {category.is_active ? "Active" : "Inactive"}
+                        </StatusBadge>
+                      </div>
+                    </TableCell>
+                    <TableCell className="px-2 py-2">
+                      <CatalogRowActions
+                        name={category.name}
+                        singular="Resource category"
+                        editHref={`/dashboard/resource-categories/${category.id}/edit`}
+                        canEdit={access.can("resource_categories.update")}
+                        canDelete={access.can("resource_categories.delete")}
+                        onDelete={async () => {
+                          await deleteResourceCategory(category.id)
+                          await queryClient.invalidateQueries({
+                            queryKey: resourceCategoryKeys.all,
+                          })
+                        }}
+                      />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+
             <DataTablePagination
               page={currentPage}
               pageSize={pageSize}
               totalItems={filtered.length}
               onPageChange={setPage}
             />
-          </div>
+          </TableFrame>
         )}
       </main>
     </CatalogBulkProvider>

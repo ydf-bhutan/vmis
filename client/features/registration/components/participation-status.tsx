@@ -69,7 +69,11 @@ export function ParticipationStatus() {
         ) : !query.data.volunteer.volunteer_role ? (
           <>
             <p className="text-sm text-muted-foreground">
-              Manage your personal details and participation setup.
+              {volunteer?.application_status === "PENDING"
+                ? "Your volunteer application is awaiting review."
+                : volunteer?.application_status === "REJECTED"
+                  ? "Your volunteer application was rejected. View the decision in your profile."
+                  : "Manage your personal details and participation setup."}
             </p>
             <Button
               variant="outline"

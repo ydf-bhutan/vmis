@@ -88,6 +88,10 @@ export function useNotificationStream() {
           void client.invalidateQueries({
             queryKey: [...userQueryKeys.all, "portfolio", owner, "me"],
           })
+          void client.invalidateQueries({ queryKey: ["onboarding", owner] })
+          void client.invalidateQueries({
+            queryKey: ["volunteer-applications", owner],
+          })
           void client.invalidateQueries({
             queryKey: ["my-coordinator-applications", owner],
           })

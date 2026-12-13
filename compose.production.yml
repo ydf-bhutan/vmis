@@ -50,6 +50,7 @@ services:
     <<: *backend
     environment:
       <<: *runtime
+      READ_CACHE_ENABLED: ${READ_CACHE_ENABLED:-true}
       FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
       CERTIFICATE_SIGNING_PRIVATE_KEY_PEM: ${CERTIFICATE_SIGNING_PRIVATE_KEY_PEM:-}
       CERTIFICATE_SIGNING_PRIVATE_KEY_PASSPHRASE: ${CERTIFICATE_SIGNING_PRIVATE_KEY_PASSPHRASE:-}
@@ -93,7 +94,10 @@ services:
   worker:
     <<: *backend
     command: ["python", "-m", "app.scripts.notification_worker"]
-    environment: *runtime
+    environment:
+      <<: *runtime
+      CERTIFICATE_SIGNING_PRIVATE_KEY_PEM: ${CERTIFICATE_SIGNING_PRIVATE_KEY_PEM:-}
+      CERTIFICATE_SIGNING_PRIVATE_KEY_PASSPHRASE: ${CERTIFICATE_SIGNING_PRIVATE_KEY_PASSPHRASE:-}
     depends_on: *runtime-dependencies
     restart: unless-stopped
     stop_grace_period: 2m

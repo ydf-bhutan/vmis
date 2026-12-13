@@ -1,5 +1,8 @@
 "use client"
 
+import { ToolbarFilter } from "@/components/toolbar-filter"
+import { ListToolbar } from "@/components/list-toolbar"
+import { SearchField } from "@/components/search-field"
 import { StatusBadge } from "@/components/ui/status-badge"
 
 import { useEffect, useState } from "react"
@@ -16,7 +19,6 @@ import {
   Info,
   ListFilter,
   ListChecks,
-  Search,
   Paperclip,
   Trash2,
   Upload,
@@ -56,19 +58,13 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   Table,
+  TableFrame,
   TableBody,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   Dialog,
@@ -679,216 +675,175 @@ function EventParticipantsContent({
           Find participants
         </div>
         <div className="mt-4 space-y-4">
-          <div className="grid min-w-0 gap-3 md:grid-cols-2 xl:grid-cols-[minmax(18rem,1fr)_14rem_14rem_auto] xl:items-end">
-            <div className="min-w-0 md:col-span-2 xl:col-span-1">
-              <Label className="sr-only" htmlFor="event-participant-search">
-                Search by name or email
-              </Label>
-              <div className="relative">
-                <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  id="event-participant-search"
-                  aria-label="Search by name or email"
-                  value={search}
-                  onChange={(event) => {
-                    setSearch(event.target.value)
-                    setPage(1)
-                    setSelectedIds([])
-                  }}
-                  placeholder="Search by name or email"
-                  className="pl-9"
-                />
-              </div>
-            </div>
-            <div className="min-w-0">
-              <Label className="sr-only" htmlFor="event-registration-filter">
-                Filter by registration status
-              </Label>
-              <Select
-                items={[
-                  { value: "ALL", label: "All registrations" },
-                  { value: "REGISTERED", label: "Registered" },
-                  { value: "CANCELLED", label: "Withdrawn" },
-                ]}
-                value={registrationStatus}
-                onValueChange={(value) => {
-                  setRegistrationStatus(value ?? "ALL")
-                  if (value === "CANCELLED") {
-                    setAttendance("ALL")
-                    setSessionId("ALL")
-                  }
+          <ListToolbar
+            actions={
+              <>
+                {canRecord && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger
+                      render={
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="shrink-0"
+                          disabled={
+                            !canBulkMark ||
+                            selectedOnPage === 0 ||
+                            bulkAttendanceMutation.isPending
+                          }
+                        />
+                      }
+                    >
+                      <ListChecks className="size-4" />
+                      Bulk actions ({selectedOnPage})
+                      <ChevronDown className="size-4" />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-56">
+                      <DropdownMenuItem
+                        onClick={() => setBulkActionDialog("PRESENT")}
+                      >
+                        <CheckCircle2 />
+                        Mark selected present
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        disabled={
+                          sessionMode
+                            ? !sessionEnded
+                            : eventStatus !== "COMPLETED"
+                        }
+                        onClick={() => setBulkActionDialog("ABSENT")}
+                      >
+                        <XCircle />
+                        Mark selected absent
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )}
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    render={
+                      <Button
+                        type="button"
+                        variant="outline"
+
+                        disabled={exportingFormat !== null}
+                      />
+                    }
+                  >
+                    <Download className="size-4" />
+                    {exportingFormat ? "Preparing export…" : "Export"}
+                    <ChevronDown className="size-4" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-48">
+                    <DropdownMenuItem
+                      onClick={() => void downloadRoster("xlsx")}
+                    >
+                      <FileSpreadsheet />
+                      Excel workbook (.xlsx)
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() => void downloadRoster("csv")}
+                    >
+                      <Download />
+                      CSV file (.csv)
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                {canRecord && (
+                  <>
+                    <Button
+                      type="button"
+                      variant="outline"
+
+                      disabled={
+                        !canBulkMark || importAttendanceMutation.isPending
+                      }
+                      onClick={() => setImportDialogOpen(true)}
+                    >
+                      <Upload className="size-4" />
+                      Import attendance
+                    </Button>
+                  </>
+                )}
+                <Button
+                  type="button"
+                  variant="outline"
+
+                  disabled={!selectedSession}
+                  onClick={() => setAttendanceFilesOpen(true)}
+                >
+                  <Paperclip className="size-4" />
+                  Attendance files
+                </Button>
+              </>
+            }
+          >
+            <SearchField
+              label="Search by name or email"
+              id="event-participant-search"
+              value={search}
+              onChange={(next) => {
+                setSearch(next)
+                setPage(1)
+                setSelectedIds([])
+              }}
+            />
+            <ToolbarFilter
+              label="Registration"
+              options={[
+                { value: "ALL", label: "All registrations" },
+                { value: "REGISTERED", label: "Registered" },
+                { value: "CANCELLED", label: "Withdrawn" },
+              ]}
+              value={registrationStatus}
+              onChange={(value) => {
+                setRegistrationStatus(value ?? "ALL")
+                if (value === "CANCELLED") {
+                  setAttendance("ALL")
+                  setSessionId("ALL")
+                }
+                setPage(1)
+                setSelectedIds([])
+                setBulkActionDialog(null)
+              }}
+            />
+            <ToolbarFilter
+              label="Attendance"
+              options={[
+                { value: "ALL", label: "All attendance" },
+                { value: "PRESENT", label: "Present" },
+                { value: "ABSENT", label: "Absent" },
+                { value: "REVIEW_REQUIRED", label: "Needs review" },
+                { value: "NOT_MARKED", label: "Not marked" },
+              ]}
+              value={attendance}
+              disabled={registrationStatus === "CANCELLED"}
+              onChange={(value) => {
+                setAttendance(value ?? "ALL")
+                setPage(1)
+                setSelectedIds([])
+              }}
+            />
+            {hasActiveFilters && (
+              <Button
+                type="button"
+
+                variant="ghost"
+                onClick={() => {
+                  setSearch("")
+                  setRegistrationStatus("REGISTERED")
+                  setAttendance("ALL")
+                  setSessionId("ALL")
+                  setAttendanceView("ALL")
                   setPage(1)
                   setSelectedIds([])
                   setBulkActionDialog(null)
                 }}
               >
-                <SelectTrigger
-                  id="event-registration-filter"
-                  aria-label="Filter by registration status"
-                  className="w-full"
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="ALL">All registrations</SelectItem>
-                  <SelectItem value="REGISTERED">Registered</SelectItem>
-                  <SelectItem value="CANCELLED">Withdrawn</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="min-w-0">
-              <Label className="sr-only" htmlFor="event-attendance-filter">
-                Filter by attendance
-              </Label>
-              <Select
-                items={[
-                  { value: "ALL", label: "All attendance" },
-                  { value: "PRESENT", label: "Present" },
-                  { value: "ABSENT", label: "Absent" },
-                  { value: "REVIEW_REQUIRED", label: "Needs review" },
-                  { value: "NOT_MARKED", label: "Not marked" },
-                ]}
-                value={attendance}
-                disabled={registrationStatus === "CANCELLED"}
-                onValueChange={(value) => {
-                  setAttendance(value ?? "ALL")
-                  setPage(1)
-                  setSelectedIds([])
-                }}
-              >
-                <SelectTrigger
-                  id="event-attendance-filter"
-                  aria-label="Filter by attendance"
-                  className="w-full"
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="ALL">All attendance</SelectItem>
-                  <SelectItem value="PRESENT">Present</SelectItem>
-                  <SelectItem value="ABSENT">Absent</SelectItem>
-                  <SelectItem value="REVIEW_REQUIRED">Needs review</SelectItem>
-                  <SelectItem value="NOT_MARKED">Not marked</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            {hasActiveFilters && (
-              <div className="flex items-end">
-                <Button
-                  type="button"
-                  className="w-full xl:w-auto"
-                  variant="outline"
-                  onClick={() => {
-                    setSearch("")
-                    setRegistrationStatus("REGISTERED")
-                    setAttendance("ALL")
-                    setSessionId("ALL")
-                    setAttendanceView("ALL")
-                    setPage(1)
-                    setSelectedIds([])
-                    setBulkActionDialog(null)
-                  }}
-                >
-                  Clear filters
-                </Button>
-              </div>
-            )}
-          </div>
-          <div className="flex flex-col gap-4 border-t pt-4 lg:flex-row lg:items-center lg:justify-between">
-            {canRecord && (
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="shrink-0"
-                      disabled={
-                        !canBulkMark ||
-                        selectedOnPage === 0 ||
-                        bulkAttendanceMutation.isPending
-                      }
-                    />
-                  }
-                >
-                  <ListChecks className="size-4" />
-                  Bulk actions ({selectedOnPage})
-                  <ChevronDown className="size-4" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-56">
-                  <DropdownMenuItem
-                    onClick={() => setBulkActionDialog("PRESENT")}
-                  >
-                    <CheckCircle2 />
-                    Mark selected present
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    disabled={
-                      sessionMode ? !sessionEnded : eventStatus !== "COMPLETED"
-                    }
-                    onClick={() => setBulkActionDialog("ABSENT")}
-                  >
-                    <XCircle />
-                    Mark selected absent
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
-            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center lg:justify-end">
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="w-full sm:w-auto"
-                      disabled={exportingFormat !== null}
-                    />
-                  }
-                >
-                  <Download className="size-4" />
-                  {exportingFormat ? "Preparing export…" : "Export"}
-                  <ChevronDown className="size-4" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-48">
-                  <DropdownMenuItem onClick={() => void downloadRoster("xlsx")}>
-                    <FileSpreadsheet />
-                    Excel workbook (.xlsx)
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => void downloadRoster("csv")}>
-                    <Download />
-                    CSV file (.csv)
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-              {canRecord && (
-                <>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="w-full sm:w-auto"
-                    disabled={
-                      !canBulkMark || importAttendanceMutation.isPending
-                    }
-                    onClick={() => setImportDialogOpen(true)}
-                  >
-                    <Upload className="size-4" />
-                    Import attendance
-                  </Button>
-                </>
-              )}
-              <Button
-                type="button"
-                variant="outline"
-                className="w-full sm:w-auto"
-                disabled={!selectedSession}
-                onClick={() => setAttendanceFilesOpen(true)}
-              >
-                <Paperclip className="size-4" />
-                Attendance files
+                Clear filters
               </Button>
-            </div>
-          </div>
+            )}
+          </ListToolbar>
         </div>
         {canRecord && selectedOnPage === 0 && (
           <p className="mt-2 text-xs text-muted-foreground">
@@ -917,7 +872,7 @@ function EventParticipantsContent({
           </Button>
         </div>
       ) : rowsQuery.isPending ? (
-        <div className="space-y-3 rounded-xl border bg-card p-5">
+        <div className="space-y-3 rounded-lg border bg-card p-5">
           {Array.from({ length: 6 }, (_, index) => (
             <Skeleton key={index} className="h-10 w-full" />
           ))}
@@ -954,303 +909,294 @@ function EventParticipantsContent({
         />
       ) : (
         <>
-          <div className="overflow-hidden rounded-xl border bg-card">
-            <div className="overflow-x-auto">
-              <Table className="w-full min-w-[900px] table-fixed xl:min-w-0">
-                <TableHeader>
-                  <TableRow className="bg-muted/50">
-                    <TableHead
-                      className={allDaysSelected ? "w-[35%]" : "w-[28%]"}
-                    >
-                      <div className="flex items-center gap-3">
-                        {canBulkMark && selectableRows.length > 0 && (
+          <TableFrame>
+            <Table className="w-full min-w-[900px] table-fixed xl:min-w-0">
+              <TableHeader>
+                <TableRow className="bg-muted/50">
+                  <TableHead
+                    className={allDaysSelected ? "w-[35%]" : "w-[28%]"}
+                  >
+                    <div className="flex items-center gap-3">
+                      {canBulkMark && selectableRows.length > 0 && (
+                        <Checkbox
+                          aria-label="Select all eligible participants on this page"
+                          checked={allSelectableSelected}
+                          indeterminate={someSelectableSelected}
+                          aria-checked={
+                            someSelectableSelected
+                              ? "mixed"
+                              : allSelectableSelected
+                          }
+                          onCheckedChange={setPageSelection}
+                        />
+                      )}
+                      <span>Volunteer</span>
+                    </div>
+                  </TableHead>
+                  {allDaysSelected ? (
+                    <>
+                      <TableHead className="w-[35%]">
+                        Attendance across days
+                      </TableHead>
+                      <TableHead className="w-[20%]">Hours credited</TableHead>
+                    </>
+                  ) : (
+                    <>
+                      <TableHead className="w-[20%]">
+                        {selectedSession
+                          ? `Attendance · ${eventDayLabel(selectedSession)}`
+                          : "Attendance status"}
+                      </TableHead>
+                      <TableHead className="w-[16%]">Checked in</TableHead>
+                      <TableHead className="w-[16%]">Checked out</TableHead>
+                      <TableHead className="w-[14%]">Hours credited</TableHead>
+                    </>
+                  )}
+                  <TableHead className="w-[6%] text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {rows.map((row) => (
+                  <TableRow key={row.id} className="align-middle">
+                    <TableCell className="py-3">
+                      <div className="flex min-w-0 items-center gap-3">
+                        {canBulkMark &&
+                        selectableRows.some((item) => item.id === row.id) ? (
                           <Checkbox
-                            aria-label="Select all eligible participants on this page"
-                            checked={allSelectableSelected}
-                            indeterminate={someSelectableSelected}
-                            aria-checked={
-                              someSelectableSelected
-                                ? "mixed"
-                                : allSelectableSelected
+                            aria-label={`Select ${row.volunteer_name}`}
+                            checked={selectedIds.includes(row.id)}
+                            onCheckedChange={(checked) =>
+                              setSelectedIds((current) =>
+                                checked
+                                  ? [...current, row.id]
+                                  : current.filter((id) => id !== row.id)
+                              )
                             }
-                            onCheckedChange={setPageSelection}
+                          />
+                        ) : (
+                          <span
+                            className="size-4 shrink-0"
+                            aria-hidden="true"
                           />
                         )}
-                        <span>Volunteer</span>
+                        <Avatar className="size-10">
+                          {safeAvatarUrl(row.avatar_url) && (
+                            <AvatarImage
+                              src={safeAvatarUrl(row.avatar_url)}
+                              alt={`${row.volunteer_name} avatar`}
+                              className="object-cover"
+                              referrerPolicy="no-referrer"
+                            />
+                          )}
+                          <AvatarFallback>
+                            {userInitials(row.volunteer_name)}
+                          </AvatarFallback>
+                        </Avatar>
+                        <div className="min-w-0">
+                          <p
+                            className="truncate font-medium"
+                            title={row.volunteer_name}
+                          >
+                            {row.volunteer_name}
+                          </p>
+                          <p
+                            className="truncate text-xs text-muted-foreground"
+                            title={row.email}
+                          >
+                            {row.email}
+                          </p>
+                          {row.phone && (
+                            <p className="text-xs text-muted-foreground">
+                              {row.phone}
+                            </p>
+                          )}
+                        </div>
                       </div>
-                    </TableHead>
+                    </TableCell>
                     {allDaysSelected ? (
                       <>
-                        <TableHead className="w-[35%]">
-                          Attendance across days
-                        </TableHead>
-                        <TableHead className="w-[20%]">
-                          Hours credited
-                        </TableHead>
+                        <TableCell className="py-3">
+                          {row.status === "CANCELLED" ? (
+                            <StatusBadge>Withdrawn</StatusBadge>
+                          ) : (
+                            (() => {
+                              const attendanceByDay = sessions.map((session) =>
+                                row.session_attendance.find(
+                                  (item) => item.session_id === session.id
+                                )
+                              )
+                              const present = attendanceByDay.filter(
+                                (item) =>
+                                  item?.attendance_status === "PRESENT" &&
+                                  !item.attendance_review_required
+                              ).length
+                              const absent = attendanceByDay.filter(
+                                (item) =>
+                                  item?.attendance_status === "ABSENT" &&
+                                  !item.attendance_review_required
+                              ).length
+                              const review = attendanceByDay.filter(
+                                (item) => item?.attendance_review_required
+                              ).length
+                              const notMarked = Math.max(
+                                0,
+                                sessions.length - present - absent - review
+                              )
+                              return (
+                                <div className="space-y-1">
+                                  <p className="text-sm font-medium">
+                                    {present} of {sessions.length} days present
+                                  </p>
+                                  <p className="text-xs text-muted-foreground">
+                                    Present {present} · Absent {absent} · Needs
+                                    review {review} · Not marked {notMarked}
+                                  </p>
+                                </div>
+                              )
+                            })()
+                          )}
+                        </TableCell>
+                        <TableCell className="py-3">
+                          {row.status === "CANCELLED"
+                            ? "—"
+                            : (() => {
+                                const hours = row.session_attendance
+                                  .filter(
+                                    (item) =>
+                                      item.attendance_status === "PRESENT" &&
+                                      !item.attendance_review_required
+                                  )
+                                  .reduce(
+                                    (total, item) =>
+                                      total + Number(item.service_hours),
+                                    0
+                                  )
+                                return hours > 0
+                                  ? `${hours.toFixed(2)} hours`
+                                  : "—"
+                              })()}
+                        </TableCell>
                       </>
                     ) : (
                       <>
-                        <TableHead className="w-[20%]">
-                          {selectedSession
-                            ? `Attendance · ${eventDayLabel(selectedSession)}`
-                            : "Attendance status"}
-                        </TableHead>
-                        <TableHead className="w-[16%]">Checked in</TableHead>
-                        <TableHead className="w-[16%]">Checked out</TableHead>
-                        <TableHead className="w-[14%]">
-                          Hours credited
-                        </TableHead>
-                      </>
-                    )}
-                    <TableHead className="w-[6%] text-right">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {rows.map((row) => (
-                    <TableRow key={row.id} className="align-middle">
-                      <TableCell className="py-3">
-                        <div className="flex min-w-0 items-center gap-3">
-                          {canBulkMark &&
-                          selectableRows.some((item) => item.id === row.id) ? (
-                            <Checkbox
-                              aria-label={`Select ${row.volunteer_name}`}
-                              checked={selectedIds.includes(row.id)}
-                              onCheckedChange={(checked) =>
-                                setSelectedIds((current) =>
-                                  checked
-                                    ? [...current, row.id]
-                                    : current.filter((id) => id !== row.id)
+                        <TableCell className="py-3">
+                          {(() => {
+                            const dayAttendance = selectedSession
+                              ? row.session_attendance.find(
+                                  (item) =>
+                                    item.session_id === selectedSession.id
                                 )
-                              }
-                            />
-                          ) : (
-                            <span
-                              className="size-4 shrink-0"
-                              aria-hidden="true"
-                            />
+                              : null
+                            const status = selectedSession
+                              ? dayAttendance?.attendance_review_required
+                                ? "Needs review"
+                                : dayAttendance?.attendance_status === "PRESENT"
+                                  ? "Present"
+                                  : dayAttendance?.attendance_status ===
+                                      "ABSENT"
+                                    ? "Absent"
+                                    : "Not marked"
+                              : row.attendance_review_required
+                                ? "Needs review"
+                                : row.attendance_status === "NOT_MARKED"
+                                  ? "Not marked"
+                                  : row.attendance_status === "PRESENT"
+                                    ? "Present"
+                                    : "Absent"
+                            return (
+                              <StatusBadge>
+                                {row.status === "CANCELLED"
+                                  ? "Withdrawn"
+                                  : status}
+                              </StatusBadge>
+                            )
+                          })()}
+                        </TableCell>
+                        <TableCell className="py-3 text-sm">
+                          {dateLabel(
+                            selectedSession
+                              ? (row.session_attendance.find(
+                                  (item) =>
+                                    item.session_id === selectedSession.id
+                                )?.check_in_at ?? null)
+                              : row.check_in_at
                           )}
-                          <Avatar className="size-10">
-                            {safeAvatarUrl(row.avatar_url) && (
-                              <AvatarImage
-                                src={safeAvatarUrl(row.avatar_url)}
-                                alt={`${row.volunteer_name} avatar`}
-                                className="object-cover"
-                                referrerPolicy="no-referrer"
-                              />
-                            )}
-                            <AvatarFallback>
-                              {userInitials(row.volunteer_name)}
-                            </AvatarFallback>
-                          </Avatar>
-                          <div className="min-w-0">
-                            <p
-                              className="truncate font-medium"
-                              title={row.volunteer_name}
-                            >
-                              {row.volunteer_name}
-                            </p>
-                            <p
-                              className="truncate text-xs text-muted-foreground"
-                              title={row.email}
-                            >
-                              {row.email}
-                            </p>
-                            {row.phone && (
-                              <p className="text-xs text-muted-foreground">
-                                {row.phone}
-                              </p>
-                            )}
-                          </div>
-                        </div>
-                      </TableCell>
-                      {allDaysSelected ? (
-                        <>
-                          <TableCell className="py-3">
-                            {row.status === "CANCELLED" ? (
-                              <StatusBadge>Withdrawn</StatusBadge>
-                            ) : (
-                              (() => {
-                                const attendanceByDay = sessions.map(
-                                  (session) =>
-                                    row.session_attendance.find(
-                                      (item) => item.session_id === session.id
-                                    )
-                                )
-                                const present = attendanceByDay.filter(
+                        </TableCell>
+                        <TableCell className="py-3 text-sm">
+                          {dateLabel(
+                            selectedSession
+                              ? (row.session_attendance.find(
                                   (item) =>
-                                    item?.attendance_status === "PRESENT" &&
-                                    !item.attendance_review_required
-                                ).length
-                                const absent = attendanceByDay.filter(
-                                  (item) =>
-                                    item?.attendance_status === "ABSENT" &&
-                                    !item.attendance_review_required
-                                ).length
-                                const review = attendanceByDay.filter(
-                                  (item) => item?.attendance_review_required
-                                ).length
-                                const notMarked = Math.max(
-                                  0,
-                                  sessions.length - present - absent - review
-                                )
-                                return (
-                                  <div className="space-y-1">
-                                    <p className="text-sm font-medium">
-                                      {present} of {sessions.length} days
-                                      present
-                                    </p>
-                                    <p className="text-xs text-muted-foreground">
-                                      Present {present} · Absent {absent} ·
-                                      Needs review {review} · Not marked{" "}
-                                      {notMarked}
-                                    </p>
-                                  </div>
-                                )
-                              })()
-                            )}
-                          </TableCell>
-                          <TableCell className="py-3">
-                            {row.status === "CANCELLED"
-                              ? "—"
-                              : (() => {
-                                  const hours = row.session_attendance
-                                    .filter(
-                                      (item) =>
-                                        item.attendance_status === "PRESENT" &&
-                                        !item.attendance_review_required
-                                    )
-                                    .reduce(
-                                      (total, item) =>
-                                        total + Number(item.service_hours),
-                                      0
-                                    )
-                                  return hours > 0
-                                    ? `${hours.toFixed(2)} hours`
-                                    : "—"
-                                })()}
-                          </TableCell>
-                        </>
-                      ) : (
-                        <>
-                          <TableCell className="py-3">
-                            {(() => {
-                              const dayAttendance = selectedSession
-                                ? row.session_attendance.find(
+                                    item.session_id === selectedSession.id
+                                )?.check_out_at ?? null)
+                              : row.check_out_at
+                          )}
+                        </TableCell>
+                        <TableCell className="py-3">
+                          {selectedSession
+                            ? (() => {
+                                const dayAttendance =
+                                  row.session_attendance.find(
                                     (item) =>
                                       item.session_id === selectedSession.id
                                   )
-                                : null
-                              const status = selectedSession
-                                ? dayAttendance?.attendance_review_required
-                                  ? "Needs review"
+                                return dayAttendance?.attendance_review_required
+                                  ? "Pending"
                                   : dayAttendance?.attendance_status ===
                                       "PRESENT"
-                                    ? "Present"
-                                    : dayAttendance?.attendance_status ===
-                                        "ABSENT"
-                                      ? "Absent"
-                                      : "Not marked"
-                                : row.attendance_review_required
-                                  ? "Needs review"
-                                  : row.attendance_status === "NOT_MARKED"
-                                    ? "Not marked"
-                                    : row.attendance_status === "PRESENT"
-                                      ? "Present"
-                                      : "Absent"
-                              return (
-                                <StatusBadge>
-                                  {row.status === "CANCELLED"
-                                    ? "Withdrawn"
-                                    : status}
-                                </StatusBadge>
-                              )
-                            })()}
-                          </TableCell>
-                          <TableCell className="py-3 text-sm">
-                            {dateLabel(
-                              selectedSession
-                                ? (row.session_attendance.find(
-                                    (item) =>
-                                      item.session_id === selectedSession.id
-                                  )?.check_in_at ?? null)
-                                : row.check_in_at
-                            )}
-                          </TableCell>
-                          <TableCell className="py-3 text-sm">
-                            {dateLabel(
-                              selectedSession
-                                ? (row.session_attendance.find(
-                                    (item) =>
-                                      item.session_id === selectedSession.id
-                                  )?.check_out_at ?? null)
-                                : row.check_out_at
-                            )}
-                          </TableCell>
-                          <TableCell className="py-3">
-                            {selectedSession
-                              ? (() => {
-                                  const dayAttendance =
-                                    row.session_attendance.find(
-                                      (item) =>
-                                        item.session_id === selectedSession.id
-                                    )
-                                  return dayAttendance?.attendance_review_required
-                                    ? "Pending"
-                                    : dayAttendance?.attendance_status ===
-                                        "PRESENT"
-                                      ? `${Number(selectedSession.service_hours).toFixed(2)} hours`
-                                      : "—"
-                                })()
-                              : row.attendance_status === "PRESENT" &&
-                                  !row.attendance_review_required &&
-                                  eventQuery.data?.service_hours != null
-                                ? `${Number(eventQuery.data?.service_hours).toFixed(2)} hours`
-                                : "—"}
-                          </TableCell>
-                        </>
-                      )}
-                      <TableCell className="py-3 text-right">
-                        <DropdownMenu>
-                          <DropdownMenuTrigger
+                                    ? `${Number(selectedSession.service_hours).toFixed(2)} hours`
+                                    : "—"
+                              })()
+                            : row.attendance_status === "PRESENT" &&
+                                !row.attendance_review_required &&
+                                eventQuery.data?.service_hours != null
+                              ? `${Number(eventQuery.data?.service_hours).toFixed(2)} hours`
+                              : "—"}
+                        </TableCell>
+                      </>
+                    )}
+                    <TableCell className="py-3 text-right">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger
+                          render={
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              aria-label={`Actions for ${row.volunteer_name}`}
+                            />
+                          }
+                        >
+                          <EllipsisVertical className="size-4" />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-56">
+                          <DropdownMenuItem
                             render={
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                aria-label={`Actions for ${row.volunteer_name}`}
+                              <Link
+                                href={`/dashboard/events/${eventId}/participants/${row.id}`}
                               />
                             }
                           >
-                            <EllipsisVertical className="size-4" />
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end" className="w-56">
-                            <DropdownMenuItem
-                              render={
-                                <Link
-                                  href={`/dashboard/events/${eventId}/participants/${row.id}`}
-                                />
-                              }
-                            >
-                              {selectedSession
-                                ? row.session_attendance.some(
-                                    (item) =>
-                                      item.session_id === selectedSession.id &&
-                                      item.attendance_review_required
-                                  )
-                                  ? "Review attendance"
-                                  : "View participant details"
-                                : row.attendance_review_required
-                                  ? "Review attendance"
-                                  : "View participant details"}
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+                            {selectedSession
+                              ? row.session_attendance.some(
+                                  (item) =>
+                                    item.session_id === selectedSession.id &&
+                                    item.attendance_review_required
+                                )
+                                ? "Review attendance"
+                                : "View participant details"
+                              : row.attendance_review_required
+                                ? "Review attendance"
+                                : "View participant details"}
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+
             {meta && (
               <DataTablePagination
                 page={page}
@@ -1262,7 +1208,7 @@ function EventParticipantsContent({
                 }}
               />
             )}
-          </div>
+          </TableFrame>
         </>
       )}
       <Dialog

@@ -7,6 +7,14 @@ import type { FeatureCollection, Polygon } from "geojson"
 import { Building2, UsersRound } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { getNetworkOverview } from "@/features/dzongkhags/api/network-api"
 
 type Dzongkhag = { code: string; name: string }
@@ -114,9 +122,15 @@ export function BhutanMap() {
           })),
         } satisfies Boundaries
       })
-      .then(setBoundaries)
+      .then((data) => {
+        if (!controller.signal.aborted) setBoundaries(data)
+      })
       .catch((cause: unknown) => {
-        if (cause instanceof Error && cause.name === "AbortError") return
+        if (
+          controller.signal.aborted ||
+          (cause instanceof Error && cause.name === "AbortError")
+        )
+          return
         setMapError(true)
       })
     return () => controller.abort()
@@ -153,6 +167,12 @@ export function BhutanMap() {
   }, [boundaries])
 
   const activeCode = hoveredCode ?? focusedCode ?? selectedCode
+  const districtOptions = [
+    { value: "bhutan", label: "All Bhutan" },
+    ...(map ?? [])
+      .map(({ code, name }) => ({ value: code, label: name }))
+      .sort((a, b) => a.label.localeCompare(b.label)),
+  ]
   const activeDistrict = map?.find((district) => district.code === activeCode)
   const activeSummary = overviewQuery.data?.dzongkhags.find(
     (district) =>
@@ -208,7 +228,7 @@ export function BhutanMap() {
             </div>
 
             {mapError ? (
-              <div className="flex min-h-80 flex-1 flex-col items-center justify-center gap-4 text-center">
+              <div className="flex min-h-48 flex-1 flex-col items-center justify-center gap-4 text-center">
                 <p>Map boundaries could not be loaded.</p>
                 <Button
                   onClick={() => {
@@ -221,13 +241,39 @@ export function BhutanMap() {
               </div>
             ) : !map ? (
               <div
-                className="flex min-h-80 flex-1 items-center justify-center text-sm text-[#625950]"
-                role="status"
+                className="flex flex-1 flex-col justify-center gap-3 pt-4 sm:pt-6"
+                aria-busy="true"
+                aria-label="Loading Dzongkhag map"
               >
-                Loading Dzongkhag map…
+                <Skeleton className="h-8 w-full lg:hidden" />
+                <Skeleton className="aspect-[1200/585] w-full" />
               </div>
             ) : (
-              <div className="flex flex-1 items-center pt-4 sm:pt-6">
+              <div className="flex flex-1 flex-col justify-center gap-3 pt-4 sm:pt-6">
+                <div className="lg:hidden">
+                  <Select
+                    items={districtOptions}
+                    value={selectedCode ?? "bhutan"}
+                    onValueChange={(value) => {
+                      setHoveredCode(null)
+                      setSelectedCode(value === "bhutan" ? null : value)
+                    }}
+                  >
+                    <SelectTrigger
+                      aria-label="Select a Dzongkhag"
+                      className="w-full"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {districtOptions.map(({ value, label }) => (
+                        <SelectItem key={value} value={value}>
+                          {label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
                 <svg
                   viewBox="0 0 1200 585"
                   className="h-auto w-full"
@@ -340,7 +386,7 @@ export function BhutanMap() {
                   <div className="min-w-0 pr-4">
                     <dt className="flex items-center gap-2 text-sm font-medium text-[#625950]">
                       <UsersRound
-                        className="size-4 shrink-0 text-primary-text"
+                        className="hidden size-4 shrink-0 text-primary-text min-[380px]:block"
                         aria-hidden="true"
                       />
                       Volunteers
@@ -352,10 +398,10 @@ export function BhutanMap() {
                   <div className="min-w-0 pl-4">
                     <dt className="flex items-start gap-2 text-sm font-medium text-[#625950]">
                       <Building2
-                        className="size-4 shrink-0 text-primary-text"
+                        className="hidden size-4 shrink-0 text-primary-text min-[380px]:block"
                         aria-hidden="true"
                       />
-                      Institution/Organization
+                      Organizations / Institutions
                     </dt>
                     <dd className="mt-3 text-4xl font-semibold tracking-[-0.04em] tabular-nums sm:text-5xl lg:text-4xl xl:text-5xl">
                       {formatTotal(stats?.organizations)}

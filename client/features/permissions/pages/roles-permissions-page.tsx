@@ -1,5 +1,6 @@
 "use client"
 
+import { SearchField } from "@/components/search-field"
 import { Badge } from "@/components/ui/badge"
 import { StatusBadge } from "@/components/ui/status-badge"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
@@ -7,18 +8,18 @@ import { useMemo, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import Link from "next/link"
-import { EllipsisVertical, Plus, Search, SlidersHorizontal } from "lucide-react"
+import { EllipsisVertical, Plus, SlidersHorizontal } from "lucide-react"
 
 import { ListEmptyState } from "@/components/empty-state"
 import { ListToolbar } from "@/components/list-toolbar"
 import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
-import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import {
   Table,
+  TableFrame,
   TableBody,
   TableCell,
   TableHead,
@@ -162,19 +163,14 @@ export function RolesPermissionsPage() {
           )
         }
       >
-        <div className="relative w-full max-w-sm">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={query}
-            onChange={(event) => {
-              setQuery(event.target.value)
-              setPage(1)
-            }}
-            placeholder="Search roles..."
-            aria-label="Search roles"
-            className="bg-card pl-9"
-          />
-        </div>
+        <SearchField
+          label="Search roles"
+          value={query}
+          onChange={(next) => {
+            setQuery(next)
+            setPage(1)
+          }}
+        />
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
@@ -245,108 +241,107 @@ export function RolesPermissionsPage() {
           }
         />
       ) : (
-        <div className="overflow-hidden rounded-lg border border-border bg-card">
-          <div className="overflow-x-auto">
-            <Table className="w-full min-w-[740px] table-fixed border-collapse text-left text-sm">
-              <colgroup>
-                <col className="w-[20%]" />
-                <col className="w-[38%]" />
-                <col className="w-[14%]" />
-                <col className="w-[21%]" />
-                <col className="w-[7%]" />
-              </colgroup>
-              <TableHeader className="bg-muted/60 text-xs font-medium text-muted-foreground">
-                <TableRow>
-                  <TableHead scope="col" className="px-4 py-2">
-                    Role Name
-                  </TableHead>
-                  <TableHead scope="col" className="px-4 py-2">
-                    Description
-                  </TableHead>
-                  <TableHead scope="col" className="px-4 py-2">
-                    Permissions
-                  </TableHead>
-                  <TableHead scope="col" className="px-4 py-2">
-                    Status
-                  </TableHead>
-                  <TableHead scope="col" className="w-12 px-3 py-2">
-                    <span className="sr-only">Edit role</span>
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody className="divide-y divide-border">
-                {visibleRoles.map((role) => (
-                  <TableRow
-                    key={role.id}
-                    className="align-middle hover:bg-muted/30"
+        <TableFrame>
+          <Table className="w-full min-w-[740px] table-fixed border-collapse text-left text-sm">
+            <colgroup>
+              <col className="w-[20%]" />
+              <col className="w-[38%]" />
+              <col className="w-[14%]" />
+              <col className="w-[21%]" />
+              <col className="w-[7%]" />
+            </colgroup>
+            <TableHeader className="bg-muted/60 text-xs font-medium text-muted-foreground">
+              <TableRow>
+                <TableHead scope="col" className="px-4 py-2">
+                  Role Name
+                </TableHead>
+                <TableHead scope="col" className="px-4 py-2">
+                  Description
+                </TableHead>
+                <TableHead scope="col" className="px-4 py-2">
+                  Permissions
+                </TableHead>
+                <TableHead scope="col" className="px-4 py-2">
+                  Status
+                </TableHead>
+                <TableHead scope="col" className="w-12 px-3 py-2">
+                  <span className="sr-only">Edit role</span>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody className="divide-y divide-border">
+              {visibleRoles.map((role) => (
+                <TableRow
+                  key={role.id}
+                  className="align-middle hover:bg-muted/30"
+                >
+                  <TableHead
+                    scope="row"
+                    className="min-w-0 px-4 py-2.5 font-medium"
                   >
-                    <TableHead
-                      scope="row"
-                      className="min-w-0 px-4 py-2.5 font-medium"
-                    >
-                      <div className="flex items-center gap-2">
-                        <span className="truncate">{role.name}</span>
-                        {role.is_system_role && (
-                          <Badge variant="secondary">System</Badge>
-                        )}
-                      </div>
-                    </TableHead>
-                    <TableCell className="truncate px-4 py-2.5 text-muted-foreground">
-                      {role.description || "—"}
-                    </TableCell>
-                    <TableCell className="px-4 py-2.5">
-                      <span className="rounded-full border border-border bg-muted/40 px-2.5 py-1 text-xs tabular-nums">
-                        {role.permissions.length}
-                        {canReadPermissions ? `/${permissionCount}` : ""}
-                      </span>
-                    </TableCell>
-                    <TableCell className="px-4 py-2.5">
-                      <div className="flex items-center gap-2">
-                        {access.can("roles.update") && !role.is_system_role && (
-                          <Switch
-                            className="shrink-0"
-                            checked={role.is_active}
-                            onCheckedChange={(checked) =>
-                              toggleStatus(role.id, checked)
-                            }
-                            disabled={statusMutation.isPending}
-                            aria-label={`${role.is_active ? "Deactivate" : "Activate"} ${role.name}`}
-                          />
-                        )}
-                        <StatusBadge>
-                          {role.is_active ? "Active" : "Inactive"}
-                        </StatusBadge>
-                      </div>
-                    </TableCell>
-                    <TableCell className="px-3 py-2">
-                      {canManageRoles && (
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          nativeButton={false}
-                          render={
-                            <Link
-                              href={`/dashboard/roles-permissions/${role.id}/edit`}
-                            />
-                          }
-                          aria-label={`Edit ${role.name}`}
-                        >
-                          <EllipsisVertical className="size-4" />
-                        </Button>
+                    <div className="flex items-center gap-2">
+                      <span className="truncate">{role.name}</span>
+                      {role.is_system_role && (
+                        <Badge variant="secondary">System</Badge>
                       )}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+                    </div>
+                  </TableHead>
+                  <TableCell className="truncate px-4 py-2.5 text-muted-foreground">
+                    {role.description || "—"}
+                  </TableCell>
+                  <TableCell className="px-4 py-2.5">
+                    <span className="rounded-full border border-border bg-muted/40 px-2.5 py-1 text-xs tabular-nums">
+                      {role.permissions.length}
+                      {canReadPermissions ? `/${permissionCount}` : ""}
+                    </span>
+                  </TableCell>
+                  <TableCell className="px-4 py-2.5">
+                    <div className="flex items-center gap-2">
+                      {access.can("roles.update") && !role.is_system_role && (
+                        <Switch
+                          className="shrink-0"
+                          checked={role.is_active}
+                          onCheckedChange={(checked) =>
+                            toggleStatus(role.id, checked)
+                          }
+                          disabled={statusMutation.isPending}
+                          aria-label={`${role.is_active ? "Deactivate" : "Activate"} ${role.name}`}
+                        />
+                      )}
+                      <StatusBadge>
+                        {role.is_active ? "Active" : "Inactive"}
+                      </StatusBadge>
+                    </div>
+                  </TableCell>
+                  <TableCell className="px-3 py-2">
+                    {canManageRoles && (
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        nativeButton={false}
+                        render={
+                          <Link
+                            href={`/dashboard/roles-permissions/${role.id}/edit`}
+                          />
+                        }
+                        aria-label={`Edit ${role.name}`}
+                      >
+                        <EllipsisVertical className="size-4" />
+                      </Button>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+
           <DataTablePagination
             page={currentPage}
             pageSize={pageSize}
             totalItems={filteredRoles.length}
             onPageChange={setPage}
           />
-        </div>
+        </TableFrame>
       )}
     </main>
   )

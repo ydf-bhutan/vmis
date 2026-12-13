@@ -1,8 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { refreshAccessToken } from "@/features/auth/api/auth-api"
 import {
+  clearAccessToken,
   getAccessToken,
   setAccessToken,
+  getSessionRevision,
+  updateSessionAccessToken,
 } from "@/features/auth/lib/access-token"
 import { ApiError, apiRequest } from "./http"
 import {
@@ -19,9 +22,10 @@ const request = vi.mocked(apiRequest)
 const refresh = vi.mocked(refreshAccessToken)
 
 beforeEach(() => {
+  clearAccessToken()
   request.mockReset()
   refresh.mockReset().mockImplementation(async () => {
-    setAccessToken("rotated-access")
+    updateSessionAccessToken(getSessionRevision(), "rotated-access")
     return "rotated-access"
   })
 })
@@ -104,6 +108,52 @@ describe("authenticatedApiRequest", () => {
     expect(request).toHaveBeenCalledTimes(2)
     expect(refresh).toHaveBeenCalledOnce()
     expect(getAccessToken()).toBeNull()
+  })
+
+  it("uses the rotated token when an older 401 arrives after refresh", async () => {
+    setAccessToken("expired-access")
+    const older = Promise.withResolvers<never>()
+    request
+      .mockReturnValueOnce(older.promise)
+      .mockRejectedValueOnce(new ApiError("Expired", 401))
+      .mockResolvedValue({ data: "private" })
+    const first = authenticatedApiRequest("/first")
+    await authenticatedApiRequest("/second")
+    older.reject(new ApiError("Expired", 401))
+    await expect(first).resolves.toEqual({ data: "private" })
+    expect(refresh).toHaveBeenCalledOnce()
+    expect(getAccessToken()).toBe("rotated-access")
+  })
+
+  it.each([200, 401])(
+    "discards a previous account's HTTP %s response after sign-out and sign-in",
+    async (status) => {
+      setAccessToken("previous-session")
+      const older = Promise.withResolvers<object>()
+      request.mockReturnValueOnce(older.promise)
+      const pending = authenticatedApiRequest("/private", { method: "POST" })
+      clearAccessToken()
+      setAccessToken("new-session")
+      if (status === 200) older.resolve({ data: "previous account" })
+      else older.reject(new ApiError("Expired", 401))
+      await expect(pending).rejects.toMatchObject({ status: 401 })
+      expect(request).toHaveBeenCalledOnce()
+      expect(refresh).not.toHaveBeenCalled()
+      expect(getAccessToken()).toBe("new-session")
+    }
+  )
+
+  it("stops an aborted request before dispatch after shared session restoration", async () => {
+    const controller = new AbortController()
+    const restored = Promise.withResolvers<string>()
+    refresh.mockReturnValueOnce(restored.promise)
+    const pending = authenticatedApiRequest("/private", {
+      signal: controller.signal,
+    })
+    controller.abort()
+    restored.resolve("rotated-access")
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" })
+    expect(request).not.toHaveBeenCalled()
   })
 
   it.each([403, 409, 503])("does not refresh after HTTP %s", async (status) => {

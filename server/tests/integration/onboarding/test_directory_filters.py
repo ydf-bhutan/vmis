@@ -73,6 +73,8 @@ async def test_volunteer_filters_apply_to_scoped_results(directory_workflow):
     root = f"/coordinator/volunteers?country_id={w['country']}&location_id={w['area']}&account_status=ACTIVE"
     result = await flows.call(w, "GET", root, as_user="applicant")
     assert [row["user_id"] for row in result] == [str(w["users"]["volunteer"])]
+    assert result[0]["verified_volunteer_hours"] == "0"
+    assert result[0]["verified_coordinator_hours"] == "0.00"
     assert not await flows.call(
         w, "GET", root.replace("ACTIVE", "SUSPENDED"), as_user="applicant"
     )
@@ -119,5 +121,7 @@ async def test_coordinator_status_combines_with_assignment_filters(directory_wor
     path = f"/admin/coordinators?assignment_type=ORGANIZATION&organization_id={org['id']}&active=true"
     result = await flows.call(w, "GET", path + "&account_status=SUSPENDED")
     assert [row["id"] for row in result] == [str(w["users"]["applicant"])]
+    assert result[0]["verified_volunteer_hours"] == "0"
+    assert result[0]["verified_coordinator_hours"] == "0.00"
     assert not await flows.call(w, "GET", path + "&account_status=ACTIVE")
     await flows.call(w, "GET", path + "&account_status=INVALID", expected=422)

@@ -1,5 +1,7 @@
 "use client"
 
+import { ListToolbar } from "@/components/list-toolbar"
+import { SearchField } from "@/components/search-field"
 import { EventBannerBackground } from "@/features/events/components/event-banner-background"
 
 import { StatusBadge } from "@/components/ui/status-badge"
@@ -14,14 +16,7 @@ import {
 import Link from "next/link"
 import { useQueries } from "@tanstack/react-query"
 import jsQR from "jsqr"
-import {
-  CalendarDays,
-  Compass,
-  MapPin,
-  QrCode,
-  Search,
-  UsersRound,
-} from "lucide-react"
+import { CalendarDays, Compass, MapPin, QrCode, UsersRound } from "lucide-react"
 
 import { ListEmptyState } from "@/components/empty-state"
 import { PageTitle } from "@/components/page-title"
@@ -437,20 +432,16 @@ function MyParticipationContent() {
         </TabsList>
       </Tabs>
 
-      <div className="mb-5 flex flex-wrap items-center gap-3">
-        <div className="relative w-full max-w-md">
-          <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={search}
-            onChange={(change) => {
-              setSearch(change.target.value)
-            }}
-            placeholder="Search by name, location, or keyword"
-            aria-label="Search participation events"
-            className="pl-9"
-          />
-        </div>
-      </div>
+      <ListToolbar className="mb-5">
+        <SearchField
+          label="Search participation events"
+          placeholder="Search by name, location, or keyword"
+          value={search}
+          onChange={(next) => {
+            setSearch(next)
+          }}
+        />
+      </ListToolbar>
 
       {query.isError && !query.data ? (
         <div role="alert" className="rounded-xl border bg-card p-5">

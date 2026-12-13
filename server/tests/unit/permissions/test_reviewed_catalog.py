@@ -44,9 +44,9 @@ def test_system_roles_keep_basic_participation_permissions(role_code: str):
     permissions = effective_permissions(ROLE_PERMISSIONS[role_code])
     assert {
         "feedback.delete_own",
-        "registrations.create",
         "profile.read",
     } <= permissions
+    assert ("registrations.create" in permissions) == (role_code != "USER")
 
 
 def test_scoped_permissions_do_not_imply_system_wide_access():

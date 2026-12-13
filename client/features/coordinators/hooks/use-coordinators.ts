@@ -16,10 +16,11 @@ const scopeKeys = [
   ["management", "volunteers"],
   ["management", "memberships"],
 ] as const
-export const useApplications = (filters: ApplicationFilters) =>
+export const useApplications = (filters: ApplicationFilters, enabled = true) =>
   useQuery({
     queryKey: [...applicationKeys.all, "list", filters],
     queryFn: ({ signal }) => api.getApplications(filters, signal),
+    enabled,
   })
 export const useApplication = (id: string) =>
   useQuery({

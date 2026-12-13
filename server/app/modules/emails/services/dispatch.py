@@ -36,13 +36,14 @@ from app.modules.portfolio_records.repositories import coordinator_subject
 from app.modules.roles.models import Role, RolePermission, UserRole
 from app.modules.users.models import User, UserProfile, UserStatus
 from app.modules.users.repositories.users import undeleted_user_exists
-from app.modules.volunteers.models import VolunteerConsent
+from app.modules.volunteers.models import VolunteerApplication, VolunteerConsent
 
 ENTITIES = {
     "portfolio_record": PortfolioRecord,
     "organization_request": OrganizationRegistrationRequest,
     "coordinator_application": CoordinatorApplication,
     "volunteer_consent": VolunteerConsent,
+    "volunteer_application": VolunteerApplication,
     "organization_membership": OrganizationMembership,
 }
 NOTIFY_ACTIONS = {
@@ -95,6 +96,7 @@ async def reviewer_page(
         OrganizationRegistrationRequest
         | CoordinatorApplication
         | VolunteerConsent
+        | VolunteerApplication
         | OrganizationMembership
         | PortfolioRecord
         | None,
@@ -261,6 +263,10 @@ async def reviewer_page(
             )
         if owner:
             candidates = candidates & (User.id != owner)
+    elif entity_type == "volunteer_application":
+        candidates = User.id.in_(permission_users("volunteers.applications_review")) & (
+            User.id != owner
+        )
     elif entity_type == "organization_request":
         candidates = or_(
             User.id.in_(permission_users("organizations.requests.review")),
@@ -310,6 +316,14 @@ async def reviewer_page(
         roles[user.id].add(role)
     result = []
     for uid, user in users.items():
+        if entity_type == "volunteer_application":
+            from app.modules.permissions.repositories import get_user_permission_codes
+
+            if "volunteers.applications_review" in await get_user_permission_codes(
+                db, uid
+            ):
+                result.append(user)
+            continue
         if psea_version is not None:
             from app.modules.permissions.repositories import get_user_permission_codes
 

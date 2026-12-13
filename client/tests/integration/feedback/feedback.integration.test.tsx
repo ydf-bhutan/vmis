@@ -51,6 +51,7 @@ const form = {
   version: 1,
   published_at: "2026-11-03T10:00:00Z",
   questions,
+  has_submitted: false,
 }
 
 beforeEach(() => {
@@ -62,6 +63,54 @@ beforeEach(() => {
 })
 
 describe("overall feedback", () => {
+  it("requires review after submitting against a superseded form version", async () => {
+    let activeForm = form
+    const nextForm = {
+      ...form,
+      id: "44444444-4444-4444-8444-444444444444",
+      version: 2,
+      questions: [
+        {
+          ...questions[0],
+          id: "55555555-5555-4555-8555-555555555555",
+          prompt: "Rate the updated dashboard",
+        },
+      ],
+    }
+    server.use(
+      http.get(`${origin}/feedback/form`, () =>
+        HttpResponse.json({ data: activeForm })
+      ),
+      http.get(`${origin}/feedback/submissions/me`, () =>
+        HttpResponse.json({
+          data: [],
+          meta: { page: 1, page_size: 10, total_items: 0, total_pages: 0 },
+        })
+      ),
+      http.post(`${origin}/feedback/submissions`, () => {
+        activeForm = nextForm
+        return HttpResponse.json(
+          { detail: "The form changed" },
+          { status: 409 }
+        )
+      })
+    )
+    const user = userEvent.setup()
+    renderWithProviders(<UserFeedbackPage />)
+    const rating = await screen.findByRole("radio", { name: "4 out of 5" })
+    await user.click(rating.parentElement!)
+    await user.click(screen.getByRole("button", { name: "Submit feedback" }))
+    await user.click(
+      await screen.findByRole("button", { name: "Review current form" })
+    )
+    const updated = await screen.findByRole("radiogroup", {
+      name: "Rate the updated dashboard",
+    })
+    expect(
+      within(updated).getByRole("radio", { name: "4 out of 5" })
+    ).not.toBeChecked()
+  })
+
   it("allows a settings-only user to manage questions and submit feedback without response access", async () => {
     server.use(
       http.get(`${origin}/auth/me`, () =>
@@ -843,6 +892,7 @@ describe("overall feedback", () => {
     )
     expect(await screen.findByRole("option", { name: "Rating" })).toBeVisible()
     for (const name of [
+      "Face rating",
       "Linear scale",
       "Multiple choice",
       "Checkboxes",
@@ -851,31 +901,38 @@ describe("overall feedback", () => {
     ]) {
       expect(screen.getByRole("option", { name })).toBeVisible()
     }
-    await userEvent.click(screen.getByRole("option", { name: "Paragraph" }))
+    await userEvent.click(screen.getByRole("option", { name: "Face rating" }))
+    expect(
+      within(editor).getByRole("img", { name: /five faces/i })
+    ).toBeVisible()
     await userEvent.type(
       within(editor).getByLabelText("Question"),
-      "Any final comments?"
+      "How helpful was VMIS today?"
     )
     await userEvent.click(screen.getByRole("tab", { name: "Summary" }))
     await userEvent.click(screen.getByRole("tab", { name: "Manage questions" }))
     expect(within(editor).getByLabelText("Question")).toHaveValue(
-      "Any final comments?"
+      "How helpful was VMIS today?"
     )
     expect(published).toBe(1)
     await userEvent.click(
       within(editor).getByRole("button", { name: "Add question" })
     )
-    expect(screen.getByText(/Any final comments/)).toBeVisible()
+    expect(screen.getByText(/How helpful was VMIS today/)).toBeVisible()
     await waitFor(() => expect(published).toBe(2))
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Add question" })).toBeEnabled()
     )
     await userEvent.click(screen.getByRole("tab", { name: "Summary" }))
     await userEvent.click(screen.getByRole("tab", { name: "Manage questions" }))
-    expect(screen.getByText(/Any final comments/)).toBeVisible()
+    expect(screen.getByText(/How helpful was VMIS today/)).toBeVisible()
     await waitFor(() => expect(saved).toBeDefined())
     expect(saved).toMatchObject({ expected_version: 2 })
     expect(saved!.questions).toHaveLength(2)
+    expect(saved!.questions[1]).toMatchObject({
+      question_type: "RATING",
+      rating_style: "FACES",
+    })
     expect(
       screen.queryByRole("button", { name: "Save changes" })
     ).not.toBeInTheDocument()

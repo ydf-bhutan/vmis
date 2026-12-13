@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, type FormEvent } from "react"
+import { useRef, useState, type FormEvent } from "react"
 import Link from "next/link"
 import { postLoginPath } from "@/features/auth/lib/login-return"
 import { useRouter } from "next/navigation"
@@ -31,13 +31,16 @@ export function LoginForm() {
   const [challenge, setChallenge] = useState("")
   const [showPassword, setShowPassword] = useState(false)
   const [validationError, setValidationError] = useState("")
+  const submitting = useRef(false)
+  const [redirecting, setRedirecting] = useState(false)
+  const pending = login.isPending || redirecting
   const [verification, setVerification] = useState<VerificationSession | null>(
     null
   )
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!turnstile.ready || login.isPending) return
+    if (!turnstile.ready || submitting.current) return
 
     const formData = new FormData(event.currentTarget)
     const email = String(formData.get("email") ?? "").trim()
@@ -50,6 +53,8 @@ export function LoginForm() {
       return
     }
     setValidationError("")
+    submitting.current = true
+    let leaving = false
 
     try {
       const requested = new URLSearchParams(window.location.search).get(
@@ -73,8 +78,12 @@ export function LoginForm() {
         return
       }
       router.replace(postLoginPath())
+      setRedirecting(true)
+      leaving = true
     } catch {
       // The mutation renders the API error below the password field.
+    } finally {
+      if (!leaving) submitting.current = false
     }
   }
 
@@ -102,7 +111,7 @@ export function LoginForm() {
       <form
         onSubmit={handleSubmit}
         noValidate
-        aria-busy={login.isPending}
+        aria-busy={pending}
         className="flex flex-col gap-5"
       >
         <div className="flex flex-col gap-2">
@@ -118,7 +127,7 @@ export function LoginForm() {
             type="email"
             autoComplete="email"
             placeholder="m@example.com"
-            disabled={login.isPending}
+            disabled={pending}
             className="bg-card"
           />
         </div>
@@ -144,7 +153,7 @@ export function LoginForm() {
               name="password"
               type={showPassword ? "text" : "password"}
               autoComplete="current-password"
-              disabled={login.isPending}
+              disabled={pending}
               className="bg-card pr-9"
             />
             <Button
@@ -155,7 +164,7 @@ export function LoginForm() {
               aria-pressed={showPassword}
               aria-controls="password"
               title={showPassword ? "Hide password" : "Show password"}
-              disabled={login.isPending}
+              disabled={pending}
               onClick={() => setShowPassword((visible) => !visible)}
               className="absolute inset-y-0 right-0 z-10 flex items-center justify-center text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50"
             >
@@ -185,11 +194,11 @@ export function LoginForm() {
         {turnstile.widget}
         <Button
           type="submit"
-          loading={login.isPending}
-          disabled={login.isPending || !turnstile.ready}
+          loading={pending}
+          disabled={pending || !turnstile.ready}
           className="w-full"
         >
-          {login.isPending ? "Signing in..." : "Login"}
+          {pending ? "Signing in..." : "Login"}
         </Button>
       </form>
 

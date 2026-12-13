@@ -23,6 +23,7 @@ LABELS = {
     "organization_request": "organization request",
     "coordinator_application": "coordinator application",
     "volunteer_consent": "consent submission",
+    "volunteer_application": "volunteer application",
     "organization_membership": "organization affiliation",
 }
 PATHS = {
@@ -30,6 +31,7 @@ PATHS = {
     "organization_request": "/dashboard/organization-requests",
     "coordinator_application": "/dashboard/coordinator-applications",
     "volunteer_consent": "/dashboard/volunteer-consents",
+    "volunteer_application": "/dashboard/volunteer-applications",
     "organization_membership": "/dashboard/organization-memberships",
 }
 
@@ -133,8 +135,8 @@ async def dispatch_event(
                 title=title,
                 body=body,
                 action_path=(
-                    f"/dashboard/organization-memberships/{event.payload['entity_id']}"
-                    if domain == "organization_membership"
+                    f"{PATHS[domain]}/{event.payload['entity_id']}"
+                    if domain in {"organization_membership", "volunteer_application"}
                     else f"/dashboard/coordinator-applications/{event.payload['entity_id']}"
                     if event.payload.get("psea_version") is not None
                     else PATHS[domain]

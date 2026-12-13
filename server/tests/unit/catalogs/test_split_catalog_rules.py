@@ -1,6 +1,7 @@
 """Rules owned by the separately mounted catalog packages."""
 
 import uuid
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, Mock
 
 import pytest
@@ -19,7 +20,7 @@ from app.modules.qualifications.schemas.qualification import (
 )
 from app.modules.skills.models.skill import Skill
 from app.modules.skills.schemas.named_catalog import SkillCreate
-from app.shared import PaginationParams, named_catalog_service
+from app.shared import PaginationMeta, PaginationParams, named_catalog_service
 
 
 @pytest.mark.parametrize(
@@ -93,12 +94,30 @@ async def test_named_catalog_deletion_refuses_record_in_use(monkeypatch):
 async def test_public_qualifications_only_request_active_records(monkeypatch):
     db = AsyncMock()
     pagination = PaginationParams(page=2, page_size=10)
-    listing = AsyncMock(return_value=(["row"], "metadata"))
+    now = datetime.now(UTC)
+    row = {
+        "id": uuid.uuid4(),
+        "created_at": now,
+        "updated_at": now,
+        "name": "Training",
+        "description": None,
+        "is_active": True,
+    }
+    meta = PaginationMeta(
+        page=2,
+        page_size=10,
+        total_items=11,
+        total_pages=2,
+        has_next=False,
+        has_previous=True,
+    )
+    listing = AsyncMock(return_value=([row], meta))
     monkeypatch.setattr(public_catalogs, "list_qualifications", listing)
 
     result = await public_catalogs.qualifications(
-        search=None, pagination=pagination, db=db
+        cache=None, search=None, pagination=pagination, db=db
     )
 
-    assert result == {"data": ["row"], "meta": "metadata"}
+    assert result.data[0].model_dump() == row
+    assert result.meta == meta
     listing.assert_awaited_once_with(db, pagination, search=None, active=True)

@@ -1,5 +1,7 @@
 "use client"
 
+import { ListToolbar } from "@/components/list-toolbar"
+import { SearchField } from "@/components/search-field"
 import { useRef, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import {
@@ -16,7 +18,6 @@ import {
   ChevronLeft,
   ChevronRight,
   EllipsisVertical,
-  Search,
   Trash2,
 } from "lucide-react"
 import { toast } from "sonner"
@@ -647,16 +648,12 @@ export function EventFeedbackTab({
                       ))}
                     </div>
                     <div className="max-w-sm">
-                      <Input
+                      <SearchField
+                        label="Search questions"
                         type="search"
-                        aria-label="Search questions"
-                        placeholder="Search questions"
                         maxLength={255}
-                        className="bg-card"
                         value={questionSearch}
-                        onChange={(event) =>
-                          setQuestionSearch(event.target.value)
-                        }
+                        onChange={(next) => setQuestionSearch(next)}
                       />
                     </div>
                     {summary &&
@@ -768,16 +765,12 @@ export function EventFeedbackTab({
                   {isWrittenQuestion ? (
                     <div className="space-y-5">
                       <div className="grid max-w-xl gap-3 sm:grid-cols-[minmax(0,1fr)_11rem]">
-                        <Input
+                        <SearchField
+                          label="Search written answers"
                           type="search"
-                          className="bg-card"
-                          aria-label="Search written answers"
-                          placeholder="Search written answers"
                           maxLength={255}
                           value={answerSearch}
-                          onChange={(event) =>
-                            setAnswerSearch(event.target.value)
-                          }
+                          onChange={(next) => setAnswerSearch(next)}
                         />
                         <Select
                           value={answerSort}
@@ -886,27 +879,19 @@ export function EventFeedbackTab({
             </TabsContent>
             <TabsContent value="individual" className="mt-6 min-w-0 space-y-6">
               <div className="space-y-3">
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(12rem,20rem)_10rem_11rem_auto] lg:items-center lg:justify-start">
-                  <div className="relative min-w-0">
-                    <Search
-                      className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-                      aria-hidden="true"
-                    />
-                    <Input
-                      aria-label="Search volunteers or comments"
-                      maxLength={255}
-                      className="bg-card pl-9"
-                      placeholder="Search volunteer or comment"
-                      value={feedbackFilters.search}
-                      onChange={(event) => {
-                        setFeedbackPage(1)
-                        setFeedbackFilters((current) => ({
-                          ...current,
-                          search: event.target.value,
-                        }))
-                      }}
-                    />
-                  </div>
+                <ListToolbar>
+                  <SearchField
+                    label="Search volunteers or comments"
+                    maxLength={255}
+                    value={feedbackFilters.search}
+                    onChange={(next) => {
+                      setFeedbackPage(1)
+                      setFeedbackFilters((current) => ({
+                        ...current,
+                        search: next,
+                      }))
+                    }}
+                  />
                   <Select
                     value={feedbackFilters.rating}
                     disabled={!primaryRatingQuestion}
@@ -979,7 +964,7 @@ export function EventFeedbackTab({
                     />
                     Has comment
                   </label>
-                </div>
+                </ListToolbar>
                 {primaryRatingQuestion && (
                   <p className="text-xs text-muted-foreground">
                     Rating filter and sort use “{primaryRatingQuestion.prompt}”.

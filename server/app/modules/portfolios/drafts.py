@@ -1,5 +1,4 @@
 import uuid
-from dataclasses import replace
 from datetime import date
 
 from fastapi import HTTPException
@@ -52,7 +51,9 @@ from app.modules.volunteers.services.profiles import (
     apply_personal_update,
     apply_programme_update,
 )
-from app.modules.volunteers.services.registration import ensure_volunteer_access
+from app.modules.volunteers.services.registration import (
+    apply_submission as apply_volunteer_application,
+)
 from app.shared.dates import business_today
 from app.shared.draft_limits import validate_draft_size
 
@@ -235,7 +236,7 @@ async def save(
                 raise HTTPException(404, "Consent not found")
         if data.consent_file_id:
             if not data.join_volunteer:
-                actor.require_volunteer_enrollment()
+                await consents.require_consent_submission_access(db, actor)
             if data.data.consent is None:
                 raise HTTPException(
                     422, "Include guardian details with the consent document"
@@ -294,7 +295,11 @@ async def finish(
                 and view.profile.gender
                 and view.profile.phone
                 and view.organization_setup.complete
-                and (not join_volunteer or view.eligibility.volunteer_role)
+                and (
+                    not join_volunteer
+                    or view.eligibility.volunteer_role
+                    or view.eligibility.application_status == "PENDING"
+                )
             ):
                 return view
             raise HTTPException(409, "Save your profile draft before finishing")
@@ -394,9 +399,7 @@ async def finish(
                     raise HTTPException(
                         422, "Selected organization country is unavailable"
                     )
-                if country.is_bhutan and (
-                    location is None or not location.dzongkhag
-                ):
+                if country.is_bhutan and (location is None or not location.dzongkhag):
                     raise HTTPException(422, "Select the new organization's Dzongkhag")
                 proposal = OrganizationRequestCreate.model_validate(
                     {
@@ -458,8 +461,7 @@ async def finish(
                     raise HTTPException(
                         422, "Provide guardian consent before joining as a volunteer"
                     )
-                await ensure_volunteer_access(db, actor, actor.user_id)
-                actor = replace(actor, volunteer_enrolled=True)
+                await apply_volunteer_application(db, actor, user, settings)
             await apply_draft_consent(
                 db,
                 actor,
@@ -469,6 +471,7 @@ async def finish(
                 files,
                 validated.date_of_birth,
                 consent_organization_id,
+                applying=join_volunteer,
             )
         except ValidationError as error:
             raise HTTPException(
@@ -500,6 +503,8 @@ async def apply_draft_consent(
     files: FileService,
     birth_date: date,
     organization_id: uuid.UUID | None,
+    *,
+    applying: bool = False,
 ) -> None:
     """Share the profile transaction; never commit affiliation before consent validation."""
     guardian = data.consent
@@ -514,10 +519,10 @@ async def apply_draft_consent(
         or guardian.guardianEmail
         or guardian.currentConsentId
     )
-    if not actor.volunteer_enrolled:
-        if provided:
-            raise HTTPException(403, "Guardian consent requires Volunteer access")
-        return
+    if not actor.volunteer_enrolled and not applying:
+        if not provided:
+            return
+        await consents.require_consent_submission_access(db, actor)
     current = await volunteer_repo.current_consent(db, actor.user_id)
     if (current.id if current else None) != guardian.currentConsentId or (
         current.updated_at if current else None

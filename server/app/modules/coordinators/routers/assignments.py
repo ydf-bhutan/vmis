@@ -33,6 +33,7 @@ from app.modules.onboarding.services.common import (
 from app.modules.onboarding.services.review_policy import (
     get_programme_settings as get_settings,
 )
+from app.modules.service_hours.directory import directory_hours
 from app.modules.users.models import User, UserProfile, UserStatus
 from app.modules.users.services.avatars import avatar_download
 from app.shared import (
@@ -116,6 +117,11 @@ async def list_coordinators(
     rows, meta = await paginate_statement(
         db, stmt.order_by(User.username, User.id), pagination
     )
+    hours = (
+        await directory_hours(db, [user.id for user in rows])
+        if "hours.read" in actor.permissions
+        else {}
+    )
     profiles = {
         p.user_id: p
         for p in await db.scalars(
@@ -128,6 +134,12 @@ async def list_coordinators(
                 update={
                     "full_name": coordinator_name(profiles.get(u.id)),
                     "account_status": u.status.value,
+                    "verified_volunteer_hours": hours[u.id][0]
+                    if u.id in hours
+                    else None,
+                    "verified_coordinator_hours": hours[u.id][1]
+                    if u.id in hours
+                    else None,
                     "avatar_file_id": profiles[u.id].profile_image_file_id
                     if u.id in profiles
                     else None,
@@ -155,7 +167,28 @@ async def list_scoped_cluster_coordinators(
     rows, meta = await scoped_cluster_coordinators(
         db, pagination, viewer_id=actor.user_id, search=search
     )
-    return {"data": rows, "meta": meta}
+    hours = (
+        await directory_hours(db, [row["user_id"] for row in rows])
+        if "hours.read" in actor.permissions
+        else {}
+    )
+    return {
+        "data": [
+            ScopedClusterCoordinator.model_validate(
+                {
+                    **{key: value for key, value in row.items() if key != "user_id"},
+                    "verified_volunteer_hours": hours[row["user_id"]][0]
+                    if row["user_id"] in hours
+                    else None,
+                    "verified_coordinator_hours": hours[row["user_id"]][1]
+                    if row["user_id"] in hours
+                    else None,
+                }
+            )
+            for row in rows
+        ],
+        "meta": meta,
+    }
 
 
 @router.get(

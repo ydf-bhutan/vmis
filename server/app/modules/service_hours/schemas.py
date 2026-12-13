@@ -68,6 +68,8 @@ class RecognitionBadgeRead(BaseModel):
     awarded_at: AwareDatetime
     artwork_url: str | None
     celebration_pending: bool
+    certificate_status: Literal["ISSUING", "ISSUED"] | None = None
+    certificate_badge_name: str | None = None
 
 
 class BadgeCelebrationAcknowledgedRead(BaseModel):

@@ -63,7 +63,7 @@ async def assignable_roles(
 ) -> ApiResponse[list[AssignableRoleRead]]:
     statement = select(Role).where(
         Role.is_active.is_(True),
-        Role.code.not_in({"CLUSTER_COORDINATOR", "DZONGKHAG_COORDINATOR"}),
+        Role.code.not_in({"CLUSTER_COORDINATOR", "DZONGKHAG_COORDINATOR", "VOLUNTEER"}),
     )
     if await area_ids(session, actor) is not None:
         statement = statement.where(Role.code == "USER")

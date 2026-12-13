@@ -178,7 +178,10 @@ class EventDraftInput(BaseModel):
     gnh_pillar_ids: list[uuid.UUID] = Field(default_factory=list, max_length=30)
     attachment_file_ids: list[uuid.UUID] = Field(default_factory=list, max_length=10)
     banner_file_id: uuid.UUID | None = None
-    certificate_release_enabled: bool = True
+    # Accept and discard this field from older clients and stored draft proposals.
+    certificate_release_enabled: bool | None = Field(
+        default=None, exclude=True, deprecated=True
+    )
     timezone_name: str = "Asia/Thimphu"
     feedback_questions: list[EventFeedbackQuestion] = Field(
         default_factory=list,
@@ -508,7 +511,6 @@ class EventRead(BaseModel):
     gnh_pillars: list[EventCatalogItem]
     attachments: list[EventFileRead]
     banner_image: EventFileRead | None
-    certificate_release_enabled: bool
     timezone_name: str
     feedback_questions: list[EventFeedbackQuestion] = Field(default_factory=list)
     feedback_questions_locked: bool = False
@@ -1005,11 +1007,12 @@ class EventCertificateRead(BaseModel):
     volunteer_name: str
     volunteer_cid: str | None = None
     volunteer_hours: Decimal = Decimal(0)
-    event_id: uuid.UUID
-    event_title: str
-    event_type_name: str
-    event_start_at: datetime | None
-    event_end_at: datetime | None
+    event_id: uuid.UUID | None = None
+    event_title: str = ""
+    event_type_name: str = ""
+    event_start_at: datetime | None = None
+    event_end_at: datetime | None = None
+    badge_name: str | None = None
     timezone_name: str
     issued_at: datetime
     template_name: str = "VMIS participation"
@@ -1040,7 +1043,8 @@ class PublicCertificateVerificationRead(BaseModel):
     certificate_id: uuid.UUID
     certificate_number: str
     volunteer_name: str
-    event_title: str
+    event_title: str | None = None
+    badge_name: str | None = None
     volunteer_hours: Decimal
     issued_at: datetime
     status: Literal["VALID", "REVOKED", "INVALID"]

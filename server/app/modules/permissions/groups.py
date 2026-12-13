@@ -24,6 +24,7 @@ GROUPS = {
         "organizations.members_scoped": "Review memberships in assigned Organizations / Institutions|organizations.memberships.read_scoped organizations.memberships.review",
         "volunteers.view_all": "View all volunteer profiles|volunteers.read_all",
         "volunteers.view_scoped": "View assigned volunteer profiles|volunteers.read_scoped",
+        "volunteers.applications_review": "Review volunteer applications|volunteers.applications_review",
         "consent.review_all": "Review guardian consent system-wide|volunteers.consents.read_all volunteers.consents.admin_override",
         "consent.review_scoped": "Review guardian consent in assigned areas|volunteers.consents.read_scoped volunteers.consents.verify volunteers.consents.request_revision volunteers.consents.reject",
         "coordinators.review": "Review coordinator applications|coordinators.applications.read_all coordinators.applications.approve coordinators.applications.reject coordinators.applications.request_revision",
@@ -50,6 +51,7 @@ GROUPS = {
         "reports.admin_inbox": "View submitted programme reports|reports.receive_all",
         "reports.routing": "Manage programme report routing|reports.configure_routing",
         "certificates.view": "View certificate templates|certificate_templates.read",
+        "certificates.review_events": "Review event certificate requests|certificates.review_events",
         "certificates.manage": "Manage certificate templates|certificate_templates.create certificate_templates.activate certificate_templates.delete",
     },
     "Settings & Catalogs": {

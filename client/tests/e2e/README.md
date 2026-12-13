@@ -45,8 +45,8 @@ For a cross-browser run, install Chromium, Firefox and WebKit with `pnpm exec pl
 | Profile and evidence | A contact change survives reload. Staff approval projects a submitted skill onto the volunteer profile |
 | Organizations / Institutions | Membership approval, audit export, owner departure and history, denial of another account's leave request |
 | Onboarding review | Guardian consent clears the minor's eligibility blocker. Coordinator approval grants a role and assignment together |
-| Events and recognition | A draft becomes visible after publication. Eligible volunteers can join and withdraw. Roster access is restricted. Staff attendance creates verified hours and allows signed certificate issuance and public verification |
-| Feedback | A volunteer submits a rating and written feedback. Staff can export the response, and another account cannot open the private submission |
+| Events and recognition | A draft becomes visible after publication. Eligible volunteers can join and withdraw. Roster access is restricted. Verified attendance can earn a badge certificate. A scoped coordinator requests event certificates and an administrator approves issuance. The volunteer downloads both PDFs and publicly verifies the event certificate |
+| Feedback | A dashboard rating carries into the full form, survives a failed submission, and reaches staff views and exports. A second journey covers one invitation across tabs, account-scoped snoozing, and direct rating submission |
 | Administrative workflows | Staff create a catalog skill and a custom permission role. Staff can download the event report CSV |
 | Communications | Private inbox and persistent read state, an announcement becomes available to its audience, and a moderated testimonial exposes only its public fields |
 | Resource Library | Staff publish a public resource. A guest can open the public route and cannot access the management endpoint |

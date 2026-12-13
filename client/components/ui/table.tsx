@@ -1,11 +1,24 @@
 import * as React from "react"
 import { cn } from "cn"
 
+function TableFrame({ className, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="table-frame"
+      className={cn(
+        "min-w-0 overflow-clip rounded-lg border border-border bg-card",
+        className
+      )}
+      {...props}
+    />
+  )
+}
+
 function Table({ className, ...props }: React.ComponentProps<"table">) {
   return (
     <div
       data-slot="table-container"
-      className="relative w-full overflow-x-auto"
+      className="relative w-full max-w-full min-w-0 overflow-x-auto overscroll-x-contain focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
     >
       <table
         data-slot="table"
@@ -69,4 +82,12 @@ function TableCell({ className, ...props }: React.ComponentProps<"td">) {
     />
   )
 }
-export { Table, TableHeader, TableBody, TableRow, TableHead, TableCell }
+export {
+  Table,
+  TableFrame,
+  TableHeader,
+  TableBody,
+  TableRow,
+  TableHead,
+  TableCell,
+}

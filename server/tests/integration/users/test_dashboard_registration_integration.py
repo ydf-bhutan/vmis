@@ -14,7 +14,8 @@ from app.modules.locations.models import Location
 from app.modules.onboarding.services.common import now
 from app.modules.organizations.models import OrganizationMembership
 from app.modules.permissions.models import Permission
-from app.modules.roles.models import Role, RolePermission, UserRole
+from app.modules.roles.models import Role, RolePermission
+from app.modules.roles.repositories.roles import assign_account_role
 from app.modules.users.models import UserProfile
 from tests.support import onboarding as flows
 
@@ -51,7 +52,7 @@ async def management_headers(w):
 
 
 async def invitation(w, **overrides):
-    role = await w["db"].scalar(select(Role).where(Role.code == "VOLUNTEER"))
+    role = await w["db"].scalar(select(Role).where(Role.code == "USER"))
     return dict(
         email="invited-integration@example.com",
         first_name="Invited",
@@ -162,7 +163,7 @@ async def test_dzongkhag_dashboard_requires_live_scope_and_cannot_assign_admin(
     role = await w["db"].scalar(
         select(Role).where(Role.code == "DZONGKHAG_COORDINATOR")
     )
-    w["db"].add(UserRole(user_id=user_id, role_id=role.id))
+    await assign_account_role(w["db"], user_id, role)
     await w["db"].flush()
     headers = w["headers"]["applicant"]
     response = await w["client"].get("/api/v1/users", headers=headers)

@@ -1,10 +1,11 @@
 ﻿"use client"
 
+import { SearchField } from "@/components/search-field"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useDeferredValue, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { FileText, Plus, RotateCcw, Search } from "lucide-react"
+import { FileText, Plus, RotateCcw } from "lucide-react"
 import { toast } from "sonner"
 import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
@@ -31,6 +32,7 @@ import { StatusBadge } from "@/components/ui/status-badge"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   Table,
+  TableFrame,
   TableBody,
   TableCell,
   TableHead,
@@ -298,23 +300,15 @@ function Documents({
           </>
         }
       >
-        <div className="relative w-full sm:w-64">
-          <Search
-            aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-          />
-          <Input
-            className="pl-9"
-            aria-label="Search reports"
-            placeholder="Search report titles"
-            value={search}
-            maxLength={200}
-            onChange={(event) => {
-              setSearch(event.target.value)
-              setPage(1)
-            }}
-          />
-        </div>
+        <SearchField
+          label="Search reports"
+          value={search}
+          maxLength={200}
+          onChange={(next) => {
+            setSearch(next)
+            setPage(1)
+          }}
+        />
         <Select
           value={kind || "all"}
           onValueChange={(value) => {
@@ -365,10 +359,7 @@ function Documents({
           createAction={view === "mine" ? submitAction : undefined}
         />
       ) : (
-        <div
-          className="overflow-hidden rounded-xl border bg-card"
-          aria-busy={reports.isFetching}
-        >
+        <TableFrame aria-busy={reports.isFetching}>
           <Table aria-label={views.find((item) => item.value === view)?.label}>
             <TableHeader className="bg-muted/50">
               <TableRow>
@@ -490,7 +481,7 @@ function Documents({
             totalItems={reports.data.meta.total_items}
             onPageChange={setPage}
           />
-        </div>
+        </TableFrame>
       )}
       {preview && (
         <Dialog
@@ -696,7 +687,7 @@ function SubmissionForm({
                 <p className="text-sm text-muted-foreground">
                   Use a reporting period that covers every selected report.
                 </p>
-                <div className="overflow-hidden rounded-xl border bg-card">
+                <TableFrame>
                   <Table>
                     <TableHeader className="bg-muted/50">
                       <TableRow>
@@ -720,7 +711,7 @@ function SubmissionForm({
                       ))}
                     </TableBody>
                   </Table>
-                </div>
+                </TableFrame>
               </section>
             )}
             <div className="border-t pt-4">

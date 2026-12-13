@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime
+from decimal import Decimal
 from typing import Annotated, Literal, Self
 
 from pydantic import ConfigDict, Field, StringConstraints, model_validator
@@ -126,6 +127,8 @@ class CoordinatorSummary(Input):
     account_status: str | None = None
     full_name: str | None = None
     avatar_file_id: uuid.UUID | None = None
+    verified_volunteer_hours: Decimal | None = None
+    verified_coordinator_hours: Decimal | None = None
     model_config = ConfigDict(from_attributes=True)
     id: uuid.UUID
     email: str
@@ -144,3 +147,5 @@ class ScopedClusterCoordinator(Input):
     full_name: str
     organization_name: str
     started_at: datetime
+    verified_volunteer_hours: Decimal | None = None
+    verified_coordinator_hours: Decimal | None = None

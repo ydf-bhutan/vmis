@@ -265,6 +265,7 @@ export function CoordinatorContributions({
   canManageCoordinators = false,
   creatorHours,
   creatorCredited = false,
+  hideWhenEmpty = false,
 }: {
   eventId?: string
   canAssign?: boolean
@@ -272,6 +273,7 @@ export function CoordinatorContributions({
   canManageCoordinators?: boolean
   creatorHours?: number | string | null
   creatorCredited?: boolean
+  hideWhenEmpty?: boolean
 }) {
   const emailId = useId()
   const user = useCurrentUser()
@@ -313,12 +315,18 @@ export function CoordinatorContributions({
     },
   })
 
+  if (hideWhenEmpty && query.isSuccess && query.data.items.length === 0) {
+    return null
+  }
+
   return (
     <Card>
       <CardHeader>
-        <CardTitle>
-          {eventId ? "Event coordinators" : "Coordinator contributions"}
-        </CardTitle>
+        {eventId ? (
+          <CardTitle>Event coordinators</CardTitle>
+        ) : (
+          <h2 className="text-base font-semibold">Coordinator contributions</h2>
+        )}
       </CardHeader>
       <CardContent className="space-y-4">
         {eventId && creatorHours != null && (
@@ -436,10 +444,14 @@ export function CoordinatorContributions({
         {query.data?.items.map((item) => (
           <article
             key={`${item.event_id}-${item.user_id}`}
-            className="space-y-3 rounded-lg border p-4"
+            className={
+              eventId
+                ? "space-y-3 rounded-lg border p-4"
+                : "space-y-3 border-t pt-4 first:border-t-0 first:pt-0"
+            }
           >
             <header className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-medium break-words">
+              <h3 className="min-w-0 font-medium wrap-anywhere">
                 {eventId ? item.email : item.event_title}
               </h3>
               <div className="flex items-center gap-2">

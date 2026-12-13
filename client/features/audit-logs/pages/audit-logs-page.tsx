@@ -1,22 +1,18 @@
 "use client"
 
+import { SearchField } from "@/components/search-field"
 import { useDeferredValue, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import Link from "next/link"
 import { toast } from "sonner"
-import {
-  Download,
-  FileClock,
-  EllipsisVertical,
-  RefreshCw,
-  Search,
-} from "lucide-react"
+import { Download, FileClock, EllipsisVertical, RefreshCw } from "lucide-react"
 
 import { ListEmptyState } from "@/components/empty-state"
 import { ListToolbar } from "@/components/list-toolbar"
 import { PageTitle } from "@/components/page-title"
 import {
   Table,
+  TableFrame,
   TableHeader,
   TableBody,
   TableRow,
@@ -25,7 +21,6 @@ import {
 } from "@/components/ui/table"
 import { Button } from "@/components/ui/button"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
-import { Input } from "@/components/ui/input"
 import {
   Select,
   SelectContent,
@@ -94,42 +89,35 @@ export function AuditLogsPage() {
               </>
             }
           >
-            <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto">
-              <div className="relative w-full sm:w-[320px]">
-                <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  value={search}
-                  onChange={(event) => {
-                    setSearch(event.target.value)
-                    setPage(1)
-                  }}
-                  maxLength={255}
-                  placeholder="Search user, email, reason or record ID"
-                  aria-label="Search audit logs"
-                  className="bg-card pl-9"
-                />
-              </div>
-              <Select
-                value={action}
-                onValueChange={(value) => {
-                  setAction(value ?? "ALL")
-                  setPage(1)
-                }}
+            <SearchField
+              label="Search audit logs"
+              value={search}
+              onChange={(next) => {
+                setSearch(next)
+                setPage(1)
+              }}
+              maxLength={255}
+            />
+            <Select
+              value={action}
+              onValueChange={(value) => {
+                setAction(value ?? "ALL")
+                setPage(1)
+              }}
+            >
+              <SelectTrigger
+                aria-label="Filter audit action"
+                className="w-44 max-w-full"
               >
-                <SelectTrigger
-                  aria-label="Filter audit action"
-                  className="w-full sm:w-44"
-                >
-                  <SelectValue>
-                    {action === "DELETED" ? "User deletions" : "All actions"}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="ALL">All actions</SelectItem>
-                  <SelectItem value="DELETED">User deletions</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+                <SelectValue>
+                  {action === "DELETED" ? "User deletions" : "All actions"}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">All actions</SelectItem>
+                <SelectItem value="DELETED">User deletions</SelectItem>
+              </SelectContent>
+            </Select>
           </ListToolbar>
           {query.isError ? (
             <p role="alert" className="mb-4 text-sm text-destructive">
@@ -155,84 +143,78 @@ export function AuditLogsPage() {
               }}
             />
           ) : (
-            <div
-              className="overflow-hidden rounded-lg border border-border bg-card"
-              aria-busy={query.isFetching}
-            >
-              <div className="overflow-x-auto">
-                <Table className="w-full min-w-[1000px] text-sm">
-                  <TableHeader className="bg-muted/60">
-                    <TableRow>
-                      {[
-                        "Administrator / Actor",
-                        "Timestamp",
-                        "Action",
-                        "Affected record",
-                        "Reason / Details",
-                        "View",
-                      ].map((label) => (
-                        <TableHead key={label} className="px-3 py-2">
-                          {label}
-                        </TableHead>
-                      ))}
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {logs.map((log) => (
-                      <TableRow key={log.id}>
-                        <TableCell className="px-3 py-3">
-                          <div className="font-medium">{log.actor.name}</div>
-                          <div className="text-xs text-muted-foreground">
-                            {log.actor.email}
-                          </div>
-                        </TableCell>
-                        <TableCell className="px-3 py-3 whitespace-nowrap">
-                          <time dateTime={log.timestamp}>
-                            {new Date(log.timestamp).toLocaleString()}
-                          </time>
-                        </TableCell>
-                        <TableCell className="px-3 py-3">
-                          {log.action}
-                        </TableCell>
-                        <TableCell className="max-w-64 px-3 py-3">
-                          <div className="font-medium">{log.target.name}</div>
-                          <div className="text-xs text-muted-foreground">
-                            {log.target.email}
-                          </div>
-                          <div className="text-xs break-all text-muted-foreground">
-                            {log.target.id}
-                          </div>
-                        </TableCell>
-                        <TableCell className="max-w-80 px-3 py-3">
-                          <p className="line-clamp-2 break-words">
-                            {log.description}
-                          </p>
-                        </TableCell>
-                        <TableCell className="px-3 py-3">
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label={`View audit details for ${log.target.name}: ${log.action}`}
-                            nativeButton={false}
-                            render={
-                              <Link href={`/dashboard/audit-logs/${log.id}`} />
-                            }
-                          >
-                            <EllipsisVertical className="size-4" />
-                          </Button>
-                        </TableCell>
-                      </TableRow>
+            <TableFrame aria-busy={query.isFetching}>
+              <Table className="w-full min-w-[1000px] text-sm">
+                <TableHeader className="bg-muted/60">
+                  <TableRow>
+                    {[
+                      "Administrator / Actor",
+                      "Timestamp",
+                      "Action",
+                      "Affected record",
+                      "Reason / Details",
+                      "View",
+                    ].map((label) => (
+                      <TableHead key={label} className="px-3 py-2">
+                        {label}
+                      </TableHead>
                     ))}
-                  </TableBody>
-                </Table>
-              </div>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {logs.map((log) => (
+                    <TableRow key={log.id}>
+                      <TableCell className="px-3 py-3">
+                        <div className="font-medium">{log.actor.name}</div>
+                        <div className="text-xs text-muted-foreground">
+                          {log.actor.email}
+                        </div>
+                      </TableCell>
+                      <TableCell className="px-3 py-3 whitespace-nowrap">
+                        <time dateTime={log.timestamp}>
+                          {new Date(log.timestamp).toLocaleString()}
+                        </time>
+                      </TableCell>
+                      <TableCell className="px-3 py-3">{log.action}</TableCell>
+                      <TableCell className="max-w-64 px-3 py-3">
+                        <div className="font-medium">{log.target.name}</div>
+                        <div className="text-xs text-muted-foreground">
+                          {log.target.email}
+                        </div>
+                        <div className="text-xs break-all text-muted-foreground">
+                          {log.target.id}
+                        </div>
+                      </TableCell>
+                      <TableCell className="max-w-80 px-3 py-3">
+                        <p className="line-clamp-2 break-words">
+                          {log.description}
+                        </p>
+                      </TableCell>
+                      <TableCell className="px-3 py-3">
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={`View audit details for ${log.target.name}: ${log.action}`}
+                          nativeButton={false}
+                          render={
+                            <Link href={`/dashboard/audit-logs/${log.id}`} />
+                          }
+                        >
+                          <EllipsisVertical className="size-4" />
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+
               <DataTablePagination
                 page={page}
                 pageSize={20}
                 totalItems={query.data?.meta.total_items ?? 0}
                 onPageChange={setPage}
               />
-            </div>
+            </TableFrame>
           )}
           <p className="mt-3 text-xs text-muted-foreground">
             Recorded actions are read-only. Deleted accounts remain identifiable

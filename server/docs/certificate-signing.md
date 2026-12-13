@@ -1,6 +1,6 @@
 # Certificate signing key setup
 
-This guide configures the key VMIS uses to sign immutable event-certificate issuance records. The private key must stay private. Do not commit it, upload it to the repository, or share its contents in chat. For production, use the deployment's secret manager instead of a local `.env` file.
+This guide configures the key VMIS uses to sign immutable event and badge certificate records. The private key must stay private. Do not commit it, upload it to the repository, or share its contents in chat. For production, use the deployment's secret manager instead of a local `.env` file.
 
 This key signs certificate data; it does not apply an X.509/PAdES signature to the rendered PDF.
 
@@ -40,7 +40,7 @@ Run these steps in PowerShell from the repository's `server/` directory. VMIS al
 
 If you already generated a key elsewhere, use that file path in the next step instead. Keep it outside the repository.
 
-## Configure the API
+## Configure the API and issuance worker
 
 1. Edit `server/.env`, not `server/.env.example`. Add or update these settings:
 
@@ -70,14 +70,14 @@ If it reports that the key is ready, restart the API so it reloads `.env`:
 uv run uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-Then issue certificates from the event management page. Issuance also requires the event to be completed, certificate release to be enabled, an authorized event manager, and eligible attendees with confirmed attendance and verified service hours.
+Start the notification reconciliation worker and scheduler. The worker generates certificates after an administrator approves an event request or a volunteer earns a certificate-enabled badge. If event generation needs attention, restore the signing or PDF runtime configuration and select **Retry issuance** on that approved request. Badge certificate generation retries automatically.
 
 ## Troubleshooting
 
 - **`python-dotenv could not parse statement starting at line N`:** Inspect that line locally. The PEM may have been pasted across several physical lines or a quote may be missing. Make the PEM setting one physical line with literal `\n` separators, and remove any leftover PEM continuation lines. Do not send the line or key contents to anyone.
 - **`Signing key is missing or invalid`:** Confirm the setting name is exact, `.env` is saved in `server/`, the PEM includes both boundary lines, and the passphrase matches.
 - **`The certificate signing key is invalid`:** The passphrase may be wrong, or the PEM may be damaged. Correct the local `.env` value; never paste the key into an issue or chat.
-- **Issuance still returns 503:** Restart the API after changing `.env`, then rerun the readiness command.
+- **Issuance still needs attention:** Restart the worker after changing its configuration, then rerun the readiness command in the worker environment.
 
 ## References
 

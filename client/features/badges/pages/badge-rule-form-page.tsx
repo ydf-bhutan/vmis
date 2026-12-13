@@ -19,6 +19,7 @@ import { FieldError } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { Choice } from "@/features/locations/components/management-controls"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
@@ -133,6 +134,9 @@ function Form({
   const [method, setMethod] = useState<AwardMethod>(
     record?.award_method ?? "AUTOMATIC"
   )
+  const [awardCertificate, setAwardCertificate] = useState(
+    record?.award_certificate_when_earned ?? false
+  )
   const [effective, setEffective] = useState(() =>
     bhutanDateInput(record?.effective_at ?? new Date().toISOString())
   )
@@ -167,6 +171,7 @@ function Form({
         eligible_user_type: values.eligible_user_type,
         measurement_type: values.measurement_type,
         award_method: values.award_method,
+        award_certificate_when_earned: awardCertificate,
         threshold_value:
           values.measurement_type === "VERIFIED_ACHIEVEMENT"
             ? null
@@ -383,6 +388,26 @@ function Form({
               required
             />
             {error("award_method")}
+            <div className="mt-4 flex items-start gap-3">
+              <Switch
+                id="badge-award-certificate"
+                checked={awardCertificate}
+                onCheckedChange={setAwardCertificate}
+                disabled={mutation.isPending}
+                aria-describedby="badge-award-certificate-help"
+              />
+              <div className="space-y-1">
+                <Label htmlFor="badge-award-certificate">
+                  Award a certificate when earned
+                </Label>
+                <p
+                  id="badge-award-certificate-help"
+                  className="text-xs text-muted-foreground"
+                >
+                  Applies to newly earned volunteer badges.
+                </p>
+              </div>
+            </div>
           </div>
           <div className="space-y-2">
             <Label htmlFor="badge-effective">

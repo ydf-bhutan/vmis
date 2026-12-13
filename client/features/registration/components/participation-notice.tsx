@@ -22,7 +22,10 @@ function requirementLabels(
   const labels: Record<string, string> = {
     ACCOUNT_NOT_ACTIVE: "Your account needs to be active",
     EMAIL_NOT_VERIFIED: "Verify your email address",
-    VOLUNTEER_ROLE_NOT_ASSIGNED: "Complete your volunteer registration",
+    VOLUNTEER_ROLE_NOT_ASSIGNED:
+      volunteer.application_status === "PENDING"
+        ? "Volunteer application awaiting approval"
+        : "Receive approval for your volunteer application",
     PROFILE_INCOMPLETE: "Complete your personal details",
     ORGANIZATION_MEMBERSHIP_NOT_ACTIVE:
       volunteer.organization_membership_status === "PENDING"
@@ -56,7 +59,9 @@ export function ParticipationNotice() {
             <AlertDescription>
               {volunteer.volunteer_role
                 ? "Complete your participation requirements before registering for an event."
-                : "Join as a volunteer from your profile to register for events."}
+                : volunteer.application_status === "PENDING"
+                  ? "Your volunteer application is awaiting review."
+                  : "Apply as a volunteer from your profile to register for events."}
             </AlertDescription>
           </div>
         </div>

@@ -61,7 +61,6 @@ const event = {
   allowance_amount: null,
   allowance_payment_basis: null,
   visibility_scope: "ALL_VOLUNTEERS",
-  certificate_release_enabled: false,
   timezone_name: "Asia/Thimphu",
   sessions: [],
   required_skills: [],

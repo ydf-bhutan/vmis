@@ -195,6 +195,10 @@ beforeEach(() => {
             ...current.organization_setup!,
             complete: true,
           },
+          eligibility: {
+            ...current.eligibility,
+            ...(body.join_volunteer && { application_status: "PENDING" }),
+          },
         }
         draft = null
         return HttpResponse.json({ data: current })
@@ -479,14 +483,16 @@ describe("resumable profile setup tabs", () => {
 
   it("validates only on Finish and retains the saved version when a final submission fails", async () => {
     finishFailures = 1
-    current.roles = [{ id: "basic", code: "APPLICANT", name: "Applicant" }]
+    current.roles = [{ id: "basic", code: "USER", name: "User" }]
     current.eligibility.volunteer_role = false
     current.profile!.nationality_country_id = country.id
     const user = userEvent.setup()
-    renderWithProviders(<ProfilePage view="complete" joinVolunteer />)
+    const ui = renderWithProviders(
+      <ProfilePage view="complete" joinVolunteer />
+    )
     await screen.findByRole("button", { name: "Review" })
     await user.click(screen.getByRole("button", { name: "Review" }))
-    await user.click(screen.getByRole("button", { name: "Confirm and join" }))
+    await user.click(screen.getByRole("button", { name: "Submit application" }))
     expect(screen.getByRole("button", { name: /Personal/ })).toHaveAttribute(
       "aria-current",
       "step"
@@ -516,12 +522,12 @@ describe("resumable profile setup tabs", () => {
         organization.name
       )
     ).toBeVisible()
-    await user.click(screen.getByRole("button", { name: "Confirm and join" }))
+    await user.click(screen.getByRole("button", { name: "Submit application" }))
     expect(
       await screen.findByText("Finish temporarily unavailable")
     ).toBeVisible()
     expect(draft?.version).toBe(1)
-    await user.click(screen.getByRole("button", { name: "Confirm and join" }))
+    await user.click(screen.getByRole("button", { name: "Submit application" }))
     await waitFor(() =>
       expect(navigation.push).toHaveBeenCalledWith("/dashboard/profile")
     )
@@ -529,6 +535,13 @@ describe("resumable profile setup tabs", () => {
     expect(saves.map((value) => value.version)).toEqual([0, 1])
     expect(draft).toBeNull()
     expect(saves.every((save) => save.join_volunteer === true)).toBe(true)
+    ui.rerender(<ProfilePage />)
+    expect(
+      await screen.findByText("Volunteer application pending")
+    ).toBeVisible()
+    expect(
+      screen.queryByRole("link", { name: "Join as a volunteer" })
+    ).toBeNull()
   }, 20_000)
 
   it("keeps local edits on a version conflict until reload is explicitly confirmed", async () => {

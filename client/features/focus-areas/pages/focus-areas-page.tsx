@@ -1,4 +1,6 @@
 "use client"
+import { ListToolbar } from "@/components/list-toolbar"
+import { SearchField } from "@/components/search-field"
 import { StatusBadge } from "@/components/ui/status-badge"
 import { ListEmptyState } from "@/components/empty-state"
 import { PageTitle } from "@/components/page-title"
@@ -9,17 +11,17 @@ import { nextSortDirection, type SortDirection } from "@/lib/table-sort"
 import { useState } from "react"
 import Link from "next/link"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { Goal, Plus, Search } from "lucide-react"
+import { Goal, Plus } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
 
-import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import {
   Table,
+  TableFrame,
   TableBody,
   TableCell,
   TableHead,
@@ -118,21 +120,33 @@ function Content() {
             </p>
           </div>
         </div>
-        <div className="mb-4 flex flex-wrap items-center gap-3">
-          <div className="relative w-full sm:w-[280px]">
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={search}
-              maxLength={255}
-              onChange={(event) => {
-                setSearch(event.target.value)
-                setPage(1)
-              }}
-              placeholder="Search focus areas"
-              aria-label="Search focus areas"
-              className="bg-card pl-9"
-            />
-          </div>
+        <ListToolbar
+          className="mb-4"
+          actions={
+            <>
+              <CatalogBulkActions />
+              {!showEmptyCreate && access.can("focus_areas.create") && (
+                <Button
+                  nativeButton={false}
+                  render={<Link href="/dashboard/focus-areas/new" />}
+                  className="gap-2 bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
+                >
+                  <Plus className="size-4" />
+                  Add Focus Area
+                </Button>
+              )}
+            </>
+          }
+        >
+          <SearchField
+            label="Search focus areas"
+            value={search}
+            maxLength={255}
+            onChange={(next) => {
+              setSearch(next)
+              setPage(1)
+            }}
+          />
           <CatalogStatusFilter
             value={status}
             onChange={(value) => {
@@ -140,20 +154,7 @@ function Content() {
               setPage(1)
             }}
           />
-          <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
-            <CatalogBulkActions />{" "}
-            {!showEmptyCreate && access.can("focus_areas.create") && (
-              <Button
-                nativeButton={false}
-                render={<Link href="/dashboard/focus-areas/new" />}
-                className="gap-2 bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
-              >
-                <Plus className="size-4" />
-                Add Focus Area
-              </Button>
-            )}
-          </div>
-        </div>
+        </ListToolbar>
         {query.isError ? (
           <div role="alert" className="rounded-lg border bg-card p-5">
             <p>{query.error.message || "Could not load focus areas."}</p>
@@ -202,97 +203,95 @@ function Content() {
             }
           />
         ) : (
-          <div className="overflow-hidden rounded-lg border border-border bg-card">
-            <div className="overflow-x-auto">
-              <Table className="w-full min-w-[900px] border-collapse text-left text-sm">
-                <TableHeader>
-                  <TableRow>
-                    <SortableTableHead
-                      className="w-[30%] px-3 py-2"
-                      label="Focus Area Name"
-                      direction={sortOrder}
-                      onSort={() => {
-                        setSortOrder(nextSortDirection(sortOrder))
-                        setPage(1)
-                      }}
-                      selection={<BulkSelectAll />}
-                    />
-                    <TableHead className="px-3 py-2">
-                      Focus Area Description
-                    </TableHead>
-                    <TableHead className="w-36 px-3 py-2">Status</TableHead>
-                    <TableHead className="w-20 px-3 py-2">Action</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {query.data.data.map((area) => (
-                    <TableRow key={area.id}>
-                      <TableCell className="px-3 py-2 font-medium">
-                        <BulkSelectRow id={area.id} name={area.name}>
-                          <Link
-                            href={`/dashboard/focus-areas/${area.id}/edit`}
-                            className="hover:text-primary-text"
-                          >
-                            {area.name}
-                          </Link>
-                        </BulkSelectRow>
-                      </TableCell>
-                      <TableCell className="px-3 py-2">
-                        {area.description || (
-                          <span className="text-muted-foreground italic">
-                            No description
-                          </span>
-                        )}
-                      </TableCell>
-                      <TableCell className="px-3 py-2">
-                        <div className="flex items-center gap-2">
-                          <Switch
-                            checked={area.is_active}
-                            disabled={
-                              !access.can("focus_areas.deactivate") ||
-                              statusMutation.isPending
-                            }
-                            onCheckedChange={(active) =>
-                              statusMutation.mutate({ id: area.id, active })
-                            }
-                            aria-label={`${area.is_active ? "Deactivate" : "Activate"} ${area.name}`}
-                          />
-                          <StatusBadge>
-                            {area.is_active ? "Active" : "Inactive"}
-                          </StatusBadge>
-                        </div>
-                      </TableCell>
-                      <TableCell className="px-3 py-2">
-                        <CatalogRowActions
-                          name={area.name}
-                          singular="Focus area"
-                          editHref={`/dashboard/focus-areas/${area.id}/edit`}
-                          canEdit={access.can("focus_areas.update")}
-                          canDelete={access.can("focus_areas.delete")}
-                          onDelete={async () => {
-                            await deleteOpportunityCatalogRecord(
-                              "focus-areas",
-                              area.id
-                            )
-                            await queryClient.invalidateQueries({
-                              queryKey:
-                                opportunityCatalogKeys.all("focus-areas"),
-                            })
-                          }}
+          <TableFrame>
+            <Table className="w-full min-w-[900px] border-collapse text-left text-sm">
+              <TableHeader>
+                <TableRow>
+                  <SortableTableHead
+                    className="w-[30%] px-3 py-2"
+                    label="Focus Area Name"
+                    direction={sortOrder}
+                    onSort={() => {
+                      setSortOrder(nextSortDirection(sortOrder))
+                      setPage(1)
+                    }}
+                    selection={<BulkSelectAll />}
+                  />
+                  <TableHead className="px-3 py-2">
+                    Focus Area Description
+                  </TableHead>
+                  <TableHead className="w-36 px-3 py-2">Status</TableHead>
+                  <TableHead className="w-20 px-3 py-2">Action</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {query.data.data.map((area) => (
+                  <TableRow key={area.id}>
+                    <TableCell className="px-3 py-2 font-medium">
+                      <BulkSelectRow id={area.id} name={area.name}>
+                        <Link
+                          href={`/dashboard/focus-areas/${area.id}/edit`}
+                          className="hover:text-primary-text"
+                        >
+                          {area.name}
+                        </Link>
+                      </BulkSelectRow>
+                    </TableCell>
+                    <TableCell className="px-3 py-2">
+                      {area.description || (
+                        <span className="text-muted-foreground italic">
+                          No description
+                        </span>
+                      )}
+                    </TableCell>
+                    <TableCell className="px-3 py-2">
+                      <div className="flex items-center gap-2">
+                        <Switch
+                          checked={area.is_active}
+                          disabled={
+                            !access.can("focus_areas.deactivate") ||
+                            statusMutation.isPending
+                          }
+                          onCheckedChange={(active) =>
+                            statusMutation.mutate({ id: area.id, active })
+                          }
+                          aria-label={`${area.is_active ? "Deactivate" : "Activate"} ${area.name}`}
                         />
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+                        <StatusBadge>
+                          {area.is_active ? "Active" : "Inactive"}
+                        </StatusBadge>
+                      </div>
+                    </TableCell>
+                    <TableCell className="px-3 py-2">
+                      <CatalogRowActions
+                        name={area.name}
+                        singular="Focus area"
+                        editHref={`/dashboard/focus-areas/${area.id}/edit`}
+                        canEdit={access.can("focus_areas.update")}
+                        canDelete={access.can("focus_areas.delete")}
+                        onDelete={async () => {
+                          await deleteOpportunityCatalogRecord(
+                            "focus-areas",
+                            area.id
+                          )
+                          await queryClient.invalidateQueries({
+                            queryKey: opportunityCatalogKeys.all("focus-areas"),
+                          })
+                        }}
+                      />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+
             <DataTablePagination
               page={Math.min(page, totalPages)}
               pageSize={query.data.meta.page_size}
               totalItems={query.data.meta.total_items}
               onPageChange={setPage}
             />
-          </div>
+          </TableFrame>
         )}
       </main>
     </CatalogBulkProvider>

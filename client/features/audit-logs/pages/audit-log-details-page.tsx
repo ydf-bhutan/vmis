@@ -73,7 +73,7 @@ export function AuditLogDetailsPage() {
           </p>
           <section
             aria-label="Audit event details"
-            className="space-y-6 rounded-lg border border-border bg-card p-4 sm:p-5"
+            className="space-y-6 rounded-xl border border-border bg-card p-4 sm:p-5"
           >
             <dl className="grid gap-5 sm:grid-cols-2">
               <Detail label="Timestamp">
@@ -102,7 +102,7 @@ export function AuditLogDetailsPage() {
               <Detail label="Record type">{log.target.type}</Detail>
             </dl>
             {typeof reason === "string" ? (
-              <div className="rounded-lg border border-border bg-background p-4">
+              <div className="border-t pt-4">
                 <h2 className="mb-2 font-medium">
                   {log.action === "DELETED" ? "Deletion reason" : "Reason"}
                 </h2>

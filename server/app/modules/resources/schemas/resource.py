@@ -2,6 +2,7 @@ import uuid
 from datetime import date, datetime
 from enum import StrEnum
 from typing import Annotated, Literal
+from urllib.parse import urlsplit
 
 from pydantic import (
     BaseModel,
@@ -34,6 +35,7 @@ class ResourceFields(BaseModel):
     resource_date: date
     description: str = Field(default="", max_length=100_000)
     youtube_url: str | None = Field(default=None, max_length=2048)
+    learning_platform_url: str | None = Field(default=None, max_length=2048)
     access_all: bool = True
     is_public: bool = False
     role_ids: list[uuid.UUID] = Field(default_factory=list, max_length=10)
@@ -45,8 +47,32 @@ class ResourceFields(BaseModel):
             return None
         return normalize_youtube_url(value)
 
+    @field_validator("learning_platform_url")
+    @classmethod
+    def validate_platform_url(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return None
+        value = value.strip()
+        try:
+            parsed = urlsplit(value)
+            if (
+                parsed.scheme != "https"
+                or not parsed.hostname
+                or parsed.username is not None
+                or parsed.password is not None
+                or any(char.isspace() or ord(char) < 32 for char in value)
+                or "\\" in value
+            ):
+                raise ValueError
+            _ = parsed.port
+        except ValueError:
+            raise ValueError("Enter a valid HTTPS learning platform link") from None
+        return value
+
     @model_validator(mode="after")
     def valid_access(self):
+        if self.youtube_url and self.learning_platform_url:
+            raise ValueError("Choose one material format for each resource")
         if self.is_public and not self.access_all:
             raise ValueError("Public resources must be available to everyone")
         if self.access_all and self.role_ids:
@@ -66,8 +92,10 @@ class ResourceCreate(ResourceFields):
     def unique_attachments(self):
         if len(self.attachment_file_ids) != len(set(self.attachment_file_ids)):
             raise ValueError("Attachments must not contain duplicates")
-        if self.youtube_url and self.attachment_file_ids:
-            raise ValueError("Choose documents or a YouTube video for each resource")
+        if (
+            self.youtube_url or self.learning_platform_url
+        ) and self.attachment_file_ids:
+            raise ValueError("Choose one material format for each resource")
         return self
 
 
@@ -79,8 +107,10 @@ class ResourceUpdate(ResourceFields):
     def unique_attachments(self):
         if len(self.attachment_file_ids) != len(set(self.attachment_file_ids)):
             raise ValueError("Attachments must not contain duplicates")
-        if self.youtube_url and self.attachment_file_ids:
-            raise ValueError("Choose documents or a YouTube video for each resource")
+        if (
+            self.youtube_url or self.learning_platform_url
+        ) and self.attachment_file_ids:
+            raise ValueError("Choose one material format for each resource")
         return self
 
 
@@ -111,6 +141,7 @@ class ResourceRead(BaseModel):
     resource_date: date
     description: str
     youtube_video_id: str | None
+    learning_platform_url: str | None = None
     status: ResourceStatus
     access_all: bool
     is_public: bool
@@ -132,6 +163,7 @@ class ResourceSummary(BaseModel):
     access_label: str
     attachment_count: int
     youtube_video_id: str | None
+    learning_platform_url: str | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -149,6 +181,7 @@ class PublicResourceSummary(BaseModel):
     resource_date: date
     attachment_count: int
     youtube_video_id: str | None
+    learning_platform_url: str | None = None
 
 
 class PublicResourceAttachment(BaseModel):

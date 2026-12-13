@@ -1,5 +1,7 @@
 "use client"
 
+import { ListToolbar } from "@/components/list-toolbar"
+import { SearchField } from "@/components/search-field"
 import { useEffect, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
@@ -28,6 +30,7 @@ import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   Table,
+  TableFrame,
   TableBody,
   TableCell,
   TableHead,
@@ -365,16 +368,17 @@ export function SystemReportsSection({ filters }: { filters: ReportFilters }) {
           <CardTitle>Saved system reports</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <Input
-            className="sm:max-w-xs"
-            aria-label="Search saved system reports"
-            value={search}
-            placeholder="Search reports"
-            onChange={(event) => {
-              setPage(1)
-              setSearch(event.target.value)
-            }}
-          />
+          <ListToolbar>
+            <SearchField
+              label="Search saved system reports"
+              placeholder="Search reports"
+              value={search}
+              onChange={(next) => {
+                setPage(1)
+                setSearch(next)
+              }}
+            />
+          </ListToolbar>
           {reports.isPending ? (
             <Skeleton className="h-56" />
           ) : reports.isError ? (
@@ -394,7 +398,7 @@ export function SystemReportsSection({ filters }: { filters: ReportFilters }) {
             />
           ) : reports.data.data.length ? (
             <div className="space-y-3">
-              <div className="overflow-x-auto rounded-md border">
+              <TableFrame className="bg-transparent">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -465,7 +469,7 @@ export function SystemReportsSection({ filters }: { filters: ReportFilters }) {
                     ))}
                   </TableBody>
                 </Table>
-              </div>
+              </TableFrame>
               <DataTablePagination
                 page={reports.data.meta.page}
                 pageSize={reports.data.meta.page_size}

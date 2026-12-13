@@ -42,7 +42,6 @@ async def seed_reviews(
 
     consent = evidence(actors["minor"], "GUARDIAN_CONSENT", "consent")
     supporting = evidence(actors["candidate"], "COORDINATOR_DOCUMENT", "application")
-    training = evidence(actors["candidate"], "COORDINATOR_DOCUMENT", "training")
     skill = evidence(actors["profile"], "PORTFOLIO_EVIDENCE", "first-aid")
     await db.flush()
     db.add_all(
@@ -61,7 +60,6 @@ async def seed_reviews(
                 organization_id=organization_id,
                 reason="Help organize community volunteering.",
                 supporting_file_id=supporting,
-                psea_certificate_file_id=training,
                 status="PENDING",
             ),
             PortfolioRecord(

@@ -40,6 +40,8 @@ export type OnboardingStatus = {
   account: { created: boolean; email_verified: boolean }
   volunteer: {
     volunteer_role: boolean
+    application_status?: "PENDING" | "APPROVED" | "REJECTED" | null
+    application_review_comment?: string | null
     profile_complete?: boolean
     consent_required?: boolean
     consent_status: string | null

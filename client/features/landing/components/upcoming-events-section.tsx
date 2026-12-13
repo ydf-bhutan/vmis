@@ -61,7 +61,7 @@ function UpcomingEventCard({
 
   return (
     <li className="min-w-0">
-      <Card className="h-full gap-0 overflow-hidden rounded-xl border border-border py-0 shadow-none ring-0">
+      <Card className="h-full gap-0 border border-border py-0 shadow-none ring-0">
         <div className="relative h-36 overflow-hidden">
           <EventBannerBackground imageUrl={eventBannerUrl(event.banner_url)} />
           <div
@@ -198,10 +198,30 @@ export function UpcomingEventsSection({
           </p>
         </div>
         {events.isPending ? (
-          <div role="status" className={grid}>
+          <div role="status" aria-busy="true" className={grid}>
             <span className="sr-only">Loading upcoming events</span>
             {[0, 1, 2].map((index) => (
-              <Skeleton key={index} className="h-88 rounded-xl" />
+              <Card
+                key={index}
+                aria-hidden="true"
+                className="gap-0 border py-0 shadow-none ring-0"
+              >
+                <Skeleton className="relative h-36 rounded-none">
+                  <span className="absolute top-3 left-3 size-11 rounded-lg bg-background/80" />
+                </Skeleton>
+                <CardHeader className="gap-3 px-4 pt-4">
+                  <Skeleton className="h-5 w-32" />
+                  <Skeleton className="h-6 w-3/4" />
+                </CardHeader>
+                <CardContent className="flex-1 space-y-2 px-4 pt-3 pb-4">
+                  <Skeleton className="h-5 w-2/3" />
+                  <Skeleton className="h-5 w-4/5" />
+                  <Skeleton className="mt-3 h-5 w-3/4" />
+                </CardContent>
+                <CardFooter className="px-4 py-3">
+                  <Skeleton className="h-8 w-full" />
+                </CardFooter>
+              </Card>
             ))}
           </div>
         ) : items.length ? (

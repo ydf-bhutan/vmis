@@ -1,5 +1,6 @@
 "use client"
 
+import { SearchField } from "@/components/search-field"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { useMemo, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
@@ -8,7 +9,6 @@ import Link from "next/link"
 import {
   EllipsisVertical,
   Plus,
-  Search,
   SlidersHorizontal,
   UserRoundPlus,
 } from "lucide-react"
@@ -26,11 +26,15 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Input } from "@/components/ui/input"
-import { Skeleton } from "@/components/ui/skeleton"
+import {
+  DataTableSkeletonFooter,
+  DataTableSkeletonRows,
+} from "@/components/data-table-skeleton"
+import { isTransientApiError } from "@/lib/api/http"
 import { Switch } from "@/components/ui/switch"
 import {
   Table,
+  TableFrame,
   TableBody,
   TableCell,
   TableHead,
@@ -58,7 +62,11 @@ export function UsersPage() {
   const access = usePermissions()
   const queryClient = useQueryClient()
   const apiUsers = useManagedUsers()
-  const users = useMemo(() => apiUsers.data ?? [], [apiUsers.data])
+  const usableUsers = !apiUsers.error || isTransientApiError(apiUsers.error)
+  const users = useMemo(
+    () => (usableUsers ? (apiUsers.data ?? []) : []),
+    [apiUsers.data, usableUsers]
+  )
   const [search, setSearch] = useState("")
   const [filter, setFilter] = useState<Filter>("ALL")
   const [page, setPage] = useState(1)
@@ -144,19 +152,15 @@ export function UsersPage() {
           )
         }
       >
-        <div className="relative w-full max-w-sm">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={search}
-            onChange={(event) => {
-              setSearch(event.target.value)
-              setPage(1)
-            }}
-            placeholder="Search by name, email or role"
-            aria-label="Search users"
-            className="bg-card pl-9"
-          />
-        </div>
+        <SearchField
+          label="Search users"
+          placeholder="Search by name, email or role"
+          value={search}
+          onChange={(next) => {
+            setSearch(next)
+            setPage(1)
+          }}
+        />
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
@@ -188,35 +192,8 @@ export function UsersPage() {
           </DropdownMenuContent>
         </DropdownMenu>
       </ListToolbar>
-      {apiUsers.isPending ? (
-        <div
-          role="status"
-          aria-label="Loading user accounts"
-          className="overflow-hidden rounded-lg border border-border bg-card"
-        >
-          <div className="grid grid-cols-4 gap-4 border-b border-border bg-muted/60 px-4 py-3 sm:grid-cols-6">
-            {Array.from({ length: 6 }, (_, index) => (
-              <Skeleton key={index} className="h-4" />
-            ))}
-          </div>
-          <div className="divide-y divide-border">
-            {Array.from({ length: 5 }, (_, row) => (
-              <div
-                key={row}
-                className="grid grid-cols-4 items-center gap-4 px-4 py-4 sm:grid-cols-6"
-              >
-                {Array.from({ length: 6 }, (_, column) => (
-                  <Skeleton
-                    key={column}
-                    className={column === 0 ? "h-7 w-28" : "h-4 w-full"}
-                  />
-                ))}
-              </div>
-            ))}
-          </div>
-        </div>
-      ) : apiUsers.isError && filtered.length === 0 ? null : filtered.length ===
-        0 ? (
+      {apiUsers.isError && filtered.length === 0 ? null : !apiUsers.isPending &&
+        filtered.length === 0 ? (
         <ListEmptyState
           icon={UserRoundPlus}
           title={"No user accounts yet"}
@@ -242,31 +219,33 @@ export function UsersPage() {
           }
         />
       ) : (
-        <div className="overflow-hidden rounded-lg border border-border bg-card">
-          <div className="overflow-x-auto">
-            <Table className="w-full min-w-[1050px] table-fixed border-collapse text-left text-sm">
-              <colgroup>
-                <col className="w-[21%]" />
-                <col className="w-[19%]" />
-                <col className="w-[18%]" />
-                <col className="w-[17%]" />
-                <col className="w-[17%]" />
-                <col className="w-[8%]" />
-              </colgroup>
-              <TableHeader className="bg-muted/60 text-xs font-medium text-muted-foreground">
-                <TableRow>
-                  <TableHead className="px-3 py-2">User Details</TableHead>
-                  <TableHead className="px-3 py-2">Email</TableHead>
-                  <TableHead className="px-3 py-2">User Roles</TableHead>
-                  <TableHead className="px-3 py-2">Last Login</TableHead>
-                  <TableHead className="px-3 py-2">Status</TableHead>
-                  <TableHead className="px-2 py-2">
-                    <span className="sr-only">User actions</span>
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody className="divide-y divide-border">
-                {visibleUsers.map((user) => (
+        <TableFrame aria-busy={apiUsers.isFetching}>
+          <Table className="w-full min-w-[1050px] table-fixed border-collapse text-left text-sm">
+            <colgroup>
+              <col className="w-[21%]" />
+              <col className="w-[19%]" />
+              <col className="w-[18%]" />
+              <col className="w-[17%]" />
+              <col className="w-[17%]" />
+              <col className="w-[8%]" />
+            </colgroup>
+            <TableHeader className="bg-muted/60 text-xs font-medium text-muted-foreground">
+              <TableRow>
+                <TableHead className="px-3 py-2">User Details</TableHead>
+                <TableHead className="px-3 py-2">Email</TableHead>
+                <TableHead className="px-3 py-2">User Roles</TableHead>
+                <TableHead className="px-3 py-2">Last Login</TableHead>
+                <TableHead className="px-3 py-2">Status</TableHead>
+                <TableHead className="px-2 py-2">
+                  <span className="sr-only">User actions</span>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody className="divide-y divide-border">
+              {apiUsers.isPending ? (
+                <DataTableSkeletonRows columns={6} rows={5} avatar />
+              ) : (
+                visibleUsers.map((user) => (
                   <TableRow key={user.id} className="hover:bg-muted/30">
                     <TableCell className="px-3 py-2.5">
                       <Link
@@ -327,17 +306,22 @@ export function UsersPage() {
                       </div>
                     </TableCell>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-          <DataTablePagination
-            page={currentPage}
-            pageSize={pageSize}
-            totalItems={filtered.length}
-            onPageChange={setPage}
-          />
-        </div>
+                ))
+              )}
+            </TableBody>
+          </Table>
+
+          {apiUsers.isPending ? (
+            <DataTableSkeletonFooter />
+          ) : (
+            <DataTablePagination
+              page={currentPage}
+              pageSize={pageSize}
+              totalItems={filtered.length}
+              onPageChange={setPage}
+            />
+          )}
+        </TableFrame>
       )}
     </main>
   )
