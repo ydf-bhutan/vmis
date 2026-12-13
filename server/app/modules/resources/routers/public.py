@@ -3,7 +3,7 @@
 import uuid
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.read_cache import CacheSlot, ReadCacheDependency, cached_read
@@ -116,4 +116,22 @@ async def download_public_attachment(
 ):
     return ApiResponse(
         data=await service.public_download(files, resource_id, attachment_id)
+    )
+
+
+@router.get(
+    "/{resource_id}/attachments/{attachment_id}/preview",
+    response_model=ApiResponse[PublicResourceDownload],
+)
+async def preview_public_attachment(
+    resource_id: uuid.UUID,
+    attachment_id: uuid.UUID,
+    response: Response,
+    files: FileService = Depends(get_file_service),
+):
+    response.headers["Cache-Control"] = "no-store"
+    return ApiResponse(
+        data=await service.public_download(
+            files, resource_id, attachment_id, preview=True
+        )
     )

@@ -5093,6 +5093,15 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/public/resources/{resource_id}/attachments/{attachment_id}/preview",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.resources.routers.public.preview_public_attachment",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/public/testimonials",
     "authenticated": false,
     "all": [],

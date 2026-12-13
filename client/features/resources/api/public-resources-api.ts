@@ -59,3 +59,16 @@ export async function publicResourceDownload(id: string, attachmentId: string) {
     )
   ).data
 }
+
+export async function publicResourcePreview(
+  id: string,
+  attachmentId: string,
+  signal?: AbortSignal
+) {
+  return (
+    await apiRequest<ApiResponse<{ download_url: string; expires_at: string }>>(
+      `${base}/${encodeURIComponent(id)}/attachments/${encodeURIComponent(attachmentId)}/preview`,
+      { signal }
+    )
+  ).data
+}

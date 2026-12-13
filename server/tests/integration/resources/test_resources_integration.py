@@ -229,6 +229,11 @@ async def test_public_download_checks_exact_attachment_and_current_visibility(
         w, "GET", path + "/attachments/" + attachment["id"], as_user="anonymous"
     )
     assert set(download) == {"download_url", "expires_at"} and download["download_url"]
+    preview_path = path + "/attachments/" + attachment["id"] + "/preview"
+    preview = await w["client"].get("/api/v1" + preview_path)
+    assert preview.status_code == 200
+    assert preview.headers["Cache-Control"] == "no-store"
+    assert set(preview.json()["data"]) == {"download_url", "expires_at"}
     summaries = await flows.call(w, "GET", "/public/resources", as_user="anonymous")
     assert summaries[0]["attachment_count"] == 1
     foreign_file = await flows.ready_document(
@@ -242,6 +247,14 @@ async def test_public_download_checks_exact_attachment_and_current_visibility(
         expected=201,
     )
     foreign_attachment = foreign["attachments"][0]["id"]
+    for resource_path in (path, "/public/resources/" + foreign["id"]):
+        await flows.call(
+            w,
+            "GET",
+            resource_path + "/attachments/" + foreign_attachment + "/preview",
+            as_user="anonymous",
+            expected=404,
+        )
     await flows.call(
         w,
         "GET",
@@ -273,6 +286,7 @@ async def test_public_download_checks_exact_attachment_and_current_visibility(
         w, "PATCH", "/resources/" + row["id"], {**update, "is_public": False}
     )
     await flows.call(w, "GET", path, as_user="anonymous", expected=404)
+    await flows.call(w, "GET", preview_path, as_user="anonymous", expected=404)
     await flows.call(
         w,
         "GET",

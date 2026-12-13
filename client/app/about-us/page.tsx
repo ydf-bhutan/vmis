@@ -4,7 +4,6 @@ import localFont from "next/font/local"
 import { Footer } from "@/components/footer"
 import { AboutHero } from "@/features/about/components/about-hero"
 import { StorySection } from "@/features/about/components/story-section"
-import { GuidanceSection } from "@/features/about/components/guidance-section"
 import { PurposeSection } from "@/features/about/components/purpose-section"
 import { ObjectivesSection } from "@/features/about/components/objectives-section"
 import { ValuesSection } from "@/features/about/components/values-section"
@@ -35,7 +34,6 @@ export default function AboutUsPage() {
       <main className={`${lora.variable} ${styles.about}`}>
         <AboutHero />
         <StorySection />
-        <GuidanceSection />
         <PurposeSection />
         <ObjectivesSection />
         <ValuesSection />

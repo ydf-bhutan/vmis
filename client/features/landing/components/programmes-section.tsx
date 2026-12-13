@@ -25,7 +25,7 @@ const programmes: {
     description:
       "Young people work with partner organizations / institutions as Health Ambassadors, raising awareness of non-communicable diseases through peer education and community outreach.",
     image: walkImage,
-    alt: "Y-VIA volunteers and partners gathered for a health programme",
+    alt: "Walk the Talk health campaign participants and Y-VIA volunteers gathered around a campaign banner",
   },
   {
     category: "Social innovation & skills development",
@@ -33,7 +33,7 @@ const programmes: {
     description:
       "A social innovation and entrepreneurship programme with the Ministry of Education & Skills Development (MoESD) and UNICEF, helping young people develop skills to address challenges in their communities.",
     image: upshiftImage,
-    alt: "Young volunteers speaking together at a community event",
+    alt: "Y-VIA participants working together on a hands-on activity during a workshop",
   },
 ]
 

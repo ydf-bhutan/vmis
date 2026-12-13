@@ -2,10 +2,12 @@
 
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
 import { ApiError } from "@/lib/api/http"
+import { validateDownloadUrl } from "@/features/management/lib/workflow"
 import {
   getPublicResource,
   listPublicResources,
   publicResourceCategories,
+  publicResourcePreview,
   type PublicResourceFilters,
 } from "../api/public-resources-api"
 
@@ -25,10 +27,41 @@ export function usePublicResources(filters: PublicResourceFilters) {
   })
 }
 
-export function usePublicResource(id: string) {
+export function usePublicResource(id: string, enabled = true) {
   return useQuery({
     queryKey: [...publicResourceKeys.all, "detail", id],
     queryFn: ({ signal }) => getPublicResource(id, signal),
+    enabled: Boolean(id) && enabled,
+    retry,
+  })
+}
+
+export function usePublicResourcePreview(
+  resourceId: string,
+  attachmentId: string,
+  enabled = true
+) {
+  return useQuery({
+    queryKey: [...publicResourceKeys.all, "preview", resourceId, attachmentId],
+    queryFn: async ({ signal }) => {
+      const preview = await publicResourcePreview(
+        resourceId,
+        attachmentId,
+        signal
+      )
+      return {
+        ...preview,
+        download_url: validateDownloadUrl(preview.download_url),
+      }
+    },
+    enabled: Boolean(resourceId && attachmentId) && enabled,
+    staleTime: ({ state }) => {
+      if (!state.data) return 0
+      const expiresIn = Date.parse(state.data.expires_at) - state.dataUpdatedAt
+      return Number.isFinite(expiresIn)
+        ? Math.min(4 * 60_000, Math.max(0, expiresIn - 5_000))
+        : 0
+    },
     retry,
   })
 }

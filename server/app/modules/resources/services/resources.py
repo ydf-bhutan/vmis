@@ -353,7 +353,11 @@ async def public_read(db: AsyncSession, identifier: uuid.UUID) -> PublicResource
 
 
 async def public_download(
-    files: FileService, resource_id: uuid.UUID, attachment_id: uuid.UUID
+    files: FileService,
+    resource_id: uuid.UUID,
+    attachment_id: uuid.UUID,
+    *,
+    preview: bool = False,
 ) -> PublicResourceDownload:
     # Serialize publication changes with authorization and URL issuance.
     async with write(files.db):
@@ -363,7 +367,9 @@ async def public_download(
             if row
             else None
         )
-        if attachment is None:
+        if attachment is None or (
+            preview and attachment.mime_type != "application/pdf"
+        ):
             raise HTTPException(404, "Attachment not found")
 
         async def authorize(file: File) -> bool:
@@ -371,10 +377,11 @@ async def public_download(
                 file.id == attachment.file_id
                 and file.purpose == "RESOURCE_ATTACHMENT"
                 and not file.is_temporary
+                and (not preview or file.detected_mime_type == "application/pdf")
             )
 
         download = await files.create_domain_download_url(
-            attachment.file_id, actor=None, authorize=authorize
+            attachment.file_id, actor=None, authorize=authorize, preview=preview
         )
     return PublicResourceDownload(
         download_url=download.download_url, expires_at=download.expires_at

@@ -13,6 +13,7 @@ import {
   Play,
   RotateCcw,
 } from "lucide-react"
+import type { PDFDocumentLoadingTask, RenderTask } from "pdfjs-dist"
 import { ListEmptyState } from "@/components/empty-state"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -28,7 +29,11 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useDebouncedValue } from "@/features/locations/hooks/use-debounced-value"
 import type { PublicResourceFilters } from "../api/public-resources-api"
-import { usePublicResources } from "../hooks/use-public-resources"
+import {
+  usePublicResource,
+  usePublicResourcePreview,
+  usePublicResources,
+} from "../hooks/use-public-resources"
 import type { PublicResourceSummary } from "../types/resource"
 import { PublicResourceCategoryFilter } from "./resource-category-filter"
 
@@ -41,8 +46,106 @@ const sortItems = [
 function ResourceCard({ resource }: { resource: PublicResourceSummary }) {
   const video = resource.youtube_video_id
   const platform = resource.learning_platform_url
+  const cardRef = useRef<HTMLLIElement>(null)
+  const previewCanvasRef = useRef<HTMLCanvasElement>(null)
+  const [previewNearViewport, setPreviewNearViewport] = useState(false)
+  const [paintedUrl, setPaintedUrl] = useState<string>()
+  const canPreview = !video && !platform && resource.attachment_count > 0
+  useEffect(() => {
+    if (
+      !canPreview ||
+      !cardRef.current ||
+      typeof IntersectionObserver === "undefined"
+    )
+      return
+    const target = cardRef.current
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setPreviewNearViewport(true)
+          observer.disconnect()
+        }
+      },
+      { rootMargin: "300px" }
+    )
+    observer.observe(target)
+    return () => observer.disconnect()
+  }, [canPreview])
+  const detail = usePublicResource(
+    resource.id,
+    previewNearViewport && canPreview
+  )
+  const firstPdf = detail.data?.attachments.find(
+    (attachment) => attachment.mime_type === "application/pdf"
+  )
+  const preview = usePublicResourcePreview(
+    resource.id,
+    firstPdf?.id ?? "",
+    previewNearViewport && canPreview
+  )
+  const previewUrl = canPreview ? preview.data?.download_url : undefined
+  useEffect(() => {
+    if (!previewUrl || !previewCanvasRef.current) return
+    let cancelled = false
+    let loadingTask: PDFDocumentLoadingTask | undefined
+    let renderTask: RenderTask | undefined
+
+    async function renderFirstPage() {
+      try {
+        const pdfjs = await import("pdfjs-dist")
+        if (cancelled) return
+        pdfjs.GlobalWorkerOptions.workerSrc = new URL(
+          "pdfjs-dist/build/pdf.worker.min.mjs",
+          import.meta.url
+        ).toString()
+        loadingTask = pdfjs.getDocument({ url: previewUrl })
+        const document = await loadingTask.promise
+        const page = await document.getPage(1)
+        const canvas = previewCanvasRef.current
+        const container = canvas?.parentElement
+        const context = canvas?.getContext("2d")
+        if (!canvas || !container || !context || cancelled) return
+
+        const bounds = container.getBoundingClientRect()
+        if (bounds.width <= 24 || bounds.height <= 24) return
+        const pageSize = page.getViewport({ scale: 1 })
+        const scale = Math.min(
+          (bounds.width - 24) / pageSize.width,
+          (bounds.height - 24) / pageSize.height
+        )
+        const viewport = page.getViewport({ scale })
+        const outputScale = Math.min(window.devicePixelRatio || 1, 2)
+        canvas.width = Math.floor(viewport.width * outputScale)
+        canvas.height = Math.floor(viewport.height * outputScale)
+        canvas.style.width = `${viewport.width}px`
+        canvas.style.height = `${viewport.height}px`
+        context.fillStyle = "#fff"
+        context.fillRect(0, 0, canvas.width, canvas.height)
+        renderTask = page.render({
+          canvas,
+          canvasContext: context,
+          viewport,
+          transform:
+            outputScale === 1
+              ? undefined
+              : [outputScale, 0, 0, outputScale, 0, 0],
+        })
+        await renderTask.promise
+        if (!cancelled) setPaintedUrl(previewUrl)
+      } catch {
+        // Keep the document icon when the thumbnail cannot be rendered.
+      }
+    }
+
+    void renderFirstPage()
+    return () => {
+      cancelled = true
+      renderTask?.cancel()
+      void loadingTask?.destroy().catch(() => undefined)
+    }
+  }, [previewUrl])
   return (
-    <li className="min-w-0">
+    <li ref={cardRef} className="min-w-0">
       <Card className="h-full gap-0 py-0 shadow-none">
         {video ? (
           <Link
@@ -65,13 +168,26 @@ function ResourceCard({ resource }: { resource: PublicResourceSummary }) {
             </span>
           </Link>
         ) : (
-          <div className="grid aspect-video place-items-center bg-muted/40 text-muted-foreground">
+          <Link
+            href={`/resources/${resource.id}`}
+            aria-label={`View ${resource.name}`}
+            className="relative grid aspect-video place-items-center overflow-hidden bg-muted/40 text-muted-foreground focus-visible:outline-2 focus-visible:outline-primary"
+          >
             {platform ? (
               <Globe className="size-12 stroke-1" aria-hidden="true" />
             ) : (
-              <FileText className="size-12 stroke-1" aria-hidden="true" />
+              (!previewUrl || paintedUrl !== previewUrl) && (
+                <FileText className="size-12 stroke-1" aria-hidden="true" />
+              )
             )}
-          </div>
+            {previewUrl && (
+              <canvas
+                ref={previewCanvasRef}
+                aria-hidden="true"
+                className={`absolute inset-0 m-auto max-h-full max-w-full object-contain ${paintedUrl === previewUrl ? "" : "invisible"}`}
+              />
+            )}
+          </Link>
         )}
         <CardContent className="flex flex-1 flex-col gap-4 p-5 sm:p-6">
           <div className="flex flex-wrap items-center gap-2">

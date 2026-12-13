@@ -474,17 +474,22 @@ class FileService:
             )
         inline = self.policies.get(file.purpose).download_disposition == "inline"
         if preview:
-            if file.purpose not in {
+            resource_pdf = (
+                file.purpose == "RESOURCE_ATTACHMENT"
+                and file.detected_mime_type == "application/pdf"
+            )
+            document_preview = file.purpose in {
                 "COORDINATOR_PUBLIC_PORTRAIT",
                 "GUARDIAN_CONSENT",
                 "PORTFOLIO_EVIDENCE",
                 "COORDINATOR_DOCUMENT",
                 "PROGRAMME_REPORT_PDF",
-            } or file.detected_mime_type not in {
+            } and file.detected_mime_type in {
                 "application/pdf",
                 "image/jpeg",
                 "image/png",
-            }:
+            }
+            if not (resource_pdf or document_preview):
                 raise HTTPException(422, "This file cannot be previewed")
             inline = True
         inline_types = (

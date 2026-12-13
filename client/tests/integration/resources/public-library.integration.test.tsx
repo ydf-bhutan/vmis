@@ -224,6 +224,50 @@ describe("public resource library", () => {
     queryClient.clear()
   })
 
+  it("requests an anonymous inline PDF preview and keeps a separate download action", async () => {
+    const previewUrl = "https://storage.example.test/handbook.pdf"
+    server.use(
+      http.get(`${base}/resource-1`, () =>
+        HttpResponse.json({
+          data: {
+            ...row,
+            description: "",
+            attachments: [
+              {
+                id: "attachment-1",
+                file_name: "handbook.pdf",
+                mime_type: "application/pdf",
+                file_size: 2048,
+              },
+            ],
+          },
+        })
+      ),
+      http.get(
+        `${base}/resource-1/attachments/attachment-1/preview`,
+        ({ request }) => {
+          expect(request.headers.get("authorization")).toBeNull()
+          return HttpResponse.json({
+            data: {
+              download_url: previewUrl,
+              expires_at: "2099-01-01T00:00:00Z",
+            },
+          })
+        }
+      )
+    )
+    renderWithProviders(<PublicResourcePage resourceId="resource-1" />)
+    expect(await screen.findByTitle("Read handbook.pdf")).toHaveAttribute(
+      "src",
+      previewUrl
+    )
+    expect(screen.getByRole("link", { name: "Open PDF" })).toHaveAttribute(
+      "href",
+      previewUrl
+    )
+    expect(screen.getByRole("button", { name: /Download/i })).toBeVisible()
+  })
+
   it("hides unavailable details rather than exposing management actions", async () => {
     server.use(
       http.get(`${base}/resource-1`, () =>

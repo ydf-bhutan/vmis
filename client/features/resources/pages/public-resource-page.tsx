@@ -9,7 +9,10 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { ApiError } from "@/lib/api/http"
 import { publicResourceDownload } from "../api/public-resources-api"
 import { openResourceDownload } from "../api/resources-api"
-import { usePublicResource } from "../hooks/use-public-resources"
+import {
+  usePublicResource,
+  usePublicResourcePreview,
+} from "../hooks/use-public-resources"
 
 export function PublicResourcePage({ resourceId }: { resourceId: string }) {
   const query = usePublicResource(resourceId)
@@ -27,6 +30,10 @@ export function PublicResourcePage({ resourceId }: { resourceId: string }) {
   })
   const record = query.data
   const video = record?.youtube_video_id
+  const firstPdf = record?.attachments.find(
+    (attachment) => attachment.mime_type === "application/pdf"
+  )
+  const pdfPreview = usePublicResourcePreview(resourceId, firstPdf?.id ?? "")
   return (
     <main className="min-h-[60vh] px-5 pt-28 pb-16 sm:px-8 sm:pt-36">
       <div className="mx-auto max-w-4xl space-y-8">
@@ -135,6 +142,63 @@ export function PublicResourcePage({ resourceId }: { resourceId: string }) {
                 >
                   Visit learning platform <ExternalLink aria-hidden="true" />
                 </Button>
+              </section>
+            )}
+            {firstPdf && (
+              <section
+                aria-labelledby="public-resource-reader-title"
+                className="space-y-3"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h2
+                    id="public-resource-reader-title"
+                    className="text-xl font-semibold"
+                  >
+                    Read document
+                  </h2>
+                  {pdfPreview.data && !pdfPreview.isError && (
+                    <Button
+                      variant="outline"
+                      nativeButton={false}
+                      role="link"
+                      render={
+                        <a
+                          href={pdfPreview.data.download_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        />
+                      }
+                    >
+                      Open PDF <ExternalLink aria-hidden="true" />
+                    </Button>
+                  )}
+                </div>
+                {pdfPreview.isPending ? (
+                  <div role="status" aria-label="Loading document preview">
+                    <Skeleton className="h-[clamp(18rem,65svh,52rem)] w-full rounded-xl" />
+                  </div>
+                ) : pdfPreview.data && !pdfPreview.isError ? (
+                  <iframe
+                    src={pdfPreview.data.download_url}
+                    title={`Read ${firstPdf.file_name}`}
+                    referrerPolicy="no-referrer"
+                    className="h-[clamp(18rem,65svh,52rem)] w-full rounded-xl border bg-muted"
+                    loading="lazy"
+                  />
+                ) : (
+                  <div role="alert" className="space-y-3 rounded-xl border p-5">
+                    <p className="text-sm text-muted-foreground">
+                      The document preview could not be loaded. You can still
+                      download the file below.
+                    </p>
+                    <Button
+                      variant="outline"
+                      onClick={() => void pdfPreview.refetch()}
+                    >
+                      Try preview again
+                    </Button>
+                  </div>
+                )}
               </section>
             )}
             {record.attachments.length > 0 && (

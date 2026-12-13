@@ -10,6 +10,7 @@ import { ProgrammesSection } from "@/features/landing/components/programmes-sect
 import { ScrollingTestimonialsSection } from "@/features/landing/components/scrolling-testimonials-section"
 import { UpcomingEventsSection } from "@/features/landing/components/upcoming-events-section"
 import { YdfSection } from "@/features/landing/components/ydf-section"
+import { RoyalGuidanceSection } from "@/features/landing/components/royal-guidance-section"
 import styles from "./page.module.css"
 
 const lora = localFont({
@@ -24,6 +25,7 @@ export default function Page() {
     <>
       <main className={`${lora.variable} ${styles.home}`}>
         <HeroSection />
+        <RoyalGuidanceSection />
         <UpcomingEventsSection />
         <BhutanMap />
         <AboutYviaSection />
