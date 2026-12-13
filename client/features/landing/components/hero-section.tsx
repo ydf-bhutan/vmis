@@ -15,9 +15,9 @@ import { Header } from "@/components/header"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import heroOneImage from "@/assets/hero-banner/vmis-hero-1.webp"
-import heroTwoImage from "@/assets/hero-banner/vmis-hero-2.webp"
+import heroTwoImage from "@/assets/hero-banner/climate-action-tree-planting.webp"
 import heroThreeImage from "@/assets/hero-banner/vmis-hero-3.webp"
-import heroFourImage from "@/assets/hero-banner/vmis-hero-4.webp"
+import heroFourImage from "@/assets/hero-banner/youth-participation-laya.webp"
 
 const slides = [
   {
@@ -36,7 +36,7 @@ const slides = [
     description:
       "Tree-planting initiatives empower young people to lead climate action and strengthen environmental stewardship in their communities.",
     image: heroTwoImage,
-    alt: "Y-VIA volunteers planting a sapling together",
+    alt: "Volunteers' hands place a young sapling in the soil",
   },
   {
     eyebrow: "Capacity building",
@@ -52,9 +52,9 @@ const slides = [
     cardTitle: "Youth participation",
     title: ["Connected across Bhutan.", "United through service."],
     description:
-      "Across schools, institutions and communities, Y-VIA connects young people through participation, volunteerism and shared responsibility.",
+      "Y-VIA members work together in hands-on group activities, sharing skills and learning from one another through active participation.",
     image: heroFourImage,
-    alt: "A large group of Y-VIA volunteers outside the Youth Development Fund",
+    alt: "Y-VIA members in green vests work together at an outdoor activity table",
   },
 ] as const
 

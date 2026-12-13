@@ -368,3 +368,35 @@ async def public_download(
     return PublicResourceDownload(
         download_url=download.download_url, expires_at=download.expires_at
     )
+
+
+async def public_preview(
+    files: FileService, resource_id: uuid.UUID, attachment_id: uuid.UUID
+) -> PublicResourceDownload:
+    async with write(files.db):
+        row = await repo.get_public(files.db, resource_id, lock=True)
+        attachment = (
+            next((item for item in row.attachments if item.id == attachment_id), None)
+            if row
+            else None
+        )
+        if attachment is None or attachment.mime_type != "application/pdf":
+            raise HTTPException(404, "PDF preview not found")
+
+        async def authorize(file: File) -> bool:
+            return (
+                file.id == attachment.file_id
+                and file.purpose == "RESOURCE_ATTACHMENT"
+                and file.detected_mime_type == "application/pdf"
+                and not file.is_temporary
+            )
+
+        preview = await files.create_domain_download_url(
+            attachment.file_id,
+            actor=None,
+            authorize=authorize,
+            preview=True,
+        )
+    return PublicResourceDownload(
+        download_url=preview.download_url, expires_at=preview.expires_at
+    )

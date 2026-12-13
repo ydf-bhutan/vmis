@@ -125,6 +125,7 @@ async def list_rows(
     sort_by: Literal["name", "resource_date", "created_at"],
     sort_order: Literal["asc", "desc"],
     material_type: Literal["DOCUMENTS", "VIDEOS", "ANY"] | None = None,
+    category_name: str | None = None,
     public_only: bool = False,
 ) -> tuple[list[Resource], PaginationMeta]:
     statement = eager(
@@ -151,6 +152,10 @@ async def list_rows(
         )
     if category_id:
         statement = statement.where(Resource.resource_category_id == category_id)
+    if category_name:
+        statement = statement.where(
+            func.lower(ResourceCategory.name) == category_name.casefold()
+        )
     if material_type == "DOCUMENTS":
         statement = statement.where(
             exists().where(ResourceAttachment.resource_id == Resource.id)

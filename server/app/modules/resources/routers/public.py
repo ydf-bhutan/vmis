@@ -32,6 +32,7 @@ async def list_public_resources(
     pagination: PaginationParams = Depends(pagination_params),
     search: str | None = Query(None, max_length=200),
     category_id: uuid.UUID | None = None,
+    category_name: str | None = Query(None, max_length=100),
     material_type: Literal["DOCUMENTS", "VIDEOS", "ANY"] | None = None,
     sort_by: Literal["name", "resource_date", "created_at"] = "created_at",
     sort_order: Literal["asc", "desc"] = "desc",
@@ -46,6 +47,7 @@ async def list_public_resources(
         search=search,
         status=None,
         category_id=category_id,
+        category_name=category_name,
         material_type=material_type,
         sort_by=sort_by,
         sort_order=sort_order,
@@ -91,4 +93,18 @@ async def download_public_attachment(
 ):
     return ApiResponse(
         data=await service.public_download(files, resource_id, attachment_id)
+    )
+
+
+@router.get(
+    "/{resource_id}/attachments/{attachment_id}/preview",
+    response_model=ApiResponse[PublicResourceDownload],
+)
+async def preview_public_attachment(
+    resource_id: uuid.UUID,
+    attachment_id: uuid.UUID,
+    files: FileService = Depends(get_file_service),
+):
+    return ApiResponse(
+        data=await service.public_preview(files, resource_id, attachment_id)
     )

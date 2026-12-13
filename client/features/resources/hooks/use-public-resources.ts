@@ -6,6 +6,7 @@ import {
   getPublicResource,
   listPublicResources,
   publicResourceCategories,
+  publicResourcePreview,
   type PublicResourceFilters,
 } from "../api/public-resources-api"
 
@@ -25,10 +26,25 @@ export function usePublicResources(filters: PublicResourceFilters) {
   })
 }
 
-export function usePublicResource(id: string) {
+export function usePublicResource(id: string, enabled = true) {
   return useQuery({
     queryKey: [...publicResourceKeys.all, "detail", id],
     queryFn: ({ signal }) => getPublicResource(id, signal),
+    enabled: Boolean(id) && enabled,
+    retry,
+  })
+}
+
+export function usePublicResourcePreview(
+  resourceId: string,
+  attachmentId: string,
+  enabled = true
+) {
+  return useQuery({
+    queryKey: [...publicResourceKeys.all, "preview", resourceId, attachmentId],
+    queryFn: () => publicResourcePreview(resourceId, attachmentId),
+    enabled: Boolean(resourceId && attachmentId) && enabled,
+    staleTime: 4 * 60 * 1000,
     retry,
   })
 }

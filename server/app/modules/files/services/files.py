@@ -480,6 +480,7 @@ class FileService:
                 "PORTFOLIO_EVIDENCE",
                 "COORDINATOR_DOCUMENT",
                 "PROGRAMME_REPORT_PDF",
+                "RESOURCE_ATTACHMENT",
             } or file.detected_mime_type not in {
                 "application/pdf",
                 "image/jpeg",
