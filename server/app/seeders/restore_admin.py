@@ -10,6 +10,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.core.config import get_settings
 from app.db.session import get_session_factory
+from app.modules.auth.services.password_attempts import reset_password_attempts
 from app.modules.auth.services.security import hash_password
 from app.modules.permissions import models as permission_models  # noqa: F401
 from app.modules.permissions.models import Permission
@@ -73,8 +74,7 @@ async def restore_admin(
         user.username = username
         user.password_hash = await run_in_threadpool(hash_password, password)
         user.status = UserStatus.ACTIVE
-        user.failed_login_attempts = 0
-        user.locked_until = None
+        reset_password_attempts(user)
         if settings.admin_first_name:
             user.profile.first_name = settings.admin_first_name.strip()
         if settings.admin_last_name:

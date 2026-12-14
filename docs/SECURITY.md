@@ -32,6 +32,47 @@ Refresh cookies are HttpOnly, SameSite Lax and auth-path scoped, with Secure con
 
 [Client access token](../client/features/auth/lib/access-token.ts) is memory-only. Refresh is deduplicated; private JSON calls attach a bearer and retry once after 401. Logout clears refresh state but does not blacklist every existing access JWT. Password/status changes provide additional invalidation. Keep tokens out of localStorage, persisted query caches and logs.
 
+## API admission and credential attempts
+
+The [policy registry](../server/app/core/rate_limit_policies.py) defines the provisional starting values below. Rates are requests per window and bursts are immediately available permits. A deployment-wide admission budget precedes per-email, challenge and actor state. Bearer requests use the verified user UUID after signature, live account and credential-version checks. Source budgets run before request-body decoding and Turnstile. See [deployment and rollout](DEPLOYMENT.md#redis-admission-and-rollout).
+
+| Policy ID | Routes and shared identity | Sustained rate | Burst | Redis outage when enforced |
+| --- | --- | ---: | ---: | --- |
+| `capacity` | All admitted `/api/v1/*`, one budget per deployment | 18,000 / 60 s | 3,000 | Open |
+| `credential_capacity` | Password proof, signup and password setup/reset, shared across the deployment before Argon2 work | 720 / 60 s | 36 | 503 |
+| `source` | All admitted `/api/v1/*` except recovery, per source | 1,200 / 60 s | 300 | Open |
+| `public_search` | Public events, coordinators, qualifications, resource list/categories/attachments, locations network and search, per source | 180 / 60 s | 60 | 503 |
+| `actor` | APIs that resolve the normal bearer user, including notification and Vimo connection attempts, per actor | 240 / 60 s | 80 | Open |
+| `write` | Other authenticated POST, PUT, PATCH and DELETE, per actor | 90 / 60 s | 30 | 503 |
+| `export` | Authenticated export and PDF routes, shortlist selection preview and consolidated report preview, per actor | 12 / 60 s | 4 | 503 |
+| `upload` | File upload initiation/completion and multipart initialization, part presigning and completion, per actor | 60 / 60 s | 24 | 503 |
+| `password_source` | Login, verification-session start, password change, self-deletion, MFA setup and disable, per source | 90 / 60 s | 30 | 503 |
+| `password_account` | Login and verification-session start, shared by normalized email | 30 / 600 s | 15 | 503 |
+| `current_password` | Change password, self-deletion, MFA setup and disable, per actor | 10 / 60 s | 6 | 503 |
+| `signup_source` | `POST /api/v1/auth/register`, per source | 30 / 60 s | 15 | 503 |
+| `signup_recipient` | Same route, normalized email | 4 / 600 s | 3 | 503 |
+| `recovery_source` | `POST /api/v1/auth/forgot-password`, per source, independent of login | 20 / 600 s | 20 | Generic 202, skip delivery |
+| `recovery_recipient` | Same route, normalized email, ten-minute delivery cooldown | 1 / 600 s | 1 | Generic 202, skip delivery |
+| `reset_source`, `reset_actor` | `POST /api/v1/auth/set-password`, source then verified account-link owner | 30 / 60 s, 6 / 60 s | 15, 4 | 503 |
+| `verification_send` | `POST /api/v1/auth/email-verification/request`, separate source and verified recipient actor budgets | 30 / 60 s each | 15 each | 503 |
+| `verification_check` | `POST /api/v1/auth/email-verification/confirm`, separate source and verified actor budgets | 60 / 60 s each | 24 each | 503 |
+| `verify_resume` | `POST /api/v1/auth/email-verification/resume`, separate source and verified actor budgets | 120 / 60 s each | 40 each | 503 |
+| `mfa_source` | `POST /api/v1/auth/mfa/login` and `/mfa/confirm`, per source | 60 / 60 s | 24 | 503 |
+| `mfa_challenge` | MFA login, per bounded, HMAC-protected challenge | 10 / 300 s | 8 | 503 |
+| `mfa_actor` | MFA login after challenge validation, authenticated confirmation and disable, per actor | 12 / 60 s | 6 | 503 |
+| `refresh_source`, `refresh_actor` | `POST /api/v1/auth/refresh`, source then owner of a live refresh session, before rotation | 360 / 60 s, 24 / 60 s | 120, 12 | 503 |
+| `stream_source`, `stream_actor` | `GET /api/v1/me/notifications/stream` and `POST /api/v1/assistant/chat/stream` connection attempts | 240 / 60 s, 24 / 60 s | 80, 8 | 503 |
+
+Health, CORS OPTIONS, logout and verification cancellation bypass admission so liveness, preflights and credential cleanup work independently of Redis. Root and framework metadata are outside the API prefix. Workers and Beat use private broker connections and make no exempt application HTTP calls. Storage presigned PUTs go directly to storage and are bounded by the file-session and storage policies. Multipart abort retains the ordinary authenticated write budget. Every other API route is covered by deployment and source admission, including HTTP errors from invalid requests. There is no bypass for a client-supplied header, private source address, role or internal caller.
+
+Redis GCRA uses server time and advances a per-key theoretical arrival by one refill interval for each admitted request. A full bucket admits its burst immediately and refills one permit at a time. Keys expire when all permits would be available again. An enforced denial makes no changes to any budget in the same atomic stage. A shadow denial leaves that bucket unchanged. The earlier source stage remains charged when later identity admission or a domain check fails. Denials return VMIS `detail`, no-store and whole seconds rounded up in `Retry-After`. Recovery suppresses recipient throttling and applicable dependency failures behind the same accepted response and a minimum response delay. Source quota exhaustion returns a uniform 429. Only admission budgets produce `Retry-After` before password proof. CORS exposes the header to the configured browser origin.
+
+PostgreSQL serializes password checks across login, email-verification session start, password change, self-deletion and MFA setup/disable. The observation period extends for 15 minutes after each failure. Five failures in the same sequence trigger a 30-second cooldown. Further groups of five trigger two minutes and then 15 minutes. A gap of 15 minutes clears the partial failure count and one hour without failed password verification resets escalation. Blocked requests leave the deadline and failure history untouched. A verified password clears password failure state at the password-proof stage. A valid invitation or recovery link resets the password state and revokes existing sessions through the existing transaction. An account's administrative status is independent of credential failures. Existing cooldown deadlines survive the migration. Unknown, inactive and locked public logins use the same 401 response, no-store and dummy Argon2 work. Database contention and system load can still affect timing.
+
+MFA login, enrollment and disable keep their PostgreSQL user-row lock and five-attempt, 15-minute factor cooldown. Factor attempts during login count only after challenge validation. At 50 consecutive failed TOTP guesses against an enrolled secret, further TOTP attempts require recovery proof. A one-time 128-bit recovery code can restore access, and password reset continues to require the enrolled factor at sign-in. Email verification keeps its own durable OTP and message limits. VMIS uses the NIST ceiling to bound the lower-entropy factor and keeps temporary password cooldowns to limit targeted lockout. [NIST SP 800-63B-4](https://pages.nist.gov/800-63-4/sp800-63b.html#rate-limiting-throttling)
+
+Notification stream leases cap active connections across workers at five per actor and 250 per deployment. Leases renew every ten seconds and expire after 45 seconds. A lost lease closes the stream so the browser can reconnect with backoff and reconcile via REST. Vimo retains its Redis provider cap of one active operation per user and 50 across the deployment at defaults. Its PostgreSQL request budget defaults to 20 per user per minute, and its existing usage budgets remain in force. Neither stream holds a DB transaction open between events.
+
 ## Authorization, ownership and confidentiality
 
 See the [permission model and route review](PERMISSIONS.md) for friendly task choices, API policy coverage, frontend gates and rollout/testing boundaries.
@@ -63,7 +104,7 @@ Audit coverage exists for defined onboarding, password/avatar, deletion and file
 
 Email rendering rechecks current token/recipient/scope. SQL job leases, publication tokens, idempotency, quotas and retry handling reduce duplicates/failures. SMTP acceptance and retry recovery cannot guarantee inbox arrival or exactly-once email. Broker jobs carry IDs rather than credential bodies. [Notification guide](../server/docs/notifications.md).
 
-Readiness checks DB and configured private storage; it does not validate Redis/Celery/SMTP delivery. SSE stream caps are per API process, not a distributed global limit.
+Readiness checks PostgreSQL and configured private storage and scanning. Worker health and durable email queue metrics cover the Redis/Celery delivery path separately.
 
 ## Configuration and agent conduct
 
@@ -77,7 +118,6 @@ For a future real Vimo backend, bind actor/context server-side, allowlist typed 
 
 | Finding                                                                                 | Evidence / implication                                                                                 |
 | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| No shared global/IP rate limiter found                                                  | Specific login lockout, verification cooldown and sender quota do not establish broad abuse prevention |
 | No refresh-token family/reuse model                                                     | Rotation locking exists; do not claim token-family replay detection                                    |
 | Secure cookie is configurable                                                           | Production must set correctly; no blanket enforcement of true was observed                             |
 | No app HTTPS redirect/TrustedHost policy observed                                       | Actual TLS/host/proxy posture is a deployment responsibility, not verified here                        |

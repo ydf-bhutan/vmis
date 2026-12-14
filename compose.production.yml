@@ -14,7 +14,9 @@ x-runtime: &runtime
   TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
   NOTIFICATIONS_ENABLED: "true"
   NOTIFICATIONS_WORKER_IN_APP: "false"
-  REDIS_URL: redis://:${REDIS_PASSWORD:?}@redis:6379/0
+  REDIS_URL: ${REDIS_URL:-redis://:${REDIS_PASSWORD:?}@redis:6379/0}
+  NOTIFICATION_NAMESPACE: ${NOTIFICATION_NAMESPACE:-vmis}
+  VIMO_STREAM_NAMESPACE: ${VIMO_STREAM_NAMESPACE:-vmis}
   CELERY_WORKER_CONCURRENCY: ${CELERY_WORKER_CONCURRENCY:-2}
   EMAIL_ENABLED: "true"
   EMAIL_SMTP_HOST: ${EMAIL_SMTP_HOST:?}
@@ -48,10 +50,21 @@ x-runtime-dependencies: &runtime-dependencies
 services:
   api:
     <<: *backend
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
     environment:
       <<: *runtime
       READ_CACHE_ENABLED: ${READ_CACHE_ENABLED:-true}
-      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:?Set the exact trusted ingress proxy IPs}
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-1}
+      RATE_LIMIT_HMAC_KEY: ${RATE_LIMIT_HMAC_KEY:?}
+      RATE_LIMIT_REDIS_URL: ${RATE_LIMIT_REDIS_URL:-redis://limiter:${RATE_LIMIT_REDIS_PASSWORD:?}@redis:6379/0}
+      RATE_LIMIT_ENFORCE: ${RATE_LIMIT_ENFORCE:-}
+      RATE_LIMIT_BUDGETS: ${RATE_LIMIT_BUDGETS:-}
+      RATE_LIMIT_MAX_CONNECTIONS: ${RATE_LIMIT_MAX_CONNECTIONS:-16}
+      RATE_LIMIT_TIMEOUT_MS: ${RATE_LIMIT_TIMEOUT_MS:-90}
+      NOTIFICATION_MAX_STREAMS: ${NOTIFICATION_MAX_STREAMS:-250}
+      NOTIFICATION_MAX_STREAMS_PER_USER: ${NOTIFICATION_MAX_STREAMS_PER_USER:-5}
+      VIMO_REDIS_MAX_CONNECTIONS: ${VIMO_REDIS_MAX_CONNECTIONS:-50}
       CERTIFICATE_SIGNING_PRIVATE_KEY_PEM: ${CERTIFICATE_SIGNING_PRIVATE_KEY_PEM:-}
       CERTIFICATE_SIGNING_PRIVATE_KEY_PASSPHRASE: ${CERTIFICATE_SIGNING_PRIVATE_KEY_PASSPHRASE:-}
       CERTIFICATE_SIGNING_TRUSTED_PUBLIC_KEYS_PEM: ${CERTIFICATE_SIGNING_TRUSTED_PUBLIC_KEYS_PEM:-[]}
@@ -61,7 +74,9 @@ services:
       LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
       LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
       LANGFUSE_BASE_URL: ${LANGFUSE_BASE_URL:-https://cloud.langfuse.com}
-    depends_on: *runtime-dependencies
+    depends_on:
+      database-release:
+        condition: service_completed_successfully
     expose: ["8000"]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=8)"]
@@ -132,11 +147,18 @@ services:
 
   redis:
     image: redis:8-alpine
-    command: ["/bin/sh", "-ec", "exec redis-server --appendonly yes --maxmemory-policy noeviction --requirepass \"$$REDIS_PASSWORD\""]
+    command: ["/bin/sh", "/vmis/redis-production.sh"]
+    mem_limit: ${REDIS_CONTAINER_MEMORY:-768m}
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?}
+      RATE_LIMIT_REDIS_PASSWORD: ${RATE_LIMIT_REDIS_PASSWORD:?}
+      REDIS_MAXMEMORY: ${REDIS_MAXMEMORY:-256mb}
+      REDIS_MAXCLIENTS: ${REDIS_MAXCLIENTS:-512}
+      NOTIFICATION_NAMESPACE: ${NOTIFICATION_NAMESPACE:-vmis}
+      VIMO_STREAM_NAMESPACE: ${VIMO_STREAM_NAMESPACE:-vmis}
     volumes:
       - redis-data:/data
+      - ./deploy/redis-production.sh:/vmis/redis-production.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -qx PONG"]
       interval: 5s

@@ -6,7 +6,7 @@ import pytest
 from fastapi import HTTPException
 
 from app.modules.auth.models import AccountActionToken, AuthSession
-from app.modules.auth.services import auth
+from app.modules.auth.services import auth, password_attempts
 from app.modules.auth.services.security import decode_access_token, hash_refresh_token
 from app.modules.users.models import UserStatus
 from tests.support.factories import make_request, make_user
@@ -19,7 +19,7 @@ async def test_login_persists_only_refresh_hash_and_resets_failed_attempts(
     user = make_user(failed_login_attempts=3)
     lookup = AsyncMock(return_value=user)
     monkeypatch.setattr(auth, "get_user_by_email_for_update", lookup)
-    monkeypatch.setattr(auth, "verify_password", lambda *_: True)
+    monkeypatch.setattr(password_attempts, "verify_password", lambda *_: True)
     access, refresh = await auth.login(
         session_mock, "PERSON@EXAMPLE.COM", "password", make_request(), auth_settings
     )
@@ -75,7 +75,7 @@ async def test_incorrect_password_records_attempt_and_locks_at_threshold(
     monkeypatch.setattr(
         auth, "get_user_by_email_for_update", AsyncMock(return_value=user)
     )
-    monkeypatch.setattr(auth, "verify_password", lambda *_: False)
+    monkeypatch.setattr(password_attempts, "verify_password", lambda *_: False)
     with pytest.raises(HTTPException) as error:
         await auth.login(
             session_mock, user.email, "incorrect", make_request(), auth_settings

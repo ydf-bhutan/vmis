@@ -10,7 +10,7 @@ import { userQueryKeys } from "@/features/users/api/query-keys"
 import { applicationKeys } from "@/features/coordinators/hooks/use-coordinators"
 import { getAccessToken } from "@/features/auth/lib/access-token"
 import { refreshAccessToken } from "@/features/auth/api/auth-api"
-import { ApiError, getApiBaseUrl } from "@/lib/api/http"
+import { ApiError, getApiBaseUrl, readRetryAfter } from "@/lib/api/http"
 import { getPreferences, inbox, unreadCount } from "../api/notifications-api"
 
 export const notificationKeys = {
@@ -19,7 +19,8 @@ export const notificationKeys = {
 function retry(count: number, error: Error) {
   return (
     !(
-      error instanceof ApiError && [401, 403, 404, 422].includes(error.status)
+      error instanceof ApiError &&
+      [401, 403, 404, 422, 429].includes(error.status)
     ) && count < 2
   )
 }
@@ -105,6 +106,7 @@ export function useNotificationStream() {
     async function connect() {
       let failures = 0
       while (!controller.signal.aborted) {
+        let retryAfter = 0
         try {
           const token = getAccessToken() ?? (await refreshAccessToken())
           const response = await fetch(
@@ -124,9 +126,12 @@ export function useNotificationStream() {
             throw new Error("Session refreshed")
           }
           if ([403, 404].includes(response.status)) return
+          if (response.status === 429) {
+            retryAfter = readRetryAfter(response.headers) ?? 0
+          }
           if (!response.ok || !response.body)
             throw new Error("Stream unavailable")
-          failures = 0
+          const connectedAt = Date.now()
           changed() // REST reconciliation closes any subscribe/reconnect gap.
           const reader = response.body.getReader(),
             decoder = new TextDecoder()
@@ -157,11 +162,18 @@ export function useNotificationStream() {
           } finally {
             await reader.cancel().catch(() => undefined)
           }
+          if (Date.now() - connectedAt >= 10000) failures = 0
           if (expired) await refreshAccessToken()
-        } catch {
+        } catch (error) {
           if (controller.signal.aborted) return
+          if (error instanceof ApiError) {
+            if (error.status === 401) return
+            retryAfter = Math.max(retryAfter, error.retryAfterSeconds ?? 0)
+          }
         }
-        const delay = Math.min(30000, 1000 * 2 ** Math.min(++failures, 5))
+        const backoff = Math.min(30000, 1000 * 2 ** Math.min(++failures, 5))
+        const delay =
+          Math.max(backoff, retryAfter * 1000) + Math.random() * 1000
         await new Promise<void>((resolve) => {
           function finish() {
             clearTimeout(timeout)

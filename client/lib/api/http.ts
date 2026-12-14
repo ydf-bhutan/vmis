@@ -42,12 +42,27 @@ function getBlockingReasonMessage(reasons: unknown): string | null {
 
 export type ApiValidationIssue = { loc: (string | number)[]; msg: string }
 
+export function readRetryAfter(headers: Headers): number | undefined {
+  const value = headers.get("Retry-After")
+  if (value && /^\d{1,6}$/.test(value)) {
+    return Math.min(3600, Number(value))
+  }
+}
+
+export function retryMessage(message: string, seconds?: number): string {
+  if (!seconds) return message
+  const count = seconds < 60 ? seconds : Math.ceil(seconds / 60)
+  const unit = seconds < 60 ? "second" : "minute"
+  return `Too many attempts. Try again in ${count} ${unit}${count === 1 ? "" : "s"}.`
+}
+
 export class ApiError extends Error {
   constructor(
     message: string,
     public readonly status: number,
     public readonly code?: string,
-    public readonly validationErrors: readonly ApiValidationIssue[] = []
+    public readonly validationErrors: readonly ApiValidationIssue[] = [],
+    public readonly retryAfterSeconds?: number
   ) {
     super(message)
     this.name = "ApiError"
@@ -56,7 +71,8 @@ export class ApiError extends Error {
 
 export function isTransientApiError(error: unknown): boolean {
   return (
-    error instanceof ApiError && (error.status === 0 || error.status >= 500)
+    error instanceof ApiError &&
+    (error.status === 0 || error.status === 429 || error.status >= 500)
   )
 }
 
@@ -191,8 +207,10 @@ export async function apiRequest<T>(
       typeof detail.code === "string"
         ? detail.code
         : undefined
+    const retryAfter =
+      response.status === 429 ? readRetryAfter(response.headers) : undefined
     throw new ApiError(
-      getErrorMessage(payload, fallback),
+      retryMessage(getErrorMessage(payload, fallback), retryAfter),
       response.status,
       code,
       Array.isArray(detail)
@@ -210,7 +228,8 @@ export async function apiRequest<T>(
               )
             )
             .map((issue) => ({ loc: issue.loc, msg: issue.msg }))
-        : []
+        : [],
+      retryAfter
     )
   }
 

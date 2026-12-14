@@ -3,7 +3,12 @@ import {
   clearAccessToken,
   getAccessToken,
 } from "@/features/auth/lib/access-token"
-import { ApiError, getApiBaseUrl } from "@/lib/api/http"
+import {
+  ApiError,
+  getApiBaseUrl,
+  readRetryAfter,
+  retryMessage,
+} from "@/lib/api/http"
 
 export type ChatTurn = { role: "user" | "assistant"; content: string }
 export type ReportContext = {
@@ -68,10 +73,19 @@ export async function streamChat(
     const body: unknown = await response.json().catch(() => null)
     const detail =
       body && typeof body === "object" && "detail" in body ? body.detail : null
-    throw new Error(
-      typeof detail === "string"
-        ? detail
-        : "Could not start the conversation. Please try again."
+    const retryAfter =
+      response.status === 429 ? readRetryAfter(response.headers) : undefined
+    throw new ApiError(
+      retryMessage(
+        typeof detail === "string"
+          ? detail
+          : "Could not start the conversation. Please try again.",
+        retryAfter
+      ),
+      response.status,
+      undefined,
+      [],
+      retryAfter
     )
   }
   if (

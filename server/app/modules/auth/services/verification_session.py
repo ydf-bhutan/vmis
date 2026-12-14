@@ -3,13 +3,16 @@
 import hashlib
 import uuid
 from datetime import UTC, datetime, timedelta
+from typing import cast
 
 import jwt
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
+from app.core.rate_limit import admit_identity
+from app.core.rate_limit_policies import VERIFICATION_ACTOR_ROUTES
 from app.db.session import get_db
 from app.modules.onboarding.services.common import WorkflowActor
 from app.modules.permissions.services.authorization import bearer, get_current_user
@@ -54,6 +57,7 @@ async def get_verification_actor(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
+    request: Request = cast(Request, None),
 ) -> WorkflowActor:
     if credentials is None:
         raise HTTPException(401, "Sign in to continue email verification")
@@ -101,6 +105,10 @@ async def get_verification_actor(
             401, "Email verification session expired. Sign in again."
         ) from error
     assert user is not None
+    if request is not None:
+        policy = VERIFICATION_ACTOR_ROUTES.get(request.scope["path"].rstrip("/"))
+        if policy:
+            await admit_identity(request, policy, f"actor:{user.id}")
     return WorkflowActor(
         user.id, frozenset(), frozenset(), user.email_verified_at is not None
     )

@@ -5,10 +5,10 @@ import logging
 import uuid
 from collections import defaultdict
 
-from fastapi import HTTPException
 from redis.asyncio import Redis
 
 from app.core.config import get_settings
+from app.core.rate_limit import limited
 
 logger = logging.getLogger("vmis.notifications")
 
@@ -17,30 +17,30 @@ class NotificationHub:
     def __init__(self) -> None:
         self.clients: dict[uuid.UUID, set[asyncio.Queue[str]]] = defaultdict(set)
         self.task: asyncio.Task[None] | None = None
-        self.commands: asyncio.Queue[tuple[str, uuid.UUID]] = asyncio.Queue()
 
-    async def attach(self, user_id: uuid.UUID):
+    async def attach(self, user_id: uuid.UUID) -> asyncio.Queue[str]:
         if (
             len(self.clients.get(user_id, ()))
             >= get_settings().notification_max_streams_per_user
         ):
-            raise HTTPException(429, "Too many notification streams for this account")
+            raise limited(10)
         queue: asyncio.Queue[str] = asyncio.Queue(
             maxsize=1
         )  # Coalesce hints for slow clients.
         self.clients[user_id].add(queue)
-        self.commands.put_nowait(("subscribe", user_id))
         if self.task is None or self.task.done():
             self.task = asyncio.create_task(self.run(), name="vmis-notification-hub")
         return queue
 
-    async def detach(self, user_id, queue):
-        self.clients[user_id].discard(queue)
-        if not self.clients[user_id]:
+    async def detach(self, user_id: uuid.UUID, queue: asyncio.Queue[str]) -> None:
+        local = self.clients.get(user_id)
+        if local is None:
+            return
+        local.discard(queue)
+        if not local:
             self.clients.pop(user_id, None)
-            self.commands.put_nowait(("unsubscribe", user_id))
 
-    async def run(self):
+    async def run(self) -> None:
         settings = get_settings()
         prefix = f"{settings.notification_namespace}:notifications:"
         redis = Redis.from_url(
@@ -52,20 +52,22 @@ class NotificationHub:
             while True:
                 try:
                     async with redis.pubsub() as pubsub:
-                        if self.clients:
-                            await pubsub.subscribe(
-                                *[prefix + str(uid) for uid in self.clients]
-                            )
+                        subscribed: set[uuid.UUID] = set()
                         while True:
-                            while not self.commands.empty():
-                                action, uid = self.commands.get_nowait()
-                                if action == "subscribe" and uid in self.clients:
-                                    await pubsub.subscribe(prefix + str(uid))
-                                elif (
-                                    action == "unsubscribe" and uid not in self.clients
-                                ):
-                                    await pubsub.unsubscribe(prefix + str(uid))
-                            if not self.clients:
+                            # Reconcile from current consumers so connection churn
+                            # during a Redis outage cannot queue stale commands.
+                            current = set(self.clients)
+                            added, removed = current - subscribed, subscribed - current
+                            if added:
+                                await pubsub.subscribe(
+                                    *(prefix + str(uid) for uid in added)
+                                )
+                            if removed:
+                                await pubsub.unsubscribe(
+                                    *(prefix + str(uid) for uid in removed)
+                                )
+                            subscribed = current
+                            if not subscribed:
                                 await asyncio.sleep(0.5)
                                 continue
                             message = await pubsub.get_message(
@@ -86,7 +88,7 @@ class NotificationHub:
         finally:
             await redis.aclose()
 
-    async def close(self):
+    async def close(self) -> None:
         if self.task:
             self.task.cancel()
             try:

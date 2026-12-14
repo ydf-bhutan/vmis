@@ -136,6 +136,32 @@ describe("auth API functions", () => {
     await expect(refreshAccessToken()).resolves.toBe("recovered-access")
   })
 
+  it.each([429, 503])(
+    "backs off repeated refresh calls after HTTP %s",
+    async (status) => {
+      clearAccessToken()
+      vi.useFakeTimers()
+      try {
+        const error = new ApiError(
+          "Refresh temporarily unavailable",
+          status,
+          undefined,
+          [],
+          status === 429 ? 5 : undefined
+        )
+        request.mockRejectedValueOnce(error)
+        await expect(refreshAccessToken()).rejects.toBe(error)
+        await expect(refreshAccessToken()).rejects.toMatchObject({ status })
+        expect(request).toHaveBeenCalledOnce()
+        vi.advanceTimersByTime(5000)
+        request.mockResolvedValueOnce(tokenResponse("access-after-backoff"))
+        await expect(refreshAccessToken()).resolves.toBe("access-after-backoff")
+      } finally {
+        vi.useRealTimers()
+      }
+    }
+  )
+
   it("finishes a pending cookie rotation before sending logout", async () => {
     const rotation = Promise.withResolvers<ReturnType<typeof tokenResponse>>()
     request.mockReturnValueOnce(rotation.promise)

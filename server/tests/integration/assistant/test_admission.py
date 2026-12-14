@@ -3,6 +3,7 @@
 import asyncio
 import os
 import uuid
+from contextlib import nullcontext
 from datetime import date
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -105,6 +106,7 @@ async def test_chat_shortlist_and_draft_share_admission_and_release_slots(monkey
         agent, "active_provider", AsyncMock(return_value=(provider_config, 1))
     )
     monkeypatch.setattr(vimo, "consume_request", AsyncMock())
+    monkeypatch.setattr(vimo, "admitted_operation", lambda *_: nullcontext())
     monkeypatch.setattr(
         vimo,
         "read_period",
@@ -158,6 +160,7 @@ async def test_chat_shortlist_and_draft_share_admission_and_release_slots(monkey
                 db,
                 SimpleNamespace(user_id=report_user, permissions=set()),
                 key,
+                None,
                 settings,
                 SimpleNamespace(redis=draft_redis, http=None),
                 None,

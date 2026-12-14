@@ -118,13 +118,16 @@ async def test_refresh_replaces_cookie_and_returns_only_access(
     service = AsyncMock(return_value=("new-access", "new-refresh"))
     monkeypatch.setattr(router, "rotate_refresh", service)
     response = Response()
+    request = make_request(cookie=f"{REFRESH_COOKIE_NAME}=old-refresh")
     result = await router.refresh_endpoint(
-        make_request(cookie=f"{REFRESH_COOKIE_NAME}=old-refresh"),
+        request,
         response,
         session_mock,
         auth_settings,
     )
-    service.assert_awaited_once_with(session_mock, "old-refresh", auth_settings)
+    service.assert_awaited_once_with(
+        session_mock, "old-refresh", auth_settings, request=request
+    )
     assert result.data.access_token == "new-access"
     assert "new-refresh" not in result.model_dump_json()
     assert "new-refresh" in response.headers["set-cookie"]
@@ -177,7 +180,9 @@ async def test_password_setup_delegates_validated_credentials(
     monkeypatch.setattr(router, "set_password_from_account_token", service)
     data = SetPasswordRequest(token="t" * 32, password="long-test-password")
     result = await router.set_password_endpoint(data, session_mock)
-    service.assert_awaited_once_with(session_mock, data.token, data.password)
+    service.assert_awaited_once_with(
+        session_mock, data.token, data.password, request=None
+    )
     assert result.data is None
 
 

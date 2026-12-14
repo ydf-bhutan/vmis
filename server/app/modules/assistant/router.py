@@ -74,7 +74,7 @@ async def chat(request: Request, data: ChatRequest | PersistentChatRequest):
     credentials = _bearer_credentials(request)
     settings = get_settings()
     async with get_session_factory()() as db:
-        user = await get_current_user(credentials, db, settings)
+        user = await get_current_user(credentials, db, settings, request=request)
         user_id = user.id
         config, settings_version = await active_provider(db, settings)
         await consume_request(db, settings, user_id)

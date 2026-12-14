@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 
 from app.core.config import get_settings
 from app.core.health import router as health_router
+from app.core.rate_limit import RateLimiter, RateLimitMiddleware
 from app.core.read_cache import ReadCache
 from app.db.session import check_database_connection, close_database_connection
 from app.integrations.object_storage import get_object_storage
@@ -91,14 +92,21 @@ async def lifespan(application: FastAPI):
         ReadCache.from_settings(configured) if configured.read_cache_enabled else None
     )
     application.state.read_cache = read_cache
+    rate_limiter = None
     try:
+        rate_limiter = RateLimiter.from_settings(configured)
+        application.state.rate_limiter = rate_limiter
         async with app_notification_workers(configured):
             yield
     finally:
         try:
             try:
-                if read_cache is not None:
-                    await read_cache.close()
+                try:
+                    if rate_limiter is not None:
+                        await rate_limiter.close()
+                finally:
+                    if read_cache is not None:
+                        await read_cache.close()
             finally:
                 await assistant_runtime.close()
         finally:
@@ -115,10 +123,12 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.add_middleware(RateLimitMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
     allow_credentials=True,
+    expose_headers=["Retry-After"],
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
     allow_headers=[
         "Authorization",
@@ -185,6 +195,7 @@ async def credential_validation_error(request: Request, exc: RequestValidationEr
             "/api/v1/announcements",
             "/api/v1/resources",
             "/api/v1/testimonials",
+            "/api/v1/me/account/delete",
         )
     ):
         # FastAPI's default includes rejected input, which may contain passwords.

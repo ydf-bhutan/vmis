@@ -1,8 +1,11 @@
+from typing import cast
+
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
+from app.core.rate_limit import accepted_recovery, admit_identity
 from app.db.session import get_db
 from app.modules.auth.routers.turnstile import require_turnstile
 from app.modules.auth.schemas import (
@@ -25,14 +28,13 @@ from app.modules.auth.schemas.auth import (
 )
 from app.modules.auth.services import mfa
 from app.modules.auth.services.auth import (
-    authenticate_password,
-    client_ip,
     create_login_session,
     login,
     revoke_refresh,
     rotate_refresh,
     set_password_from_account_token,
 )
+from app.modules.auth.services.password_attempts import check_locked_password
 from app.modules.auth.services.password_recovery import request_password_recovery
 from app.modules.auth.services.passwords import change_password
 from app.modules.auth.services.security import REFRESH_COOKIE_NAME
@@ -67,14 +69,9 @@ async def forgot_password_endpoint(
     session: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> ApiResponse[None]:
-    await request_password_recovery(
-        session, settings, str(data.email), client_ip(request)
-    )
+    await request_password_recovery(session, settings, str(data.email), request)
     response.headers["Cache-Control"] = "no-store"
-    return ApiResponse[None](
-        message="If this email is eligible, we’ll send a password reset link.",
-        data=None,
-    )
+    return accepted_recovery()
 
 
 @router.post(
@@ -85,8 +82,11 @@ async def forgot_password_endpoint(
 async def set_password_endpoint(
     data: SetPasswordRequest,
     session: AsyncSession = Depends(get_db),
+    request: Request = cast(Request, None),
 ) -> ApiResponse[None]:
-    await set_password_from_account_token(session, data.token, data.password)
+    await set_password_from_account_token(
+        session, data.token, data.password, request=request
+    )
     return ApiResponse[None](message="Password set successfully", data=None)
 
 
@@ -202,7 +202,7 @@ async def refresh_endpoint(
         raise HTTPException(
             status.HTTP_401_UNAUTHORIZED, detail="Missing refresh cookie"
         )
-    access, refresh = await rotate_refresh(session, token, settings)
+    access, refresh = await rotate_refresh(session, token, settings, request=request)
     set_refresh_cookie(response, refresh, settings)
     return ApiResponse[TokenData](
         message="Token refreshed successfully",
@@ -259,7 +259,7 @@ async def me_endpoint(
     "/change-password",
     response_model=ApiResponse[None],
     summary="Change my password",
-    description="Requires an active bearer identity and the current password. New password is 12–128 characters and must differ. Password whitespace is preserved. Five incorrect current-password attempts lock password authentication for 15 minutes (shared login lockout). Success atomically records a credential-free audit event and revokes all refresh sessions, older access tokens, and unused invitation/recovery links. Clears the refresh cookie; sign in again. No account permission or target user ID is accepted. Errors: 400 incorrect/same password, 401 inactive/invalid identity, 422 body validation, 429 account lockout.",
+    description="Requires an active bearer identity and the current password. New password is 12–128 characters and must differ. Password attempts share the login cooldown. Success records a credential-free audit event and revokes refresh sessions, older access tokens and unused account links. Sign in again after changing your password.",
 )
 async def change_password_endpoint(
     data: ChangePasswordRequest,
@@ -302,8 +302,9 @@ async def mfa_login(
     settings: Settings = Depends(get_settings),
 ) -> ApiResponse[TokenData]:
     verify_cookie_request_origin(request, settings)
+    await admit_identity(request, "mfa_challenge", data.challenge_token)
     user = await mfa.verify_challenge(
-        session, data.challenge_token, data.code, settings
+        session, data.challenge_token, data.code, settings, request=request
     )
     access, refresh = create_login_session(
         session, user, request, settings, factor_verified=True
@@ -351,9 +352,7 @@ async def mfa_setup(
     settings: Settings = Depends(get_settings),
 ) -> ApiResponse[MfaSetup]:
     user = await mfa.lock_current(session, current)
-    await authenticate_password(
-        session, user.email, data.current_password, request, settings
-    )
+    await check_locked_password(session, user, data.current_password)
     result = await mfa.prepare(session, user, settings)
     response.headers["Cache-Control"] = "no-store"
     return ApiResponse[MfaSetup](
@@ -398,9 +397,7 @@ async def mfa_disable(
     settings: Settings = Depends(get_settings),
 ) -> ApiResponse[None]:
     user = await mfa.lock_current(session, current)
-    await authenticate_password(
-        session, user.email, data.current_password, request, settings
-    )
+    await check_locked_password(session, user, data.current_password)
     await mfa.disable(session, user, data.code, settings)
     await session.commit()
     clear_refresh_cookie(response, settings)

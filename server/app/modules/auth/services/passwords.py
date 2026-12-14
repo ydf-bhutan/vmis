@@ -1,4 +1,4 @@
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 from fastapi import HTTPException
 from sqlalchemy import select, update
@@ -7,7 +7,8 @@ from starlette.concurrency import run_in_threadpool
 
 from app.modules.auth.models import AccountActionToken, AuthSession
 from app.modules.auth.schemas.auth import ChangePasswordRequest
-from app.modules.auth.services.security import hash_password, verify_password
+from app.modules.auth.services.password_attempts import check_locked_password
+from app.modules.auth.services.security import hash_password
 from app.modules.onboarding.services.common import WorkflowActor, emit, mutation
 from app.modules.users.models import User, UserStatus
 
@@ -25,35 +26,15 @@ async def change_password(
     )
     if user is None or user.status != UserStatus.ACTIVE or user.deleted_at:
         raise HTTPException(401, "Invalid bearer token")
-    now = datetime.now(UTC)
-    if user.locked_until and user.locked_until > now:
-        raise HTTPException(
-            429,
-            "Too many password attempts. Try again in 15 minutes.",
-            headers={
-                "Retry-After": str(
-                    max(1, int((user.locked_until - now).total_seconds()))
-                )
-            },
-        )
-    if not await run_in_threadpool(
-        verify_password, data.current_password, user.password_hash
-    ):
-        user.failed_login_attempts += 1
-        if user.failed_login_attempts >= 5:
-            user.locked_until = now + timedelta(minutes=15)
-            user.failed_login_attempts = 0
-        await db.commit()
-        raise HTTPException(400, "Current password is incorrect.")
+    await check_locked_password(db, user, data.current_password)
     if data.current_password == data.new_password:
+        await db.commit()
         raise HTTPException(
             400, "Choose a password different from your current password."
         )
     async with mutation(db):
         user.password_hash = await run_in_threadpool(hash_password, data.new_password)
         user.password_changed_at = datetime.now(UTC)
-        user.failed_login_attempts = 0
-        user.locked_until = None
         await db.execute(
             update(AuthSession)
             .where(AuthSession.user_id == user.id, AuthSession.revoked_at.is_(None))

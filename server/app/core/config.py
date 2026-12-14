@@ -17,6 +17,8 @@ from pydantic import (
 )
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.core.rate_limit_policies import DEFAULT_ENFORCED, Budget, PolicyID
+
 
 class VimoModelPrice(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -160,7 +162,17 @@ class Settings(BaseSettings):
     notification_max_inflight: int = Field(32, ge=1, le=1000)
     notification_retention_days: int = Field(180, ge=7, le=3650)
     notification_max_streams_per_user: int = Field(5, ge=1, le=20)
+    notification_max_streams: int = Field(250, ge=1, le=5000)
     redis_url: SecretStr = SecretStr("redis://127.0.0.1:6379/0")
+    rate_limit_redis_url: SecretStr | None = Field(default=None, repr=False)
+    rate_limit_hmac_key: SecretStr | None = Field(
+        default=None, repr=False, min_length=32
+    )
+    rate_limit_enforce: frozenset[PolicyID] = DEFAULT_ENFORCED
+    rate_limit_budgets: dict[PolicyID, Budget] = Field(default_factory=dict)
+    rate_limit_max_connections: int = Field(16, ge=1, le=128)
+    rate_limit_timeout_ms: int = Field(90, ge=20, le=500)
+    forwarded_allow_ips: str = "127.0.0.1,::1"
     read_cache_enabled: bool = True
     notification_namespace: str = Field("vmis", pattern=r"^[a-zA-Z0-9_-]{1,40}$")
     celery_worker_concurrency: int = Field(2, ge=1, le=32)
@@ -223,6 +235,32 @@ class Settings(BaseSettings):
                 "MFA_ENCRYPTION_KEYS must contain valid Fernet keys"
             ) from None
         return value
+
+    @field_validator("rate_limit_redis_url")
+    @classmethod
+    def validate_rate_limit_url(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is not None:
+            url = urlsplit(value.get_secret_value())
+            if (
+                url.scheme not in {"redis", "rediss"}
+                or not url.hostname
+                or url.path not in {"", "/0"}
+                or url.query
+                or url.fragment
+            ):
+                raise ValueError(
+                    "Limiter Redis URL must use DB 0 without options in the URL"
+                )
+        return value
+
+    @model_validator(mode="after")
+    def rate_limit_credentials(self) -> "Settings":
+        if (
+            self.rate_limit_hmac_key is not None
+            and self.rate_limit_hmac_key.get_secret_value() == self.jwt_secret_key
+        ):
+            raise ValueError("Limiter HMAC key must be independent of JWT signing")
+        return self
 
     @model_validator(mode="after")
     def email_configuration(self) -> "Settings":
@@ -386,6 +424,12 @@ class Settings(BaseSettings):
     def production_configuration(self) -> "Settings":
         if self.app_env != "production":
             return self
+        for host in self.forwarded_allow_ips.split(","):
+            if not host.strip() or "%" in host:
+                raise ValueError(
+                    "Production proxy trust requires exact proxy IP addresses"
+                )
+            ipaddress.ip_address(host.strip())
         if not self.refresh_cookie_secure:
             raise ValueError("Production requires secure authentication cookies")
         if not is_production_origin(self.frontend_url):

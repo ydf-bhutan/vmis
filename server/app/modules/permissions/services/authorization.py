@@ -1,11 +1,13 @@
 import uuid
+from typing import cast
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt import InvalidTokenError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
+from app.core.rate_limit import admit_actor
 from app.db.session import get_db
 from app.modules.auth.services.security import decode_access_token
 from app.modules.permissions.repositories import get_user_permission_codes
@@ -24,6 +26,7 @@ async def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
     session: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
+    request: Request = cast(Request, None),
 ) -> User:
     if credentials is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Missing bearer token")
@@ -53,6 +56,7 @@ async def get_current_user(
         raise HTTPException(
             status.HTTP_401_UNAUTHORIZED, "Invalid bearer token"
         ) from exc
+    await admit_actor(request, str(user.id))
     return user
 
 

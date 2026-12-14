@@ -1,4 +1,4 @@
-import { apiRequest, ApiError } from "@/lib/api/http"
+import { apiRequest, ApiError, retryMessage } from "@/lib/api/http"
 import {
   clearAccessToken,
   getSessionRevision,
@@ -15,6 +15,11 @@ import type { RegistrationOption } from "@/features/registration/data/registrati
 import type { GetTurnstileToken } from "@/features/auth/components/turnstile"
 
 let refreshRequest: { revision: number; promise: Promise<string> } | null = null
+let refreshBackoff: {
+  revision: number
+  until: number
+  error: ApiError
+} | null = null
 let sessionChanges = 0
 
 export type VerificationSession = {
@@ -109,6 +114,24 @@ export function refreshAccessToken(): Promise<string> {
       new ApiError("Your session is changing. Sign in again.", 401)
     )
   const revision = getSessionRevision()
+  if (
+    refreshBackoff?.revision === revision &&
+    refreshBackoff.until > Date.now()
+  ) {
+    const error = refreshBackoff.error
+    if (!error.retryAfterSeconds) return Promise.reject(error)
+    const seconds = Math.ceil((refreshBackoff.until - Date.now()) / 1000)
+    return Promise.reject(
+      new ApiError(
+        retryMessage(error.message, seconds),
+        429,
+        error.code,
+        [],
+        seconds
+      )
+    )
+  }
+  refreshBackoff = null
   if (!refreshRequest || refreshRequest.revision !== revision) {
     const promise = apiRequest<TokenResponse>("/api/v1/auth/refresh", {
       method: "POST",
@@ -121,6 +144,17 @@ export function refreshAccessToken(): Promise<string> {
       })
       .catch((error: unknown) => {
         updateSessionAccessToken(revision, null)
+        if (
+          getSessionRevision() === revision &&
+          error instanceof ApiError &&
+          (error.status === 429 || error.status === 503)
+        ) {
+          refreshBackoff = {
+            revision,
+            until: Date.now() + (error.retryAfterSeconds ?? 2) * 1000,
+            error,
+          }
+        }
         throw error
       })
       .finally(() => {

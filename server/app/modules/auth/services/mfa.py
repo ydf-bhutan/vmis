@@ -12,17 +12,19 @@ from urllib.parse import quote, urlencode
 
 import qrcode
 from cryptography.fernet import Fernet, InvalidToken, MultiFernet
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
+from app.core.rate_limit import admit_identity
 from app.modules.auth.models import AuthSession
 from app.modules.onboarding.services.common import WorkflowActor, emit
 from app.modules.users.models import User, UserStatus
 
 CHALLENGE_SECONDS = 300
 SETUP_SECONDS = 600
+TOTP_FAILURE_CEILING = 50
 
 
 def cipher(settings: Settings) -> MultiFernet:
@@ -110,15 +112,29 @@ def check_lock(state: dict, now: int) -> None:
         raise HTTPException(
             429,
             "Too many attempts. Try again later.",
-            headers={"Retry-After": str(state["locked_until"] - now)},
+            headers={
+                "Retry-After": str(state["locked_until"] - now),
+                "Cache-Control": "no-store",
+            },
         )
 
 
-async def reject_code(db: AsyncSession, user: User, state: dict, now: int) -> None:
+def is_totp(code: str) -> bool:
+    code = code.strip()
+    return len(code) == 6 and code.isascii() and code.isdecimal()
+
+
+async def reject_code(
+    db: AsyncSession, user: User, state: dict, now: int, *, totp: bool = False
+) -> None:
     count = state.get("failures", 0) + 1
     state["failures"] = count if count < 5 else 0
     if count >= 5:
         state["locked_until"] = now + 900
+    if totp:
+        state["totp_failures"] = min(
+            state.get("totp_failures", 0) + 1, TOTP_FAILURE_CEILING
+        )
     user.authenticator = state
     await db.commit()
     check_lock(state, now)
@@ -135,7 +151,11 @@ def decrypt_secret(value: str, settings: Settings) -> str:
 def consume_factor(state: dict, code: str, settings: Settings, now: int) -> bool:
     # Require working encryption keys even when a recovery code is used.
     secret = decrypt_secret(state["secret"], settings)
-    step = matching_step(secret, code.strip(), state.get("last_step", -1), now)
+    step = None
+    if state.get("totp_failures", 0) < TOTP_FAILURE_CEILING:
+        step = matching_step(secret, code.strip(), state.get("last_step", -1), now)
+    elif is_totp(code):
+        raise HTTPException(400, "Use an authenticator recovery code to continue.")
     if step is not None:
         state["secret"] = cipher(settings).rotate(state["secret"].encode()).decode()
         state["last_step"] = step
@@ -151,7 +171,12 @@ def consume_factor(state: dict, code: str, settings: Settings, now: int) -> bool
 
 
 async def verify_challenge(
-    db: AsyncSession, ticket: str, code: str, settings: Settings
+    db: AsyncSession,
+    ticket: str,
+    code: str,
+    settings: Settings,
+    *,
+    request: Request | None = None,
 ) -> User:
     try:
         identifier, nonce = ticket.split(".", 1)
@@ -170,15 +195,17 @@ async def verify_challenge(
         )
     ):
         raise HTTPException(401, "Sign-in challenge expired. Start again.")
+    await admit_identity(request, "mfa_actor", str(user.id))
     check_lock(state, now)
     if not consume_factor(state, code, settings, now):
-        await reject_code(db, user, state, now)
+        await reject_code(db, user, state, now, totp=is_totp(code))
     for key in (
         "challenge",
         "challenge_until",
         "challenge_stamp",
         "failures",
         "locked_until",
+        "totp_failures",
     ):
         state.pop(key, None)
     user.authenticator = state
@@ -243,7 +270,7 @@ async def disable(db: AsyncSession, user: User, code: str, settings: Settings) -
     now = int(time.time())
     check_lock(state, now)
     if not consume_factor(state, code, settings, now):
-        await reject_code(db, user, state, now)
+        await reject_code(db, user, state, now, totp=is_totp(code))
     user.authenticator = None
     await revoke_sessions(db, user, "AUTHENTICATOR_DISABLED")
 

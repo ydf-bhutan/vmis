@@ -36,9 +36,7 @@ export function RoyalGuidanceSection() {
               />
             </div>
             <figcaption className="mt-3 text-sm leading-6 text-[#625950]">
-              Her Majesty Queen Mother Ashi Tseyring Pem Wangchuck,
-              <br />
-              President of YDF
+              Her Majesty Queen Mother Ashi Tseyring Pem Wangchuck, President of YDF
             </figcaption>
           </figure>
 
@@ -124,9 +122,7 @@ export function RoyalGuidanceSection() {
               />
             </div>
             <figcaption className="mt-3 text-sm leading-6 text-[#625950]">
-              Her Royal Highness Ashi Chimi Yangzom Wangchuck,
-              <br />
-              Vice President of YDF
+              Her Royal Highness Ashi Chimi Yangzom Wangchuck, Vice President of YDF
             </figcaption>
           </figure>
 
@@ -139,7 +135,7 @@ export function RoyalGuidanceSection() {
               founded on the principles of ensuring overall happiness and
               well-being of our young people. For over 14 years, the Bhutan
               Youth Development Fund (YDF) has tirelessly worked to make a
-              difference in the lives of many Bhutanese youth – from giving
+              difference in the lives of many Bhutanese youth - from giving
               disadvantaged children and young people quality education to
               providing rehabilitation and treatment services for drug
               dependents. YDF has been in the forefront to ensure that needs of

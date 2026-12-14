@@ -1,4 +1,3 @@
-import ipaddress
 from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException, Request, status
@@ -7,12 +6,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
 from app.core.config import Settings
+from app.core.rate_limit import admit_identity, canonical_client_ip
 from app.modules.auth.models import AccountActionToken, AuthSession
 from app.modules.auth.repositories.account_actions import (
     get_account_action_token_for_update,
 )
 from app.modules.auth.repositories.sessions import get_refresh_session_for_update
 from app.modules.auth.services.mfa import enabled, issue_challenge
+from app.modules.auth.services.password_attempts import (
+    check_locked_password,
+    invalid_credentials,
+    reset_password_attempts,
+)
 from app.modules.auth.services.security import (
     DUMMY_PASSWORD_HASH,
     create_access_token,
@@ -27,21 +32,15 @@ from app.modules.users.repositories.users import (
     get_user_by_id,
 )
 
-INVALID_CREDENTIALS = HTTPException(
-    status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials"
-)
-INVALID_SESSION = HTTPException(
-    status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired refresh session"
-)
+
+def invalid_session() -> HTTPException:
+    return HTTPException(
+        status.HTTP_401_UNAUTHORIZED, "Invalid or expired refresh session"
+    )
 
 
 def client_ip(request: Request) -> str | None:
-    if request.client is None:
-        return None
-    try:
-        return str(ipaddress.ip_address(request.client.host))
-    except ValueError:
-        return None
+    return canonical_client_ip(request)
 
 
 async def authenticate_password(
@@ -49,28 +48,16 @@ async def authenticate_password(
     email: str,
     password: str,
     request: Request,
-    settings: Settings,
 ) -> User:
-    now = datetime.now(UTC)
-    user = await get_user_by_email_for_update(session, email.lower())
-    if user is None:
+    email = email.lower()
+    await admit_identity(request, "password_account", email)
+    user = await get_user_by_email_for_update(session, email)
+    if user is None or user.status != UserStatus.ACTIVE or user.deleted_at is not None:
+        if user is not None:
+            await session.rollback()
         await run_in_threadpool(verify_password, password, DUMMY_PASSWORD_HASH)
-        raise INVALID_CREDENTIALS
-    if user.status != UserStatus.ACTIVE or user.deleted_at is not None:
-        await run_in_threadpool(verify_password, password, user.password_hash)
-        raise INVALID_CREDENTIALS
-    if user.locked_until and user.locked_until > now:
-        raise INVALID_CREDENTIALS
-    if not await run_in_threadpool(verify_password, password, user.password_hash):
-        user.failed_login_attempts += 1
-        if user.failed_login_attempts >= 5:
-            user.locked_until = now + timedelta(minutes=15)
-            user.failed_login_attempts = 0
-        await session.commit()
-        raise INVALID_CREDENTIALS
-
-    user.failed_login_attempts = 0
-    user.locked_until = None
+        raise invalid_credentials()
+    await check_locked_password(session, user, password, public=True)
     return user
 
 
@@ -81,7 +68,7 @@ async def login(
     request: Request,
     settings: Settings,
 ) -> tuple[str, str] | str:
-    user = await authenticate_password(session, email, password, request, settings)
+    user = await authenticate_password(session, email, password, request)
     if user.email_verified_at is None:
         await session.commit()
         raise HTTPException(
@@ -92,7 +79,15 @@ async def login(
             },
         )
     if enabled(user):
-        challenge = issue_challenge(user, settings)
+        # A verified password clears only the password failure budget even
+        # if the second factor is currently locked or unavailable.
+        try:
+            challenge = issue_challenge(user, settings)
+        except HTTPException as error:
+            await session.commit()
+            if error.status_code == 429:
+                raise invalid_credentials() from None
+            raise
         await session.commit()
         return challenge
     tokens = create_login_session(session, user, request, settings)
@@ -115,7 +110,7 @@ def create_login_session(
         or user.deleted_at is not None
         or user.status != UserStatus.ACTIVE
     ):
-        raise INVALID_CREDENTIALS
+        raise invalid_credentials()
     now = datetime.now(UTC)
     refresh = new_refresh_token()
     session.add(
@@ -127,8 +122,6 @@ def create_login_session(
             expires_at=now + timedelta(days=settings.refresh_token_days),
         )
     )
-    user.failed_login_attempts = 0
-    user.locked_until = None
     user.last_login_at = now
     return create_access_token(
         user.id,
@@ -139,7 +132,11 @@ def create_login_session(
 
 
 async def rotate_refresh(
-    session: AsyncSession, token: str, settings: Settings
+    session: AsyncSession,
+    token: str,
+    settings: Settings,
+    *,
+    request: Request | None = None,
 ) -> tuple[str, str]:
     now = datetime.now(UTC)
     auth_session = await get_refresh_session_for_update(
@@ -150,7 +147,7 @@ async def rotate_refresh(
         or auth_session.revoked_at
         or auth_session.expires_at <= now
     ):
-        raise INVALID_SESSION
+        raise invalid_session()
     user = await get_user_by_id(session, auth_session.user_id)
     if (
         user is None
@@ -158,7 +155,8 @@ async def rotate_refresh(
         or user.deleted_at is not None
         or user.email_verified_at is None
     ):
-        raise INVALID_SESSION
+        raise invalid_session()
+    await admit_identity(request, "refresh_actor", str(user.id))
     refresh = new_refresh_token()
     auth_session.token_hash = hash_refresh_token(refresh)
     await session.commit()
@@ -180,7 +178,11 @@ async def revoke_refresh(session: AsyncSession, token: str) -> None:
 
 
 async def set_password_from_account_token(
-    session: AsyncSession, raw_token: str, password: str
+    session: AsyncSession,
+    raw_token: str,
+    password: str,
+    *,
+    request: Request | None = None,
 ) -> None:
     token_hash = hash_refresh_token(raw_token)
     action = await session.scalar(
@@ -208,10 +210,10 @@ async def set_password_from_account_token(
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST, "Invalid or expired account token"
         )
+    await admit_identity(request, "reset_actor", str(user.id))
     user.password_hash = await run_in_threadpool(hash_password, password)
     user.password_changed_at = now
-    user.failed_login_attempts = 0
-    user.locked_until = None
+    reset_password_attempts(user)
     if action.purpose == "INVITATION":
         user.status = UserStatus.ACTIVE
         user.email_verified_at = user.email_verified_at or now

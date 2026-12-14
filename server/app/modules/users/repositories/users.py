@@ -81,6 +81,7 @@ async def get_user_by_email_for_update(
         select(User)
         .where(User.deleted_at.is_(None), func.lower(User.email) == email.lower())
         .with_for_update()
+        .execution_options(populate_existing=True)
     )
 
 

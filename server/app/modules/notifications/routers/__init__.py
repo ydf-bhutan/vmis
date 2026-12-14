@@ -1,7 +1,10 @@
 import asyncio
 import uuid
+from collections.abc import AsyncIterator, Awaitable, Callable
+from time import monotonic
 from typing import Literal, cast
 
+from anyio import CancelScope
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials
@@ -9,8 +12,10 @@ from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.types import Receive, Scope, Send
 
 from app.core.config import get_settings
+from app.core.rate_limit import get_limiter
 from app.db.session import get_db, get_session_factory
 from app.modules.emails.models import EmailJob
 from app.modules.notifications.models import (
@@ -31,6 +36,10 @@ from app.modules.notifications.schemas import (
 )
 from app.modules.notifications.services.notifications import NotificationService
 from app.modules.notifications.services.realtime import hub
+from app.modules.notifications.services.stream_leases import (
+    RENEW_SECONDS,
+    NotificationLease,
+)
 from app.modules.onboarding.models import WorkflowEvent
 from app.modules.onboarding.services.common import (
     mutation,
@@ -42,6 +51,27 @@ from app.modules.users.models import User
 from app.shared import ApiResponse
 
 router = APIRouter(tags=["Notifications"])
+
+
+class NotificationStreamResponse(StreamingResponse):
+    def __init__(
+        self, events: AsyncIterator[str], cleanup: Callable[[], Awaitable[None]]
+    ) -> None:
+        super().__init__(
+            events,
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+        )
+        self.cleanup = cleanup
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            # Also clean up when sending response headers fails or the client
+            # disconnects before iteration starts.
+            with CancelScope(shield=True):
+                await self.cleanup()
 
 
 @router.get("/api/v1/me/notifications")
@@ -150,43 +180,57 @@ async def stream(request: Request):
             HTTPAuthorizationCredentials(scheme="Bearer", credentials=token),
             db,
             settings,
+            request=request,
         )
         user_id = actor.id
 
-    queue = await hub.attach(user_id)
+    limiter = get_limiter(request)
+    lease = await NotificationLease.acquire(limiter, user_id) if limiter else None
+    try:
+        queue = await hub.attach(user_id)
+    except BaseException:
+        if lease:
+            with CancelScope(shield=True):
+                await lease.release()
+        raise
 
-    async def events():
-        try:
-            yield "event: connected\ndata: {}\n\n"
-            verified = now()
-            while not await request.is_disconnected():
-                if (now() - verified).total_seconds() >= 30:
-                    async with get_session_factory()() as db:
-                        try:
-                            await get_current_user(
-                                HTTPAuthorizationCredentials(
-                                    scheme="Bearer", credentials=token
-                                ),
-                                db,
-                                settings,
-                            )
-                        except HTTPException:
-                            yield "event: session-expired\ndata: {}\n\n"
-                            return
-                    verified = now()
+    async def events() -> AsyncIterator[str]:
+        verified = now()
+        renew_at = monotonic() + RENEW_SECONDS
+        yield "event: connected\ndata: {}\n\n"
+        while not await request.is_disconnected():
+            if lease and monotonic() >= renew_at:
+                if not await lease.renew():
+                    return
+                renew_at = monotonic() + RENEW_SECONDS
+            if (now() - verified).total_seconds() >= 30:
                 try:
-                    await asyncio.wait_for(queue.get(), 10)
-                    yield "event: notifications.changed\ndata: {}\n\n"
-                except TimeoutError:
-                    yield ": heartbeat\n\n"
-        finally:
-            await hub.detach(user_id, queue)
+                    async with get_session_factory()() as db:
+                        await get_current_user(
+                            HTTPAuthorizationCredentials(
+                                scheme="Bearer", credentials=token
+                            ),
+                            db,
+                            settings,
+                        )
+                except HTTPException:
+                    yield "event: session-expired\ndata: {}\n\n"
+                    return
+                verified = now()
+            try:
+                await asyncio.wait_for(queue.get(), RENEW_SECONDS)
+                yield "event: notifications.changed\ndata: {}\n\n"
+            except TimeoutError:
+                yield ": heartbeat\n\n"
 
-    return StreamingResponse(
-        events(),
-        media_type="text/event-stream",
-        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
-    )
+    async def cleanup() -> None:
+        try:
+            await hub.detach(user_id, queue)
+        finally:
+            if lease:
+                await lease.release()
+
+    return NotificationStreamResponse(events(), cleanup)
 
 
 @router.patch(

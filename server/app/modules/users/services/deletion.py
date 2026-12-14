@@ -1,18 +1,17 @@
 """Retained, audited account deletion; all changes commit together."""
 
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from fastapi import HTTPException
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
-from starlette.concurrency import run_in_threadpool
 
 from app.modules.auth.models import AuthSession
 from app.modules.auth.repositories.account_actions import (
     invalidate_account_action_tokens,
 )
-from app.modules.auth.services.security import verify_password
+from app.modules.auth.services.password_attempts import check_locked_password
 from app.modules.coordinators.models import (
     AdministrativeAreaCoordinatorAssignment as ACA,
 )
@@ -181,24 +180,7 @@ async def delete_own_account(
     user = found(await db.get(User, actor.user_id, populate_existing=True), "User")
     if user.deleted_at is not None or user.status != UserStatus.ACTIVE:
         raise HTTPException(401, "Invalid bearer token")
-    timestamp = now()
-    if user.locked_until and user.locked_until > timestamp:
-        raise HTTPException(
-            429,
-            "Too many password attempts. Try again in 15 minutes.",
-            headers={
-                "Retry-After": str(
-                    max(1, int((user.locked_until - timestamp).total_seconds()))
-                )
-            },
-        )
-    if not await run_in_threadpool(verify_password, password, user.password_hash):
-        user.failed_login_attempts += 1
-        if user.failed_login_attempts >= 5:
-            user.locked_until = timestamp + timedelta(minutes=15)
-            user.failed_login_attempts = 0
-        await db.commit()
-        raise HTTPException(400, "Current password is incorrect.")
+    await check_locked_password(db, user, password)
     async with mutation(db):
         await _delete_locked(
             db,

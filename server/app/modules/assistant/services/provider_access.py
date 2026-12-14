@@ -4,7 +4,7 @@ import uuid
 from typing import cast
 
 from fastapi import HTTPException
-from sqlalchemy import case, func, or_, text
+from sqlalchemy import case, func, or_, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -39,9 +39,8 @@ async def active_provider(db: AsyncSession, settings: Settings):
 
 
 async def consume_request(db: AsyncSession, settings: Settings, user_id: uuid.UUID):
-    expired = AssistantChatRateLimit.window_started_at <= func.now() - text(
-        "INTERVAL '1 minute'"
-    )
+    window = text("INTERVAL '1 minute'")
+    expired = AssistantChatRateLimit.window_started_at <= func.now() - window
     allowed = await db.scalar(
         insert(AssistantChatRateLimit)
         .values(user_id=user_id, window_started_at=func.now(), request_count=1)
@@ -65,4 +64,23 @@ async def consume_request(db: AsyncSession, settings: Settings, user_id: uuid.UU
         .returning(AssistantChatRateLimit.request_count)
     )
     if allowed is None:
-        raise HTTPException(429, "Too many requests. Please try again shortly.")
+        seconds = await db.scalar(
+            select(
+                func.ceil(
+                    func.extract(
+                        "epoch",
+                        AssistantChatRateLimit.window_started_at
+                        + window
+                        - func.clock_timestamp(),
+                    )
+                )
+            ).where(AssistantChatRateLimit.user_id == user_id)
+        )
+        raise HTTPException(
+            429,
+            "Too many requests. Please try again shortly.",
+            headers={
+                "Retry-After": str(max(1, int(seconds or 0))),
+                "Cache-Control": "no-store",
+            },
+        )

@@ -21,6 +21,26 @@ describe("API origin", () => {
 })
 
 describe("apiRequest", () => {
+  it("reads Retry-After and leaves retrying a rejected mutation to the caller", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      Response.json(
+        { detail: "Too many requests" },
+        {
+          status: 429,
+          headers: { "Retry-After": "7" },
+        }
+      )
+    )
+    vi.stubGlobal("fetch", fetchMock)
+    await expect(
+      apiRequest("/api/v1/auth/login", { method: "POST" })
+    ).rejects.toMatchObject({
+      status: 429,
+      retryAfterSeconds: 7,
+      message: "Too many attempts. Try again in 7 seconds.",
+    })
+    expect(fetchMock).toHaveBeenCalledOnce()
+  })
   it("downloads binary exports without parsing them as JSON and preserves the requested media type", async () => {
     const fetchMock = vi
       .fn()

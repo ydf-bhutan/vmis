@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
+from app.core.rate_limit import admit_identity
 from app.db.session import get_db
 from app.modules.auth.routers.auth import (
     clear_refresh_cookie,
@@ -75,7 +76,10 @@ async def registration_options(settings: Settings = Depends(get_settings)):
     response_model=ApiResponse[VolunteerRead],
     description=operation_description("/api/v1/auth/register", "POST"),
 )
-async def basic_account(data: BasicAccountRegister, db: AsyncSession = Depends(get_db)):
+async def basic_account(
+    data: BasicAccountRegister, request: Request, db: AsyncSession = Depends(get_db)
+):
+    await admit_identity(request, "signup_recipient", str(data.email).lower())
     return {
         "message": "Applicant account registered; coordinator privileges require approval",
         "data": await register_applicant(db, data),
@@ -143,9 +147,7 @@ async def verification_session(
     settings: Settings = Depends(get_settings),
 ):
     verify_cookie_request_origin(request, settings)
-    user = await authenticate_password(
-        db, str(data.email), data.password, request, settings
-    )
+    user = await authenticate_password(db, str(data.email), data.password, request)
     await db.commit()
     token = create_verification_session(user, settings, data.registration_intent)
     set_verification_cookie(response, token, settings)
@@ -180,12 +182,15 @@ async def resume_verification(
             HTTPAuthorizationCredentials(scheme="Bearer", credentials=token),
             db,
             settings,
+            request=request,
         )
         if actor.email_verified:
             raise HTTPException(
                 401, "Your verification session has expired. Log in again."
             )
-    except HTTPException:
+    except HTTPException as error:
+        if error.status_code != 401:
+            raise
         expired = JSONResponse(
             status_code=401,
             content={"detail": "Your verification session has expired. Log in again."},
