@@ -2,21 +2,26 @@
 set -eu
 umask 077
 
+fail() {
+    printf '%s\n' "$1" >&2
+    exit 1
+}
+
 case "${NOTIFICATION_NAMESPACE}" in
-    ''|*[!A-Za-z0-9_-]*) exit 1 ;;
+    ''|*[!A-Za-z0-9_-]*) fail 'NOTIFICATION_NAMESPACE must use letters, numbers, underscores or hyphens' ;;
 esac
 case "${VIMO_STREAM_NAMESPACE}" in
-    ''|*[!A-Za-z0-9_-]*) exit 1 ;;
+    ''|*[!A-Za-z0-9_-]*) fail 'VIMO_STREAM_NAMESPACE must use letters, numbers, underscores or hyphens' ;;
 esac
 case "${REDIS_PASSWORD}" in
-    ''|*[!a-fA-F0-9]*) exit 1 ;;
+    ''|*[!a-fA-F0-9]*) fail 'REDIS_PASSWORD must be hexadecimal' ;;
 esac
 case "${RATE_LIMIT_REDIS_PASSWORD}" in
-    ''|*[!a-fA-F0-9]*) exit 1 ;;
+    ''|*[!a-fA-F0-9]*) fail 'RATE_LIMIT_REDIS_PASSWORD must be hexadecimal' ;;
 esac
 if [ "${#REDIS_PASSWORD}" -lt 32 ] || [ "${#RATE_LIMIT_REDIS_PASSWORD}" -lt 32 ] ||
    [ "$REDIS_PASSWORD" = "$RATE_LIMIT_REDIS_PASSWORD" ]; then
-    exit 1
+    fail 'Redis passwords must be distinct and at least 32 hexadecimal characters each'
 fi
 
 shared_hash=$(printf %s "$REDIS_PASSWORD" | sha256sum | cut -d ' ' -f 1)

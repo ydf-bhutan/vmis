@@ -29,6 +29,14 @@ for authenticated preview tests.
    Set secrets as runtime variables in Coolify.
    Set `FRONTEND_URL` to the exact Vercel custom origin with no trailing slash.
    It also supplies the CORS origin.
+
+   When upgrading the testing stack to the Redis ACL configuration, add
+   `RATE_LIMIT_REDIS_PASSWORD` and `RATE_LIMIT_HMAC_KEY` in Coolify and
+   verify `FORWARDED_ALLOW_IPS` before deploying. The two Redis passwords
+   must be distinct hexadecimal strings of at least 32 characters each.
+   Keep the existing `REDIS_PASSWORD` if it meets this requirement. If it
+   needs rotation, update any explicit `REDIS_URL` that uses it in the same
+   release. Redis keeps its existing `redis-data` volume.
 4. Set up SMTP and a private S3-compatible bucket before deploying. Scope IAM
    to that bucket. Configure bucket CORS for the frontend origin and the
    presigned upload methods/headers, with `ETag` exposed for multipart uploads.

@@ -146,8 +146,9 @@ services:
     networks: [data]
 
   redis:
-    image: redis:8-alpine
-    command: ["/bin/sh", "/vmis/redis-production.sh"]
+    build:
+      context: ./deploy
+      dockerfile: redis.Dockerfile
     mem_limit: ${REDIS_CONTAINER_MEMORY:-768m}
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?}
@@ -158,7 +159,6 @@ services:
       VIMO_STREAM_NAMESPACE: ${VIMO_STREAM_NAMESPACE:-vmis}
     volumes:
       - redis-data:/data
-      - ./deploy/redis-production.sh:/vmis/redis-production.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -qx PONG"]
       interval: 5s

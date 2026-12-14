@@ -9,6 +9,7 @@ on:
       - "compose.production.yml"
       - "deploy/coolify.env.example"
       - "deploy/redis-production.sh"
+      - "deploy/redis.Dockerfile"
   push:
     branches: [development, develop, main]
     paths:
@@ -18,6 +19,7 @@ on:
       - "compose.production.yml"
       - "deploy/coolify.env.example"
       - "deploy/redis-production.sh"
+      - "deploy/redis.Dockerfile"
 
 permissions:
   contents: read
