@@ -42,15 +42,14 @@ async def test_current_user_returns_split_names_and_account_is_only_own(workflow
         w,
         "PATCH",
         "/me/profile",
-        {"first_name": "Tshering", "middle_name": "Pema", "last_name": "Yangden"},
+        {"first_name": "Tshering", "last_name": "Pema Yangden"},
         as_user="volunteer",
     )
     me = await flows.call(w, "GET", "/auth/me", as_user="volunteer")
     assert me["full_name"] == "Tshering Pema Yangden"
-    assert (me["first_name"], me["middle_name"], me["last_name"]) == (
+    assert (me["first_name"], me["last_name"]) == (
         "Tshering",
-        "Pema",
-        "Yangden",
+        "Pema Yangden",
     )
     result = await flows.call(
         w, "GET", "/me/account?user_id=" + str(w["users"]["admin"]), as_user="volunteer"

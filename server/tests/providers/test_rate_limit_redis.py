@@ -142,6 +142,9 @@ async def test_shadow_denial_charges_only_available_budgets():
             "source": Budget(rate=1, window=60, burst=1),
         }
     )
+    settings = settings.model_copy(
+        update={"rate_limit_enforce": settings.rate_limit_enforce - {"source"}}
+    )
     limiter = RateLimiter.from_settings(settings)
     assert limiter
     source = ("source", "203.0.113.12")

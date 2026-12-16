@@ -121,16 +121,14 @@ export function LocationTypesTab({
         <LocationToolbar
           title={`Location types in ${country.name}`}
           description="Define the levels and categories used in this country's hierarchy."
+          secondaryActions={<CatalogBulkActions />}
           action={
-            <>
-              <CatalogBulkActions />
-              {!showEmptyCreate && access.can("locations.types.create") ? (
-                <Button onClick={() => setForm(null)}>
-                  <Plus />
-                  Add Location Type
-                </Button>
-              ) : undefined}
-            </>
+            !showEmptyCreate && access.can("locations.types.create") ? (
+              <Button onClick={() => setForm(null)}>
+                <Plus />
+                Add Location Type
+              </Button>
+            ) : undefined
           }
           activeCount={
             [search.trim(), status !== "active", category !== "all"].filter(
@@ -146,15 +144,17 @@ export function LocationTypesTab({
           onRefresh={() => void query.refetch()}
           refreshing={query.isFetching}
           filters={countryControl}
+          primaryControl={
+            <SearchField
+              label="Search location types"
+              value={search}
+              onChange={(value) => {
+                setSearch(value)
+                setPage(1)
+              }}
+            />
+          }
         >
-          <SearchField
-            label="Search location types"
-            value={search}
-            onChange={(value) => {
-              setSearch(value)
-              setPage(1)
-            }}
-          />
           <Choice
             label="Category"
             value={category}

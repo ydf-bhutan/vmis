@@ -3,13 +3,14 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 
-from fastapi import HTTPException, status
+from fastapi import HTTPException, Request, status
 from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
 from app.core.config import Settings
+from app.core.rate_limit import admit_identity
 from app.modules.auth.models import AuthSession
 from app.modules.auth.repositories.account_actions import (
     invalidate_account_action_tokens,
@@ -96,7 +97,6 @@ def managed_user_read(user: User) -> ManagedUserRead:
             name
             for name in (
                 profile.first_name,
-                profile.middle_name,
                 profile.last_name,
             )
             if name
@@ -105,7 +105,6 @@ def managed_user_read(user: User) -> ManagedUserRead:
         username=user.username,
         avatar_file_id=profile.profile_image_file_id,
         first_name=profile.first_name,
-        middle_name=profile.middle_name,
         last_name=profile.last_name,
         roles=[
             UserRoleRead(id=item.role.id, code=item.role.code, name=item.role.name)
@@ -132,12 +131,10 @@ def apply_full_name(profile: UserProfile, name: str) -> None:
     first, separator, last = name.partition(" ")
     if len(first) <= 100 and len(last) <= 100:
         profile.first_name = first
-        profile.middle_name = None
         profile.last_name = last if separator else None
     else:
         # Retain the full input losslessly; invitation users complete split names later.
         profile.first_name = None
-        profile.middle_name = None
         profile.last_name = None
 
 
@@ -218,7 +215,6 @@ async def create_user(
     )
     user.profile = UserProfile(
         first_name=data.first_name,
-        middle_name=data.middle_name,
         last_name=data.last_name,
     )
     user.roles.append(
@@ -286,9 +282,8 @@ async def update_user(
     user.email = str(data.email)
     if data.username:
         user.username = data.username
-    profile.first_name, profile.middle_name, profile.last_name = (
+    profile.first_name, profile.last_name = (
         data.first_name,
-        data.middle_name,
         data.last_name,
     )
     profile.full_name = None
@@ -379,6 +374,7 @@ async def send_account_link(
     user_id: uuid.UUID,
     purpose: Literal["INVITATION", "RECOVERY"],
     settings: Settings,
+    request: Request | None = None,
 ) -> AccessLinkRead:
     user = await get_managed_user(session, user_id, for_update=True)
     if user is None:
@@ -398,6 +394,8 @@ async def send_account_link(
             status.HTTP_409_CONFLICT,
             "Recovery links can only be sent to active users",
         )
+    # One link per recipient per minute, whichever administrator sends it.
+    await admit_identity(request, "account_link", str(user.id))
     try:
         result = await _issue_account_link(session, user, purpose, settings)
         await session.commit()

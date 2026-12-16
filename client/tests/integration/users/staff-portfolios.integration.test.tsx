@@ -233,7 +233,6 @@ describe("Staff portfolio pages", () => {
           data: {
             ...account,
             first_name: "Pema",
-            middle_name: null,
             last_name: "Dorji",
             roles: [],
             invitation_status: "ACCEPTED",

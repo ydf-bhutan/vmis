@@ -109,6 +109,8 @@ Revision `20261119_0110` stores reviewed public coordinator profiles, portrait r
 
 Migration `20261030_0054` replaces `volunteer_profiles` with shared `user_portfolios`, moves qualification references out of `user_profiles`, and removes redundant text catalog/geography fields. Affiliations, consent and appointments retain their authoritative workflow tables. Revision `20261129_0124` consolidates the programme fields into `user_profiles`. See [migration and rollback details](PORTFOLIOS.md#persistence).
 
+Revision `20261216_0154` removes `user_profiles.middle_name`. Accounts keep a required first name and an optional last name; existing middle names are merged into the start of the last name (limited to 100 characters), and saved profile and coordinator drafts drop the field. Downgrading restores an empty column. Deploy it with the matching client and server.
+
 Revision `20261129_0125` removes ISO 2, ISO 3 and numeric codes from the country catalog. It retains the existing country IDs and identifies the existing Bhutan record with a read-only flag exposed by the API. Restore the pre-migration backup if the removed code values are needed for rollback.
 
 Async SQLAlchemy models define the current mapped schema; Alembic revisions define how it evolves. [Model registry](../server/app/db/models.py), [Base](../server/app/db/base.py), [sessions](../server/app/db/session.py), [migration environment](../server/alembic/env.py). Use the complete registered metadata and a migrated disposable database to verify schema integrity; a source declaration count does not verify a live database.

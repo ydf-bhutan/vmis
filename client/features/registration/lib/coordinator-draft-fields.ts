@@ -6,7 +6,6 @@ import type {
 // Explicit allowlist matches CoordinatorDraftFields on the server.
 const draftKeys = [
   "firstName",
-  "middleName",
   "lastName",
   "gender",
   "dateOfBirth",

@@ -34,9 +34,7 @@ def display_name(user: User) -> str | None:
     p = user.profile
     if p:
         value = " ".join(
-            x.strip()
-            for x in [p.first_name, p.middle_name, p.last_name]
-            if x and x.strip()
+            x.strip() for x in [p.first_name, p.last_name] if x and x.strip()
         )
         if value:
             return value

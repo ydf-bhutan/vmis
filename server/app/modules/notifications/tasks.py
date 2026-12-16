@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import time
 import uuid
 
 from celery.signals import worker_process_shutdown, worker_shutdown
@@ -25,6 +26,8 @@ from app.modules.onboarding.services.common import now
 logger = logging.getLogger("vmis.notifications")
 _runner = None
 _mail_worker = None
+_next_cleanup = 0.0
+CLEANUP_INTERVAL_SECONDS = 600
 
 
 def run(coroutine):
@@ -35,6 +38,7 @@ def run(coroutine):
 
 
 async def tick():
+    global _next_cleanup
     settings = get_settings()
     if not settings.notifications_enabled:
         return
@@ -56,9 +60,11 @@ async def tick():
         await dispatch_batch(db, settings)
     await publish_email_jobs(sessions, settings, celery_app)
     await publish_signals(sessions, settings)
-    from app.modules.notifications.services.cleanup import cleanup
+    if time.monotonic() >= _next_cleanup:
+        from app.modules.notifications.services.cleanup import cleanup
 
-    await cleanup(sessions, settings)
+        await cleanup(sessions, settings)
+        _next_cleanup = time.monotonic() + CLEANUP_INTERVAL_SECONDS
     redis = Redis.from_url(
         settings.redis_url.get_secret_value(),
         socket_connect_timeout=2,
@@ -77,13 +83,8 @@ async def tick():
         await redis.aclose()
 
 
-@celery_app.task(
-    name="vmis.notifications.tick",
-    autoretry_for=(Exception,),
-    retry_backoff=True,
-    retry_jitter=True,
-    max_retries=5,
-)
+# The schedule is the retry: per-task retries would multiply during an outage.
+@celery_app.task(name="vmis.notifications.tick")
 def notification_tick():
     try:
         run(tick())

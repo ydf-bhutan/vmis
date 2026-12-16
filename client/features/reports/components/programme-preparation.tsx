@@ -7,6 +7,7 @@ import { LibraryBig, Sparkles } from "lucide-react"
 import { usePathname } from "next/navigation"
 import { useOptionalAssistantSession } from "@/features/assistant/components/assistant-session"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
+import { ListToolbar } from "@/components/list-toolbar"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Label } from "@/components/ui/label"
@@ -125,28 +126,30 @@ export function ProgrammePreparation({
   if (!types.length) return null
   return (
     <section className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="grid w-full max-w-sm gap-2">
-          <Label htmlFor="programme-report-kind">Report type</Label>
-          <Select
-            value={kind}
-            onValueChange={(value) => {
-              if (value) setKind(value)
-            }}
-          >
-            <SelectTrigger id="programme-report-kind" className="w-full">
-              <SelectValue>{chosen.title}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {types.map((type) => (
-                <SelectItem key={type} value={type}>
-                  {reportTypes[type].title}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="flex flex-wrap gap-2">
+      <ListToolbar
+        primaryControl={
+          <div className="grid w-full max-w-sm gap-2">
+            <Label htmlFor="programme-report-kind">Report type</Label>
+            <Select
+              value={kind}
+              onValueChange={(value) => {
+                if (value) setKind(value)
+              }}
+            >
+              <SelectTrigger id="programme-report-kind" className="w-full">
+                <SelectValue>{chosen.title}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {types.map((type) => (
+                  <SelectItem key={type} value={type}>
+                    {reportTypes[type].title}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        }
+        secondaryActions={
           <Button
             variant="outline"
             nativeButton={false}
@@ -154,29 +157,29 @@ export function ProgrammePreparation({
           >
             <LibraryBig /> Templates in Resource Library
           </Button>
-          {session &&
-            access.can("assistant.reporting.use") &&
-            (kind === "awp"
-              ? filters.dzongkhag_id
-              : filters.organization_id) && (
-              <Button
-                variant="outline"
-                onClick={() => {
-                  session.setReportContext({
-                    pathname,
-                    context: activityContext(filters),
-                  })
-                  session.setPrompt(
-                    `Draft a short activity overview to help prepare the ${chosen.title} using the selected scope and dates. Cite the figures you use and list the details I still need to fill in. Treat these activity figures as context and label any gaps in programme-specific evidence.`
-                  )
-                  session.setOpenAssistant(true)
-                }}
-              >
-                <Sparkles /> Draft with Vimo
-              </Button>
-            )}
-        </div>
-      </div>
+        }
+        actions={
+          session &&
+          access.can("assistant.reporting.use") &&
+          (kind === "awp" ? filters.dzongkhag_id : filters.organization_id) && (
+            <Button
+              variant="outline"
+              onClick={() => {
+                session.setReportContext({
+                  pathname,
+                  context: activityContext(filters),
+                })
+                session.setPrompt(
+                  `Draft a short activity overview to help prepare the ${chosen.title} using the selected scope and dates. Cite the figures you use and list the details I still need to fill in. Treat these activity figures as context and label any gaps in programme-specific evidence.`
+                )
+                session.setOpenAssistant(true)
+              }}
+            >
+              <Sparkles /> Draft with Vimo
+            </Button>
+          )
+        }
+      />
       {kind === "awp" && (
         <p className="text-sm text-muted-foreground">
           Choose a historical year and a Dzongkhag for the work plan baseline.

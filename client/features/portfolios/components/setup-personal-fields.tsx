@@ -33,11 +33,10 @@ export function SetupPersonalFields({
     <div className="space-y-6">
       <section className="space-y-4">
         <h2 className="font-semibold">Personal information</h2>
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2">
           {(
             [
               ["firstName", "First name"],
-              ["middleName", "Middle name"],
               ["lastName", "Last name"],
             ] as const
           ).map(([name, label]) => (
@@ -50,13 +49,7 @@ export function SetupPersonalFields({
               required={name === "firstName"}
               error={errors[name]}
               maxLength={100}
-              autoComplete={
-                name === "firstName"
-                  ? "given-name"
-                  : name === "lastName"
-                    ? "family-name"
-                    : "additional-name"
-              }
+              autoComplete={name === "firstName" ? "given-name" : "family-name"}
               disabled={disabled}
             />
           ))}

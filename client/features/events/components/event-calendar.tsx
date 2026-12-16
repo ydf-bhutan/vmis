@@ -289,6 +289,8 @@ export function EventCalendar() {
   return (
     <section aria-label="Event calendar" className="@container space-y-4">
       <ListToolbar
+        onRefresh={range ? () => void query.refetch() : undefined}
+        refreshing={query.isFetching}
         actions={
           canCreate && (
             <Button
@@ -299,12 +301,14 @@ export function EventCalendar() {
             </Button>
           )
         }
+        primaryControl={
+          <SearchField
+            label="Search calendar events"
+            value={search}
+            onChange={(next) => setSearch(next)}
+          />
+        }
       >
-        <SearchField
-          label="Search calendar events"
-          value={search}
-          onChange={(next) => setSearch(next)}
-        />
         <Select
           items={statuses}
           value={status}

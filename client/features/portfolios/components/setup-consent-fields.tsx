@@ -2,6 +2,7 @@
 
 import { StatusBadge } from "@/components/ui/status-badge"
 import type { Dispatch, SetStateAction } from "react"
+import Link from "next/link"
 import { DocumentUpload } from "@/features/registration/components/document-upload"
 import { RegistrationField } from "@/features/registration/components/registration-field"
 import { DocumentAction } from "@/features/management/components/workflow-ui"
@@ -101,6 +102,18 @@ export function SetupConsentFields({
               replacement.
             </p>
           )}
+          <p className="text-sm text-muted-foreground">
+            We use guardian details only to confirm consent and keep volunteers
+            safe. Read the{" "}
+            <Link
+              href="/privacy#children"
+              target="_blank"
+              className="font-medium text-foreground underline underline-offset-4"
+            >
+              privacy policy
+            </Link>{" "}
+            with your parent or guardian.
+          </p>
           <div className="grid gap-4 sm:grid-cols-2">
             {(
               [

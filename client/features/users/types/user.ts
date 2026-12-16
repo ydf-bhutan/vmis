@@ -7,7 +7,6 @@ export type User = {
   email: string
   username: string
   first_name?: string | null
-  middle_name?: string | null
   last_name?: string | null
   full_name?: string | null
   avatar_file_id?: string | null

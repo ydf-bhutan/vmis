@@ -24,6 +24,34 @@ type MarkdownNode = {
   value?: string
   url?: string
   children?: MarkdownNode[]
+  data?: { hProperties?: Record<string, string> }
+}
+
+function markdownText(node: MarkdownNode): string {
+  return node.value ?? node.children?.map(markdownText).join("") ?? ""
+}
+
+function remarkResponsiveTables() {
+  function visit(node: MarkdownNode) {
+    if (node.type !== "table") {
+      node.children?.forEach(visit)
+      return
+    }
+    const [header, ...rows] = node.children ?? []
+    const labels = header?.children?.map(markdownText) ?? []
+    for (const row of rows) {
+      row.children?.forEach((cell, index) => {
+        cell.data ??= {}
+        cell.data.hProperties ??= {}
+        if (index === 0) {
+          cell.data.hProperties["data-mobile-cell"] = "title"
+        } else {
+          cell.data.hProperties["data-mobile-label"] = labels[index] ?? ""
+        }
+      })
+    }
+  }
+  return visit
 }
 
 // Older answers can quote a dashboard path as inline code.
@@ -81,7 +109,11 @@ const components: Components = {
   },
   // Do not load model-supplied remote images, which could track readers.
   img: ({ alt }) => <span>{alt ? `[Image: ${alt}]` : "[Image]"}</span>,
-  table: ({ children }) => <Table className="min-w-max">{children}</Table>,
+  table: ({ children }) => (
+    <Table responsive className="min-w-max">
+      {children}
+    </Table>
+  ),
   thead: ({ children }) => <TableHeader>{children}</TableHeader>,
   tbody: ({ children }) => <TableBody>{children}</TableBody>,
   tr: ({ children }) => <TableRow>{children}</TableRow>,
@@ -98,19 +130,26 @@ const components: Components = {
       {children}
     </TableHead>
   ),
-  td: ({ children, align, style }) => (
-    <TableCell
-      className={
-        (align ?? style?.textAlign) === "center"
-          ? "text-center"
-          : (align ?? style?.textAlign) === "right"
-            ? "text-right"
-            : undefined
-      }
-    >
-      {children}
-    </TableCell>
-  ),
+  td: ({ children, align, style, node }) => {
+    const label = node?.properties["data-mobile-label"]
+    return (
+      <TableCell
+        mobile={
+          node?.properties["data-mobile-cell"] === "title" ? "title" : undefined
+        }
+        mobileLabel={typeof label === "string" ? label : undefined}
+        className={
+          (align ?? style?.textAlign) === "center"
+            ? "text-center"
+            : (align ?? style?.textAlign) === "right"
+              ? "text-right"
+              : undefined
+        }
+      >
+        {children}
+      </TableCell>
+    )
+  },
 }
 
 export const AssistantMarkdown = memo(function AssistantMarkdown({
@@ -134,7 +173,11 @@ export const AssistantMarkdown = memo(function AssistantMarkdown({
       )}
     >
       <Markdown
-        remarkPlugins={[remarkGfm, remarkDashboardPaths]}
+        remarkPlugins={[
+          remarkGfm,
+          remarkDashboardPaths,
+          remarkResponsiveTables,
+        ]}
         components={components}
         skipHtml
       >

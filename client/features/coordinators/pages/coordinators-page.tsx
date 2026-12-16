@@ -286,15 +286,17 @@ function CoordinatorList({
             </>
           ) : undefined
         }
+        primaryControl={
+          <SearchField
+            label="Search coordinators"
+            value={search}
+            onChange={(next) => {
+              setSearch(next)
+              setPage(1)
+            }}
+          />
+        }
       >
-        <SearchField
-          label="Search coordinators"
-          value={search}
-          onChange={(next) => {
-            setSearch(next)
-            setPage(1)
-          }}
-        />
         <Choice
           label="Coordinator type"
           value={type || "all"}

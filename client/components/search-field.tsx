@@ -12,7 +12,7 @@ export function SearchField({
   onChange: (value: string) => void
 }) {
   return (
-    <div className="relative w-full max-w-[280px] min-w-0 @max-lg/list-toolbar:max-w-none">
+    <div className="relative w-full max-w-[280px] min-w-0 @max-3xl/list-toolbar:max-w-none">
       <Search
         aria-hidden="true"
         className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"

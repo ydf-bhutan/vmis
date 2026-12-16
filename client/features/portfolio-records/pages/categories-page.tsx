@@ -14,6 +14,12 @@ import { PageTitle } from "@/components/page-title"
 import { ListToolbar } from "@/components/list-toolbar"
 import { ListEmptyState } from "@/components/empty-state"
 import { CatalogEditorSection } from "@/features/catalog-management/components/catalog-editor-section"
+import {
+  BulkSelectAll,
+  BulkSelectRow,
+  CatalogBulkActions,
+  CatalogBulkProvider,
+} from "@/features/catalog-management/components/catalog-bulk-actions"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
 import {
   QueryState,
@@ -37,6 +43,7 @@ import {
   listCategories,
   getCategory,
   saveCategory,
+  setAchievementCategoryActive,
   type AchievementCategory,
 } from "../api"
 import { categorySchema } from "../schemas"
@@ -51,6 +58,7 @@ export function AchievementCategoriesPage() {
   )
 }
 function Categories() {
+  const refresh = useRefreshEvidence()
   const [search, setSearch] = useState(""),
     [page, setPage] = useState(1),
     term = useDebouncedValue(search.trim())
@@ -65,7 +73,7 @@ function Categories() {
       <Plus /> Add category
     </Button>
   )
-  return (
+  const content = (
     <main className="mx-auto w-full max-w-[1500px] min-w-0 space-y-6 p-5 sm:p-7 lg:p-8">
       <div>
         <PageTitle icon={Trophy}>Achievement categories</PageTitle>
@@ -74,16 +82,22 @@ function Categories() {
           can submit.
         </p>
       </div>
-      <ListToolbar actions={empty && !filtered ? undefined : add}>
-        <SearchField
-          label="Search categories"
-          value={search}
-          onChange={(v) => {
-            setSearch(v)
-            setPage(1)
-          }}
-        />
-      </ListToolbar>
+      <ListToolbar
+        onRefresh={() => void query.refetch()}
+        refreshing={query.isFetching}
+        secondaryActions={<CatalogBulkActions />}
+        actions={empty && !filtered ? undefined : add}
+        primaryControl={
+          <SearchField
+            label="Search categories"
+            value={search}
+            onChange={(v) => {
+              setSearch(v)
+              setPage(1)
+            }}
+          />
+        }
+      />
       <QueryState
         loading={query.isPending}
         error={query.error}
@@ -103,6 +117,7 @@ function Categories() {
         ) : (
           <RecordsTable
             headers={["Category", "Entry limit per user", "Status", "Actions"]}
+            selection={<BulkSelectAll />}
             footer={
               <ManagementPagination
                 page={page}
@@ -115,12 +130,14 @@ function Categories() {
             {query.data?.data.map((row) => (
               <TableRow key={row.id}>
                 <TableCell>
-                  <Link
-                    href={`${base}/${row.id}/edit`}
-                    className="font-medium hover:text-primary-text"
-                  >
-                    {row.name}
-                  </Link>
+                  <BulkSelectRow id={row.id} name={row.name}>
+                    <Link
+                      href={`${base}/${row.id}/edit`}
+                      className="font-medium hover:text-primary-text"
+                    >
+                      {row.name}
+                    </Link>
+                  </BulkSelectRow>
                   {row.description && (
                     <p className="max-w-xl text-xs text-muted-foreground">
                       {row.description}
@@ -145,6 +162,17 @@ function Categories() {
         )}
       </QueryState>
     </main>
+  )
+  return (
+    <CatalogBulkProvider
+      records={query.data?.data ?? []}
+      scope={JSON.stringify([search, page])}
+      onDeactivate={(id) => setAchievementCategoryActive(id, false)}
+      onReactivate={(id) => setAchievementCategoryActive(id, true)}
+      onComplete={refresh}
+    >
+      {content}
+    </CatalogBulkProvider>
   )
 }
 export function AchievementCategoryFormPage({ id }: { id?: string }) {

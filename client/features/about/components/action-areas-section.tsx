@@ -1,6 +1,5 @@
 import Image from "next/image"
-
-import communityImage from "@/assets/home-page/about-community.webp"
+import { siteImages } from "@/lib/site-images"
 
 const areas = [
   "Community Service",
@@ -23,8 +22,8 @@ export function ActionAreasSection() {
       <div className="mx-auto grid w-full max-w-7xl items-center gap-10 lg:grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)] lg:gap-20">
         <div className="relative aspect-[4/5] overflow-hidden rounded-3xl sm:aspect-[16/10] lg:aspect-[4/5]">
           <Image
-            src={communityImage}
-            alt="Y-VIA volunteers serving their community"
+            src={siteImages.about.volunteerSpeaking}
+            alt="A Y-VIA volunteer speaking at a volunteer session"
             fill
             sizes="(max-width: 1024px) 100vw, 38vw"
             className="object-cover"

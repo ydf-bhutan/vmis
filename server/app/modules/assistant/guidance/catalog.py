@@ -27,7 +27,7 @@ ROUTES = {
     "programme": "/dashboard/profile/programme",
     "dashboard.overview": "/dashboard",
     "account.sign_in": "/login",
-    "onboarding.register": "/register",
+    "onboarding.register": "/signup",
     "onboarding.participation": "/dashboard/profile/participation",
     "profile.affiliations": "/dashboard/my-organizations",
     "portfolio.submit": "/dashboard/my-skills-achievements",

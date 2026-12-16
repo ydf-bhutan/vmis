@@ -6,17 +6,24 @@ import logging
 import os
 import subprocess
 import sys
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from pydantic import SecretStr
-from redis.asyncio import Redis
 from sqlalchemy.engine import make_url
 from starlette.concurrency import run_in_threadpool
 
 from app.core.config import Settings
+from app.modules.notifications.services.scheduler import (
+    enqueue_tick,
+    scheduler_redis,
+)
 
 logger = logging.getLogger("vmis.notifications")
+WORKER_CHECK_SECONDS = 2
+WORKER_RESTART_MAX_SECONDS = 60
+WORKER_STABLE_SECONDS = 60
 
 
 def worker_environment(settings: Settings):
@@ -27,6 +34,8 @@ def worker_environment(settings: Settings):
             continue
         if isinstance(value, SecretStr):
             value = value.get_secret_value()
+        elif isinstance(value, (set, frozenset)):
+            value = sorted(value)
         result[key.upper()] = (
             json.dumps(value) if isinstance(value, (bool, list, dict)) else str(value)
         )
@@ -38,20 +47,11 @@ def worker_environment(settings: Settings):
 async def schedule(stop: asyncio.Event, settings: Settings):
     from app.integrations.celery import celery_app
 
-    redis = Redis.from_url(
-        settings.redis_url.get_secret_value(),
-        socket_connect_timeout=2,
-        socket_timeout=2,
-    )
-    key = f"{settings.notification_namespace}:tick-scheduled"
+    redis = scheduler_redis(settings)
     try:
         while not stop.is_set():
             try:
-                # Bound queued reconciliation tasks if workers are temporarily unavailable.
-                if await redis.set(key, "1", nx=True, ex=10):
-                    await run_in_threadpool(
-                        celery_app.send_task, "vmis.notifications.tick", expires=10
-                    )
+                await run_in_threadpool(enqueue_tick, redis, celery_app, settings)
             except Exception:  # noqa: BLE001 - Broker outages must not interrupt durable API transactions.
                 logger.warning("notification_broker_unavailable")
             try:
@@ -59,7 +59,57 @@ async def schedule(stop: asyncio.Event, settings: Settings):
             except TimeoutError:
                 pass
     finally:
-        await redis.aclose()
+        redis.close()
+
+
+class ManagedWorker:
+    """Restart one development child when it exits, with bounded backoff."""
+
+    def __init__(self, args: list[str], root: Path, env: dict[str, str]) -> None:
+        self.args, self.root, self.env = args, root, env
+        self.process: subprocess.Popen[bytes] | None = None
+        self.started_at = self.restart_at = 0.0
+        self.delay = WORKER_CHECK_SECONDS
+
+    def start(self) -> None:
+        self.started_at = time.monotonic()
+        self.process = subprocess.Popen(
+            self.args,
+            cwd=self.root,
+            env=self.env,
+            creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+        )
+
+    def check(self) -> None:
+        current = time.monotonic()
+        if self.process is not None:
+            code = self.process.poll()
+            if code is None:
+                return
+            if current - self.started_at >= WORKER_STABLE_SECONDS:
+                self.delay = WORKER_CHECK_SECONDS
+            logger.error(
+                "notification_worker_exited code=%s restart_in=%ss", code, self.delay
+            )
+            self.process = None
+            self.restart_at = current + self.delay
+            self.delay = min(self.delay * 2, WORKER_RESTART_MAX_SECONDS)
+        elif current >= self.restart_at:
+            try:
+                self.start()
+            except OSError:
+                logger.error("notification_worker_restart_failed")
+                self.restart_at = current + self.delay
+
+
+async def supervise(stop: asyncio.Event, workers: list[ManagedWorker]) -> None:
+    while not stop.is_set():
+        for worker in workers:
+            await run_in_threadpool(worker.check)
+        try:
+            await asyncio.wait_for(stop.wait(), WORKER_CHECK_SECONDS)
+        except TimeoutError:
+            pass
 
 
 @asynccontextmanager
@@ -85,7 +135,7 @@ async def app_notification_workers(settings: Settings):
         raise RuntimeError("Use separate Celery workers and Beat outside development")
     env = worker_environment(settings)
     root = Path(__file__).resolve().parents[4]
-    processes = []
+    workers: list[ManagedWorker] = []
     try:
         groups = [f"{settings.notification_namespace}.notifications"]
         if settings.email_enabled:
@@ -108,27 +158,24 @@ async def app_notification_workers(settings: Settings):
                 "--hostname",
                 f"vmis-dev-{os.getpid()}-{index}@%h",
             ]
-            creationflags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
-            processes.append(
-                await run_in_threadpool(
-                    subprocess.Popen,
-                    args,
-                    cwd=root,
-                    env=env,
-                    creationflags=creationflags,
-                )
-            )
+            worker = ManagedWorker(args, root, env)
+            await run_in_threadpool(worker.start)
+            workers.append(worker)
         stop = asyncio.Event()
         task = asyncio.create_task(
             schedule(stop, settings), name="vmis-notification-scheduler"
+        )
+        supervisor = asyncio.create_task(
+            supervise(stop, workers), name="vmis-notification-supervisor"
         )
         logger.info("notification_celery_children_started")
         try:
             yield
         finally:
             stop.set()
-            await task
+            await asyncio.gather(task, supervisor)
     finally:
+        processes = [worker.process for worker in workers if worker.process]
         for process in processes:
             if process.poll() is None:
                 process.terminate()

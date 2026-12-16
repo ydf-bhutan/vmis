@@ -321,7 +321,6 @@ async def finish(
                         personal.nationalityCountryId, "country of nationality"
                     ),
                     "cid_status": personal.cidStatus or None,
-                    "middle_name": personal.middleName.strip() or None,
                     "last_name": personal.lastName.strip() or None,
                     **(
                         {"cid": personal.cid.strip() or None}

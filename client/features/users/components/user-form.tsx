@@ -52,7 +52,6 @@ export function UserForm({
   })
   const [draft, setDraft] = useState<ManagedUserInput>({
     firstName: user?.firstName ?? "",
-    middleName: user?.middleName ?? "",
     lastName: user?.lastName ?? "",
     username: user?.username ?? "",
     email: user?.email ?? "",
@@ -65,7 +64,6 @@ export function UserForm({
         email: draft.email.trim(),
         username: draft.username.trim() || null,
         first_name: draft.firstName.trim(),
-        middle_name: draft.middleName.trim() || null,
         last_name: draft.lastName.trim() || null,
       }
       if (mode === "create")
@@ -89,11 +87,10 @@ export function UserForm({
   })
   const accountFields = (
     <>
-      <div className="grid gap-5 sm:grid-cols-3">
+      <div className="grid gap-5 sm:grid-cols-2">
         {(
           [
             ["firstName", "First name"],
-            ["middleName", "Middle name"],
             ["lastName", "Last name"],
           ] as const
         ).map(([key, label]) => (

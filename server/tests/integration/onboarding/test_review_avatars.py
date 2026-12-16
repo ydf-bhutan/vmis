@@ -216,8 +216,7 @@ async def test_directory_avatars_follow_the_owning_directory(workflow):
     )
     coordinator_profile = await w["db"].get(UserProfile, w["users"]["applicant"])
     coordinator_profile.first_name = "Pema"
-    coordinator_profile.middle_name = "Dorji"
-    coordinator_profile.last_name = None
+    coordinator_profile.last_name = "Dorji"
     await w["db"].commit()
     matching = await flows.call(w, "GET", "/admin/coordinators?search=Pema%20Dorji")
     assert (

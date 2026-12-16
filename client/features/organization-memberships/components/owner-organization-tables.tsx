@@ -54,6 +54,7 @@ export function OwnOrganizationsTable({
   return (
     <TableFrame aria-busy={loading}>
       <Table
+        responsive
         aria-label="My Organizations / Institutions"
         className="min-w-[700px]"
       >
@@ -99,7 +100,7 @@ export function OwnOrganizationsTable({
               : []
             return (
               <TableRow key={entry.organization_id}>
-                <TableCell className="font-medium">
+                <TableCell mobile="title" className="font-medium">
                   <div className="flex min-w-0 items-center gap-3">
                     <OrganizationLogo
                       fileId={entry.logo_file_id}
@@ -119,7 +120,7 @@ export function OwnOrganizationsTable({
                     )}
                   </div>
                 </TableCell>
-                <TableCell>
+                <TableCell mobileLabel="Relationship">
                   <div className="flex flex-wrap gap-1.5">
                     {entry.coordinator && (
                       <Badge variant="secondary">Coordinator</Badge>
@@ -133,7 +134,7 @@ export function OwnOrganizationsTable({
                     )}
                   </div>
                 </TableCell>
-                <TableCell>
+                <TableCell mobile="status">
                   {row ? (
                     <div className="flex flex-wrap gap-1.5">
                       <StatusBadge>{membershipLabel(row)}</StatusBadge>
@@ -145,7 +146,7 @@ export function OwnOrganizationsTable({
                     "—"
                   )}
                 </TableCell>
-                <TableCell>
+                <TableCell mobile="wide">
                   <div className="flex items-center gap-2">
                     {entry.can_manage && (
                       <Button
@@ -202,6 +203,7 @@ export function OwnerMembershipTable({
   return (
     <TableFrame aria-busy={loading}>
       <Table
+        responsive
         aria-label="Organization / Institution memberships"
         className="min-w-[900px] table-fixed text-sm"
       >
@@ -247,6 +249,7 @@ export function OwnerMembershipTable({
             return (
               <TableRow key={row.id}>
                 <TableCell
+                  mobile="title"
                   className="truncate font-medium"
                   title={row.organization_name}
                 >
@@ -257,7 +260,7 @@ export function OwnerMembershipTable({
                     {row.organization_name}
                   </Link>
                 </TableCell>
-                <TableCell>
+                <TableCell mobile="status">
                   <div className="flex flex-wrap gap-1.5">
                     <StatusBadge>{membershipLabel(row)}</StatusBadge>
                     {row.is_primary && row.status === "ACTIVE" && (
@@ -265,16 +268,21 @@ export function OwnerMembershipTable({
                     )}
                   </div>
                 </TableCell>
-                <TableCell className="text-muted-foreground">
+                <TableCell
+                  mobileLabel="Requested"
+                  className="text-muted-foreground"
+                >
                   {organizationDate(row.created_at)}
                 </TableCell>
                 <TableCell
+                  mobile="wide"
+                  mobileLabel="Review feedback"
                   className="truncate text-muted-foreground"
                   title={row.review_comment ?? undefined}
                 >
                   {row.review_comment || "—"}
                 </TableCell>
-                <TableCell>
+                <TableCell mobile="action">
                   <ActionMenu name={row.organization_name} actions={actions} />
                 </TableCell>
               </TableRow>
@@ -305,6 +313,7 @@ export function OwnerOrganizationRequestsTable({
   return (
     <TableFrame aria-busy={loading}>
       <Table
+        responsive
         aria-label="Organization / Institution requests"
         className="min-w-[900px] table-fixed text-sm"
       >
@@ -323,7 +332,7 @@ export function OwnerOrganizationRequestsTable({
           {loading && <DataTableSkeletonRows columns={5} rows={3} />}
           {(loading ? [] : rows).map((row) => (
             <TableRow key={row.id}>
-              <TableCell className="font-medium">
+              <TableCell mobile="title" className="font-medium">
                 <Link
                   className="block truncate hover:text-primary-text"
                   href={hrefFor(row.id)}
@@ -332,7 +341,7 @@ export function OwnerOrganizationRequestsTable({
                   {row.organization_name}
                 </Link>
               </TableCell>
-              <TableCell>
+              <TableCell mobile="status">
                 <StatusBadge>
                   {row.status === "REVISION_REQUIRED"
                     ? "Changes requested"
@@ -341,16 +350,21 @@ export function OwnerOrganizationRequestsTable({
                       : workflowLabel(row.status)}
                 </StatusBadge>
               </TableCell>
-              <TableCell className="text-muted-foreground">
+              <TableCell
+                mobileLabel="Submitted"
+                className="text-muted-foreground"
+              >
                 {organizationDate(row.submitted_at)}
               </TableCell>
               <TableCell
+                mobile="wide"
+                mobileLabel="Review feedback"
                 className="truncate text-muted-foreground"
                 title={row.review_comment ?? undefined}
               >
                 {row.review_comment || "—"}
               </TableCell>
-              <TableCell>
+              <TableCell mobile="action">
                 <ActionMenu
                   name={row.organization_name}
                   actions={[

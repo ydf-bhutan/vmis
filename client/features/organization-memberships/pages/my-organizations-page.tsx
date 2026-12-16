@@ -332,16 +332,18 @@ export function MyOrganizationsPage({
                 ? joinAction
                 : undefined
             }
+            primaryControl={
+              <SearchField
+                label="Search Organizations / Institutions"
+                placeholder="Search memberships"
+                value={memberSearch}
+                onChange={(value) => {
+                  setMemberSearch(value)
+                  setMemberPage(1)
+                }}
+              />
+            }
           >
-            <SearchField
-              label="Search Organizations / Institutions"
-              placeholder="Search memberships"
-              value={memberSearch}
-              onChange={(value) => {
-                setMemberSearch(value)
-                setMemberPage(1)
-              }}
-            />
             <ToolbarFilter
               label="Membership view"
               displayLabel={current ? "View: Current" : "View: Past"}
@@ -473,16 +475,18 @@ export function MyOrganizationsPage({
                 ? undefined
                 : organizationRequestAction
             }
+            primaryControl={
+              <SearchField
+                label="Search Organization / Institution requests"
+                placeholder="Search requests"
+                value={requestSearch}
+                onChange={(value) => {
+                  setRequestSearch(value)
+                  setRequestPage(1)
+                }}
+              />
+            }
           >
-            <SearchField
-              label="Search Organization / Institution requests"
-              placeholder="Search requests"
-              value={requestSearch}
-              onChange={(value) => {
-                setRequestSearch(value)
-                setRequestPage(1)
-              }}
-            />
             <Choice
               label="Status"
               value={requestStatus || "all"}

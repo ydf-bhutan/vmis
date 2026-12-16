@@ -393,7 +393,7 @@ export function ConsolidatedReportEditor({
           <h3 className="font-medium">Source school and cluster reports</h3>
           {data.sources.length ? (
             <TableFrame className="bg-transparent">
-              <Table>
+              <Table responsive>
                 <TableHeader>
                   <TableRow>
                     <TableHead>Event</TableHead>
@@ -406,15 +406,22 @@ export function ConsolidatedReportEditor({
                 <TableBody>
                   {data.sources.map((source) => (
                     <TableRow key={source.report_id}>
-                      <TableCell className="font-medium">
+                      <TableCell mobile="title" className="font-medium">
                         {source.event_title}
                       </TableCell>
-                      <TableCell>{source.organization || "—"}</TableCell>
-                      <TableCell>{source.event_date}</TableCell>
-                      <TableCell className="text-right tabular-nums">
+                      <TableCell mobileLabel="Organization / Institution">
+                        {source.organization || "—"}
+                      </TableCell>
+                      <TableCell mobileLabel="Date">
+                        {source.event_date}
+                      </TableCell>
+                      <TableCell
+                        mobileLabel="Attendance"
+                        className="text-right tabular-nums"
+                      >
                         {source.verified_participants}
                       </TableCell>
-                      <TableCell>
+                      <TableCell mobile="status">
                         <StatusBadge>{source.status}</StatusBadge>
                       </TableCell>
                     </TableRow>

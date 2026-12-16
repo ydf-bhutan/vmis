@@ -155,7 +155,7 @@ export function LocationTree({
       {(access.can("locations.areas.delete") ||
         access.can("locations.areas.deactivate") ||
         access.can("locations.areas.activate")) && (
-        <div className="border-b p-3 text-sm">
+        <div className="border-b p-3 text-sm empty:hidden">
           <BulkSelectAll>Select root locations on this page</BulkSelectAll>
         </div>
       )}

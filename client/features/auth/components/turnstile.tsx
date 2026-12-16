@@ -27,7 +27,7 @@ type Turnstile = {
       "response-field": false
       retry: "never"
       callback: (token: string) => void
-      "error-callback": () => void
+      "error-callback": (code?: string | number) => void
       "expired-callback": () => void
       "timeout-callback": () => void
       "unsupported-callback": () => void
@@ -91,7 +91,15 @@ export function useTurnstile(backgroundAction: TurnstileAction | null) {
             "response-field": false,
             retry: "never",
             callback: resolve,
-            "error-callback": fail,
+            "error-callback": (code) => {
+              if (
+                process.env.NODE_ENV === "development" &&
+                /^\d{6}$/.test(String(code))
+              ) {
+                console.warn(`Turnstile widget error ${code}`)
+              }
+              fail()
+            },
             "expired-callback": fail,
             "timeout-callback": fail,
             "unsupported-callback": fail,

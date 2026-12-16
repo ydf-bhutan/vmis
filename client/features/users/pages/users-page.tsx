@@ -1,4 +1,13 @@
 "use client"
+import {
+  BulkSelectionCell,
+  BulkSelectionColumn,
+  BulkSelectionHead,
+  CatalogBulkActions,
+  CatalogBulkProvider,
+  type BulkAction,
+} from "@/features/catalog-management/components/catalog-bulk-actions"
+import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 
 import { SearchField } from "@/components/search-field"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
@@ -109,7 +118,47 @@ export function UsersPage() {
   function toggle(user: ManagedUser, checked: boolean) {
     statusMutation.mutate({ id: user.id, active: checked })
   }
-  return (
+  const actor = useCurrentUser()
+  const canActivate = access.can("users.activate")
+  const canDeactivate = access.can("users.deactivate")
+  const canBulk = canActivate || canDeactivate
+  const bulkUsers = visibleUsers.filter(
+    (row) =>
+      actor.data &&
+      row.id !== actor.data.id &&
+      row.roleCodes &&
+      !row.roleCodes.includes("ADMIN")
+  )
+  const active = new Set(
+    bulkUsers.filter((row) => row.status === "ACTIVE").map((row) => row.id)
+  )
+  const inactive = new Set(
+    bulkUsers
+      .filter((row) => row.apiStatus === "DEACTIVATED")
+      .map((row) => row.id)
+  )
+  const operations: BulkAction[] = []
+  if (canActivate)
+    operations.push({
+      id: "activate",
+      label: "Activate",
+      completed: "activated",
+      description: "These deactivated accounts will be able to sign in again.",
+      eligible: (id) => inactive.has(id),
+      run: (id) => updateManagedUserStatus(id, true),
+    })
+  if (canDeactivate)
+    operations.push({
+      id: "deactivate",
+      label: "Deactivate",
+      completed: "deactivated",
+      destructive: true,
+      description:
+        "These accounts will lose sign-in access and their current sessions will be revoked.",
+      eligible: (id) => active.has(id),
+      run: (id) => updateManagedUserStatus(id, false),
+    })
+  const content = (
     <main className="mx-auto w-full max-w-[1500px] p-5 sm:p-7 lg:p-8">
       <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
@@ -138,7 +187,11 @@ export function UsersPage() {
         </div>
       ) : null}
       <ListToolbar
+        onRefresh={() => void apiUsers.refetch()}
+        refreshing={apiUsers.isFetching}
+        secondaryActions={canBulk && <CatalogBulkActions />}
         className="mb-4"
+        activeCount={Number(filter !== "ALL")}
         actions={
           !showEmptyCreate &&
           access.can(["users.create", "roles.assign"]) && (
@@ -151,16 +204,18 @@ export function UsersPage() {
             </Button>
           )
         }
+        primaryControl={
+          <SearchField
+            label="Search users"
+            placeholder="Search by name, email or role"
+            value={search}
+            onChange={(next) => {
+              setSearch(next)
+              setPage(1)
+            }}
+          />
+        }
       >
-        <SearchField
-          label="Search users"
-          placeholder="Search by name, email or role"
-          value={search}
-          onChange={(next) => {
-            setSearch(next)
-            setPage(1)
-          }}
-        />
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
@@ -220,8 +275,12 @@ export function UsersPage() {
         />
       ) : (
         <TableFrame aria-busy={apiUsers.isFetching}>
-          <Table className="w-full min-w-[1050px] table-fixed border-collapse text-left text-sm">
+          <Table
+            responsive
+            className="w-full min-w-[1050px] table-fixed border-collapse text-left text-sm"
+          >
             <colgroup>
+              <BulkSelectionColumn />
               <col className="w-[21%]" />
               <col className="w-[19%]" />
               <col className="w-[18%]" />
@@ -231,6 +290,7 @@ export function UsersPage() {
             </colgroup>
             <TableHeader className="bg-muted/60 text-xs font-medium text-muted-foreground">
               <TableRow>
+                <BulkSelectionHead />
                 <TableHead className="px-3 py-2">User Details</TableHead>
                 <TableHead className="px-3 py-2">Email</TableHead>
                 <TableHead className="px-3 py-2">User Roles</TableHead>
@@ -247,7 +307,8 @@ export function UsersPage() {
               ) : (
                 visibleUsers.map((user) => (
                   <TableRow key={user.id} className="hover:bg-muted/30">
-                    <TableCell className="px-3 py-2.5">
+                    <BulkSelectionCell id={user.id} name={user.fullName} />
+                    <TableCell mobile="title" className="px-3 py-2.5">
                       <Link
                         href={`/dashboard/users/${user.id}`}
                         className="flex min-w-0 items-center gap-2 hover:text-primary-text"
@@ -262,18 +323,25 @@ export function UsersPage() {
                         </span>
                       </Link>
                     </TableCell>
-                    <TableCell className="truncate px-3 py-2.5">
+                    <TableCell
+                      mobile="wide"
+                      mobileLabel="Email"
+                      className="truncate px-3 py-2.5"
+                    >
                       {user.email}
                     </TableCell>
-                    <TableCell className="px-3 py-2.5">
+                    <TableCell mobileLabel="User Roles" className="px-3 py-2.5">
                       <span className="inline-block max-w-full truncate rounded-full border border-border bg-background px-2 py-0.5 text-xs">
                         {user.role}
                       </span>
                     </TableCell>
-                    <TableCell className="truncate px-3 py-2.5 text-muted-foreground">
+                    <TableCell
+                      mobileLabel="Last Login"
+                      className="truncate px-3 py-2.5 text-muted-foreground"
+                    >
                       {user.lastLogin}
                     </TableCell>
-                    <TableCell className="px-3 py-2.5">
+                    <TableCell mobile="status" className="px-3 py-2.5">
                       <div className="flex items-center gap-2">
                         {access.can(
                           user.status === "ACTIVE"
@@ -291,7 +359,7 @@ export function UsersPage() {
                         <UserStatusBadge status={user.status} />
                       </div>
                     </TableCell>
-                    <TableCell className="px-2 py-2.5">
+                    <TableCell mobile="action" className="px-2 py-2.5">
                       <div className="flex items-center gap-1">
                         <Button
                           variant="ghost"
@@ -324,5 +392,18 @@ export function UsersPage() {
         </TableFrame>
       )}
     </main>
+  )
+  return (
+    <CatalogBulkProvider
+      records={bulkUsers.map(({ id, fullName }) => ({ id, name: fullName }))}
+      scope={JSON.stringify([search, filter, currentPage])}
+      operations={operations}
+      disabled={statusMutation.isPending}
+      onComplete={() =>
+        queryClient.invalidateQueries({ queryKey: userQueryKeys.all })
+      }
+    >
+      {content}
+    </CatalogBulkProvider>
   )
 }

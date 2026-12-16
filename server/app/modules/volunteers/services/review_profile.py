@@ -40,7 +40,6 @@ async def read_review_profile(
         username=user.username,
         email=user.email,
         first_name=profile.first_name if profile else None,
-        middle_name=profile.middle_name if profile else None,
         last_name=profile.last_name if profile else None,
         account_status=user.status.value,
         profile=PersonalProfileResponse.model_validate(profile) if profile else None,

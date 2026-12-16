@@ -1,9 +1,9 @@
 import type { ReactNode } from "react"
 import Image from "next/image"
 
-import wavesArtwork from "@/assets/topographic-wave-frame.webp"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
+import { siteImages } from "@/lib/site-images"
 
 type InnerPageHeroProps = {
   id: string
@@ -33,7 +33,7 @@ export function InnerPageHero({
       )}
     >
       <Image
-        src={wavesArtwork}
+        src={siteImages.backgrounds.pageHeroTopography}
         alt=""
         aria-hidden="true"
         fill

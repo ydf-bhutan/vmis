@@ -1,7 +1,8 @@
 "use client"
 import { useState } from "react"
 import Link from "next/link"
-import { Bell, CheckCheck } from "lucide-react"
+import { Bell, CheckCheck, ChevronRight } from "lucide-react"
+import { cn } from "cn"
 import { useMutation } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
@@ -55,9 +56,9 @@ export function NotificationBell() {
       </PopoverTrigger>
       <PopoverContent
         align="end"
-        className="w-[360px] max-w-[calc(100vw-2rem)] p-0"
+        className="w-[360px] gap-0 overflow-hidden p-0"
       >
-        <div className="flex items-center justify-between border-b px-4 py-3">
+        <div className="flex shrink-0 items-center justify-between border-b px-4 py-2.5">
           <PopoverTitle>Notifications</PopoverTitle>
           <Button
             variant="ghost"
@@ -69,7 +70,7 @@ export function NotificationBell() {
             <CheckCheck className="size-4" />
           </Button>
         </div>
-        <div className="max-h-80 overflow-y-auto">
+        <div className="max-h-80 min-h-0 [scrollbar-width:thin] overflow-y-auto overscroll-contain">
           {query.isPending ? (
             <div className="space-y-3 p-4">
               <Skeleton className="h-12 w-full" />
@@ -87,63 +88,70 @@ export function NotificationBell() {
               You’re all caught up.
             </p>
           ) : (
-            query.data.pages
-              .flatMap((page) => page.data)
-              .map((item) => (
-                <div
-                  key={item.id}
-                  className={`border-b px-4 py-3 ${item.read_at ? "" : "bg-accent/40"}`}
-                >
-                  <div className="flex items-start gap-2">
-                    {!item.read_at && (
-                      <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-primary" />
-                    )}
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium wrap-anywhere">
-                        {item.title}
-                      </p>
-                      <p className="mt-1 text-xs wrap-anywhere text-muted-foreground">
-                        {item.body}
-                      </p>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        nativeButton={false}
-                        className="mt-2"
-                        render={
-                          <Link
-                            href={
-                              safeActionPath(item.action_path) ??
-                              "/dashboard/notifications"
-                            }
-                            onClick={() => {
-                              if (!item.read_at) mutation.mutate(item.id)
-                              setOpen(false)
-                            }}
-                          />
-                        }
-                      >
-                        View details
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-              ))
+            <ul className="divide-y">
+              {query.data.pages
+                .flatMap((page) => page.data)
+                .map((item) => (
+                  <li key={item.id}>
+                    <Link
+                      href={
+                        safeActionPath(item.action_path) ??
+                        "/dashboard/notifications"
+                      }
+                      onClick={() => {
+                        if (!item.read_at) mutation.mutate(item.id)
+                        setOpen(false)
+                      }}
+                      className="group flex items-start gap-2.5 px-4 py-2.5 hover:bg-muted/60 hover:no-underline focus-visible:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "mt-1.5 size-1.5 shrink-0 rounded-full",
+                          !item.read_at && "bg-primary"
+                        )}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p
+                          className={cn(
+                            "text-sm leading-5 wrap-anywhere",
+                            !item.read_at && "font-semibold"
+                          )}
+                        >
+                          {!item.read_at && (
+                            <span className="sr-only">Unread: </span>
+                          )}
+                          {item.title.replace(/^VMIS:\s+/i, "")}
+                        </p>
+                        <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed wrap-anywhere text-muted-foreground">
+                          {item.body}
+                        </p>
+                      </div>
+                      <ChevronRight
+                        aria-hidden="true"
+                        className="mt-0.5 size-4 shrink-0 text-muted-foreground group-hover:text-foreground"
+                      />
+                    </Link>
+                  </li>
+                ))}
+            </ul>
           )}
         </div>
-        <Button
-          variant="ghost"
-          nativeButton={false}
-          className="w-full"
-          render={
-            <Link
-              href="/dashboard/notifications"
-              onClick={() => setOpen(false)}
-            />
-          }
-        >
-          View all notifications
-        </Button>
+        <div className="shrink-0 border-t px-2 pt-1.5 pb-2">
+          <Button
+            variant="ghost"
+            nativeButton={false}
+            className="w-full"
+            render={
+              <Link
+                href="/dashboard/notifications"
+                onClick={() => setOpen(false)}
+              />
+            }
+          >
+            View all notifications
+          </Button>
+        </div>
       </PopoverContent>
     </Popover>
   )

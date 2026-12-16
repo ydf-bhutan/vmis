@@ -50,16 +50,17 @@ function CatalogHub() {
             {query ? " found" : " available"}
           </p>
         }
-      >
-        <SearchField
-          label="Search categories and frameworks"
-          placeholder="Search skills, SDGs, locations…"
-          id="catalog-search"
-          type="search"
-          value={query}
-          onChange={(next) => setQuery(next)}
-        />
-      </ListToolbar>
+        primaryControl={
+          <SearchField
+            label="Search categories and frameworks"
+            placeholder="Search skills, SDGs, locations…"
+            id="catalog-search"
+            type="search"
+            value={query}
+            onChange={(next) => setQuery(next)}
+          />
+        }
+      />
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
         {filtered.map((group) => (
           <section

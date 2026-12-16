@@ -148,6 +148,16 @@ async function main() {
     }
     return respond("Unknown fixture", 404)
   })
+  async function openOptions(name) {
+    await page.getByRole("button", { name: "Options", exact: true }).click()
+    await page.getByRole("menuitem", { name, exact: true }).click()
+  }
+  async function rowAction(title, name) {
+    await page
+      .getByRole("button", { name: `Actions for ${title}`, exact: true })
+      .click()
+    await page.getByRole("menuitem", { name, exact: true }).click()
+  }
   const page = await context.newPage(),
     errors = []
   page.on("pageerror", (e) => errors.push(e.message))
@@ -182,9 +192,7 @@ async function main() {
         fullPage: true,
       })
       checks++
-      await page
-        .getByRole("button", { name: "Preferences", exact: true })
-        .click()
+      await openOptions("Preferences")
       await page
         .getByRole("heading", { name: "Notification preferences", exact: true })
         .waitFor()
@@ -208,7 +216,9 @@ async function main() {
         })
         .waitFor()
       const popup = page.locator('[data-slot="popover-content"]')
-      const details = popup.getByText("View details", { exact: true }).first()
+      const details = popup.getByRole("link", {
+        name: /Coordinator application approved/,
+      })
       await details.hover()
       assert.equal(
         await details.evaluate(
@@ -243,33 +253,23 @@ async function main() {
       .getByRole("heading", { name: "VMIS update 25", exact: true })
       .waitFor()
     checks++
-    await page.getByRole("button", { name: "Unread", exact: true }).click()
+    await page.getByRole("tab", { name: "Unread", exact: true }).click()
     await page
       .getByRole("heading", { name: "Consent review required", exact: true })
       .waitFor()
     assert.equal(
-      await page.getByRole("button", { name: /^Mark read:/ }).count(),
+      await page.getByRole("button", { name: /^Actions for / }).count(),
       2
     )
     checks++
     state.failMutation = true
-    await page
-      .getByRole("button", {
-        name: "Mark read: Coordinator application approved",
-        exact: true,
-      })
-      .click()
+    await rowAction("Coordinator application approved", "Mark as read")
     await page
       .getByText("Notification update denied", { exact: true })
       .waitFor()
     assert.equal(state.items[0].read_at, null)
     state.failMutation = false
-    await page
-      .getByRole("button", {
-        name: "Mark read: Coordinator application approved",
-        exact: true,
-      })
-      .click()
+    await rowAction("Coordinator application approved", "Mark as read")
     await page
       .getByRole("heading", {
         name: "Coordinator application approved",
@@ -277,21 +277,14 @@ async function main() {
       })
       .waitFor({ state: "hidden" })
     checks++
-    await page.getByRole("button", { name: "All", exact: true }).click()
-    await page
-      .getByRole("button", {
-        name: "Dismiss: Consent review required",
-        exact: true,
-      })
-      .click()
+    await page.getByRole("tab", { name: "All", exact: true }).click()
+    await rowAction("Consent review required", "Dismiss")
     await page
       .getByRole("heading", { name: "Consent review required", exact: true })
       .waitFor({ state: "hidden" })
     checks++
     if (!(await page.getByRole("switch").first().isVisible()))
-      await page
-        .getByRole("button", { name: "Preferences", exact: true })
-        .click()
+      await openOptions("Preferences")
     await page
       .getByRole("switch", {
         name: "Email notifications for Events",
@@ -306,7 +299,7 @@ async function main() {
       false
     )
     checks++
-    await page.getByRole("button", { name: "Unread", exact: true }).click()
+    await page.getByRole("tab", { name: "Unread", exact: true }).click()
     await page
       .getByRole("heading", { name: "You're all caught up", exact: true })
       .waitFor()

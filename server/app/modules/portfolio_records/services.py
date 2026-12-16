@@ -20,6 +20,7 @@ from app.modules.portfolio_records.models import PortfolioRecord as Record
 from app.modules.portfolio_records.models import PortfolioRecordAction as Action
 from app.modules.portfolio_records.schemas import (
     CategoryInput,
+    CategoryStatusInput,
     CreateSubmission,
     Decision,
     ReviseSubmission,
@@ -340,7 +341,7 @@ async def decide(
 async def save_category(
     db: AsyncSession,
     actor: WorkflowActor,
-    data: CategoryInput,
+    data: CategoryInput | CategoryStatusInput,
     identifier: uuid.UUID | None = None,
 ) -> Category:
     actor.require("achievement_categories.manage")
@@ -355,7 +356,13 @@ async def save_category(
             if identifier
             else Category()
         )
-        if identifier and data.entry_limit < row.entry_limit:
+        if isinstance(data, CategoryStatusInput) and row.is_active == data.is_active:
+            return row
+        if (
+            identifier
+            and isinstance(data, CategoryInput)
+            and data.entry_limit < row.entry_limit
+        ):
             highest = (
                 await db.scalar(
                     select(func.count(Record.id))

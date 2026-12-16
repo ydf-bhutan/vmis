@@ -45,7 +45,6 @@ async function main() {
         patches = []
       const profile = {
         first_name: "Test",
-        middle_name: null,
         last_name: null,
         date_of_birth: null,
         gender: null,
@@ -454,6 +453,7 @@ async function main() {
         .fill(identity.email)
       await page.locator("#password").fill("fixture-password-123")
       await page.locator("#confirmPassword").fill("fixture-password-123")
+      await page.getByRole("checkbox", { name: /I agree/ }).check()
       const registrationInputBounds = await page
         .getByLabel("Email address", { exact: false })
         .boundingBox()

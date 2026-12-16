@@ -123,7 +123,7 @@ it("opens the shared Vimo sheet without changing table filters", async () => {
     </QueryClientProvider>
   )
   await screen.findAllByRole("checkbox", { name: "Shortlist Person" })
-  fireEvent.click(screen.getByRole("button", { name: "Filters" }))
+  fireEvent.click(screen.getByRole("button", { name: "More filters" }))
   fireEvent.click(screen.getByRole("button", { name: "Choose qualification" }))
   await waitFor(() => {
     const params = state.list.mock.lastCall?.[1] as URLSearchParams
@@ -151,7 +151,7 @@ it("applies and clears location and organization filters", async () => {
   expect(
     (state.list.mock.calls[0][1] as URLSearchParams).get("country_id")
   ).toBe("country-1")
-  fireEvent.click(screen.getByRole("button", { name: "Filters" }))
+  fireEvent.click(screen.getByRole("button", { name: "More filters" }))
   expect(screen.getByText("Bhutan")).toBeInTheDocument()
   fireEvent.click(screen.getByRole("button", { name: "Choose location" }))
   fireEvent.click(screen.getByRole("button", { name: "Choose organization" }))

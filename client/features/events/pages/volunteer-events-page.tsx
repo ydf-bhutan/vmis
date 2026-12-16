@@ -273,14 +273,16 @@ function VolunteerEventsContent() {
             </Button>
           </>
         }
+        primaryControl={
+          <SearchField
+            label="Search events by name or keyword"
+            value={search}
+            onChange={(next) => {
+              setSearch(next)
+            }}
+          />
+        }
       >
-        <SearchField
-          label="Search events by name or keyword"
-          value={search}
-          onChange={(next) => {
-            setSearch(next)
-          }}
-        />
         <Select
           value={participationFormat}
           onValueChange={(value) => {

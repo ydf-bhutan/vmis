@@ -195,7 +195,6 @@ def complete_body(country_id, **participation):
             "first_name": "  Complete  ",
             "nationality_country_id": country_id,
             "cid_status": "NO_CID",
-            "middle_name": "",
             "last_name": "Profile",
             "date_of_birth": "2000-01-01",
             "gender": "OTHER",
@@ -229,7 +228,7 @@ async def test_complete_profile_saves_all_sections_without_changing_access(
     )
     result = await flows.call(w, "PUT", "/me/portfolio", body, as_user=owner)
     assert result["account"]["first_name"] == "Complete"
-    assert result["profile"]["middle_name"] is None
+    assert result["profile"]["last_name"] == "Profile"
     assert result["profile"]["phone"] == "+97517234567"
     assert result["participation"]["qualification_id"] == str(qualification_id)
     assert result["participation"]["education_details"] == "University studies"

@@ -34,7 +34,7 @@ export function ToolbarFilter(props: {
             disabled={props.disabled}
             aria-label={props.displayLabel ? text : undefined}
             className={cn(
-              "h-auto min-h-8 max-w-full min-w-0 justify-start bg-card py-1 text-left whitespace-normal",
+              "max-w-full min-w-0 justify-start bg-card text-left",
               props.className
             )}
           />
@@ -44,9 +44,7 @@ export function ToolbarFilter(props: {
           aria-hidden="true"
           className="size-4 shrink-0 text-muted-foreground"
         />
-        <span className="min-w-0 [overflow-wrap:anywhere]">
-          {props.displayLabel ?? text}
-        </span>
+        <span className="min-w-0 truncate">{props.displayLabel ?? text}</span>
         <ChevronDown
           aria-hidden="true"
           className="ml-auto size-3.5 shrink-0 text-muted-foreground"
@@ -54,7 +52,7 @@ export function ToolbarFilter(props: {
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="start"
-        className="w-max max-w-[calc(100vw-2rem)]"
+        className="w-max max-w-(--available-width) min-w-(--anchor-width)"
       >
         <DropdownMenuRadioGroup
           value={props.value}

@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import {
   ArrowLeft,
+  ChevronDown,
   ClipboardList,
   History,
   MessageSquareQuote,
@@ -237,6 +238,7 @@ export function TestimonialDetailPage({
                 }
               >
                 Other actions
+                <ChevronDown aria-hidden="true" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuItem
@@ -277,6 +279,7 @@ export function TestimonialDetailPage({
                 }
               >
                 Other actions
+                <ChevronDown aria-hidden="true" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 {actions

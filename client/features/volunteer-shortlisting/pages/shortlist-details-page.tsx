@@ -666,15 +666,17 @@ function Details({ id, kind }: { id: string; kind: ShortlistKind }) {
                 void candidates.refetch()
               }}
               refreshing={candidates.isFetching}
+              primaryControl={
+                <SearchField
+                  label={`Search ${people}`}
+                  value={search}
+                  onChange={(v) => {
+                    setSearch(v)
+                    setPage(1)
+                  }}
+                />
+              }
             >
-              <SearchField
-                label={`Search ${people}`}
-                value={search}
-                onChange={(v) => {
-                  setSearch(v)
-                  setPage(1)
-                }}
-              />
               <Choice
                 label={`Show ${people}`}
                 value={view}

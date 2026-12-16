@@ -462,7 +462,7 @@ function CertificateTemplatesContent() {
           className={`mb-[2%] flex w-full items-center gap-[4%] ${previewState.organization_logo_data || previewState.organization_name?.trim() ? "justify-between" : "justify-center"}`}
         >
           <Image
-            src="/logo-no-bg.png"
+            src="/images/brand/logo.png"
             alt="VMIS logo"
             width={100}
             height={100}

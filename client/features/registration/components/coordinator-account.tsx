@@ -17,10 +17,6 @@ export function CoordinatorAccount({
         autoComplete: "given-name",
         maxLength: 100,
       })}
-      {field("middleName", "Middle name", {
-        autoComplete: "additional-name",
-        maxLength: 100,
-      })}
       {field("lastName", "Last name", {
         autoComplete: "family-name",
         maxLength: 100,

@@ -38,7 +38,6 @@ export const maritalStatuses = [
 
 export const initialDraft: RegistrationDraft = {
   firstName: "",
-  middleName: "",
   lastName: "",
   username: "",
   gender: "",

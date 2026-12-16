@@ -1,6 +1,5 @@
 import Image from "next/image"
-
-import groupImage from "@/assets/hero-banner/vmis-hero-1.webp"
+import { siteImages } from "@/lib/site-images"
 
 export function AboutHero() {
   return (
@@ -27,7 +26,7 @@ export function AboutHero() {
         </div>
         <div className="relative mt-8 aspect-[4/3] overflow-hidden rounded-lg sm:mt-10 sm:aspect-[16/9] lg:aspect-[2.2/1]">
           <Image
-            src={groupImage}
+            src={siteImages.hero.volunteersGroup}
             alt="Y-VIA volunteers gathered outdoors in Bhutan"
             fill
             preload

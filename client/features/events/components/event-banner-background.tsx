@@ -1,5 +1,5 @@
 import Image from "next/image"
-import hills from "@/assets/orange-rolling-hills.webp"
+import { siteImages } from "@/lib/site-images"
 
 export function EventBannerBackground({
   imageUrl,
@@ -26,7 +26,7 @@ export function EventBannerBackground({
       <div className="absolute -top-14 right-[15%] size-32 rounded-full border border-[#dc8f55]/15 sm:size-44" />
       <div className="absolute inset-x-0 bottom-0 h-[85%]">
         <Image
-          src={hills}
+          src={siteImages.backgrounds.eventBannerHills}
           alt=""
           fill
           sizes="(max-width: 768px) 100vw, 1200px"

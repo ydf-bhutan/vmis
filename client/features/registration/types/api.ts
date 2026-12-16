@@ -28,7 +28,6 @@ export type PersonalProfile = {
   country_id: string | null
   first_name: string | null
   last_name: string | null
-  middle_name: string | null
   date_of_birth: string | null
   gender: string | null
   phone: string | null
@@ -108,7 +107,6 @@ export type AccountInput = {
   email: string
   password: string
   first_name: string
-  middle_name?: string | null
   last_name?: string | null
 }
 export type Verification = {

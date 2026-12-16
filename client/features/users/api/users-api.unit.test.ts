@@ -9,7 +9,6 @@ const apiUser: ApiManagedUser = {
   full_name: "",
   username: "test-user",
   first_name: "Test",
-  middle_name: null,
   last_name: null,
   permissions: [],
   invitation_status: "NOT_APPLICABLE",

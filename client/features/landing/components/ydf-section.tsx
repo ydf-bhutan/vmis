@@ -2,7 +2,7 @@ import Image from "next/image"
 import { ArrowUpRight } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
-import ydfEmblem from "@/assets/home-page/ydf-emblem.png"
+import { siteImages } from "@/lib/site-images"
 
 export function YdfSection() {
   return (
@@ -14,7 +14,7 @@ export function YdfSection() {
       <div className="mx-auto grid w-full max-w-7xl items-center gap-10 md:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] md:gap-12 lg:grid-cols-2 lg:gap-20">
         <figure className="flex flex-col items-center text-center">
           <Image
-            src={ydfEmblem}
+            src={siteImages.brand.ydfEmblem}
             alt="Bhutan Youth Development Fund emblem"
             width={210}
             height={224}

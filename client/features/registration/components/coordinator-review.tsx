@@ -33,7 +33,7 @@ export function CoordinatorReview({
     ],
     [
       "Name",
-      [draft.firstName, draft.middleName, draft.lastName]
+      [draft.firstName, draft.lastName]
         .map((name) => name.trim())
         .filter(Boolean)
         .join(" "),

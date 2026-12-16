@@ -1,4 +1,11 @@
 "use client"
+import {
+  BulkSelectionCell,
+  BulkSelectionHead,
+  CatalogBulkActions,
+  CatalogBulkProvider,
+  type BulkAction,
+} from "@/features/catalog-management/components/catalog-bulk-actions"
 
 import { SearchField } from "@/components/search-field"
 import { StatusBadge } from "@/components/ui/status-badge"
@@ -10,6 +17,8 @@ import { toast } from "sonner"
 
 import { ListEmptyState } from "@/components/empty-state"
 import { ListToolbar } from "@/components/list-toolbar"
+import { SortableTableHead } from "@/components/ui/table-sort"
+import { nextSortDirection } from "@/lib/table-sort"
 import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
@@ -31,7 +40,11 @@ import { CatalogEditorSection } from "@/features/catalog-management/components/c
 import { CatalogCharacterCount } from "@/features/catalog-management/components/catalog-character-count"
 import { Choice } from "@/features/locations/components/management-controls"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
-import { createTestimonial } from "../api/testimonials-api"
+import {
+  createTestimonial,
+  testimonialAction,
+  withdrawTestimonial,
+} from "../api/testimonials-api"
 import { testimonialKeys, useTestimonials } from "../hooks/use-testimonials"
 import type {
   TestimonialFilters,
@@ -266,6 +279,7 @@ function SubmitForm({
 
 export function TestimonialsPage({ view }: { view?: "own" } = {}) {
   const access = usePermissions()
+  const client = useQueryClient()
   const mode = view ?? (access.can("testimonials.read_all") ? "admin" : "own")
   const canSubmit = access.can("testimonials.create_own") && mode === "own"
   const detailPath =
@@ -327,7 +341,36 @@ export function TestimonialsPage({ view }: { view?: "own" } = {}) {
       </main>
     )
   }
-  return (
+  const bulkRecords = (query.data?.data ?? []).filter((row) => !row.deleted_at)
+  const published = new Set(
+    bulkRecords.filter((row) => row.status === "PUBLISHED").map((row) => row.id)
+  )
+  const withdrawable = new Set(
+    bulkRecords.filter((row) => row.status !== "WITHDRAWN").map((row) => row.id)
+  )
+  const operations: BulkAction[] = []
+  if (mode === "admin" && access.can("testimonials.unpublish"))
+    operations.push({
+      id: "unpublish",
+      label: "Unpublish",
+      completed: "unpublished",
+      description:
+        "Published testimonials will be removed from the public homepage.",
+      eligible: (id) => published.has(id),
+      run: (id) => testimonialAction(id, "unpublish"),
+    })
+  if (mode === "own" && access.can("testimonials.withdraw_own"))
+    operations.push({
+      id: "withdraw",
+      label: "Withdraw",
+      completed: "withdrawn",
+      destructive: true,
+      description:
+        "Withdrawn testimonials leave review and are removed from the public homepage. Review history is retained.",
+      eligible: (id) => withdrawable.has(id),
+      run: withdrawTestimonial,
+    })
+  const content = (
     <main className="mx-auto w-full max-w-[1500px] min-w-0 p-5 sm:p-7 lg:p-8">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
@@ -343,18 +386,23 @@ export function TestimonialsPage({ view }: { view?: "own" } = {}) {
       </div>
 
       <ListToolbar
+        onRefresh={() => void query.refetch()}
+        refreshing={query.isFetching}
+        secondaryActions={operations.length > 0 && <CatalogBulkActions />}
         className="mt-7 mb-4"
         actions={!showEmptyCreate ? submitAction : undefined}
+        primaryControl={
+          <SearchField
+            label="Search testimonials"
+            value={search}
+            maxLength={200}
+            onChange={(next) => {
+              setSearch(next)
+              setFilter("page", 1)
+            }}
+          />
+        }
       >
-        <SearchField
-          label="Search testimonials"
-          value={search}
-          maxLength={200}
-          onChange={(next) => {
-            setSearch(next)
-            setFilter("page", 1)
-          }}
-        />
         <Choice
           toolbar
           label="Status"
@@ -405,29 +453,15 @@ export function TestimonialsPage({ view }: { view?: "own" } = {}) {
           />
         )}
         {mode === "admin" && (
-          <Choice
-            toolbar
-            label="Sort by date"
-            value={filters.sort_order}
-            onChange={(value) =>
-              setFilter("sort_order", value as "asc" | "desc")
-            }
-            options={[
-              { value: "desc", label: "Newest first" },
-              { value: "asc", label: "Oldest first" },
-            ]}
-          />
-        )}
-        {mode === "admin" && (
           <>
-            <div className="flex max-w-full items-center gap-2">
+            <div className="flex max-w-full items-center gap-2 @max-3xl/list-toolbar:grid @max-3xl/list-toolbar:gap-1">
               <Label htmlFor="testimonial-from" className="shrink-0">
                 Submitted from
               </Label>
               <Input
                 id="testimonial-from"
                 type="date"
-                className="w-auto"
+                className="w-auto @max-3xl/list-toolbar:w-full"
                 value={filters.submitted_from}
                 max={filters.submitted_to || undefined}
                 onChange={(event) =>
@@ -435,14 +469,14 @@ export function TestimonialsPage({ view }: { view?: "own" } = {}) {
                 }
               />
             </div>
-            <div className="flex max-w-full items-center gap-2">
+            <div className="flex max-w-full items-center gap-2 @max-3xl/list-toolbar:grid @max-3xl/list-toolbar:gap-1">
               <Label htmlFor="testimonial-to" className="shrink-0">
                 Submitted to
               </Label>
               <Input
                 id="testimonial-to"
                 type="date"
-                className="w-auto"
+                className="w-auto @max-3xl/list-toolbar:w-full"
                 value={filters.submitted_to}
                 min={filters.submitted_from || undefined}
                 onChange={(event) =>
@@ -492,16 +526,27 @@ export function TestimonialsPage({ view }: { view?: "own" } = {}) {
       ) : (
         <TableFrame>
           <Table
+            responsive
             className={mode === "admin" ? "min-w-[880px]" : "min-w-[600px]"}
           >
             <TableHeader>
               <TableRow>
+                <BulkSelectionHead />
                 {mode === "admin" && <TableHead>Submitter</TableHead>}
                 <TableHead>Testimonial</TableHead>
                 {mode === "admin" && <TableHead>Related Activity</TableHead>}
                 <TableHead>Status</TableHead>
                 {mode === "own" && <TableHead>Related Activity</TableHead>}
-                <TableHead>Submitted</TableHead>
+                <SortableTableHead
+                  label="Submitted"
+                  direction={filters.sort_order}
+                  onSort={() =>
+                    setFilter(
+                      "sort_order",
+                      nextSortDirection(filters.sort_order)
+                    )
+                  }
+                />
                 <TableHead className="w-16">
                   <span className="sr-only">View</span>
                 </TableHead>
@@ -510,15 +555,19 @@ export function TestimonialsPage({ view }: { view?: "own" } = {}) {
             <TableBody>
               {query.data.data.map((record) => (
                 <TableRow key={record.id}>
+                  <BulkSelectionCell
+                    id={record.id}
+                    name={record.title || "Testimonial"}
+                  />
                   {mode === "admin" && (
-                    <TableCell>
+                    <TableCell mobileLabel="Submitter">
                       <p className="font-medium">{record.submitter_name}</p>
                       <p className="text-xs text-muted-foreground">
                         {record.user_type}
                       </p>
                     </TableCell>
                   )}
-                  <TableCell className="font-medium">
+                  <TableCell mobile="title" className="font-medium">
                     <Link
                       href={`${detailPath}/${record.id}`}
                       className="block max-w-xs break-words whitespace-normal hover:text-primary-text"
@@ -527,11 +576,14 @@ export function TestimonialsPage({ view }: { view?: "own" } = {}) {
                     </Link>
                   </TableCell>
                   {mode === "admin" && (
-                    <TableCell className="max-w-xs truncate">
+                    <TableCell
+                      mobileLabel="Related Activity"
+                      className="max-w-xs truncate"
+                    >
                       {record.related_activity || "-"}
                     </TableCell>
                   )}
-                  <TableCell>
+                  <TableCell mobile="status">
                     <StatusBadge>
                       {record.deleted_at
                         ? "Deleted"
@@ -539,12 +591,17 @@ export function TestimonialsPage({ view }: { view?: "own" } = {}) {
                     </StatusBadge>
                   </TableCell>
                   {mode === "own" && (
-                    <TableCell className="max-w-xs truncate">
+                    <TableCell
+                      mobileLabel="Related Activity"
+                      className="max-w-xs truncate"
+                    >
                       {record.related_activity || "-"}
                     </TableCell>
                   )}
-                  <TableCell>{formatDate(record.created_at)}</TableCell>
-                  <TableCell>
+                  <TableCell mobileLabel="Submitted">
+                    {formatDate(record.created_at)}
+                  </TableCell>
+                  <TableCell mobile="action">
                     <Button
                       nativeButton={false}
                       render={<Link href={`${detailPath}/${record.id}`} />}
@@ -570,5 +627,25 @@ export function TestimonialsPage({ view }: { view?: "own" } = {}) {
         </TableFrame>
       )}
     </main>
+  )
+  return (
+    <CatalogBulkProvider
+      records={bulkRecords.map(({ id, title }) => ({
+        id,
+        name: title || "Testimonial",
+      }))}
+      scope={JSON.stringify([mode, filters, search])}
+      operations={operations}
+      disabled={
+        query.isFetching ||
+        search.trim() !== debounced ||
+        activity !== debouncedActivity
+      }
+      onComplete={() =>
+        client.invalidateQueries({ queryKey: testimonialKeys.all })
+      }
+    >
+      {content}
+    </CatalogBulkProvider>
   )
 }

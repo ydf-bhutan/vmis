@@ -51,7 +51,8 @@ The Administrator account cannot be appointed as a coordinator.
 
 ## Account and session rules
 
-- Identity email/username is normalized and unique case-insensitively among accounts that have not been deleted, including pending, suspended and deactivated accounts. Public registration generates a username when omitted; users can change it through their own profile. Deleted accounts release these login identifiers for fresh registration. Passwords are 12–128 characters; whitespace is not silently changed. First name is required, middle/last names optional.
+- Identity email/username is normalized and unique case-insensitively among accounts that have not been deleted, including pending, suspended and deactivated accounts. Public registration generates a username when omitted; users can change it through their own profile. Deleted accounts release these login identifiers for fresh registration. Passwords are 12–128 characters; whitespace is not silently changed. First name is required; last name is optional. There is no separate middle-name field.
+- The signup form requires agreement to the [terms of service](../client/features/legal/components/terms-of-service.tsx) and [privacy policy](../client/features/legal/components/privacy-policy.tsx). This is a client-side check; the API does not record acceptance or the version accepted. Update `legalEffectiveDate` whenever either text changes.
 - Public registration creates ACTIVE + User with email verification required. The signed-in volunteer application endpoint submits a review request for a completed personal profile. Administrator invitation creates PENDING with an unusable initial credential and an account action token.
 - Login, refresh and ordinary bearer access require an active, nondeleted account with verified email. Five failed password attempts lock authentication for 15 minutes. Unknown accounts use dummy hash verification and generic failure. Correct credentials for an unverified account can obtain only a 15-minute email-verification credential, which ordinary private routes reject.
 - Access JWT validates issuer/type/time/password version against current account. Refresh cookies are HttpOnly/SameSite Lax and rotate a hashed DB session token under lock.
@@ -210,5 +211,10 @@ idempotent. These actions and moderation lock the same testimonial row. See the
 [testimonial workflow](../server/docs/testimonials.md).
 
 ## Event participation and recognition
+
+The Events table passes `drafts_only=true` for bulk deletion. The API locks and
+rechecks each event's draft or rejected state, management scope, and protected history.
+Bulk archive and unpublish use the same lifecycle endpoints as the row actions.
+Selection includes only events with an available action on the current page.
 
 The Events API describes the implemented rules for [registration, attendance, service credit and recognition](../server/docs/events-api.md#volunteer-registration-and-attendance).

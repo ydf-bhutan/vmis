@@ -10,6 +10,7 @@ import {
   useManagedResources,
   useResourceFilterCategories,
 } from "@/features/resources/hooks/use-resources"
+import { ResourcesManagementPage } from "@/features/resources/pages/resources-management-page"
 import type {
   ManagedResource,
   ResourceFilters,
@@ -56,6 +57,74 @@ beforeEach(() => {
 })
 
 describe("resource library query and lifecycle API", () => {
+  it("refreshes the sorted resource table and keeps the sort in card view", async () => {
+    const requests: URLSearchParams[] = []
+    server.use(
+      http.get(`${origin}/api/v1/auth/me`, () =>
+        HttpResponse.json({
+          data: { id: "manager-1", permissions: ["resources.read"] },
+        })
+      ),
+      http.get(`${origin}/api/v1/resources`, ({ request }) => {
+        requests.push(new URL(request.url).searchParams)
+        return HttpResponse.json({
+          data: [resource],
+          meta: {
+            page: 1,
+            page_size: 12,
+            total_items: 1,
+            total_pages: 1,
+            has_next: false,
+            has_previous: false,
+          },
+        })
+      })
+    )
+    const user = userEvent.setup()
+    renderWithProviders(<ResourcesManagementPage />)
+    await user.click(await screen.findByRole("tab", { name: "Table view" }))
+    expect(
+      screen.queryByRole("combobox", { name: "Sort resources" })
+    ).not.toBeInTheDocument()
+    await user.click(
+      await screen.findByRole("button", { name: "Sort by Resource ascending" })
+    )
+    expect(
+      (
+        await screen.findByRole("button", {
+          name: "Sort by Resource descending",
+        })
+      ).closest("th")
+    ).toHaveAttribute("aria-sort", "ascending")
+    expect(Object.fromEntries(requests.at(-1)!)).toMatchObject({
+      sort_by: "name",
+      sort_order: "asc",
+    })
+    await user.click(
+      screen.getByRole("button", { name: "Sort by Resource date descending" })
+    )
+    expect(
+      (
+        await screen.findByRole("button", {
+          name: "Sort by Resource date ascending",
+        })
+      ).closest("th")
+    ).toHaveAttribute("aria-sort", "descending")
+    expect(Object.fromEntries(requests.at(-1)!)).toMatchObject({
+      sort_by: "resource_date",
+      sort_order: "desc",
+    })
+    const requestCount = requests.length
+    const sortedParams = requests.at(-1)?.toString()
+    await user.click(screen.getByRole("button", { name: "Refresh records" }))
+    await waitFor(() => expect(requests).toHaveLength(requestCount + 1))
+    expect(requests.at(-1)?.toString()).toBe(sortedParams)
+    await user.click(screen.getByRole("tab", { name: "Card view" }))
+    expect(
+      screen.getByRole("combobox", { name: "Sort resources" })
+    ).toHaveTextContent("Resource date newest")
+  })
+
   it("loads another category page inside the dropdown without a search field", async () => {
     const pages: number[] = []
     server.use(

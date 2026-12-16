@@ -34,8 +34,7 @@ async function main() {
       status: "ACTIVE",
       full_name: "Tshering Pema Yangden",
       first_name: "Tshering",
-      middle_name: "Pema",
-      last_name: "Yangden",
+      last_name: "Pema Yangden",
       avatar_file_id: options.existing ? uid(20) : null,
       permissions: options.readOnly
         ? ["profile.read"]
@@ -45,8 +44,7 @@ async function main() {
       account,
       profile: {
         first_name: "Tshering",
-        middle_name: "Pema",
-        last_name: "Yangden",
+        last_name: "Pema Yangden",
         phone: "+97517882330",
         date_of_birth: "2004-11-07",
         gender: "FEMALE",

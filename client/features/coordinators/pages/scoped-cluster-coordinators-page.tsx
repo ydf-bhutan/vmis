@@ -48,13 +48,14 @@ export function ScopedClusterCoordinatorsPage() {
         onClear={() => changeSearch("")}
         onRefresh={() => void query.refetch()}
         refreshing={query.isFetching}
-      >
-        <SearchField
-          label="Search by coordinator or Organization / Institution"
-          value={search}
-          onChange={changeSearch}
-        />
-      </FilterBar>
+        primaryControl={
+          <SearchField
+            label="Search by coordinator or Organization / Institution"
+            value={search}
+            onChange={changeSearch}
+          />
+        }
+      />
       <QueryState
         loading={query.isPending || search.trim() !== term}
         error={query.error}

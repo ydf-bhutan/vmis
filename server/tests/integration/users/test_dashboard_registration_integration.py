@@ -141,7 +141,7 @@ async def test_dashboard_invitation_registration_profile_and_recovery_use_one_ac
     response = await w["client"].get("/api/v1/users?dzongkhag=Thimphu", headers=headers)
     assert user_id in {uuid.UUID(row["id"]) for row in response.json()["data"]}
     # Valid split names can exceed the dashboard's historical name column.
-    names = {"first_name": "A" * 100, "middle_name": "B" * 100, "last_name": "C" * 100}
+    names = {"first_name": "A" * 100, "last_name": "B" * 100}
     response = await w["client"].patch(
         "/api/v1/me/profile", headers=user_headers, json=names
     )

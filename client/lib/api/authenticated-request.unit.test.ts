@@ -31,6 +31,61 @@ beforeEach(() => {
 })
 
 describe("authenticatedApiRequest", () => {
+  it("waits for a short rate limit and resends the request", async () => {
+    vi.useFakeTimers()
+    try {
+      setAccessToken("current-access")
+      request
+        .mockRejectedValueOnce(new ApiError("Limited", 429, undefined, [], 1))
+        .mockResolvedValueOnce({ data: "saved" })
+      const result = authenticatedApiRequest("/private", { method: "POST" })
+      await vi.advanceTimersByTimeAsync(999)
+      expect(request).toHaveBeenCalledOnce()
+      await vi.advanceTimersByTimeAsync(1)
+      await expect(result).resolves.toEqual({ data: "saved" })
+      expect(request).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+  it.each([undefined, 60])(
+    "reports a rate limit with a wait of %s seconds immediately",
+    async (seconds) => {
+      setAccessToken("current-access")
+      const limited = new ApiError("Limited", 429, undefined, [], seconds)
+      request.mockRejectedValue(limited)
+      await expect(authenticatedApiRequest("/private")).rejects.toBe(limited)
+      expect(request).toHaveBeenCalledOnce()
+    }
+  )
+  it("stops after three waits", async () => {
+    vi.useFakeTimers()
+    try {
+      setAccessToken("current-access")
+      const limited = new ApiError("Limited", 429, undefined, [], 1)
+      request.mockRejectedValue(limited)
+      const rejected = expect(authenticatedApiRequest("/private")).rejects.toBe(
+        limited
+      )
+      await vi.advanceTimersByTimeAsync(3000)
+      await rejected
+      expect(request).toHaveBeenCalledTimes(4)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+  it("cancels while waiting without resending", async () => {
+    setAccessToken("current-access")
+    request.mockRejectedValue(new ApiError("Limited", 429, undefined, [], 5))
+    const controller = new AbortController()
+    const rejected = expect(
+      authenticatedApiRequest("/private", { signal: controller.signal })
+    ).rejects.toMatchObject({ name: "AbortError" })
+    await vi.waitFor(() => expect(request).toHaveBeenCalledOnce())
+    controller.abort()
+    await rejected
+    expect(request).toHaveBeenCalledOnce()
+  })
   it("refreshes an expired export request using the same authenticated transport", async () => {
     setAccessToken("expired-access")
     const file = new Blob(["synthetic export"])

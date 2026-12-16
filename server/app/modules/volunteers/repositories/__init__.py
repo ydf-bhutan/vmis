@@ -53,7 +53,6 @@ async def consents(
                 func.concat_ws(
                     " ",
                     UserProfile.first_name,
-                    UserProfile.middle_name,
                     UserProfile.last_name,
                 ).icontains(volunteer_search, autoescape=True),
             )

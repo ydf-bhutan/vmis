@@ -1,4 +1,13 @@
 "use client"
+import {
+  BulkSelectAll,
+  BulkSelectRow,
+  CatalogBulkActions,
+  CatalogBulkProvider,
+  type BulkAction,
+} from "@/features/catalog-management/components/catalog-bulk-actions"
+import { changeOrganizationStatus } from "../api/organizations-api"
+import { useQueryClient } from "@tanstack/react-query"
 import { OrganizationProfileDetails } from "@/features/organizations/components/organization-profile-details"
 import { OrganizationAddress } from "@/features/organizations/components/organization-address"
 import { OrganizationLogo } from "@/features/organizations/components/organization-logo"
@@ -23,6 +32,7 @@ import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { useDebouncedValue } from "@/features/locations/hooks/use-debounced-value"
 import type { LocationSummary } from "@/features/locations/types"
 import {
+  organizationKeys,
   useOrganizations,
   useOrganization,
   useOrganizationStatus,
@@ -65,6 +75,7 @@ export function OrganizationsPage() {
   )
 }
 function OrganizationList() {
+  const cache = useQueryClient()
   const access = usePermissions(),
     [search, setSearch] = useState(""),
     [status, setStatus] = useState(""),
@@ -148,12 +159,46 @@ function OrganizationList() {
   )
   const showEmptyCreate =
     query.isSuccess && !query.data.data.length && !hasFilters
-  return (
+  const bulkRecords = query.data?.data ?? []
+  const mayActivate = new Set(
+    bulkRecords
+      .filter((row) => row.status !== "ACTIVE" && row.status !== "ARCHIVED")
+      .map((row) => row.id)
+  )
+  const maySuspend = new Set(
+    bulkRecords
+      .filter((row) => row.status !== "SUSPENDED" && row.status !== "ARCHIVED")
+      .map((row) => row.id)
+  )
+  const operations: BulkAction[] = []
+  if (access.can("organizations.activate"))
+    operations.push({
+      id: "activate",
+      label: "Activate",
+      completed: "activated",
+      description:
+        "These Organizations / Institutions will be available for selection.",
+      eligible: (id) => mayActivate.has(id),
+      run: (id) => changeOrganizationStatus({ id, action: "activate" }),
+    })
+  if (access.can("organizations.suspend"))
+    operations.push({
+      id: "suspend",
+      label: "Suspend",
+      completed: "suspended",
+      destructive: true,
+      description:
+        "These Organizations / Institutions will become unavailable for new selections.",
+      eligible: (id) => maySuspend.has(id),
+      run: (id) => changeOrganizationStatus({ id, action: "suspend" }),
+    })
+  const content = (
     <ManagementPage
       title="Organization / Institution Management"
       description="Manage schools, colleges, youth groups, and other participating organizations / institutions."
     >
       <FilterBar
+        secondaryActions={operations.length > 0 && <CatalogBulkActions />}
         action={
           !showEmptyCreate &&
           access.can("organizations.create") && (
@@ -180,15 +225,17 @@ function OrganizationList() {
             />
           </>
         }
+        primaryControl={
+          <SearchField
+            label="Search organizations / institutions"
+            value={search}
+            onChange={(next) => {
+              setSearch(next)
+              setPage(1)
+            }}
+          />
+        }
       >
-        <SearchField
-          label="Search organizations / institutions"
-          value={search}
-          onChange={(next) => {
-            setSearch(next)
-            setPage(1)
-          }}
-        />
         <Choice
           label="Status"
           value={status || "all"}
@@ -245,6 +292,7 @@ function OrganizationList() {
         empty={!query.data?.data.length}
       >
         <RecordsTable
+          selection={operations.length > 0 && <BulkSelectAll />}
           headers={[
             "Organization / Institution",
             "Type",
@@ -264,21 +312,23 @@ function OrganizationList() {
           {query.data?.data.map((row) => (
             <TableRow key={row.id}>
               <TableCell>
-                <div className="flex min-w-0 items-center gap-3">
-                  <OrganizationLogo
-                    fileId={row.logo_file_id}
-                    path={`/api/v1/organizations/${encodeURIComponent(row.id)}/logo-url`}
-                    className="size-9"
-                    decorative
-                  />
-                  <Button
-                    variant="ghost"
-                    className="h-auto min-w-0 p-0 text-left whitespace-normal"
-                    onClick={() => setSelected(row.id)}
-                  >
-                    {row.name}
-                  </Button>
-                </div>
+                <BulkSelectRow id={row.id} name={row.name}>
+                  <div className="flex min-w-0 items-center gap-3">
+                    <OrganizationLogo
+                      fileId={row.logo_file_id}
+                      path={`/api/v1/organizations/${encodeURIComponent(row.id)}/logo-url`}
+                      className="size-9"
+                      decorative
+                    />
+                    <Button
+                      variant="ghost"
+                      className="h-auto min-w-0 p-0 text-left whitespace-normal"
+                      onClick={() => setSelected(row.id)}
+                    >
+                      {row.name}
+                    </Button>
+                  </div>
+                </BulkSelectRow>
               </TableCell>
               <TableCell>
                 <TypeName id={row.organization_type_id} />
@@ -302,6 +352,23 @@ function OrganizationList() {
         </RecordsTable>
       </QueryState>
     </ManagementPage>
+  )
+  return (
+    <CatalogBulkProvider
+      records={bulkRecords}
+      scope={JSON.stringify([search, page, status, type, location?.id])}
+      operations={operations}
+      onComplete={() =>
+        Promise.all([
+          cache.invalidateQueries({ queryKey: organizationKeys.all }),
+          cache.invalidateQueries({
+            queryKey: ["registration", "organizations"],
+          }),
+        ])
+      }
+    >
+      {content}
+    </CatalogBulkProvider>
   )
 }
 export function RecordEditorLoader({

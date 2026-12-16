@@ -139,6 +139,8 @@ function Overview() {
         </TabsList>
         <TabsContent value="overview" className="min-w-0 space-y-5">
           <ReportFiltersBar
+            onRefresh={() => void query.refetch()}
+            refreshing={query.isFetching}
             filters={filters}
             options={options}
             resetScope={resetScope}

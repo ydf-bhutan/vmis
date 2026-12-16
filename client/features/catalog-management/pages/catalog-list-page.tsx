@@ -48,8 +48,8 @@ import { CatalogRowActions } from "../components/catalog-row-actions"
 import {
   CatalogBulkProvider,
   CatalogBulkActions,
-  BulkSelectAll,
-  BulkSelectRow,
+  BulkSelectionHead,
+  BulkSelectionCell,
 } from "@/features/catalog-management/components/catalog-bulk-actions"
 
 function Content({ kind }: { kind: CatalogKind }) {
@@ -125,32 +125,34 @@ function Content({ kind }: { kind: CatalogKind }) {
           {config.description}
         </p>
         <ListToolbar
+          onRefresh={() => void query.refetch()}
+          refreshing={query.isFetching}
           className="mt-7 mb-4"
+          secondaryActions={<CatalogBulkActions />}
           actions={
-            <>
-              <CatalogBulkActions />
-              {!showEmptyCreate &&
-                access.can(`${config.permission}.create`) && (
-                  <Button
-                    nativeButton={false}
-                    render={<Link href={`/dashboard/${kind}/new`} />}
-                  >
-                    <Plus className="size-4" />
-                    Add {config.singular}
-                  </Button>
-                )}
-            </>
+            !showEmptyCreate &&
+            access.can(`${config.permission}.create`) && (
+              <Button
+                nativeButton={false}
+                render={<Link href={`/dashboard/${kind}/new`} />}
+              >
+                <Plus className="size-4" />
+                Add {config.singular}
+              </Button>
+            )
+          }
+          primaryControl={
+            <SearchField
+              label={`Search ${config.plural}`}
+              value={search}
+              maxLength={255}
+              onChange={(next) => {
+                setSearch(next)
+                setPage(1)
+              }}
+            />
           }
         >
-          <SearchField
-            label={`Search ${config.plural}`}
-            value={search}
-            maxLength={255}
-            onChange={(next) => {
-              setSearch(next)
-              setPage(1)
-            }}
-          />
           <CatalogStatusFilter
             value={status}
             onChange={(value) => {
@@ -205,14 +207,10 @@ function Content({ kind }: { kind: CatalogKind }) {
           />
         ) : (
           <TableFrame>
-            <Table className="min-w-[760px] table-fixed text-sm">
+            <Table responsive className="min-w-[760px] table-fixed text-sm">
               <TableHeader>
                 <TableRow>
-                  {(canStatus || access.can(`${config.permission}.delete`)) && (
-                    <TableHead className="w-12 pl-4">
-                      <BulkSelectAll />
-                    </TableHead>
-                  )}
+                  <BulkSelectionHead />
                   <SortableTableHead
                     className="w-[34%]"
                     label={`${config.singular} Name`}
@@ -230,19 +228,17 @@ function Content({ kind }: { kind: CatalogKind }) {
               <TableBody>
                 {query.data.data.map((record) => (
                   <TableRow key={record.id}>
-                    {(canStatus ||
-                      access.can(`${config.permission}.delete`)) && (
-                      <TableCell className="pl-4">
-                        <BulkSelectRow id={record.id} name={record.name} />
-                      </TableCell>
-                    )}
+                    <BulkSelectionCell id={record.id} name={record.name} />
                     <TableCell
+                      mobile="title"
                       className="truncate font-medium"
                       title={record.name}
                     >
                       {record.name}
                     </TableCell>
                     <TableCell
+                      mobile="wide"
+                      mobileLabel="Description"
                       className="truncate text-muted-foreground"
                       title={record.description ?? undefined}
                     >
@@ -250,7 +246,7 @@ function Content({ kind }: { kind: CatalogKind }) {
                         <span className="italic">No description</span>
                       )}
                     </TableCell>
-                    <TableCell>
+                    <TableCell mobile="status">
                       <div className="flex items-center gap-2">
                         <Switch
                           checked={record.is_active}
@@ -265,7 +261,7 @@ function Content({ kind }: { kind: CatalogKind }) {
                         </StatusBadge>
                       </div>
                     </TableCell>
-                    <TableCell>
+                    <TableCell mobile="action">
                       <CatalogRowActions
                         name={record.name}
                         singular={config.singular}

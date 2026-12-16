@@ -232,29 +232,32 @@ function Content() {
         description="Manage highest qualification choices available to volunteers and coordinator applicants."
       >
         <ListToolbar
+          onRefresh={() => void query.refetch()}
+          refreshing={query.isFetching}
           className="mb-4"
+          secondaryActions={<CatalogBulkActions />}
           actions={
-            <>
-              <CatalogBulkActions />
-              {!showEmptyCreate && access.can("qualifications.create") && (
-                <Button
-                  nativeButton={false}
-                  render={<Link href="/dashboard/qualifications/new" />}
-                >
-                  <Plus /> Add Qualification
-                </Button>
-              )}
-            </>
+            !showEmptyCreate &&
+            access.can("qualifications.create") && (
+              <Button
+                nativeButton={false}
+                render={<Link href="/dashboard/qualifications/new" />}
+              >
+                <Plus /> Add Qualification
+              </Button>
+            )
+          }
+          primaryControl={
+            <SearchField
+              label="Search qualifications"
+              value={search}
+              onChange={(value) => {
+                setSearch(value)
+                setPage(1)
+              }}
+            />
           }
         >
-          <SearchField
-            label="Search qualifications"
-            value={search}
-            onChange={(value) => {
-              setSearch(value)
-              setPage(1)
-            }}
-          />
           <CatalogStatusFilter
             value={status as CatalogStatus}
             onChange={(value) => {

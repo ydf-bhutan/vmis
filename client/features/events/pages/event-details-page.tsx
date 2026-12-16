@@ -17,6 +17,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
+import { RefreshButton } from "@/components/list-toolbar"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
@@ -669,15 +670,21 @@ function EventDetailsContent({
             ? query.error.message
             : "The event may have been removed or you may not have access."}
         </p>
-        <Button
-          variant="outline"
-          nativeButton={false}
-          render={<Link href="/dashboard/events" />}
-          className="mt-4"
-        >
-          <ArrowLeft className="mr-2 size-4" />
-          Back to events
-        </Button>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <RefreshButton
+            onRefresh={() => void query.refetch()}
+            refreshing={query.isFetching}
+            refreshLabel="Refresh event details"
+          />
+          <Button
+            variant="outline"
+            nativeButton={false}
+            render={<Link href="/dashboard/events" />}
+          >
+            <ArrowLeft className="mr-2 size-4" />
+            Back to events
+          </Button>
+        </div>
       </main>
     )
 
@@ -774,6 +781,15 @@ function EventDetailsContent({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
+          <RefreshButton
+            onRefresh={() => {
+              void query.refetch()
+              if (changeRequestQuery.isEnabled)
+                void changeRequestQuery.refetch()
+            }}
+            refreshing={query.isFetching || changeRequestQuery.isFetching}
+            refreshLabel="Refresh event details"
+          />
           {event.published_at && (
             <Button
               type="button"
@@ -892,7 +908,7 @@ function EventDetailsContent({
         }}
         className="gap-4"
       >
-        <TabsList className="h-auto max-w-full flex-wrap justify-start gap-1 overflow-visible">
+        <TabsList className="gap-1">
           <TabsTrigger value="details">Details</TabsTrigger>
           {access.can("registrations.read") && (
             <TabsTrigger value="participants">Participants</TabsTrigger>

@@ -311,7 +311,6 @@ async def list_candidates(
                 func.concat_ws(
                     " ",
                     UserProfile.first_name,
-                    UserProfile.middle_name,
                     UserProfile.last_name,
                 ).icontains(search, autoescape=True),
                 UserProfile.full_name.icontains(search, autoescape=True),
@@ -380,7 +379,7 @@ async def list_candidates(
         full_name = (
             " ".join(
                 x.strip()
-                for x in [profile.first_name, profile.middle_name, profile.last_name]
+                for x in [profile.first_name, profile.last_name]
                 if x and x.strip()
             )
             if profile

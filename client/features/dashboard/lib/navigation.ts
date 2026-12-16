@@ -528,7 +528,17 @@ export const vimoItem: NavigationItem = {
   icon: Sparkles,
 }
 
-export const primaryItems: NavigationItem[] = [dashboardItem, vimoItem]
+export const notificationItem: NavigationItem = {
+  label: "Notifications",
+  href: "/dashboard/notifications",
+  icon: Bell,
+}
+
+export const primaryItems: NavigationItem[] = [
+  dashboardItem,
+  notificationItem,
+  vimoItem,
+]
 
 export const personalItems: NavigationItem[] = [
   {
@@ -544,8 +554,8 @@ export const personalItems: NavigationItem[] = [
       "Affiliation",
     ],
   },
-  { label: "Notifications", href: "/dashboard/notifications", icon: Bell },
   vimoItem,
+  notificationItem,
   { label: "Account Settings", href: "/dashboard/settings", icon: Settings2 },
 ]
 

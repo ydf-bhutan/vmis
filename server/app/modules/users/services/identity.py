@@ -11,8 +11,7 @@ def current_identity(
     role_codes: set[str] | frozenset[str] = frozenset(),
 ) -> CurrentUserRead:
     names = {
-        field: getattr(profile, field, None)
-        for field in ("first_name", "middle_name", "last_name")
+        field: getattr(profile, field, None) for field in ("first_name", "last_name")
     }
     joined = " ".join(
         value.strip() for value in names.values() if value and value.strip()

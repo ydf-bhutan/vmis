@@ -16,7 +16,6 @@ class VolunteerRegister(BaseModel):
     )
     password: str = Field(min_length=12, max_length=128)
     first_name: str = Field(min_length=1, max_length=100)
-    middle_name: str | None = Field(default=None, max_length=100)
     last_name: str | None = Field(default=None, max_length=100)
     date_of_birth: date | None = None
     gender: GenderCode | None = None
@@ -40,7 +39,7 @@ class VolunteerRegister(BaseModel):
             raise ValueError("Name cannot be blank")
         return value
 
-    @field_validator("middle_name", "last_name", mode="before")
+    @field_validator("last_name", mode="before")
     @classmethod
     def normalize_optional_name(cls, value: object) -> object:
         return (value.strip() or None) if isinstance(value, str) else value
@@ -64,5 +63,4 @@ class UserRead(BaseModel):
 
 class VolunteerRead(UserRead):
     first_name: str
-    middle_name: str | None
     last_name: str | None

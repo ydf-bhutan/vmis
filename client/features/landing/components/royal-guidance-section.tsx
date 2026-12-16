@@ -1,6 +1,5 @@
 import Image from "next/image"
-import queenMotherPortrait from "@/assets/home-page/queen-mother-message.webp"
-import vicePresidentPortrait from "@/assets/home-page/vice-president-message.webp"
+import { siteImages } from "@/lib/site-images"
 
 export function RoyalGuidanceSection() {
   return (
@@ -28,7 +27,7 @@ export function RoyalGuidanceSection() {
           <figure className="mx-auto w-full max-w-md lg:sticky lg:top-28 lg:mx-0">
             <div className="relative aspect-[4/5] overflow-hidden rounded-xl">
               <Image
-                src={queenMotherPortrait}
+                src={siteImages.people.queenMother}
                 alt="Her Majesty Queen Mother Ashi Tseyring Pem Wangchuck in a garden"
                 fill
                 sizes="(max-width: 480px) calc(100vw - 2rem), (max-width: 1023px) 448px, 34vw"
@@ -36,7 +35,8 @@ export function RoyalGuidanceSection() {
               />
             </div>
             <figcaption className="mt-3 text-sm leading-6 text-[#625950]">
-              Her Majesty Queen Mother Ashi Tseyring Pem Wangchuck, President of YDF
+              Her Majesty Queen Mother Ashi Tseyring Pem Wangchuck, President of
+              YDF
             </figcaption>
           </figure>
 
@@ -114,7 +114,7 @@ export function RoyalGuidanceSection() {
           <figure className="mx-auto w-full max-w-md lg:sticky lg:top-28 lg:col-start-2 lg:row-start-1 lg:mx-0">
             <div className="relative aspect-[4/5] overflow-hidden rounded-xl">
               <Image
-                src={vicePresidentPortrait}
+                src={siteImages.people.vicePresident}
                 alt="Her Royal Highness Ashi Chimi Yangzom Wangchuck, Vice President of YDF"
                 fill
                 sizes="(max-width: 480px) calc(100vw - 2rem), (max-width: 1023px) 448px, 34vw"
@@ -122,7 +122,8 @@ export function RoyalGuidanceSection() {
               />
             </div>
             <figcaption className="mt-3 text-sm leading-6 text-[#625950]">
-              Her Royal Highness Ashi Chimi Yangzom Wangchuck, Vice President of YDF
+              Her Royal Highness Ashi Chimi Yangzom Wangchuck, Vice President of
+              YDF
             </figcaption>
           </figure>
 

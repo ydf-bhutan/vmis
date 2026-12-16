@@ -43,7 +43,6 @@ async function main() {
         const profile = {
           first_name: "Applicant",
           last_name: "Test",
-          middle_name: null,
           gender: null,
           date_of_birth: null,
           phone: null,
@@ -333,6 +332,7 @@ async function main() {
             .fill(identity.email)
           await page.locator("#password").fill("synthetic-password-123")
           await page.locator("#confirmPassword").fill("synthetic-password-123")
+          await page.getByRole("checkbox", { name: /I agree/ }).check()
           await page
             .getByRole("button", { name: "Create account", exact: true })
             .click()

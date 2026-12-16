@@ -22,9 +22,8 @@ export function ReviewApplicantDetails({
   const profile = applicant.profile
   const programme = applicant.volunteering
   const name =
-    [applicant.first_name, applicant.middle_name, applicant.last_name]
-      .filter(Boolean)
-      .join(" ") || applicant.username
+    [applicant.first_name, applicant.last_name].filter(Boolean).join(" ") ||
+    applicant.username
   const fullDetails = (
     <DetailFields
       surface={disclosure ? "plain" : "card"}

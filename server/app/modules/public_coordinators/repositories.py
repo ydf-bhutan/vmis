@@ -93,7 +93,6 @@ def display_name():
         func.nullif(func.trim(column), "")
         for column in (
             UserProfile.first_name,
-            UserProfile.middle_name,
             UserProfile.last_name,
         )
     ]

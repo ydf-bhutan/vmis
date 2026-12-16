@@ -38,7 +38,6 @@ def personal_row():
     return SimpleNamespace(
         user_id=uuid.uuid4(),
         first_name="Old",
-        middle_name=None,
         last_name=None,
         country_id=None,
         location_id=None,
@@ -149,10 +148,10 @@ async def test_personal_profile_creation_sets_full_name_and_audit(monkeypatch):
     result = await profiles.update_personal(
         db,
         current,
-        PersonalProfileUpdate(first_name="Ada", middle_name="M", last_name="Lovelace"),
+        PersonalProfileUpdate(first_name="Ada", last_name="Lovelace"),
     )
 
-    assert result.full_name == "Ada M Lovelace"
+    assert result.full_name == "Ada Lovelace"
     assert result.user_id == current.user_id
     profiles.emit.assert_awaited_once()
     db.commit.assert_awaited_once()
@@ -165,7 +164,6 @@ async def test_personal_profile_location_sets_its_country(monkeypatch):
     row = SimpleNamespace(
         user_id=uuid.uuid4(),
         first_name="Old",
-        middle_name=None,
         last_name=None,
         country_id=None,
         location_id=None,

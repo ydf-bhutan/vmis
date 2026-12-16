@@ -1,9 +1,9 @@
 import Image from "next/image"
 import { ArrowUpRight } from "lucide-react"
 
-import ydfEmblem from "@/assets/home-page/ydf-emblem.png"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
+import { siteImages } from "@/lib/site-images"
 
 const relationships = [
   {
@@ -34,7 +34,7 @@ export function OrganizationSection() {
         <div>
           <div className="flex items-center gap-4">
             <Image
-              src={ydfEmblem}
+              src={siteImages.brand.ydfEmblem}
               alt="Bhutan Youth Development Fund emblem"
               width={96}
               height={102}

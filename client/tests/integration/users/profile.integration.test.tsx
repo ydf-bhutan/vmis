@@ -23,7 +23,6 @@ const identity = {
   email: "profile@example.test",
   username: "profile_owner",
   first_name: "Pema",
-  middle_name: null,
   last_name: "Dorji",
   full_name: "Pema Dorji",
   status: "ACTIVE",
@@ -32,7 +31,6 @@ const identity = {
 const roles = [{ id: "volunteer", code: "VOLUNTEER", name: "Volunteer" }]
 const profile = {
   first_name: "Pema",
-  middle_name: null,
   last_name: "Dorji",
   nationality_country_id: "test-nationality",
   date_of_birth: null,
@@ -479,7 +477,6 @@ describe("combined owner profile and separate settings", () => {
     await waitFor(() =>
       expect(saved).toEqual({
         first_name: "Updated",
-        middle_name: null,
         last_name: "Dorji",
       })
     )

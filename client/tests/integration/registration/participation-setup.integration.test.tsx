@@ -47,7 +47,6 @@ describe("dashboard participation setup", () => {
     }
     let profile: Record<string, unknown> = {
       first_name: "Test",
-      middle_name: null,
       last_name: null,
       phone: null,
       gender: null,

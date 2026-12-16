@@ -2177,7 +2177,8 @@ async def delete_event(
     response: Response,
     actor: User = Depends(require_permission("events.delete")),
     session: AsyncSession = Depends(get_db),
+    drafts_only: bool = False,
 ) -> ApiResponse[None]:
     response.headers["Cache-Control"] = "no-store"
-    await service.delete_event(session, event_id, actor.id)
+    await service.delete_event(session, event_id, actor.id, drafts_only=drafts_only)
     return ApiResponse(message="Event deleted successfully", data=None)

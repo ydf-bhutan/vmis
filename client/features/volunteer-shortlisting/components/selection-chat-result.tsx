@@ -114,6 +114,7 @@ function ResultPage({
     <div className="grid min-w-0 gap-2">
       {data.length ? (
         <Table
+          responsive
           aria-label={
             group === "selected"
               ? "Selected volunteers"
@@ -129,12 +130,15 @@ function ResultPage({
           <TableBody>
             {data.map((person) => (
               <TableRow key={person.position}>
-                <TableCell>
+                <TableCell mobileLabel="Position">
                   {group === "waitlist"
                     ? person.position - run.selected_count
                     : person.position}
                 </TableCell>
-                <TableCell className="wrap-anywhere whitespace-normal">
+                <TableCell
+                  mobile="title"
+                  className="wrap-anywhere whitespace-normal"
+                >
                   {person.name}
                   {person.name !== person.username && (
                     <span className="ml-2 text-muted-foreground">

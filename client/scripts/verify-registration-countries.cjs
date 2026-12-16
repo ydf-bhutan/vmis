@@ -37,7 +37,6 @@ async function main() {
         }
         const profile = {
           first_name: "",
-          middle_name: null,
           last_name: null,
           phone: null,
           gender: null,

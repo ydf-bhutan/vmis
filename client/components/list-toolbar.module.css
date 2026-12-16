@@ -1,0 +1,140 @@
+.layout,
+.actions,
+.secondaryActions {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.primaryControl {
+  flex: 1 1 min(12rem, 100%);
+  min-width: 0;
+  max-width: 17.5rem;
+}
+
+.controls,
+.filters {
+  display: contents;
+}
+
+.actions,
+.secondaryActions {
+  max-width: 100%;
+  margin-inline-start: auto;
+  justify-content: flex-end;
+}
+
+.layout:has(.secondaryActions:not(:empty)) .actions {
+  margin-inline-start: 0;
+}
+
+.actions:empty,
+.details:empty,
+.secondaryActions:empty,
+.disclosure {
+  display: none;
+}
+
+.details {
+  order: 1;
+  flex: 0 0 100%;
+  min-width: 0;
+}
+
+.layout :is(.filters, .actions, .secondaryActions) > * {
+  max-width: 100%;
+}
+
+/* Match Tailwind's 3xl container size used by toolbar content. */
+@container list-toolbar (width < 48rem) {
+  .primaryControl {
+    flex-basis: 100%;
+    max-width: none;
+  }
+
+  .primaryControl:has(> [data-slot="tabs-list"]) {
+    flex: 0 1 auto;
+  }
+
+  .disclosure {
+    display: inline-flex;
+  }
+
+  .layout:not(:has(.filters:not(:empty), .secondaryActions:not(:empty)))
+    .disclosure {
+    display: none;
+  }
+
+  .controls {
+    display: none;
+    order: 1;
+    flex: 0 0 100%;
+    min-width: 0;
+    gap: 0.5rem;
+    padding: 0.625rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--card);
+  }
+
+  .controls[data-expanded="true"]:has(
+      .filters:not(:empty),
+      .secondaryActions:not(:empty)
+    ) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+
+  .layout :is(.filters, .secondaryActions) {
+    display: contents;
+  }
+
+  .layout :is(.filters, .secondaryActions) > * {
+    flex: 1 1 min(100%, max(9rem, calc((100% - 0.5rem) / 2)));
+    min-width: 0;
+  }
+
+  .layout :is(.filters, .secondaryActions) > [data-size^="icon"] {
+    flex: 0 0 auto;
+  }
+
+  .controls [data-slot="select-trigger"] {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .controls
+    :is(.filters, .secondaryActions)
+    > :is(button, [role="button"], [data-slot="button"])[data-size]:not(
+      [data-slot="select-trigger"],
+      [data-size^="icon"]
+    ) {
+    justify-content: flex-start;
+    min-width: 0;
+    column-gap: 0.25rem;
+    padding-inline: 0.5rem;
+    line-height: 1;
+    overflow-wrap: anywhere;
+    text-align: start;
+    white-space: normal;
+  }
+
+  .details {
+    order: 0;
+  }
+
+  .actions,
+  .layout:has(.secondaryActions:not(:empty)) .actions {
+    flex: 1 1 0;
+    margin-inline-start: auto;
+  }
+
+  .actions > [data-slot="button"] {
+    line-height: 1;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}

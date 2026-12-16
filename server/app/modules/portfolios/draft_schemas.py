@@ -13,7 +13,6 @@ DraftStep = Literal["personal", "organization", "consent", "review"]
 class PersonalDraftFields(Input):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=False)
     firstName: str = Field("", max_length=100)
-    middleName: str = Field("", max_length=100)
     lastName: str = Field("", max_length=100)
     cid: str = Field("", max_length=11)
     nationalityCountryId: str = Field("", max_length=36)

@@ -8,6 +8,13 @@ import { ListToolbar } from "@/components/list-toolbar"
 import { ToolbarFilter } from "@/components/toolbar-filter"
 import { PageTitle } from "@/components/page-title"
 import { ListEmptyState } from "@/components/empty-state"
+import {
+  BulkSelectAll,
+  BulkSelectRow,
+  CatalogBulkActions,
+  CatalogBulkProvider,
+  type BulkAction,
+} from "@/features/catalog-management/components/catalog-bulk-actions"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { useManagementQuery } from "@/features/management/hooks/use-management-mutation"
@@ -25,7 +32,13 @@ import {
 } from "@/features/management/components/workflow-ui"
 import { useDebouncedValue } from "@/features/locations/hooks/use-debounced-value"
 import { formatDate } from "@/features/management/lib/workflow"
-import { listRecords, workspacePath, type RecordKind } from "../api"
+import {
+  listRecords,
+  withdrawRecord,
+  workspacePath,
+  type RecordKind,
+} from "../api"
+import { useRefreshEvidence } from "../hooks"
 
 export function PortfolioRecordsPage({ staff = false }: { staff?: boolean }) {
   return (
@@ -43,6 +56,7 @@ export function PortfolioRecordsPage({ staff = false }: { staff?: boolean }) {
 }
 function RecordsList({ staff }: { staff: boolean }) {
   const access = usePermissions()
+  const refresh = useRefreshEvidence()
   const [kind, setKind] = useState<RecordKind>("SKILL"),
     [status, setStatus] = useState(staff ? "PENDING" : ""),
     [search, setSearch] = useState(""),
@@ -81,7 +95,29 @@ function RecordsList({ staff }: { staff: boolean }) {
     setSearch("")
     setPage(1)
   }
-  return (
+  const rows = query.data?.data ?? []
+  const byId = new Map(rows.map((row) => [row.id, row]))
+  const canWithdraw = !staff && access.can("profile.update")
+  const operations: BulkAction[] = canWithdraw
+    ? [
+        {
+          id: "withdraw",
+          label: "Withdraw",
+          completed: "withdrawn",
+          destructive: true,
+          description:
+            "The selected skills or achievements will leave review and be removed from your profile.",
+          eligible: (id) => byId.get(id)?.status !== "WITHDRAWN",
+          run: (id) => {
+            const row = byId.get(id)
+            if (!row)
+              throw new Error("This submission is no longer on the page.")
+            return withdrawRecord(row)
+          },
+        },
+      ]
+    : []
+  const content = (
     <main className="mx-auto w-full max-w-[1500px] min-w-0 space-y-6 p-5 sm:p-7 lg:p-8">
       <div>
         <PageTitle icon={staff ? BadgeCheck : Trophy}>
@@ -105,15 +141,22 @@ function RecordsList({ staff }: { staff: boolean }) {
           <TabsTrigger value="ACHIEVEMENT">Achievements</TabsTrigger>
         </TabsList>
       </Tabs>
-      <ListToolbar actions={empty && !filtered ? undefined : add}>
-        <SearchField
-          label={kind === "SKILL" ? "Search skills" : "Search achievements"}
-          value={search}
-          onChange={(v) => {
-            setSearch(v)
-            setPage(1)
-          }}
-        />
+      <ListToolbar
+        onRefresh={() => void query.refetch()}
+        refreshing={query.isFetching}
+        secondaryActions={canWithdraw && <CatalogBulkActions />}
+        actions={empty && !filtered ? undefined : add}
+        primaryControl={
+          <SearchField
+            label={kind === "SKILL" ? "Search skills" : "Search achievements"}
+            value={search}
+            onChange={(v) => {
+              setSearch(v)
+              setPage(1)
+            }}
+          />
+        }
+      >
         <ToolbarFilter
           label="Status"
           value={status || "all"}
@@ -160,6 +203,7 @@ function RecordsList({ staff }: { staff: boolean }) {
           />
         ) : (
           <RecordsTable
+            selection={canWithdraw && <BulkSelectAll />}
             headers={[
               staff ? "Applicant" : kind === "SKILL" ? "Skill" : "Achievement",
               ...(staff ? [kind === "SKILL" ? "Skill" : "Achievement"] : []),
@@ -180,27 +224,29 @@ function RecordsList({ staff }: { staff: boolean }) {
             {query.data?.data.map((row) => (
               <TableRow key={row.id}>
                 <TableCell>
-                  <Link
-                    href={`${workspacePath(staff)}/${row.id}`}
-                    className="font-medium no-underline hover:no-underline"
-                  >
-                    {staff ? (
-                      <Person
-                        name={row.applicant_name}
-                        email={row.applicant_email ?? undefined}
-                        avatar={
-                          <ReviewAvatar
-                            name={row.applicant_name}
-                            fileId={row.applicant_avatar_file_id}
-                            path={`/api/v1/portfolio-records/${encodeURIComponent(row.id)}/avatar-url`}
-                            className="size-9 shrink-0"
-                          />
-                        }
-                      />
-                    ) : (
-                      row.title
-                    )}
-                  </Link>
+                  <BulkSelectRow id={row.id} name={row.title}>
+                    <Link
+                      href={`${workspacePath(staff)}/${row.id}`}
+                      className="font-medium no-underline hover:no-underline"
+                    >
+                      {staff ? (
+                        <Person
+                          name={row.applicant_name}
+                          email={row.applicant_email ?? undefined}
+                          avatar={
+                            <ReviewAvatar
+                              name={row.applicant_name}
+                              fileId={row.applicant_avatar_file_id}
+                              path={`/api/v1/portfolio-records/${encodeURIComponent(row.id)}/avatar-url`}
+                              className="size-9 shrink-0"
+                            />
+                          }
+                        />
+                      ) : (
+                        row.title
+                      )}
+                    </Link>
+                  </BulkSelectRow>
                 </TableCell>
                 {staff && <TableCell>{row.title}</TableCell>}
                 {kind === "ACHIEVEMENT" && (
@@ -224,5 +270,16 @@ function RecordsList({ staff }: { staff: boolean }) {
         )}
       </QueryState>
     </main>
+  )
+  return (
+    <CatalogBulkProvider
+      records={rows.map(({ id, title }) => ({ id, name: title }))}
+      scope={JSON.stringify([staff, kind, status, search, page])}
+      operations={operations}
+      disabled={query.isFetching || search.trim() !== term}
+      onComplete={refresh}
+    >
+      {content}
+    </CatalogBulkProvider>
   )
 }

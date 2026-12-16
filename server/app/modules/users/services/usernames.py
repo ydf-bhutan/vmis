@@ -11,10 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.users.repositories.users import username_taken
 
 
-def generated_username(
-    first_name: str, middle_name: str | None, last_name: str | None
-) -> str:
-    name = " ".join(part for part in (first_name, middle_name, last_name) if part)
+def generated_username(first_name: str, last_name: str | None) -> str:
+    name = " ".join(part for part in (first_name, last_name) if part)
     ascii_name = (
         unicodedata.normalize("NFKD", name)
         .encode("ascii", "ignore")

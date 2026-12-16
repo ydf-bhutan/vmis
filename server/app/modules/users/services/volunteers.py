@@ -29,13 +29,12 @@ async def register_applicant(
         user = User(
             email=str(data.email),
             username=data.username
-            or generated_username(data.first_name, data.middle_name, data.last_name),
+            or generated_username(data.first_name, data.last_name),
             password_hash=password_hash,
             status=UserStatus.ACTIVE,
         )
         user.profile = UserProfile(
             first_name=data.first_name.strip(),
-            middle_name=data.middle_name,
             last_name=data.last_name,
             date_of_birth=data.date_of_birth,
             gender=data.gender,
@@ -63,6 +62,5 @@ async def register_applicant(
         username=user.username,
         status=user.status,
         first_name=user.profile.first_name or "",
-        middle_name=user.profile.middle_name,
         last_name=user.profile.last_name,
     )

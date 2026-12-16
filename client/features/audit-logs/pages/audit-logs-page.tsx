@@ -65,12 +65,16 @@ export function AuditLogsPage() {
               <>
                 <Button
                   variant="outline"
-                  size="icon-sm"
+                  size="icon"
                   onClick={() => void query.refetch()}
                   disabled={query.isFetching}
                   aria-label="Reload audit logs"
                 >
-                  <RefreshCw className="size-4" />
+                  <RefreshCw
+                    className={
+                      query.isFetching ? "motion-safe:animate-spin" : undefined
+                    }
+                  />
                 </Button>
                 <Button
                   variant="outline"
@@ -88,16 +92,18 @@ export function AuditLogsPage() {
                 </Button>
               </>
             }
+            primaryControl={
+              <SearchField
+                label="Search audit logs"
+                value={search}
+                onChange={(next) => {
+                  setSearch(next)
+                  setPage(1)
+                }}
+                maxLength={255}
+              />
+            }
           >
-            <SearchField
-              label="Search audit logs"
-              value={search}
-              onChange={(next) => {
-                setSearch(next)
-                setPage(1)
-              }}
-              maxLength={255}
-            />
             <Select
               value={action}
               onValueChange={(value) => {
@@ -144,7 +150,7 @@ export function AuditLogsPage() {
             />
           ) : (
             <TableFrame aria-busy={query.isFetching}>
-              <Table className="w-full min-w-[1000px] text-sm">
+              <Table responsive className="w-full min-w-[1000px] text-sm">
                 <TableHeader className="bg-muted/60">
                   <TableRow>
                     {[
@@ -164,19 +170,28 @@ export function AuditLogsPage() {
                 <TableBody>
                   {logs.map((log) => (
                     <TableRow key={log.id}>
-                      <TableCell className="px-3 py-3">
+                      <TableCell mobile="title" className="px-3 py-3">
                         <div className="font-medium">{log.actor.name}</div>
                         <div className="text-xs text-muted-foreground">
                           {log.actor.email}
                         </div>
                       </TableCell>
-                      <TableCell className="px-3 py-3 whitespace-nowrap">
+                      <TableCell
+                        mobileLabel="Timestamp"
+                        className="px-3 py-3 whitespace-nowrap"
+                      >
                         <time dateTime={log.timestamp}>
                           {new Date(log.timestamp).toLocaleString()}
                         </time>
                       </TableCell>
-                      <TableCell className="px-3 py-3">{log.action}</TableCell>
-                      <TableCell className="max-w-64 px-3 py-3">
+                      <TableCell mobileLabel="Action" className="px-3 py-3">
+                        {log.action}
+                      </TableCell>
+                      <TableCell
+                        mobile="wide"
+                        mobileLabel="Affected record"
+                        className="max-w-64 px-3 py-3"
+                      >
                         <div className="font-medium">{log.target.name}</div>
                         <div className="text-xs text-muted-foreground">
                           {log.target.email}
@@ -185,12 +200,16 @@ export function AuditLogsPage() {
                           {log.target.id}
                         </div>
                       </TableCell>
-                      <TableCell className="max-w-80 px-3 py-3">
+                      <TableCell
+                        mobile="wide"
+                        mobileLabel="Reason / Details"
+                        className="max-w-80 px-3 py-3"
+                      >
                         <p className="line-clamp-2 break-words">
                           {log.description}
                         </p>
                       </TableCell>
-                      <TableCell className="px-3 py-3">
+                      <TableCell mobile="action" className="px-3 py-3">
                         <Button
                           variant="ghost"
                           size="icon-sm"

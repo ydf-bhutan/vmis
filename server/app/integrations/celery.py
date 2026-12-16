@@ -21,6 +21,8 @@ celery_app.conf.update(
     task_acks_late=True,
     task_reject_on_worker_lost=True,
     worker_prefetch_multiplier=1,
+    # Recycle prefork children so slow library leaks cannot accumulate for months.
+    worker_max_tasks_per_child=1000,
     worker_send_task_events=False,
     broker_connection_retry_on_startup=True,
     broker_connection_timeout=3,
@@ -39,6 +41,7 @@ celery_app.conf.update(
     task_soft_time_limit=270,
     enable_utc=True,
     timezone="UTC",
+    beat_scheduler="app.modules.notifications.services.scheduler:BoundedScheduler",
     beat_schedule={
         "notification-reconcile": {
             "task": "vmis.notifications.tick",

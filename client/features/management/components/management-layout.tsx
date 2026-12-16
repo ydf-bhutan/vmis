@@ -14,11 +14,6 @@ import { ChevronDown, RotateCcw, SlidersHorizontal } from "lucide-react"
 import { ListToolbar } from "@/components/list-toolbar"
 import { Button } from "@/components/ui/button"
 import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip"
-import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
@@ -46,6 +41,7 @@ import { ariaSort, type SortDirection } from "@/lib/table-sort"
 export const FilterToolbarContext = createContext(false)
 
 export function FilterBar({
+  primaryControl,
   children,
   advanced,
   activeCount = 0,
@@ -53,22 +49,44 @@ export function FilterBar({
   onRefresh,
   refreshing,
   action,
-  filterLabel = "Filters",
+  secondaryActions,
 }: {
-  children: ReactNode
+  primaryControl?: ReactNode
+  children?: ReactNode
   advanced?: ReactNode
   activeCount?: number
   onClear: () => void
-  onRefresh: () => void
+  onRefresh?: () => void
   refreshing?: boolean
   action?: ReactNode
-  filterLabel?: string
+  secondaryActions?: ReactNode
 }) {
   const [open, setOpen] = useState(false)
   const filterCountId = useId()
   return (
     <Collapsible open={open} onOpenChange={setOpen} className="mb-4">
-      <ListToolbar actions={action}>
+      <ListToolbar
+        primaryControl={primaryControl}
+        actions={action}
+        onRefresh={onRefresh}
+        refreshing={refreshing}
+        activeCount={activeCount}
+        details={
+          advanced && (
+            <CollapsibleContent className="@container/advanced-filters @min-3xl/list-toolbar:rounded-lg @min-3xl/list-toolbar:border @min-3xl/list-toolbar:bg-card">
+              <div className="grid items-start gap-4 py-2 @min-2xl/advanced-filters:grid-cols-2 @min-3xl/list-toolbar:p-4">
+                {advanced}
+              </div>
+            </CollapsibleContent>
+          )
+        }
+        compactLabel={
+          !secondaryActions && (children || advanced || activeCount)
+            ? "Filters"
+            : "Options"
+        }
+        secondaryActions={secondaryActions}
+      >
         <FilterToolbarContext.Provider value={true}>
           {children}
         </FilterToolbarContext.Provider>
@@ -83,7 +101,7 @@ export function FilterBar({
             }
           >
             <SlidersHorizontal className="size-4 text-muted-foreground" />
-            {filterLabel}
+            More filters
             {activeCount > 0 && <span aria-hidden="true">({activeCount})</span>}
             <ChevronDown
               className={`ml-auto size-3.5 transition-transform ${open ? "rotate-180" : ""}`}
@@ -93,7 +111,6 @@ export function FilterBar({
         {activeCount > 0 && (
           <Button
             variant="ghost"
-
             className="text-muted-foreground"
             onClick={onClear}
           >
@@ -101,39 +118,11 @@ export function FilterBar({
             Clear filters
           </Button>
         )}
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                variant="outline"
-                size="icon"
-                onClick={onRefresh}
-                disabled={refreshing}
-                aria-label="Refresh records"
-                aria-busy={refreshing}
-                className="bg-card text-muted-foreground"
-              />
-            }
-          >
-            <RotateCcw
-              aria-hidden="true"
-              className={`size-3.5 ${refreshing ? "motion-safe:animate-spin motion-safe:[animation-direction:reverse]" : ""}`}
-            />
-          </TooltipTrigger>
-          <TooltipContent>Refresh records</TooltipContent>
-        </Tooltip>
       </ListToolbar>
       {advanced && activeCount > 0 && (
         <span id={filterCountId} className="sr-only">
           {activeCount} {activeCount === 1 ? "filter" : "filters"} applied
         </span>
-      )}
-      {advanced && (
-        <CollapsibleContent className="@container/advanced-filters mt-3 rounded-lg border border-border bg-card">
-          <div className="grid items-start gap-5 p-4 sm:p-5 @min-2xl/advanced-filters:grid-cols-2">
-            {advanced}
-          </div>
-        </CollapsibleContent>
       )}
     </Collapsible>
   )
@@ -250,9 +239,9 @@ export function RecordsTable({
         </div>
       )}
       {selection && (
-        <div className="border-b p-4 @min-2xl/records:hidden">
+        <div className="flex items-center gap-3 border-b px-4 py-2 @min-2xl/records:hidden [&:not(:has([data-slot=checkbox]))]:hidden">
           {selection}
-          <span className="ml-3 text-sm text-muted-foreground">
+          <span aria-hidden="true" className="text-sm text-muted-foreground">
             Select this page
           </span>
         </div>

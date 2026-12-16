@@ -3,8 +3,7 @@ import Link from "next/link"
 import { ArrowUpRight } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
-import communityImage from "@/assets/home-page/about-community.webp"
-import plantingImage from "@/assets/home-page/about-tree-planting.webp"
+import { siteImages } from "@/lib/site-images"
 
 export function AboutYviaSection() {
   return (
@@ -49,8 +48,8 @@ export function AboutYviaSection() {
         <figure className="mx-auto grid w-full max-w-2xl grid-cols-2 items-end gap-3 sm:gap-6 lg:max-w-none">
           <div className="relative mt-8 aspect-[3/4] overflow-hidden rounded-lg sm:mt-12">
             <Image
-              src={communityImage}
-              alt="Y-VIA volunteer working outdoors"
+              src={siteImages.about.volunteerSpeaking}
+              alt="A Y-VIA volunteer speaking at a volunteer session"
               fill
               sizes="(max-width: 767px) 45vw, (max-width: 1024px) 23vw, 24vw"
               className="object-cover"
@@ -58,7 +57,7 @@ export function AboutYviaSection() {
           </div>
           <div className="relative mb-8 aspect-[3/4] overflow-hidden rounded-lg sm:mb-12">
             <Image
-              src={plantingImage}
+              src={siteImages.about.treePlanting}
               alt="Two young volunteers planting a tree together"
               fill
               sizes="(max-width: 767px) 45vw, (max-width: 1024px) 23vw, 24vw"

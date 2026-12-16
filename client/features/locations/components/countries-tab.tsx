@@ -103,16 +103,14 @@ export function CountriesTab() {
         <LocationToolbar
           title="Countries"
           description="Manage country records and availability for registration."
+          secondaryActions={<CatalogBulkActions />}
           action={
-            <>
-              <CatalogBulkActions />
-              {!showEmptyCreate && access.can("locations.countries.create") ? (
-                <Button onClick={() => setForm(null)}>
-                  <Plus />
-                  Add Country
-                </Button>
-              ) : undefined}
-            </>
+            !showEmptyCreate && access.can("locations.countries.create") ? (
+              <Button onClick={() => setForm(null)}>
+                <Plus />
+                Add Country
+              </Button>
+            ) : undefined
           }
           activeCount={
             [search.trim(), status !== "active", structured !== "all"].filter(
@@ -127,15 +125,17 @@ export function CountriesTab() {
           }}
           onRefresh={() => void query.refetch()}
           refreshing={query.isFetching}
+          primaryControl={
+            <SearchField
+              label="Search countries"
+              value={search}
+              onChange={(value) => {
+                setSearch(value)
+                setPage(1)
+              }}
+            />
+          }
         >
-          <SearchField
-            label="Search countries"
-            value={search}
-            onChange={(value) => {
-              setSearch(value)
-              setPage(1)
-            }}
-          />
           <StatusChoice
             value={status}
             onChange={(value) => {

@@ -29,7 +29,6 @@ export function profileDraft(
 ): Partial<PersonalDraft> & { bio: string } {
   return {
     firstName: profile.first_name ?? "",
-    middleName: profile.middle_name ?? "",
     lastName: profile.last_name ?? "",
     dateOfBirth: profile.date_of_birth ?? "",
     gender:

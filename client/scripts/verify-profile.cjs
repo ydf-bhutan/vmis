@@ -26,7 +26,6 @@ async function main() {
           email: "profile@example.test",
           username: "profile_user",
           first_name: "Pema",
-          middle_name: null,
           last_name: "Dorji",
           full_name: "Pema Dorji",
           status: "ACTIVE",
@@ -78,7 +77,6 @@ async function main() {
         }
         const profile = {
           first_name: "Pema",
-          middle_name: null,
           last_name: "Dorji",
           date_of_birth: kind === "applicant" ? null : "2005-01-01",
           gender: kind === "applicant" ? null : "OTHER",
@@ -229,7 +227,6 @@ async function main() {
             const personal = draft.data.personal
             Object.assign(profile, {
               first_name: personal.firstName,
-              middle_name: personal.middleName || null,
               last_name: personal.lastName || null,
               date_of_birth: personal.dateOfBirth,
               gender: personal.gender.toUpperCase().replaceAll(" ", "_"),
@@ -288,7 +285,7 @@ async function main() {
             Object.assign(
               identity,
               Object.fromEntries(
-                ["first_name", "middle_name", "last_name"].map((key) => [
+                ["first_name", "last_name"].map((key) => [
                   key,
                   body.personal[key],
                 ])
@@ -296,7 +293,6 @@ async function main() {
             )
             identity.full_name = [
               identity.first_name,
-              identity.middle_name,
               identity.last_name,
             ]
               .filter(Boolean)
@@ -327,7 +323,6 @@ async function main() {
             )
             identity.full_name = [
               identity.first_name,
-              identity.middle_name,
               identity.last_name,
             ]
               .filter(Boolean)

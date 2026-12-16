@@ -1,4 +1,11 @@
 "use client"
+import {
+  BulkSelectionCell,
+  BulkSelectionColumn,
+  BulkSelectionHead,
+  CatalogBulkActions,
+  CatalogBulkProvider,
+} from "@/features/catalog-management/components/catalog-bulk-actions"
 
 import { SearchField } from "@/components/search-field"
 import { Badge } from "@/components/ui/badge"
@@ -109,7 +116,9 @@ export function RolesPermissionsPage() {
   const statusLabel =
     status === "all" ? "Status" : status === "active" ? "Active" : "Inactive"
 
-  return (
+  const canBulk = access.can("roles.update")
+  const bulkRoles = visibleRoles.filter((role) => !role.is_system_role)
+  const content = (
     <main className="mx-auto w-full max-w-[1500px] p-5 sm:p-7 lg:p-8">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -145,6 +154,9 @@ export function RolesPermissionsPage() {
       ) : null}
 
       <ListToolbar
+        onRefresh={() => void rolesQuery.refetch()}
+        refreshing={rolesQuery.isFetching}
+        secondaryActions={canBulk && <CatalogBulkActions />}
         className="mb-4"
         actions={
           !showEmptyCreate &&
@@ -162,15 +174,17 @@ export function RolesPermissionsPage() {
             </Button>
           )
         }
+        primaryControl={
+          <SearchField
+            label="Search roles"
+            value={query}
+            onChange={(next) => {
+              setQuery(next)
+              setPage(1)
+            }}
+          />
+        }
       >
-        <SearchField
-          label="Search roles"
-          value={query}
-          onChange={(next) => {
-            setQuery(next)
-            setPage(1)
-          }}
-        />
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
@@ -242,8 +256,12 @@ export function RolesPermissionsPage() {
         />
       ) : (
         <TableFrame>
-          <Table className="w-full min-w-[740px] table-fixed border-collapse text-left text-sm">
+          <Table
+            responsive
+            className="w-full min-w-[740px] table-fixed border-collapse text-left text-sm"
+          >
             <colgroup>
+              <BulkSelectionColumn />
               <col className="w-[20%]" />
               <col className="w-[38%]" />
               <col className="w-[14%]" />
@@ -252,6 +270,7 @@ export function RolesPermissionsPage() {
             </colgroup>
             <TableHeader className="bg-muted/60 text-xs font-medium text-muted-foreground">
               <TableRow>
+                <BulkSelectionHead />
                 <TableHead scope="col" className="px-4 py-2">
                   Role Name
                 </TableHead>
@@ -275,7 +294,9 @@ export function RolesPermissionsPage() {
                   key={role.id}
                   className="align-middle hover:bg-muted/30"
                 >
+                  <BulkSelectionCell id={role.id} name={role.name} />
                   <TableHead
+                    mobile="title"
                     scope="row"
                     className="min-w-0 px-4 py-2.5 font-medium"
                   >
@@ -286,16 +307,20 @@ export function RolesPermissionsPage() {
                       )}
                     </div>
                   </TableHead>
-                  <TableCell className="truncate px-4 py-2.5 text-muted-foreground">
+                  <TableCell
+                    mobile="wide"
+                    mobileLabel="Description"
+                    className="truncate px-4 py-2.5 text-muted-foreground"
+                  >
                     {role.description || "—"}
                   </TableCell>
-                  <TableCell className="px-4 py-2.5">
+                  <TableCell mobileLabel="Permissions" className="px-4 py-2.5">
                     <span className="rounded-full border border-border bg-muted/40 px-2.5 py-1 text-xs tabular-nums">
                       {role.permissions.length}
                       {canReadPermissions ? `/${permissionCount}` : ""}
                     </span>
                   </TableCell>
-                  <TableCell className="px-4 py-2.5">
+                  <TableCell mobile="status" className="px-4 py-2.5">
                     <div className="flex items-center gap-2">
                       {access.can("roles.update") && !role.is_system_role && (
                         <Switch
@@ -313,7 +338,7 @@ export function RolesPermissionsPage() {
                       </StatusBadge>
                     </div>
                   </TableCell>
-                  <TableCell className="px-3 py-2">
+                  <TableCell mobile="action" className="px-3 py-2">
                     {canManageRoles && (
                       <Button
                         variant="ghost"
@@ -344,5 +369,22 @@ export function RolesPermissionsPage() {
         </TableFrame>
       )}
     </main>
+  )
+  return (
+    <CatalogBulkProvider
+      records={bulkRoles}
+      scope={JSON.stringify([query, status, currentPage])}
+      disabled={statusMutation.isPending}
+      onDeactivate={canBulk ? (id) => updateRoleStatus(id, false) : undefined}
+      onReactivate={canBulk ? (id) => updateRoleStatus(id, true) : undefined}
+      onComplete={() =>
+        Promise.all([
+          queryClient.invalidateQueries({ queryKey: rolePermissionKeys.all }),
+          queryClient.invalidateQueries({ queryKey: userQueryKeys.current() }),
+        ])
+      }
+    >
+      {content}
+    </CatalogBulkProvider>
   )
 }

@@ -37,6 +37,7 @@ RECOVERY_RESPONSE_FLOOR = 0.35
 _RECOVERY_STARTED = "recovery_started"
 _SECOND_US = 1_000_000
 _CIRCUIT_SECONDS = 2
+_CIRCUIT_FAILURES = 3
 _REPORT_SECONDS = 30
 
 # GCRA: store the next theoretical arrival time in microseconds. A rejected
@@ -139,6 +140,7 @@ class RateLimiter:
         self.prefix = f"{settings.notification_namespace}:rate-limit:v1:"
         self.secret = secret.encode()
         self.retry_at = 0.0
+        self.failures = 0
         self.probing = False
         self.report_at = monotonic() + _REPORT_SECONDS
         self.stats: dict[tuple[str, str], DecisionStats] = {}
@@ -219,6 +221,7 @@ class RateLimiter:
                         Awaitable[object],
                         self.redis.eval(script.source, len(keys), *values),
                     )
+            self.failures = 0
             if probe:
                 self.retry_at = 0
             return result
@@ -227,7 +230,11 @@ class RateLimiter:
                 logger.warning(
                     "rate_limit_redis_unavailable error=%s", type(error).__name__
                 )
-            self.retry_at = monotonic() + _CIRCUIT_SECONDS
+            # This request still follows its outage policy. One slow command must
+            # not also reject the next two seconds of unrelated logins.
+            self.failures += 1
+            if probe or self.failures >= _CIRCUIT_FAILURES:
+                self.retry_at = monotonic() + _CIRCUIT_SECONDS
             raise LimiterUnavailable from None
         finally:
             if probe:

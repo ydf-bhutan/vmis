@@ -60,17 +60,20 @@ describe("notification inbox with API and query state", () => {
     expect(
       screen.queryByRole("link", { name: "View details" })
     ).not.toBeInTheDocument()
-    expect(screen.getByText("1 unread")).toBeVisible()
+    expect(await screen.findByRole("tab", { name: "Unread (1)" })).toBeVisible()
 
-    await userEvent
-      .setup()
-      .click(
-        screen.getByRole("button", { name: "Mark read: Review requested" })
-      )
+    const user = userEvent.setup()
+    const rowActions = () =>
+      screen.getByRole("button", { name: "Actions for Review requested" })
+    await user.click(rowActions())
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Mark as read" })
+    )
     await waitFor(() => expect(updateBody).toEqual({ is_read: true }))
-    expect(await screen.findByText("0 unread")).toBeVisible()
+    expect(await screen.findByRole("tab", { name: "Unread" })).toBeVisible()
+    await user.click(rowActions())
     expect(
-      screen.getByRole("button", { name: "Mark unread: Review requested" })
+      await screen.findByRole("menuitem", { name: "Mark as unread" })
     ).toBeEnabled()
   })
 
@@ -109,12 +112,20 @@ describe("notification inbox with API and query state", () => {
 
     await userEvent
       .setup()
-      .click(screen.getByRole("button", { name: "Unread" }))
+      .click(await screen.findByRole("tab", { name: "Unread (2)" }))
     await waitFor(() =>
       expect(queries.some((value) => value.includes("unread_only=true"))).toBe(
         true
       )
     )
+    const requestCount = queries.length
+    const refresh = screen.getByRole("button", {
+      name: "Refresh notifications",
+    })
+    await waitFor(() => expect(refresh).toBeEnabled())
+    await userEvent.setup().click(refresh)
+    await waitFor(() => expect(queries).toHaveLength(requestCount + 1))
+    expect(queries.at(-1)).toContain("unread_only=true")
   })
 
   it("retries an inbox failure without losing the page", async () => {
@@ -177,12 +188,10 @@ describe("notification inbox with API and query state", () => {
     expect(await screen.findByText(/caught up/i)).toBeVisible()
     expect(preferenceReads).toBe(0)
 
-    await userEvent
-      .setup()
-      .click(screen.getByRole("button", { name: "Preferences" }))
-    expect(screen.getByRole("button", { name: "Preferences" })).toHaveAttribute(
-      "aria-expanded",
-      "true"
+    const user = userEvent.setup()
+    await user.click(screen.getByRole("button", { name: "Options" }))
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Preferences" })
     )
     expect(await screen.findByText("Notification preferences")).toBeVisible()
     await waitFor(() => expect(preferenceReads).toBeGreaterThan(0))

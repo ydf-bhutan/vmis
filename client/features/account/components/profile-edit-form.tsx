@@ -32,7 +32,6 @@ export function ProfileEditForm({
     refresh = useRefreshAccount()
   const [draft, setDraft] = useState({
     first_name: data.account.first_name ?? "",
-    middle_name: data.account.middle_name ?? "",
     last_name: data.account.last_name ?? "",
     username: data.account.username,
   })
@@ -57,7 +56,6 @@ export function ProfileEditForm({
           mode === "identity"
             ? {
                 first_name: draft.first_name.trim(),
-                middle_name: draft.middle_name.trim() || null,
                 last_name: draft.last_name.trim() || null,
               }
             : { username: draft.username.trim() }
@@ -118,11 +116,10 @@ export function ProfileEditForm({
         className="space-y-5"
       >
         {mode === "identity" ? (
-          <div className="grid gap-5 sm:grid-cols-3">
+          <div className="grid gap-5 sm:grid-cols-2">
             {(
               [
                 ["first_name", "First name"],
-                ["middle_name", "Middle name"],
                 ["last_name", "Last name"],
               ] as const
             ).map(([key, label]) => (
@@ -140,11 +137,7 @@ export function ProfileEditForm({
                   required={key === "first_name"}
                   maxLength={100}
                   autoComplete={
-                    key === "first_name"
-                      ? "given-name"
-                      : key === "last_name"
-                        ? "family-name"
-                        : "additional-name"
+                    key === "first_name" ? "given-name" : "family-name"
                   }
                   disabled={mutation.isPending}
                 />

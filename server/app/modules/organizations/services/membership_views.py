@@ -38,7 +38,6 @@ async def summaries(
                 User.username,
                 User.email,
                 UserProfile.first_name,
-                UserProfile.middle_name,
                 UserProfile.last_name,
                 UserProfile.profile_image_file_id,
             )
@@ -53,14 +52,12 @@ async def summaries(
     labels = {row[0]: row[1:] for row in metadata}
     result = []
     for row in rows:
-        organization, username, email, first, middle, last, avatar_file_id = labels[
-            row.id
-        ]
+        organization, username, email, first, last, avatar_file_id = labels[row.id]
         result.append(
             MembershipSummary(
                 **MembershipResponse.model_validate(row).model_dump(),
                 organization_name=organization,
-                applicant_name=" ".join(part for part in [first, middle, last] if part)
+                applicant_name=" ".join(part for part in [first, last] if part)
                 or username
                 or "Unavailable applicant",
                 applicant_email=email,

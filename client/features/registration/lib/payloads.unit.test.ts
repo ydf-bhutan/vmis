@@ -8,7 +8,6 @@ describe("registration payloads", () => {
     const draft = {
       ...initialDraft,
       firstName: "  Pema  ",
-      middleName: "  ",
       gender: "Female",
       phone: "17 123 456",
       country: "bhutan",
@@ -59,13 +58,11 @@ describe("registration payloads", () => {
   it("restores saved profile values without inventing missing details", () => {
     const profile = {
       first_name: "Pema",
-      middle_name: null,
       gender: "FEMALE",
       phone: "+14165550123",
     } as PersonalProfile
     expect(profileDraft(profile)).toMatchObject({
       firstName: "Pema",
-      middleName: "",
       gender: "Female",
       phoneCountry: "CA",
       lastName: "",

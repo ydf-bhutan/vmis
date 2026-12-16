@@ -448,15 +448,17 @@ function VolunteerDirectory({
             </Button>
           ) : undefined
         }
+        primaryControl={
+          <SearchField
+            label="Search volunteers"
+            value={search}
+            onChange={(next) => {
+              setSearch(next)
+              setPage(1)
+            }}
+          />
+        }
       >
-        <SearchField
-          label="Search volunteers"
-          value={search}
-          onChange={(next) => {
-            setSearch(next)
-            setPage(1)
-          }}
-        />
         <Choice
           label="Account status"
           value={accountStatus}
@@ -551,7 +553,7 @@ function VolunteerDirectory({
                       avatar={
                         <ReviewAvatar
                           name={
-                            [row.first_name, row.middle_name, row.last_name]
+                            [row.first_name, row.last_name]
                               .filter(Boolean)
                               .join(" ") ||
                             row.full_name ||
@@ -562,7 +564,7 @@ function VolunteerDirectory({
                         />
                       }
                       name={
-                        [row.first_name, row.middle_name, row.last_name]
+                        [row.first_name, row.last_name]
                           .filter(Boolean)
                           .join(" ") ||
                         row.full_name ||

@@ -150,7 +150,6 @@ async def directory(
                 func.concat_ws(
                     " ",
                     UserProfile.first_name,
-                    UserProfile.middle_name,
                     UserProfile.last_name,
                 ).icontains(search, autoescape=True),
             )
@@ -176,7 +175,6 @@ async def directory(
                 else None,
                 username=u.username,
                 first_name=profiles[u.id].first_name if u.id in profiles else None,
-                middle_name=profiles[u.id].middle_name if u.id in profiles else None,
                 last_name=profiles[u.id].last_name if u.id in profiles else None,
                 account_status=u.status.value,
                 verified_volunteer_hours=hours[u.id][0] if u.id in hours else None,
@@ -224,7 +222,6 @@ async def detail(
             avatar_file_id=profile.profile_image_file_id if profile else None,
             username=user.username,
             first_name=profile.first_name if profile else None,
-            middle_name=profile.middle_name if profile else None,
             last_name=profile.last_name if profile else None,
             account_status=user.status.value,
             profile=PersonalProfileResponse.model_validate(profile)

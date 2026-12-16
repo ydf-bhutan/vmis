@@ -432,16 +432,24 @@ function MyParticipationContent() {
         </TabsList>
       </Tabs>
 
-      <ListToolbar className="mb-5">
-        <SearchField
-          label="Search participation events"
-          placeholder="Search by name, location, or keyword"
-          value={search}
-          onChange={(next) => {
-            setSearch(next)
-          }}
-        />
-      </ListToolbar>
+      <ListToolbar
+        onRefresh={() => {
+          void query.refetch()
+          void summaryQuery.refetch()
+        }}
+        refreshing={query.isFetching || summaryQuery.isFetching}
+        className="mb-5"
+        primaryControl={
+          <SearchField
+            label="Search participation events"
+            placeholder="Search by name, location, or keyword"
+            value={search}
+            onChange={(next) => {
+              setSearch(next)
+            }}
+          />
+        }
+      />
 
       {query.isError && !query.data ? (
         <div role="alert" className="rounded-xl border bg-card p-5">

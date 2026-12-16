@@ -13,18 +13,16 @@ from app.modules.users.services import usernames, volunteers
 
 
 @pytest.mark.parametrize(
-    "first,middle,last,prefix",
+    "first,last,prefix",
     [
-        ("Purna", "Bahadur", "Rana", "purna.bahadur.rana."),
-        ("  José  ", None, "O’Neil", "jose.oneil."),
-        ("བཀྲ་ཤིས", None, None, "volunteer."),
-        ("A" * 100, "B" * 100, "C" * 100, "a" * 60 + "."),
+        ("Purna", "Bahadur Rana", "purna.bahadur.rana."),
+        ("  José  ", "O’Neil", "jose.oneil."),
+        ("བཀྲ་ཤིས", None, "volunteer."),
+        ("A" * 100, "B" * 100, "a" * 60 + "."),
     ],
 )
-def test_generated_username_is_valid_bounded_and_name_based(
-    first, middle, last, prefix
-):
-    value = usernames.generated_username(first, middle, last)
+def test_generated_username_is_valid_bounded_and_name_based(first, last, prefix):
+    value = usernames.generated_username(first, last)
     assert value.startswith(prefix)
     assert re.fullmatch(r"[a-z0-9_.-]{3,100}", value)
     assert len(value.rsplit(".", 1)[1]) == 12

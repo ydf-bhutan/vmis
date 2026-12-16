@@ -89,7 +89,6 @@ async def summary_page(db: AsyncSession, rows: list[Consent]) -> list[ConsentSum
                 Consent.id,
                 User.username,
                 UserProfile.first_name,
-                UserProfile.middle_name,
                 UserProfile.last_name,
                 Organization.name,
                 UserProfile.profile_image_file_id,
@@ -106,14 +105,14 @@ async def summary_page(db: AsyncSession, rows: list[Consent]) -> list[ConsentSum
     ).all()
     names = {
         identifier: (
-            " ".join(part for part in [first, middle, last] if part)
+            " ".join(part for part in [first, last] if part)
             or username
             or "Unavailable applicant",
             organization,
             avatar_file_id,
             email,
         )
-        for identifier, username, first, middle, last, organization, avatar_file_id, email in labels
+        for identifier, username, first, last, organization, avatar_file_id, email in labels
     }
     return [
         ConsentSummary.model_validate(row).model_copy(

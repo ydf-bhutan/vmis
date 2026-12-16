@@ -41,7 +41,6 @@ class PersonalProfileUpdate(PatchInput):
 
     nullable_fields: ClassVar[frozenset[str]] = frozenset(
         {
-            "middle_name",
             "last_name",
             "gender",
             "phone",
@@ -59,7 +58,6 @@ class PersonalProfileUpdate(PatchInput):
         Annotated[str, StringConstraints(min_length=1, max_length=100)] | None
     ) = None
     last_name: str | None = Field(None, max_length=100)
-    middle_name: str | None = Field(None, max_length=100)
     date_of_birth: date | None = None
     cid: str | None = Field(None, pattern=r"^[0-9]{11}$")
     nationality_country_id: uuid.UUID | None = None
@@ -87,7 +85,7 @@ class PersonalProfileUpdate(PatchInput):
     )
     bio: str | None = Field(None, max_length=2000)
 
-    @field_validator("middle_name", "last_name", mode="before")
+    @field_validator("last_name", mode="before")
     @classmethod
     def normalize_optional_name(cls, value: object) -> object:
         return (value.strip() or None) if isinstance(value, str) else value
@@ -110,7 +108,6 @@ class PersonalProfileResponse(Input):
     user_id: uuid.UUID
     first_name: str | None
     last_name: str | None
-    middle_name: str | None
     date_of_birth: date | None
     gender: GenderCode | None
     phone: str | None
@@ -217,7 +214,6 @@ class VolunteerDirectoryEntry(Input):
     user_id: uuid.UUID
     username: str
     first_name: str | None
-    middle_name: str | None = None
     last_name: str | None
     account_status: str
     verified_volunteer_hours: Decimal | None = None

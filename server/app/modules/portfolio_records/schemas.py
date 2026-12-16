@@ -59,6 +59,10 @@ class CategoryInput(Input):
         return value
 
 
+class CategoryStatusInput(Input):
+    is_active: bool = Field(strict=True)
+
+
 class CategoryRead(Read, CategoryInput):
     used: int = 0
 

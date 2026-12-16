@@ -29,8 +29,6 @@ function validateNames(draft: PersonalDraft): Record<string, string> {
   const errors: Record<string, string> = {}
   if (!draft.firstName.trim() || draft.firstName.trim().length > 100)
     errors.firstName = "Enter your first name (up to 100 characters)."
-  if (draft.middleName.trim().length > 100)
-    errors.middleName = "Middle name must be at most 100 characters."
   if (draft.lastName.trim().length > 100)
     errors.lastName = "Last name must be at most 100 characters."
   return errors

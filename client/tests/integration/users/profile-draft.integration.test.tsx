@@ -39,7 +39,6 @@ const identity = {
   email: "profile@example.test",
   username: "profile_owner",
   first_name: "Pema",
-  middle_name: null,
   last_name: "Dorji",
   full_name: "Pema Dorji",
   status: "ACTIVE" as const,
@@ -50,7 +49,6 @@ const initialPortfolio: Portfolio = {
   roles: [{ id: "volunteer", code: "VOLUNTEER", name: "Volunteer" }],
   profile: {
     first_name: "Pema",
-    middle_name: null,
     last_name: "Dorji",
     date_of_birth: null,
     gender: null,

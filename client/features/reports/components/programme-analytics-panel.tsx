@@ -16,13 +16,7 @@ import {
 } from "@/components/ui/chart"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
 import { StatusBadge } from "@/components/ui/status-badge"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { SortableTableHead } from "@/components/ui/table-sort"
 import {
   Table,
   TableBody,
@@ -39,11 +33,6 @@ import {
 } from "../programme-api"
 
 export const programmePageSize = 12
-const orderLabels = {
-  recent: "Most recent",
-  demand: "Demand and turnout",
-  review: "Attendance to review",
-}
 const dateFormatter = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
   month: "short",
@@ -65,7 +54,7 @@ function EventRow({ event }: { event: ProgrammeEvent }) {
     event.confirmed - event.present - event.absent - event.pending_review
   return (
     <TableRow>
-      <TableCell className="min-w-44 whitespace-normal">
+      <TableCell mobile="title" className="min-w-44 whitespace-normal">
         {event.event_href ? (
           <Link className="font-medium hover:underline" href={event.event_href}>
             {event.title}
@@ -77,12 +66,12 @@ function EventRow({ event }: { event: ProgrammeEvent }) {
           {programmeDate(event.day)}
         </p>
       </TableCell>
-      <TableCell>
+      <TableCell mobile="status">
         <StatusBadge className="capitalize">
           {event.status.toLowerCase().replaceAll("_", " ")}
         </StatusBadge>
       </TableCell>
-      <TableCell>
+      <TableCell mobileLabel="Demand">
         <p>
           {event.confirmed}
           {event.capacity === null ? "" : ` / ${event.capacity}`} confirmed
@@ -92,7 +81,7 @@ function EventRow({ event }: { event: ProgrammeEvent }) {
           {event.capacity === null ? " · No capacity set" : ""}
         </p>
       </TableCell>
-      <TableCell>
+      <TableCell mobileLabel="Attendance">
         {ended ? (
           <>
             <p>
@@ -115,7 +104,7 @@ function EventRow({ event }: { event: ProgrammeEvent }) {
           </Link>
         )}
       </TableCell>
-      <TableCell>
+      <TableCell mobileLabel="Feedback">
         {event.feedback_responses === null ? (
           "—"
         ) : (
@@ -295,39 +284,36 @@ export function ProgrammeAnalyticsPanel({
       )}
       {data.comparison.length > 0 && <Comparison data={data} />}
       <section className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-semibold">Event performance</h2>
-          <Select
-            value={order}
-            onValueChange={(value) => {
-              if (value) onOrder(value)
-            }}
-          >
-            <SelectTrigger aria-label="Sort events">
-              <SelectValue>{orderLabels[order]}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {Object.entries(orderLabels).map(([key, label]) => (
-                <SelectItem key={key} value={key}>
-                  {label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        <h2 className="text-base font-semibold">Event performance</h2>
         <p className="text-sm text-muted-foreground">
           Attendance rates use resolved present and absent records. Unmarked
           records and records awaiting review are shown separately.
         </p>
         {data.events.length ? (
           <div className="rounded-xl border bg-card">
-            <Table>
+            <Table responsive>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Event</TableHead>
+                  <SortableTableHead
+                    label="Event"
+                    direction={order === "recent" ? "desc" : undefined}
+                    actionLabel="Sort by most recent event"
+                    onSort={() => onOrder("recent")}
+                  />
                   <TableHead>Status</TableHead>
-                  <TableHead>Demand</TableHead>
-                  <TableHead>Attendance</TableHead>
+                  <SortableTableHead
+                    label="Demand"
+                    direction={order === "demand" ? "desc" : undefined}
+                    aria-sort={order === "demand" ? "other" : undefined}
+                    actionLabel="Sort by demand and turnout"
+                    onSort={() => onOrder("demand")}
+                  />
+                  <SortableTableHead
+                    label="Attendance"
+                    direction={order === "review" ? "desc" : undefined}
+                    actionLabel="Sort by attendance awaiting review"
+                    onSort={() => onOrder("review")}
+                  />
                   <TableHead>Feedback</TableHead>
                 </TableRow>
               </TableHeader>
@@ -366,7 +352,7 @@ function Comparison({ data }: { data: ProgrammeAnalytics }) {
         Shared events can appear in more than one row.
       </p>
       <div className="rounded-xl border bg-card">
-        <Table>
+        <Table responsive>
           <TableHeader>
             <TableRow>
               <TableHead>Reporting area</TableHead>
@@ -378,12 +364,18 @@ function Comparison({ data }: { data: ProgrammeAnalytics }) {
           <TableBody>
             {data.comparison.slice(0, 8).map((item) => (
               <TableRow key={item.id}>
-                <TableCell className="whitespace-normal">
+                <TableCell mobile="title" className="whitespace-normal">
                   {item.label}
                 </TableCell>
-                <TableCell>{item.events || "No completed events"}</TableCell>
-                <TableCell>{item.present}</TableCell>
-                <TableCell>{turnoutRate(item)}</TableCell>
+                <TableCell mobileLabel="Completed events">
+                  {item.events || "No completed events"}
+                </TableCell>
+                <TableCell mobileLabel="Verified attendance">
+                  {item.present}
+                </TableCell>
+                <TableCell mobileLabel="Attendance rate">
+                  {turnoutRate(item)}
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>

@@ -2,7 +2,6 @@ import type { CountryCode } from "libphonenumber-js/max"
 
 export type PersonalDraft = {
   firstName: string
-  middleName: string
   lastName: string
   gender: string
   dateOfBirth: string

@@ -72,15 +72,17 @@ export function PublicCoordinatorDirectory() {
         onClear={clear}
         onRefresh={() => void query.refetch()}
         refreshing={query.isFetching}
+        primaryControl={
+          <SearchField
+            label="Search coordinators"
+            value={search}
+            onChange={(value) => {
+              setSearch(value)
+              setPage(1)
+            }}
+          />
+        }
       >
-        <SearchField
-          label="Search coordinators"
-          value={search}
-          onChange={(value) => {
-            setSearch(value)
-            setPage(1)
-          }}
-        />
         <Choice
           label="Visibility"
           value={visibility}

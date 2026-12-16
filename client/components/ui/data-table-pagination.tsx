@@ -66,7 +66,7 @@ export function DataTablePagination({
               title={button.label}
               disabled={button.disabled}
               onClick={() => onPageChange(button.target)}
-              className="bg-background text-muted-foreground"
+              className="bg-background text-muted-foreground max-sm:size-11"
             >
               {button.icon}
             </Button>

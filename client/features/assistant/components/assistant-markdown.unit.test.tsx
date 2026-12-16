@@ -7,7 +7,7 @@ describe("assistant Markdown", () => {
     render(
       <AssistantMarkdown
         content={
-          "### What I can do\n\n- **Explain** the process\n- Review `code`\n\n| Provider | Status |\n| --- | --- |\n| Gemini | Ready |\n\n```js\nconst x = 1\n```\n\n[Documentation](https://example.org/docs)"
+          "### What I can do\n\n- **Explain** the process\n- Review `code`\n\n| Provider | **Status** |\n| --- | --- |\n| Gemini | Ready |\n\n```js\nconst x = 1\n```\n\n[Documentation](https://example.org/docs)"
         }
       />
     )
@@ -17,6 +17,11 @@ describe("assistant Markdown", () => {
     expect(screen.getByText("Explain").tagName).toBe("STRONG")
     expect(screen.getAllByRole("listitem")).toHaveLength(2)
     expect(within(screen.getByRole("table")).getByText("Gemini")).toBeVisible()
+    const status = screen.getByRole("cell", { name: "Ready" })
+    expect(within(status).getByText("Status")).toHaveAttribute(
+      "aria-hidden",
+      "true"
+    )
     expect(screen.getByText("const x = 1").closest("pre")).not.toBeNull()
     expect(screen.getByRole("link", { name: "Documentation" })).toHaveAttribute(
       "rel",

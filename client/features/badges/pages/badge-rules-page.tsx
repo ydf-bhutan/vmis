@@ -63,8 +63,8 @@ import {
 import {
   CatalogBulkProvider,
   CatalogBulkActions,
-  BulkSelectAll,
-  BulkSelectRow,
+  BulkSelectionHead,
+  BulkSelectionCell,
 } from "@/features/catalog-management/components/catalog-bulk-actions"
 
 function Content() {
@@ -148,32 +148,104 @@ function Content() {
           milestones.
         </p>
         <ListToolbar
+          onRefresh={() => void query.refetch()}
+          refreshing={query.isFetching}
           className="mt-7 mb-4"
+          activeCount={count + Number(filters.status !== "all")}
+          secondaryActions={<CatalogBulkActions />}
           actions={
-            <>
-              <CatalogBulkActions />
-              {!showEmptyCreate && access.can("badge_rules.create") && (
+            !showEmptyCreate &&
+            access.can("badge_rules.create") && (
+              <Button
+                nativeButton={false}
+                render={<Link href="/dashboard/badge-rules/new" />}
+                variant="default"
+              >
+                <Plus className="size-4" />
+                Add Rule
+              </Button>
+            )
+          }
+          primaryControl={
+            <SearchField
+              label="Search rules"
+              value={search}
+              maxLength={255}
+              onChange={(next) => {
+                setSearch(next)
+                setPage(1)
+              }}
+            />
+          }
+          details={
+            expanded && (
+              <div
+                id="badge-filters"
+                className="space-y-4 py-2 @min-3xl/list-toolbar:rounded-lg @min-3xl/list-toolbar:border @min-3xl/list-toolbar:bg-card @min-3xl/list-toolbar:p-4"
+              >
+                {options.isError ? (
+                  <div role="alert" className="text-sm">
+                    {options.error.message}
+                    <Button
+                      variant="ghost"
+                      onClick={() => void options.refetch()}
+                    >
+                      Retry filters
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="grid gap-4 @min-sm/list-toolbar:grid-cols-2 @min-4xl/list-toolbar:grid-cols-4">
+                    <Choice
+                      label="Recipient"
+                      value={filters.recipient}
+                      onChange={(v) => filter("recipient", v)}
+                      disabled={options.isPending}
+                      options={[
+                        { value: "all", label: "All recipients" },
+                        ...(options.data?.eligible_user_types ?? []),
+                      ]}
+                    />
+                    <Choice
+                      label="Measurement"
+                      value={filters.measurement}
+                      onChange={(v) => filter("measurement", v)}
+                      disabled={options.isPending}
+                      options={[
+                        { value: "all", label: "All measurements" },
+                        ...(options.data?.measurement_types ?? []),
+                      ]}
+                    />
+                    <Choice
+                      label="Award Method"
+                      value={filters.method}
+                      onChange={(v) => filter("method", v)}
+                      disabled={options.isPending}
+                      options={[
+                        { value: "all", label: "All methods" },
+                        ...(options.data?.award_methods ?? []),
+                      ]}
+                    />
+                  </div>
+                )}
                 <Button
-                  nativeButton={false}
-                  render={<Link href="/dashboard/badge-rules/new" />}
-                  variant="default"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setFilters({
+                      status: "all",
+                      recipient: "all",
+                      measurement: "all",
+                      method: "all",
+                    })
+                    setPage(1)
+                  }}
                 >
-                  <Plus className="size-4" />
-                  Add Rule
+                  Reset filters
                 </Button>
-              )}
-            </>
+              </div>
+            )
           }
         >
-          <SearchField
-            label="Search rules"
-            value={search}
-            maxLength={255}
-            onChange={(next) => {
-              setSearch(next)
-              setPage(1)
-            }}
-          />
           <CatalogStatusFilter
             value={filters.status}
             onChange={(value) => filter("status", value)}
@@ -189,69 +261,6 @@ function Content() {
             More filters{count ? ` (${count})` : ""}
           </Button>
         </ListToolbar>
-        {expanded && (
-          <div
-            id="badge-filters"
-            className="mb-4 space-y-4 rounded-lg border bg-card p-4"
-          >
-            {options.isError ? (
-              <div role="alert" className="text-sm">
-                {options.error.message}
-                <Button variant="ghost" onClick={() => void options.refetch()}>
-                  Retry filters
-                </Button>
-              </div>
-            ) : (
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <Choice
-                  label="Recipient"
-                  value={filters.recipient}
-                  onChange={(v) => filter("recipient", v)}
-                  disabled={options.isPending}
-                  options={[
-                    { value: "all", label: "All recipients" },
-                    ...(options.data?.eligible_user_types ?? []),
-                  ]}
-                />
-                <Choice
-                  label="Measurement"
-                  value={filters.measurement}
-                  onChange={(v) => filter("measurement", v)}
-                  disabled={options.isPending}
-                  options={[
-                    { value: "all", label: "All measurements" },
-                    ...(options.data?.measurement_types ?? []),
-                  ]}
-                />
-                <Choice
-                  label="Award Method"
-                  value={filters.method}
-                  onChange={(v) => filter("method", v)}
-                  disabled={options.isPending}
-                  options={[
-                    { value: "all", label: "All methods" },
-                    ...(options.data?.award_methods ?? []),
-                  ]}
-                />
-              </div>
-            )}
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setFilters({
-                  status: "all",
-                  recipient: "all",
-                  measurement: "all",
-                  method: "all",
-                })
-                setPage(1)
-              }}
-            >
-              Reset filters
-            </Button>
-          </div>
-        )}
         {query.isError ? (
           <div role="alert" className="rounded-lg border bg-card p-5">
             <p>{query.error.message}</p>
@@ -306,14 +315,10 @@ function Content() {
           />
         ) : (
           <TableFrame>
-            <Table className="min-w-[1100px] table-fixed text-sm">
+            <Table responsive className="min-w-[1100px] table-fixed text-sm">
               <TableHeader>
                 <TableRow>
-                  {(canDelete || access.can("badge_rules.deactivate")) && (
-                    <TableHead className="w-12 pl-4">
-                      <BulkSelectAll />
-                    </TableHead>
-                  )}
+                  <BulkSelectionHead />
                   <SortableTableHead
                     className="w-[20%]"
                     label="Badge or Milestone"
@@ -334,37 +339,39 @@ function Content() {
               <TableBody>
                 {query.data.data.map((record) => (
                   <TableRow key={record.id}>
-                    {(canDelete || access.can("badge_rules.deactivate")) && (
-                      <TableCell className="pl-4">
-                        <BulkSelectRow id={record.id} name={record.name} />
-                      </TableCell>
-                    )}
+                    <BulkSelectionCell id={record.id} name={record.name} />
                     <TableCell
+                      mobile="title"
                       className="truncate font-medium"
                       title={record.name}
                     >
                       {record.name}
                     </TableCell>
                     <TableCell
+                      mobileLabel="Measurement"
                       className="truncate"
                       title={badgeLabels[record.measurement_type]}
                     >
                       {badgeLabels[record.measurement_type]}
                     </TableCell>
                     <TableCell
+                      mobileLabel="Required Threshold"
                       className="truncate"
                       title={thresholdLabel(record)}
                     >
                       {thresholdLabel(record)}
                     </TableCell>
-                    <TableCell>{badgeLabels[record.award_method]}</TableCell>
+                    <TableCell mobileLabel="Award Method">
+                      {badgeLabels[record.award_method]}
+                    </TableCell>
                     <TableCell
+                      mobileLabel="Recipient"
                       className="truncate"
                       title={badgeLabels[record.eligible_user_type]}
                     >
                       {badgeLabels[record.eligible_user_type]}
                     </TableCell>
-                    <TableCell>
+                    <TableCell mobile="status">
                       <div className="flex items-center gap-2">
                         <Switch
                           checked={record.is_active}
@@ -381,7 +388,7 @@ function Content() {
                         </StatusBadge>
                       </div>
                     </TableCell>
-                    <TableCell>
+                    <TableCell mobile="action">
                       {canEdit || canDelete ? (
                         <DropdownMenu>
                           <DropdownMenuTrigger

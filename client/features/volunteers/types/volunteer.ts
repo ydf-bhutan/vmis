@@ -5,7 +5,6 @@ export type Volunteer = {
   avatar_file_id?: string | null
   username: string
   first_name: string | null
-  middle_name: string | null
   last_name: string | null
   account_status: string
   verified_volunteer_hours?: string | number | null

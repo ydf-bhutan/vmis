@@ -1,3 +1,7 @@
+import asyncio
+from collections.abc import Awaitable, Callable
+from time import monotonic
+
 from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 from redis.asyncio import Redis
@@ -12,6 +16,30 @@ from app.integrations.object_storage.exceptions import ObjectStorageError
 from app.modules.files.services.scanning import ClamAVScanner
 
 router = APIRouter(prefix="/health", tags=["health"])
+PROBE_SECONDS = 5
+DATABASE_TIMEOUT_SECONDS = 5
+
+
+class Probe:
+    """Share one dependency check between callers so requests cannot multiply it."""
+
+    def __init__(self) -> None:
+        self.lock = asyncio.Lock()
+        self.result: dict[str, object] = {}
+        self.expires_at = 0.0
+
+    async def get(
+        self, check: Callable[[], Awaitable[dict[str, object]]]
+    ) -> dict[str, object]:
+        async with self.lock:
+            if monotonic() >= self.expires_at:
+                self.result = await check()
+                self.expires_at = monotonic() + PROBE_SECONDS
+            return self.result
+
+
+worker_probe = Probe()
+ready_probe = Probe()
 
 
 @router.get("/live")
@@ -19,8 +47,7 @@ async def live():
     return {"success": True, "message": None, "data": {"status": "alive"}}
 
 
-@router.get("/worker")
-async def worker(settings: Settings = Depends(get_settings)):
+async def check_worker(settings: Settings) -> dict[str, object]:
     status = "disabled"
     if settings.notifications_enabled:
         redis = Redis.from_url(
@@ -37,22 +64,26 @@ async def worker(settings: Settings = Depends(get_settings)):
             status = "unavailable"
         finally:
             await redis.aclose()
+    return {"status": status}
+
+
+@router.get("/worker")
+async def worker(settings: Settings = Depends(get_settings)):
+    result = await worker_probe.get(lambda: check_worker(settings))
     return JSONResponse(
-        status_code=200 if status in {"healthy", "disabled"} else 503,
-        content={"status": status},
+        status_code=200 if result["status"] in {"healthy", "disabled"} else 503,
+        content=result,
         headers={"Cache-Control": "no-store"},
     )
 
 
-@router.get("/ready")
-async def ready(
-    db: AsyncSession = Depends(get_db), settings: Settings = Depends(get_settings)
-):
+async def check_ready(db: AsyncSession, settings: Settings) -> dict[str, object]:
     database = "healthy"
     storage = "disabled"
     scanner = "disabled"
     try:
-        await db.execute(text("SELECT 1"))
+        async with asyncio.timeout(DATABASE_TIMEOUT_SECONDS):
+            await db.execute(text("SELECT 1"))
     except Exception:  # noqa: BLE001 - Driver failures must produce safe readiness 503s.
         database = "unavailable"
     if settings.storage_enabled:
@@ -68,13 +99,20 @@ async def ready(
                 settings.clamav_timeout_seconds,
             )
             scanner = "healthy" if await clamav.healthy() else "unavailable"
-    healthy = database == "healthy" and "unavailable" not in {storage, scanner}
-    result = {
+    return {
         "database": database,
         "storage": storage,
         "scanner": scanner,
         "files_enabled": settings.storage_enabled,
     }
+
+
+@router.get("/ready")
+async def ready(
+    db: AsyncSession = Depends(get_db), settings: Settings = Depends(get_settings)
+):
+    result = await ready_probe.get(lambda: check_ready(db, settings))
+    healthy = "unavailable" not in result.values()
     return JSONResponse(
         status_code=200 if healthy else 503,
         content={"success": True, "message": None, "data": result}

@@ -26,7 +26,6 @@ def actor(*permissions, roles=()):
         (
             SimpleNamespace(
                 first_name=" Sonam ",
-                middle_name=None,
                 last_name="Dorji",
                 full_name=None,
             ),
@@ -35,16 +34,13 @@ def actor(*permissions, roles=()):
         (
             SimpleNamespace(
                 first_name=None,
-                middle_name=None,
                 last_name=None,
                 full_name=" Sonam Dorji ",
             ),
             "Sonam Dorji",
         ),
         (
-            SimpleNamespace(
-                first_name=None, middle_name=None, last_name=None, full_name=" "
-            ),
+            SimpleNamespace(first_name=None, last_name=None, full_name=" "),
             "sonam",
         ),
     ],

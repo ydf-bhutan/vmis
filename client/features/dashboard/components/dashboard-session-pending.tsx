@@ -30,18 +30,17 @@ function ListPending({ volunteers }: { volunteers: boolean }) {
           <Skeleton className="h-[26px] w-20" />
         </div>
       )}
-      <ListToolbar className="mb-4">
-        <div
-          aria-hidden="true"
-          className="flex h-8 w-full max-w-[280px] items-center gap-2 rounded-lg border border-border bg-card px-3 @max-lg/list-toolbar:max-w-none"
-        >
-          <Skeleton className="size-4 shrink-0 rounded-full" />
-          <Skeleton className="h-3.5 w-28" />
-        </div>
-        <Skeleton className="h-8 w-28" />
-        <Skeleton className="h-8 w-32" />
-        <Skeleton className="size-8" />
-      </ListToolbar>
+      <ListToolbar
+        aria-hidden="true"
+        className="mb-4"
+        primaryControl={
+          <div className="flex h-8 items-center gap-2 rounded-lg border border-border bg-card px-3">
+            <Skeleton className="size-4 shrink-0 rounded-full" />
+            <Skeleton className="h-3.5 w-28" />
+          </div>
+        }
+        actions={<Skeleton className="h-8 w-28" />}
+      />
       <RecordsTable
         loading
         headers={

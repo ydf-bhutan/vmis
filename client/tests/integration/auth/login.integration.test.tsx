@@ -78,6 +78,9 @@ describe("login form, mutation and HTTP transport", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Invalid credentials"
     )
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "After several failed attempts, wait a few minutes or reset your password."
+    )
     expect(screen.getByLabelText("Email")).toHaveValue("person@example.com")
     expect(screen.getByLabelText("Password")).toHaveValue("wrong-password")
     expect(navigation.replace).not.toHaveBeenCalled()

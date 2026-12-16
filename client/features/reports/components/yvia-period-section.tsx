@@ -16,6 +16,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
+import { RefreshButton } from "@/components/list-toolbar"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
   DropdownMenu,
@@ -236,6 +237,11 @@ export function YviaPeriodSection({
     <Card>
       <CardHeader className="flex flex-wrap items-center justify-between gap-2">
         <CardTitle>{title}</CardTitle>
+        <RefreshButton
+          onRefresh={() => void periods.refetch()}
+          refreshing={periods.isFetching}
+          refreshLabel="Refresh saved reports"
+        />
         {canCreate && (
           <Button
             variant={editorOpen ? "outline" : "default"}
@@ -312,7 +318,7 @@ export function YviaPeriodSection({
         )}
         <div className="space-y-2">
           <TableFrame className="bg-transparent">
-            <Table>
+            <Table responsive>
               <TableHeader>
                 <TableRow>
                   <TableHead>Organization / Institution</TableHead>
@@ -344,17 +350,17 @@ export function YviaPeriodSection({
                 ) : periods.data?.data.length ? (
                   periods.data.data.map((item) => (
                     <TableRow key={item.report_id}>
-                      <TableCell>{item.organization}</TableCell>
-                      <TableCell>
+                      <TableCell mobile="title">{item.organization}</TableCell>
+                      <TableCell mobileLabel="Reporting period">
                         {item.date_from} to {item.date_to}
                       </TableCell>
-                      <TableCell>
+                      <TableCell mobile="wide" mobileLabel="Uploaded document">
                         {item.attachment?.filename ?? "Not uploaded"}
                       </TableCell>
-                      <TableCell>
+                      <TableCell mobile="status">
                         <StatusBadge>{statusLabels[item.status]}</StatusBadge>
                       </TableCell>
-                      <TableCell className="text-right">
+                      <TableCell mobile="action" className="text-right">
                         <DropdownMenu>
                           <DropdownMenuTrigger
                             render={
@@ -839,7 +845,7 @@ function PeriodEditor({
         </p>
       )}
       {evidence.activities.length > 0 && (
-        <Table>
+        <Table responsive>
           <TableHeader>
             <TableRow>
               <TableHead>Activity</TableHead>
@@ -850,7 +856,7 @@ function PeriodEditor({
           <TableBody>
             {evidence.activities.map((activity) => (
               <TableRow key={activity.event_id}>
-                <TableCell>
+                <TableCell mobile="title">
                   <Link
                     className="underline underline-offset-4"
                     href={`/dashboard/events/${activity.event_id}`}
@@ -873,8 +879,8 @@ function PeriodEditor({
                     </p>
                   )}
                 </TableCell>
-                <TableCell>{activity.day}</TableCell>
-                <TableCell>
+                <TableCell mobileLabel="Date">{activity.day}</TableCell>
+                <TableCell mobileLabel="Verified attendance">
                   {activity.total} total · {activity.male} male ·{" "}
                   {activity.female} female
                 </TableCell>
@@ -883,7 +889,7 @@ function PeriodEditor({
           </TableBody>
         </Table>
       )}
-      <Table>
+      <Table responsive>
         <TableHeader>
           <TableRow>
             <TableHead>Programme registrations</TableHead>
@@ -893,14 +899,22 @@ function PeriodEditor({
         </TableHeader>
         <TableBody>
           <TableRow>
-            <TableCell>Volunteers</TableCell>
-            <TableCell>{evidence.new_volunteers}</TableCell>
-            <TableCell>{evidence.cumulative_volunteers}</TableCell>
+            <TableCell mobile="title">Volunteers</TableCell>
+            <TableCell mobileLabel="New this period">
+              {evidence.new_volunteers}
+            </TableCell>
+            <TableCell mobileLabel="Cumulative">
+              {evidence.cumulative_volunteers}
+            </TableCell>
           </TableRow>
           <TableRow>
-            <TableCell>Coordinators</TableCell>
-            <TableCell>{evidence.new_coordinators}</TableCell>
-            <TableCell>{evidence.cumulative_coordinators}</TableCell>
+            <TableCell mobile="title">Coordinators</TableCell>
+            <TableCell mobileLabel="New this period">
+              {evidence.new_coordinators}
+            </TableCell>
+            <TableCell mobileLabel="Cumulative">
+              {evidence.cumulative_coordinators}
+            </TableCell>
           </TableRow>
         </TableBody>
       </Table>

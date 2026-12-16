@@ -1361,9 +1361,18 @@ export async function unpublishEvent(id: string) {
     )
   ).data
 }
-export async function deleteEvent(id: string) {
+export async function archiveEvent(id: string) {
+  return (
+    await authenticatedApiRequest<ApiResponse<EventRecord>>(
+      `/api/v1/events/${encodeURIComponent(id)}/archive`,
+      { method: "POST" }
+    )
+  ).data
+}
+
+export async function deleteEvent(id: string, draftsOnly = false) {
   return authenticatedApiRequest<ApiResponse<null>>(
-    `/api/v1/events/${encodeURIComponent(id)}`,
+    `/api/v1/events/${encodeURIComponent(id)}${draftsOnly ? "?drafts_only=true" : ""}`,
     { method: "DELETE" }
   )
 }

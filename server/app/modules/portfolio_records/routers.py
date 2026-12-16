@@ -18,6 +18,7 @@ from app.modules.portfolio_records.models import PortfolioRecord as Record
 from app.modules.portfolio_records.schemas import (
     CategoryInput,
     CategoryRead,
+    CategoryStatusInput,
     CreateSubmission,
     Decision,
     RecordKind,
@@ -179,6 +180,19 @@ async def category(
 async def update_category(
     identifier: uuid.UUID,
     data: CategoryInput,
+    actor: WorkflowActor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+):
+    return {"data": await services.save_category(db, actor, data, identifier)}
+
+
+@router.patch(
+    "/achievement-categories/{identifier}/status",
+    response_model=ApiResponse[CategoryRead],
+)
+async def update_category_status(
+    identifier: uuid.UUID,
+    data: CategoryStatusInput,
     actor: WorkflowActor = Depends(get_actor),
     db: AsyncSession = Depends(get_db),
 ):

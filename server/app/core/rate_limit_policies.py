@@ -17,6 +17,7 @@ PolicyID = Literal[
     "password_source",
     "password_account",
     "current_password",
+    "account_link",
     "signup_source",
     "signup_recipient",
     "recovery_source",
@@ -65,8 +66,10 @@ def policy(
 POLICIES: dict[PolicyID, Policy] = {
     "capacity": policy(18_000, 60, 3000, closed=False, required=True),
     "credential_capacity": policy(720, 60, 36),
-    "source": policy(1200, 60, 300, closed=False),
-    "public_search": policy(180, 60, 60),
+    # Offices, colleges and event venues share one address, so source budgets only
+    # stop floods. Per-account and per-actor budgets do the precise limiting.
+    "source": policy(3000, 60, 600, closed=False),
+    "public_search": policy(600, 60, 150),
     "actor": policy(240, 60, 80, closed=False),
     "write": policy(90, 60, 30),
     "export": policy(12, 60, 4),
@@ -74,6 +77,7 @@ POLICIES: dict[PolicyID, Policy] = {
     "password_source": policy(90, 60, 30),
     "password_account": policy(30, 600, 15),
     "current_password": policy(10, 60, 6),
+    "account_link": policy(1, 60, 1, required=True),
     "signup_source": policy(30, 60, 15),
     "signup_recipient": policy(4, 600, 3),
     "recovery_source": policy(20, 600, 20, required=True),
@@ -95,21 +99,7 @@ PASSWORD_WORK: frozenset[PolicyID] = frozenset(
     {"password_source", "signup_source", "reset_source"}
 )
 
-DEFAULT_ENFORCED: frozenset[PolicyID] = frozenset(
-    pid
-    for pid in get_args(PolicyID)
-    if pid
-    not in {
-        "source",
-        "public_search",
-        "actor",
-        "write",
-        "export",
-        "upload",
-        "stream_source",
-        "stream_actor",
-    }
-)
+DEFAULT_ENFORCED: frozenset[PolicyID] = frozenset(get_args(PolicyID))
 
 AUTH = "/api/v1/auth"
 RECOVERY_PATH = f"{AUTH}/forgot-password"
@@ -171,7 +161,9 @@ def actor_cost(method: str, template: str) -> PolicyID | None:
         and not template.endswith("/abort")
     ):
         return "upload"
-    if "/export" in template or template.endswith(("/pdf", "/selection/preview")):
+    if "/export" in template or template.endswith(
+        ("/pdf", "/selection/preview", "/selection/report")
+    ):
         return "export"
     if template == "/api/v1/admin/reports/consolidated/preview":
         return "export"

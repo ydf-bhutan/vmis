@@ -41,6 +41,7 @@ import { NavUser } from "./nav-user"
 import { NavigationSearch } from "./navigation-search"
 import { useNavigation } from "../hooks/use-navigation"
 import { useNavigationPreferences } from "../hooks/use-navigation-preferences"
+import { useUnreadCount } from "@/features/notifications/hooks/use-notifications"
 import { navigationItemActive, type NavigationGroup } from "../lib/navigation"
 
 const activeStyle =
@@ -177,7 +178,7 @@ export function AppSidebar({ ready }: { ready: boolean }) {
             aria-label="VMIS Dashboard"
           >
             <Image
-              src="/logo-no-bg.png"
+              src="/images/brand/logo.png"
               alt=""
               width={40}
               height={40}
@@ -268,6 +269,7 @@ function WorkspaceNavigation() {
   const { groups, primary, accountId } = useNavigation()
   const { preferences, remember } = useNavigationPreferences(accountId)
   const { setOpenMobile } = useSidebar()
+  const unreadCount = useUnreadCount().data ?? 0
 
   return (
     <>
@@ -281,6 +283,11 @@ function WorkspaceNavigation() {
               <SidebarMenuButton
                 render={<Link href={item.href} />}
                 tooltip={item.label}
+                aria-label={
+                  item.href === "/dashboard/notifications" && unreadCount
+                    ? "Notifications, unread notifications"
+                    : undefined
+                }
                 onClick={() => setOpenMobile(false)}
                 isActive={navigationItemActive(pathname, item)}
                 aria-current={
@@ -288,7 +295,16 @@ function WorkspaceNavigation() {
                 }
                 className={`text-[13px] ${activeStyle}`}
               >
-                <item.icon />
+                <span className="relative flex size-4 shrink-0 items-center justify-center">
+                  <item.icon className="size-4" />
+                  {item.href === "/dashboard/notifications" &&
+                    unreadCount > 0 && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-primary ring-2 ring-sidebar"
+                      />
+                    )}
+                </span>
                 <span>{item.label}</span>
               </SidebarMenuButton>
             </SidebarMenuItem>

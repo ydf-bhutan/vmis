@@ -133,7 +133,6 @@ def _managed_user_search(search: str):
             func.concat_ws(
                 " ",
                 UserProfile.first_name,
-                UserProfile.middle_name,
                 UserProfile.last_name,
             )
         ).like(pattern, escape="\\"),

@@ -40,6 +40,11 @@ class NotificationHub:
         if not local:
             self.clients.pop(user_id, None)
 
+    def hint(self, user_id: uuid.UUID) -> None:
+        for queue in self.clients.get(user_id, ()):
+            if queue.empty():
+                queue.put_nowait("changed")
+
     async def run(self) -> None:
         settings = get_settings()
         prefix = f"{settings.notification_namespace}:notifications:"
@@ -48,6 +53,7 @@ class NotificationHub:
             socket_connect_timeout=2,
             socket_timeout=5,
         )
+        reconnected = False
         try:
             while True:
                 try:
@@ -67,6 +73,12 @@ class NotificationHub:
                                     *(prefix + str(uid) for uid in removed)
                                 )
                             subscribed = current
+                            if reconnected and subscribed:
+                                # Hints published while disconnected are lost, so
+                                # ask every open client to refresh its inbox once.
+                                for uid in subscribed:
+                                    self.hint(uid)
+                                reconnected = False
                             if not subscribed:
                                 await asyncio.sleep(0.5)
                                 continue
@@ -77,13 +89,12 @@ class NotificationHub:
                                 uid = uuid.UUID(
                                     message["channel"].decode().removeprefix(prefix)
                                 )
-                                for queue in self.clients.get(uid, ()):
-                                    if queue.empty():
-                                        queue.put_nowait("changed")
+                                self.hint(uid)
                 except asyncio.CancelledError:
                     raise
                 except Exception:  # noqa: BLE001 - Reconnect without exposing broker connection details.
                     logger.warning("notification_realtime_reconnecting")
+                    reconnected = True
                     await asyncio.sleep(2)
         finally:
             await redis.aclose()

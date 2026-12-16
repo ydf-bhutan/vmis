@@ -20,7 +20,7 @@ Organization search defaults to the chosen country and includes historical organ
 
 ## Form behavior
 
-Volunteer and both coordinator registration flows collect required first name, optional middle name and optional last name. Optional names are trimmed and blank values are stored as null. The same fields are supported by public account/volunteer registration and authenticated profile edits; PATCH omission preserves a name, while null/blank clears it. Full-name displays join only available names. Existing nullable database columns are reused without a migration. Missing middle/last names do not block participation profile completeness.
+Volunteer and both coordinator registration flows collect a required first name and an optional last name. The last name is trimmed and a blank value is stored as null. The same fields are supported by public account/volunteer registration and authenticated profile edits; PATCH omission preserves a name, while null/blank clears it. Full-name displays join only available names. Revision `20261216_0154` removed the middle-name column and merged existing values into the last name. A missing last name does not block participation profile completeness.
 
 Country is required. Bhutan shows Dzongkhag, Gewog, and village selectors; changing a parent clears dependent values. Other countries hide these fields and submit `location_id=null`. Dzongkhag is required for Bhutan; Gewog and village are optional because the geography catalog may be incomplete. Empty child lists show a message and never manufacture values. Dzongkhag coordinator applications require Bhutan.
 

@@ -1,7 +1,7 @@
 import uuid
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
@@ -184,12 +184,13 @@ async def deactivate_user(
 @router.post("/{user_id}/resend-invitation", response_model=ApiResponse[AccessLinkRead])
 async def resend_invitation(
     user_id: uuid.UUID,
+    request: Request,
     current_user: User = Depends(require_permission("users.resend_invitation")),
     session: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> ApiResponse[AccessLinkRead]:
     await require_target(session, current_user, user_id)
-    result = await send_account_link(session, user_id, "INVITATION", settings)
+    result = await send_account_link(session, user_id, "INVITATION", settings, request)
     return ApiResponse[AccessLinkRead](
         message="Invitation queued successfully", data=result
     )
@@ -198,12 +199,13 @@ async def resend_invitation(
 @router.post("/{user_id}/recovery-link", response_model=ApiResponse[AccessLinkRead])
 async def send_recovery_link(
     user_id: uuid.UUID,
+    request: Request,
     current_user: User = Depends(require_permission("users.send_recovery_link")),
     session: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> ApiResponse[AccessLinkRead]:
     await require_target(session, current_user, user_id)
-    result = await send_account_link(session, user_id, "RECOVERY", settings)
+    result = await send_account_link(session, user_id, "RECOVERY", settings, request)
     return ApiResponse[AccessLinkRead](
         message="Password recovery link queued successfully", data=result
     )

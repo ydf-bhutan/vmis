@@ -21,7 +21,6 @@ const account: AccountInput = {
   email: " Volunteer@Example.Test ",
   password: "synthetic-password",
   first_name: "Test",
-  middle_name: null,
   last_name: "Volunteer",
 }
 const user = {

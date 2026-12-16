@@ -11,6 +11,8 @@ export function LocationToolbar({
   title,
   description,
   action,
+  secondaryActions,
+  primaryControl,
   children,
   filters,
   activeCount = 0,
@@ -21,7 +23,9 @@ export function LocationToolbar({
   title: string
   description: string
   action?: ReactNode
-  children: ReactNode
+  secondaryActions?: ReactNode
+  primaryControl?: ReactNode
+  children?: ReactNode
   filters?: ReactNode
   activeCount?: number
   onClear?: () => void
@@ -37,8 +41,9 @@ export function LocationToolbar({
         </div>
       </div>
       <FilterBar
-        filterLabel="More filters"
         action={action}
+        secondaryActions={secondaryActions}
+        primaryControl={primaryControl}
         advanced={filters}
         activeCount={activeCount}
         onClear={onClear}

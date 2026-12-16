@@ -69,15 +69,21 @@ function EventReportsContent() {
         </p>
       </header>
 
-      <ListToolbar className="rounded-lg border border-border bg-card p-3">
-        <SearchField
-          label="Search event reports"
-          value={search}
-          onChange={(value) => {
-            setSearch(value)
-            setPage(1)
-          }}
-        />
+      <ListToolbar
+        onRefresh={() => void query.refetch()}
+        refreshing={query.isFetching}
+        className="rounded-lg border border-border bg-card p-3"
+        primaryControl={
+          <SearchField
+            label="Search event reports"
+            value={search}
+            onChange={(value) => {
+              setSearch(value)
+              setPage(1)
+            }}
+          />
+        }
+      >
         <Select
           value={status}
           onValueChange={(value) => {
@@ -138,7 +144,7 @@ function EventReportsContent() {
         />
       ) : result?.data.length ? (
         <TableFrame>
-          <Table>
+          <Table responsive>
             <TableHeader>
               <TableRow className="bg-muted/40 hover:bg-muted/40">
                 <TableHead>Event</TableHead>
@@ -154,16 +160,22 @@ function EventReportsContent() {
             <TableBody>
               {result.data.map((report) => (
                 <TableRow key={report.report_id}>
-                  <TableCell>
+                  <TableCell mobile="title">
                     <div className="font-medium">{report.event_title}</div>
                     <div className="text-sm text-muted-foreground">
                       {report.event_type_name}
                     </div>
                   </TableCell>
                   {permissions.can("events.manage_all") && (
-                    <TableCell>{report.submitted_by_name}</TableCell>
+                    <TableCell mobileLabel="Submitted by">
+                      {report.submitted_by_name}
+                    </TableCell>
                   )}
-                  <TableCell className="min-w-44">
+                  <TableCell
+                    mobile="wide"
+                    mobileLabel="Event schedule"
+                    className="min-w-44"
+                  >
                     <div>
                       Starts{" "}
                       {formatEventDate(
@@ -193,15 +205,15 @@ function EventReportsContent() {
                       )}
                     </div>
                   </TableCell>
-                  <TableCell>
+                  <TableCell mobileLabel="Submitted">
                     {formatEventDate(report.submitted_at, report.timezone_name)}
                   </TableCell>
-                  <TableCell>
+                  <TableCell mobile="status">
                     <StatusBadge>
                       {statusLabel(report.event_status)}
                     </StatusBadge>
                   </TableCell>
-                  <TableCell className="text-right">
+                  <TableCell mobile="action" className="text-right">
                     <DropdownMenu>
                       <DropdownMenuTrigger
                         render={

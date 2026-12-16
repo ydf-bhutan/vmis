@@ -144,7 +144,6 @@ async def state(username: str, db: AsyncSession = Depends(get_db)):
         "user_id": str(user.id),
         "roles": roles,
         "first_name": profile.first_name,
-        "middle_name": profile.middle_name,
         "last_name": profile.last_name,
         "email_verified": user.email_verified_at is not None,
         "qualification": profile.qualification,

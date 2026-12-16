@@ -127,7 +127,7 @@ function YviaEvidence({ data }: { data: Evidence }) {
           </p>
         )}
         {data.activities.length ? (
-          <Table>
+          <Table responsive>
             <TableHeader>
               <TableRow>
                 <TableHead>Activity</TableHead>
@@ -139,7 +139,10 @@ function YviaEvidence({ data }: { data: Evidence }) {
             <TableBody>
               {data.activities.map((activity) => (
                 <TableRow key={activity.event_id}>
-                  <TableCell className="min-w-44 whitespace-normal">
+                  <TableCell
+                    mobile="title"
+                    className="min-w-44 whitespace-normal"
+                  >
                     <p className="font-medium">{activity.title}</p>
                     <p className="text-xs text-muted-foreground">
                       {programmeDate(activity.day)}
@@ -151,11 +154,15 @@ function YviaEvidence({ data }: { data: Evidence }) {
                       </p>
                     )}
                   </TableCell>
-                  <TableCell>
+                  <TableCell mobileLabel="Verified participants">
                     {activity.total} total · {activity.male} male ·{" "}
                     {activity.female} female
                   </TableCell>
-                  <TableCell className="min-w-48 whitespace-normal">
+                  <TableCell
+                    mobile="wide"
+                    mobileLabel="Partners and outcomes"
+                    className="min-w-48 whitespace-normal"
+                  >
                     {activity.partners && <p>Partners — {activity.partners}</p>}
                     {activity.outcomes && <p>Outcomes — {activity.outcomes}</p>}
                     {!activity.partners &&
@@ -164,7 +171,11 @@ function YviaEvidence({ data }: { data: Evidence }) {
                         ? "—"
                         : "No activity report submitted")}
                   </TableCell>
-                  <TableCell className="min-w-48 whitespace-normal">
+                  <TableCell
+                    mobile="wide"
+                    mobileLabel="Initiative"
+                    className="min-w-48 whitespace-normal"
+                  >
                     {activity.initiative.some(Boolean) ? (
                       <dl className="space-y-1">
                         {[
@@ -204,7 +215,7 @@ function YviaEvidence({ data }: { data: Evidence }) {
         <h4 className="text-sm font-semibold">
           Volunteer and coordinator registrations
         </h4>
-        <Table>
+        <Table responsive>
           <TableHeader>
             <TableRow>
               <TableHead>Category</TableHead>
@@ -214,14 +225,22 @@ function YviaEvidence({ data }: { data: Evidence }) {
           </TableHeader>
           <TableBody>
             <TableRow>
-              <TableCell>Volunteers</TableCell>
-              <TableCell>{data.new_volunteers}</TableCell>
-              <TableCell>{data.cumulative_volunteers}</TableCell>
+              <TableCell mobile="title">Volunteers</TableCell>
+              <TableCell mobileLabel="New this period">
+                {data.new_volunteers}
+              </TableCell>
+              <TableCell mobileLabel="Cumulative to period end">
+                {data.cumulative_volunteers}
+              </TableCell>
             </TableRow>
             <TableRow>
-              <TableCell>Coordinators</TableCell>
-              <TableCell>{data.new_coordinators}</TableCell>
-              <TableCell>{data.cumulative_coordinators}</TableCell>
+              <TableCell mobile="title">Coordinators</TableCell>
+              <TableCell mobileLabel="New this period">
+                {data.new_coordinators}
+              </TableCell>
+              <TableCell mobileLabel="Cumulative to period end">
+                {data.cumulative_coordinators}
+              </TableCell>
             </TableRow>
           </TableBody>
         </Table>

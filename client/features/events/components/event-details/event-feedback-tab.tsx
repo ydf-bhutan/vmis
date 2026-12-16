@@ -1,6 +1,6 @@
 "use client"
 
-import { ListToolbar } from "@/components/list-toolbar"
+import { ListToolbar, RefreshButton } from "@/components/list-toolbar"
 import { SearchField } from "@/components/search-field"
 import { useRef, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
@@ -556,6 +556,17 @@ export function EventFeedbackTab({
           </div>
           {feedbackAvailable && view !== "manage" && (
             <div className="ml-auto flex items-center gap-2">
+              <RefreshButton
+                onRefresh={() => {
+                  void feedbackSummaryQuery.refetch()
+                  if (view === "individual") void feedbackQuery.refetch()
+                }}
+                refreshing={
+                  feedbackSummaryQuery.isFetching ||
+                  (view === "individual" && feedbackQuery.isFetching)
+                }
+                refreshLabel="Refresh event feedback"
+              />
               <FeedbackExportMenu
                 disabled={!canExport}
                 download={(format) =>
@@ -879,19 +890,22 @@ export function EventFeedbackTab({
             </TabsContent>
             <TabsContent value="individual" className="mt-6 min-w-0 space-y-6">
               <div className="space-y-3">
-                <ListToolbar>
-                  <SearchField
-                    label="Search volunteers or comments"
-                    maxLength={255}
-                    value={feedbackFilters.search}
-                    onChange={(next) => {
-                      setFeedbackPage(1)
-                      setFeedbackFilters((current) => ({
-                        ...current,
-                        search: next,
-                      }))
-                    }}
-                  />
+                <ListToolbar
+                  primaryControl={
+                    <SearchField
+                      label="Search volunteers or comments"
+                      maxLength={255}
+                      value={feedbackFilters.search}
+                      onChange={(next) => {
+                        setFeedbackPage(1)
+                        setFeedbackFilters((current) => ({
+                          ...current,
+                          search: next,
+                        }))
+                      }}
+                    />
+                  }
+                >
                   <Select
                     value={feedbackFilters.rating}
                     disabled={!primaryRatingQuestion}

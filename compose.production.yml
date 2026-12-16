@@ -47,8 +47,16 @@ x-runtime-dependencies: &runtime-dependencies
   redis:
     condition: service_healthy
 
+# Docker keeps container logs forever unless they are bounded.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   api:
+    logging: *logging
     <<: *backend
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
     environment:
@@ -88,6 +96,7 @@ services:
     networks: [app, data, guidance]
 
   database-release:
+    logging: *logging
     <<: *backend
     command: ["python", "-m", "app.scripts.release_database", "--apply"]
     environment:
@@ -107,6 +116,7 @@ services:
     networks: [data]
 
   worker:
+    logging: *logging
     <<: *backend
     command: ["python", "-m", "app.scripts.notification_worker"]
     environment:
@@ -114,11 +124,18 @@ services:
       CERTIFICATE_SIGNING_PRIVATE_KEY_PEM: ${CERTIFICATE_SIGNING_PRIVATE_KEY_PEM:-}
       CERTIFICATE_SIGNING_PRIVATE_KEY_PASSPHRASE: ${CERTIFICATE_SIGNING_PRIVATE_KEY_PASSPHRASE:-}
     depends_on: *runtime-dependencies
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, redis; n = os.environ['NOTIFICATION_NAMESPACE']; r = redis.Redis.from_url(os.environ['REDIS_URL'], socket_connect_timeout=4, socket_timeout=4); raise SystemExit(not r.exists(n + ':tick-healthy'))"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 2m
     restart: unless-stopped
     stop_grace_period: 2m
     networks: [app, data]
 
   beat:
+    logging: *logging
     <<: *backend
     command: ["python", "-m", "app.scripts.notification_worker", "--beat", "--schedule", "/tmp/vmis-celerybeat-schedule"]
     environment: *runtime
@@ -127,6 +144,7 @@ services:
     networks: [data]
 
   postgres:
+    logging: *logging
     build:
       context: ./server
       dockerfile: deploy/postgres.Dockerfile
@@ -146,6 +164,7 @@ services:
     networks: [data]
 
   redis:
+    logging: *logging
     build:
       context: ./deploy
       dockerfile: redis.Dockerfile
@@ -168,6 +187,7 @@ services:
     networks: [data]
 
   scanner:
+    logging: *logging
     build:
       context: ./server
       dockerfile: deploy/clamav.Dockerfile
@@ -177,6 +197,7 @@ services:
     networks: [scanner-egress, data]
 
   ollama:
+    logging: *logging
     image: ollama/ollama:0.40.17
     environment:
       OLLAMA_HOST: 0.0.0.0:11434
@@ -194,6 +215,7 @@ services:
     networks: [guidance, model-egress]
 
   qdrant:
+    logging: *logging
     image: qdrant/qdrant:v1.20.0
     environment:
       QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY:?}
@@ -204,6 +226,7 @@ services:
     networks: [guidance]
 
   guide-index:
+    logging: *logging
     <<: *backend
     entrypoint: ["/bin/sh", "-ec"]
     command:

@@ -49,9 +49,7 @@ async function main() {
   }
   async function fillPersonal(page) {
     await page.locator('#firstName').fill('Registration');
-    await page.locator('#middleName').fill('Integration');
-    await page.locator('#lastName').fill('');
-    assert.equal(await page.locator('#middleName').getAttribute('required'),null);
+    await page.locator('#lastName').fill('Integration');
     assert.equal(await page.locator('#lastName').getAttribute('required'),null);
     await select(page,'gender','Other');
     await page.locator('#dateOfBirth').fill('2008-10-07');
@@ -123,7 +121,7 @@ async function main() {
     await page.getByRole('heading',{name:'Volunteer registration submitted',exact:true}).waitFor({timeout:30000});
     const record=await state(volUser);
     assert(record.email_verified); assert.deepEqual(record.roles,['VOLUNTEER']);
-    assert.equal(record.middle_name,'Integration'); assert.equal(record.last_name,null);
+    assert.equal(record.last_name,'Integration');
     assert.equal(record.qualification,'Higher secondary education'); assert.equal(record.marital_status,'Single');
     assert.equal(record.address,'Registration QA address');
     assert.equal(record.consents[0].guardian_name,'QA Guardian'); assert.equal(record.consents[0].status,'PENDING');
@@ -137,8 +135,7 @@ async function main() {
     await page.locator('#email').fill(volUser+'@example.com'); await page.locator('#password').fill(password);
     await next(page,'Sign in and continue');
     await page.getByText('Your email address is verified.',{exact:false}).waitFor(); await next(page);
-    assert.equal(await page.locator('#middleName').inputValue(),'Integration');
-    assert.equal(await page.locator('#lastName').inputValue(),'');
+    assert.equal(await page.locator('#lastName').inputValue(),'Integration');
     await page.locator('#designation').fill('QA Teacher'); await next(page);
     await select(page,'country','Bhutan');
     await select(page,'dzongkhag',info.district_name);
@@ -157,13 +154,13 @@ async function main() {
     try {
       const {page}=fixture, username=info.prefix+'-'+scenario+'-'+runId;
       await page.goto(web+'/apply/'+(scenario==='dzongkhag'?'dzongkhag':'cluster')+'-coordinator');
-      await page.locator('#firstName').fill('Registration'); await page.locator('#middleName').fill('Integration');
+      await page.locator('#firstName').fill('Registration'); await page.locator('#lastName').fill('Integration');
       assert.equal(await page.locator('#lastName').getAttribute('required'),null);
       await page.locator('#username').fill(username); await page.locator('#email').fill(username+'@example.com');
       await page.locator('#password').fill(password); await page.locator('#confirmPassword').fill(password);
       await next(page,'Create account and continue');
       await page.getByRole('button',{name:'Send verification email',exact:true}).waitFor();
-      const initial=await state(username); assert.equal(initial.middle_name,'Integration'); assert.equal(initial.last_name,null);
+      const initial=await state(username); assert.equal(initial.last_name,'Integration');
       await verifyEmail(page); await page.getByText('Your email address is verified.',{exact:false}).waitFor(); await next(page);
       await fillPersonal(page); await page.locator('#designation').fill('QA Youth Worker'); await next(page);
       await select(page,'country',scenario==='foreign-organization' ? 'India' : 'Bhutan');
@@ -188,7 +185,7 @@ async function main() {
       await page.getByRole('heading',{name:'Application submitted',exact:true}).waitFor({timeout:30000});
       const record=await state(username);
       assert(record.email_verified); assert.deepEqual(record.roles,['APPLICANT']);
-      assert.equal(record.middle_name,'Integration'); assert.equal(record.last_name,null);
+      assert.equal(record.last_name,'Integration');
       assert.equal(record.applications.length,1); assert.equal(record.applications[0].status,'PENDING');
       assert(record.applications[0].supporting_file_id);
       assert.equal(record.applications[0].psea_file_id,null);

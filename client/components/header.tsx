@@ -98,7 +98,7 @@ export function Header({
           className="grid size-11 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
           <Image
-            src="/logo-no-bg.png"
+            src="/images/brand/logo.png"
             alt="Y-VIA, Youth Development Fund"
             width={400}
             height={399}

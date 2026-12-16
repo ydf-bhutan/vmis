@@ -24,6 +24,8 @@ import {
   UserRoundIcon,
   Settings2Icon,
   LogOutIcon,
+  FileTextIcon,
+  ShieldCheckIcon,
 } from "lucide-react"
 import { useLogout } from "@/features/auth/hooks/use-logout"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
@@ -86,6 +88,18 @@ export function NavUser() {
               >
                 <Settings2Icon />
                 Account settings
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                render={<Link href="/privacy" />}
+                onClick={() => setOpenMobile(false)}
+              >
+                <ShieldCheckIcon /> Privacy policy
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                render={<Link href="/terms" />}
+                onClick={() => setOpenMobile(false)}
+              >
+                <FileTextIcon /> Terms of service
               </DropdownMenuItem>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />

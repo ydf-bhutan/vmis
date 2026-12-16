@@ -8,13 +8,14 @@ test("a new volunteer account verifies its email and opens the profile", async (
 }, info) => {
   const signingKey = process.env.VMIS_E2E_SIGNING_KEY
   if (!signingKey) throw new Error("Missing the synthetic verification key.")
-  await page.goto("/register")
+  await page.goto("/signup")
   await page.getByLabel(/First name/i).fill("Synthetic")
   await page
     .getByLabel(/Email address/i)
     .fill(`e2e-${runId()}-${info.project.name}-new@example.com`)
   await fillPassword(page, /^Password(?:\s*\*)?$/)
   await fillPassword(page, /^Confirm password(?:\s*\*)?$/)
+  await page.getByRole("checkbox", { name: /I agree/ }).check()
   const [created, challenge] = await Promise.all([
     apiResponse(page, "POST", "/auth/register"),
     apiResponse(page, "POST", "/auth/email-verification/request"),

@@ -428,7 +428,6 @@ function SetupEditor({
         nationality_country_id: "nationality",
         cid_status: "cidStatus",
         first_name: "firstName",
-        middle_name: "middleName",
         last_name: "lastName",
         date_of_birth: "dateOfBirth",
         country_id: "country",
@@ -799,11 +798,7 @@ function SetupEditor({
               <h3 className="font-medium">Personal details</h3>
               <dl className="grid gap-4 sm:grid-cols-2">
                 {Object.entries({
-                  Name: [
-                    form.personal.firstName,
-                    form.personal.middleName,
-                    form.personal.lastName,
-                  ]
+                  Name: [form.personal.firstName, form.personal.lastName]
                     .filter(Boolean)
                     .join(" "),
                   "Date of birth": form.personal.dateOfBirth,

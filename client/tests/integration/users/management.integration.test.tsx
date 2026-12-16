@@ -31,7 +31,6 @@ const user: ApiManagedUser = {
   full_name: "Pema Dorji",
   username: "pema",
   first_name: "Pema",
-  middle_name: null,
   last_name: "Dorji",
   permissions: [],
   invitation_status: "ACCEPTED",

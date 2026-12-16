@@ -146,15 +146,17 @@ function RequestList() {
             />
           </>
         }
+        primaryControl={
+          <SearchField
+            label="Search requests"
+            value={search}
+            onChange={(next) => {
+              setSearch(next)
+              setPage(1)
+            }}
+          />
+        }
       >
-        <SearchField
-          label="Search requests"
-          value={search}
-          onChange={(next) => {
-            setSearch(next)
-            setPage(1)
-          }}
-        />
         <Choice
           label="Status"
           value={status || "all"}

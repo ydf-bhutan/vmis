@@ -133,15 +133,17 @@ function ConsentList({ initialSearch }: { initialSearch: string }) {
             />
           </>
         }
+        primaryControl={
+          <SearchField
+            label="Search Volunteers"
+            value={search}
+            onChange={(next) => {
+              setSearch(next)
+              setPage(1)
+            }}
+          />
+        }
       >
-        <SearchField
-          label="Search Volunteers"
-          value={search}
-          onChange={(next) => {
-            setSearch(next)
-            setPage(1)
-          }}
-        />
         <Choice
           label="Status"
           value={status || "all"}

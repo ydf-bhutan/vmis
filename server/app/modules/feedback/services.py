@@ -254,7 +254,7 @@ async def submit(
 def user_name(submission: FeedbackSubmission) -> str:
     profile = submission.user.profile
     if profile:
-        parts = [profile.first_name, profile.middle_name, profile.last_name]
+        parts = [profile.first_name, profile.last_name]
         joined = " ".join(part.strip() for part in parts if part and part.strip())
         if joined:
             return joined

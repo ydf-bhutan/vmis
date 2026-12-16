@@ -4,15 +4,30 @@ import type { ComponentProps, ReactNode } from "react"
 import { ChevronDown, ChevronUp, ChevronsUpDown } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { TableHead } from "@/components/ui/table"
-import { ariaSort, type SortDirection } from "@/lib/table-sort"
+import {
+  ariaSort,
+  nextSortDirection,
+  type SortDirection,
+} from "@/lib/table-sort"
 
 type SortProps = {
   label: string
   direction?: SortDirection
+  initialDirection?: SortDirection
+  actionLabel?: string
   onSort: () => void
 }
 
-export function TableSortButton({ label, direction, onSort }: SortProps) {
+export function TableSortButton({
+  label,
+  direction,
+  initialDirection = "asc",
+  actionLabel,
+  onSort,
+}: SortProps) {
+  const nextDirection = direction
+    ? nextSortDirection(direction)
+    : initialDirection
   const Icon =
     direction === "asc"
       ? ChevronUp
@@ -24,7 +39,7 @@ export function TableSortButton({ label, direction, onSort }: SortProps) {
       type="button"
       variant="ghost"
       onClick={onSort}
-      aria-label={`Sort by ${label} ${direction === "asc" ? "descending" : "ascending"}`}
+      aria-label={actionLabel ?? `Sort by ${label} ${ariaSort(nextDirection)}`}
       className="-ml-2 gap-1.5 px-2 text-inherit"
     >
       {label}
@@ -36,6 +51,8 @@ export function TableSortButton({ label, direction, onSort }: SortProps) {
 export function SortableTableHead({
   label,
   direction,
+  initialDirection,
+  actionLabel,
   onSort,
   selection,
   ...props
@@ -44,10 +61,16 @@ export function SortableTableHead({
     selection?: ReactNode
   }) {
   return (
-    <TableHead {...props} aria-sort={ariaSort(direction)}>
+    <TableHead mobileControl aria-sort={ariaSort(direction)} {...props}>
       <div className="flex items-center gap-3">
         {selection}
-        <TableSortButton label={label} direction={direction} onSort={onSort} />
+        <TableSortButton
+          label={label}
+          direction={direction}
+          initialDirection={initialDirection}
+          actionLabel={actionLabel}
+          onSort={onSort}
+        />
       </div>
     </TableHead>
   )

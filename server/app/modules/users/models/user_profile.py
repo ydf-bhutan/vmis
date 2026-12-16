@@ -40,7 +40,6 @@ class UserProfile(Base):
     )
     cid_status: Mapped[str | None] = mapped_column(String(20))
     first_name: Mapped[str | None] = mapped_column(String(100))
-    middle_name: Mapped[str | None] = mapped_column(String(100))
     last_name: Mapped[str | None] = mapped_column(String(100))
     date_of_birth: Mapped[date | None] = mapped_column(Date)
     gender: Mapped[GenderCode | None] = mapped_column(

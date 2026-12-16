@@ -1,10 +1,12 @@
 "use client"
 
-import { useRef, useState, type FormEvent } from "react"
+import { useRef, useState, type FormEvent, type ReactNode } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Alert, AlertDescription } from "@/components/ui/alert"
+import { Checkbox } from "@/components/ui/checkbox"
+import { Field, FieldError, FieldLabel } from "@/components/ui/field"
 import { useTurnstile } from "@/features/auth/components/turnstile"
 import { CoordinatorAccount } from "./coordinator-account"
 import { EmailVerification } from "./email-verification"
@@ -17,12 +19,33 @@ import type { RenderCoordinatorField } from "./coordinator-fields"
 import type { CoordinatorKind } from "../types/coordinator-application"
 import { registrationDestination } from "../data/registration-paths"
 
+/** Opens in a new tab so a half-filled form is not lost. */
+function LegalDocumentLink({
+  href,
+  children,
+}: {
+  href: string
+  children: ReactNode
+}) {
+  return (
+    <Link
+      href={href}
+      target="_blank"
+      className="font-medium underline underline-offset-4"
+    >
+      {children}
+      <span className="sr-only"> (opens in a new tab)</span>
+    </Link>
+  )
+}
+
 export function AccountRegistrationForm({ kind }: { kind?: CoordinatorKind }) {
   const router = useRouter()
   const turnstile = useTurnstile("signup")
   const session = useRegistrationAccount(turnstile.getToken)
   const [draft, setDraft] = useState<PersonalDraft>(initialDraft)
   const [errors, setErrors] = useState<Record<string, string>>({})
+  const [accepted, setAccepted] = useState(false)
   const [message, setMessage] = useState("")
   const [busy, setBusy] = useState(false)
   const pending = useRef(false)
@@ -31,6 +54,9 @@ export function AccountRegistrationForm({ kind }: { kind?: CoordinatorKind }) {
     event.preventDefault()
     if (pending.current || !turnstile.ready) return
     const problems = validateAccount(draft)
+    if (!accepted)
+      problems.acceptTerms =
+        "Agree to the terms of service and privacy policy to continue."
     setErrors(problems)
     const first = Object.keys(problems)[0]
     if (first) {
@@ -46,7 +72,6 @@ export function AccountRegistrationForm({ kind }: { kind?: CoordinatorKind }) {
           email: draft.email,
           password: draft.password,
           first_name: draft.firstName.trim(),
-          middle_name: draft.middleName.trim() || null,
           last_name: draft.lastName.trim() || null,
         },
         () =>
@@ -88,13 +113,7 @@ export function AccountRegistrationForm({ kind }: { kind?: CoordinatorKind }) {
     />
   )
   return (
-    <div
-      className={
-        session.account
-          ? "w-full space-y-5"
-          : "mx-auto w-full max-w-sm space-y-5"
-      }
-    >
+    <div className="w-full space-y-5">
       {session.account ? (
         <EmailVerification
           email={session.account.email}
@@ -112,6 +131,41 @@ export function AccountRegistrationForm({ kind }: { kind?: CoordinatorKind }) {
           className="space-y-5"
         >
           <CoordinatorAccount field={field} />
+          <Field data-invalid={Boolean(errors.acceptTerms)}>
+            <div className="flex items-start gap-3">
+              <Checkbox
+                id="acceptTerms"
+                className="mt-0.5"
+                checked={accepted}
+                disabled={busy}
+                required
+                aria-invalid={Boolean(errors.acceptTerms)}
+                aria-describedby={
+                  errors.acceptTerms ? "acceptTerms-error" : undefined
+                }
+                onCheckedChange={(checked) => {
+                  setAccepted(checked)
+                  setErrors((current) => ({ ...current, acceptTerms: "" }))
+                }}
+              />
+              <FieldLabel
+                htmlFor="acceptTerms"
+                className="block leading-5 font-normal"
+              >
+                I agree to the{" "}
+                <LegalDocumentLink href="/terms">
+                  terms of service
+                </LegalDocumentLink>{" "}
+                and allow YDF to use my information as described in the{" "}
+                <LegalDocumentLink href="/privacy">
+                  privacy policy
+                </LegalDocumentLink>
+                . If I am under 18, my parent or guardian has read them and
+                agrees.
+              </FieldLabel>
+            </div>
+            <FieldError id="acceptTerms-error">{errors.acceptTerms}</FieldError>
+          </Field>
           {turnstile.widget}
           {message && (
             <Alert variant="destructive" role="alert">

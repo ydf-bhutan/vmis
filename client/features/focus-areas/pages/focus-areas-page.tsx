@@ -121,32 +121,35 @@ function Content() {
           </div>
         </div>
         <ListToolbar
+          onRefresh={() => void query.refetch()}
+          refreshing={query.isFetching}
           className="mb-4"
+          secondaryActions={<CatalogBulkActions />}
           actions={
-            <>
-              <CatalogBulkActions />
-              {!showEmptyCreate && access.can("focus_areas.create") && (
-                <Button
-                  nativeButton={false}
-                  render={<Link href="/dashboard/focus-areas/new" />}
-                  className="gap-2 bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
-                >
-                  <Plus className="size-4" />
-                  Add Focus Area
-                </Button>
-              )}
-            </>
+            !showEmptyCreate &&
+            access.can("focus_areas.create") && (
+              <Button
+                nativeButton={false}
+                render={<Link href="/dashboard/focus-areas/new" />}
+                className="gap-2 bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
+              >
+                <Plus className="size-4" />
+                Add Focus Area
+              </Button>
+            )
+          }
+          primaryControl={
+            <SearchField
+              label="Search focus areas"
+              value={search}
+              maxLength={255}
+              onChange={(next) => {
+                setSearch(next)
+                setPage(1)
+              }}
+            />
           }
         >
-          <SearchField
-            label="Search focus areas"
-            value={search}
-            maxLength={255}
-            onChange={(next) => {
-              setSearch(next)
-              setPage(1)
-            }}
-          />
           <CatalogStatusFilter
             value={status}
             onChange={(value) => {
@@ -204,7 +207,10 @@ function Content() {
           />
         ) : (
           <TableFrame>
-            <Table className="w-full min-w-[900px] border-collapse text-left text-sm">
+            <Table
+              responsive
+              className="w-full min-w-[900px] border-collapse text-left text-sm"
+            >
               <TableHeader>
                 <TableRow>
                   <SortableTableHead
@@ -227,7 +233,7 @@ function Content() {
               <TableBody>
                 {query.data.data.map((area) => (
                   <TableRow key={area.id}>
-                    <TableCell className="px-3 py-2 font-medium">
+                    <TableCell mobile="title" className="px-3 py-2 font-medium">
                       <BulkSelectRow id={area.id} name={area.name}>
                         <Link
                           href={`/dashboard/focus-areas/${area.id}/edit`}
@@ -237,14 +243,18 @@ function Content() {
                         </Link>
                       </BulkSelectRow>
                     </TableCell>
-                    <TableCell className="px-3 py-2">
+                    <TableCell
+                      mobile="wide"
+                      mobileLabel="Focus Area Description"
+                      className="px-3 py-2"
+                    >
                       {area.description || (
                         <span className="text-muted-foreground italic">
                           No description
                         </span>
                       )}
                     </TableCell>
-                    <TableCell className="px-3 py-2">
+                    <TableCell mobile="status" className="px-3 py-2">
                       <div className="flex items-center gap-2">
                         <Switch
                           checked={area.is_active}
@@ -262,7 +272,7 @@ function Content() {
                         </StatusBadge>
                       </div>
                     </TableCell>
-                    <TableCell className="px-3 py-2">
+                    <TableCell mobile="action" className="px-3 py-2">
                       <CatalogRowActions
                         name={area.name}
                         singular="Focus area"

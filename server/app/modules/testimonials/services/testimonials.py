@@ -54,7 +54,6 @@ def display_name(user: User | None) -> str | None:
     if profile:
         parts = [
             profile.first_name,
-            profile.middle_name,
             profile.last_name,
         ]
         joined = " ".join(part.strip() for part in parts if part and part.strip())

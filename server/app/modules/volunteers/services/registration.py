@@ -205,11 +205,7 @@ def application_summary(
     application: Application, user: User, profile: UserProfile | None
 ) -> ApplicationSummary:
     name = (
-        " ".join(
-            part
-            for part in (profile.first_name, profile.middle_name, profile.last_name)
-            if part
-        )
+        " ".join(part for part in (profile.first_name, profile.last_name) if part)
         if profile
         else ""
     )

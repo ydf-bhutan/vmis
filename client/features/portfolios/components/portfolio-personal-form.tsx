@@ -88,7 +88,6 @@ export function PortfolioPersonalForm({
   const [draft, setDraft] = useState(original)
   const [originalNames] = useState(() => ({
     first_name: data.account.first_name ?? data.profile?.first_name ?? "",
-    middle_name: data.account.middle_name ?? data.profile?.middle_name ?? "",
     last_name: data.account.last_name ?? data.profile?.last_name ?? "",
   }))
   const [names, setNames] = useState(originalNames)
@@ -110,7 +109,6 @@ export function PortfolioPersonalForm({
             personal: {
               ...input,
               first_name: names.first_name.trim(),
-              middle_name: names.middle_name.trim() || null,
               last_name: names.last_name.trim() || null,
               date_of_birth: draft.date_of_birth,
               gender: draft.gender,
@@ -279,11 +277,10 @@ export function PortfolioPersonalForm({
           <section className="space-y-4">
             <h2 className="font-semibold">Personal information</h2>
             {complete && (
-              <div className="grid gap-4 sm:grid-cols-3">
+              <div className="grid gap-4 sm:grid-cols-2">
                 {(
                   [
                     ["first_name", "First name"],
-                    ["middle_name", "Middle name"],
                     ["last_name", "Last name"],
                   ] as const
                 ).map(([key, label]) => (
@@ -305,11 +302,7 @@ export function PortfolioPersonalForm({
                       maxLength={100}
                       disabled={mutation.isPending}
                       autoComplete={
-                        key === "first_name"
-                          ? "given-name"
-                          : key === "last_name"
-                            ? "family-name"
-                            : "additional-name"
+                        key === "first_name" ? "given-name" : "family-name"
                       }
                       aria-invalid={Boolean(errors[key])}
                       aria-describedby={

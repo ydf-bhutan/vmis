@@ -5149,7 +5149,11 @@ async def unpublish_event(
 
 
 async def delete_event(
-    db: AsyncSession, event_id: uuid.UUID, actor_id: uuid.UUID
+    db: AsyncSession,
+    event_id: uuid.UUID,
+    actor_id: uuid.UUID,
+    *,
+    drafts_only: bool = False,
 ) -> None:
     event = await get_event(db, event_id, lock=True)
     if event is None or (
@@ -5157,6 +5161,8 @@ async def delete_event(
     ):
         raise HTTPException(404, "Event not found")
     await _require_owner_or_admin(db, event, actor_id)
+    if drafts_only and event.status not in {"DRAFT", "REJECTED"}:
+        raise HTTPException(409, "Only draft or rejected events can be deleted here")
     if event.status in {"ARCHIVED", "PENDING_APPROVAL"} or (
         event.status != "CANCELLED"
         and any(request.status == "PENDING" for request in event.approval_requests)

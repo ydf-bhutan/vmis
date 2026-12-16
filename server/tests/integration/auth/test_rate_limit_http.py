@@ -30,7 +30,9 @@ from app.modules.files.constants import GENERAL_PRIVATE_DOCUMENT
 from app.modules.files.models import FileUploadSession
 from app.modules.files.routers import dependencies as file_dependencies
 from app.modules.files.services.files import FileService
+from app.modules.permissions.services import authorization
 from app.modules.users.models import User, UserStatus
+from app.modules.users.routers import management as management_router
 from tests.support.auth import PASSWORD, bearer, sign_in
 from tests.support.factories import make_request, make_user
 from tests.support.fake_object_storage import FakeObjectStorage
@@ -287,6 +289,35 @@ async def test_recovery_cooldown_and_outage_have_generic_response(
         )
     )
     assert recipients.all() == [auth_user.id]
+
+
+async def test_administrator_links_have_a_recipient_cooldown(
+    api_client, auth_user, db_session, active_limiter, monkeypatch
+):
+    target = make_user(email="target@example.org", username="target")
+    other = make_user(email="second@example.org", username="second")
+    db_session.add_all((target, other))
+    await db_session.commit()
+    target_id, other_id = target.id, other.id
+    monkeypatch.setattr(authorization, "has_permission", AsyncMock(return_value=True))
+    monkeypatch.setattr(management_router, "require_target", AsyncMock())
+    headers = bearer(await sign_in(api_client, auth_user))
+
+    async def send(user_id):
+        return await api_client.post(
+            f"/api/v1/users/{user_id}/recovery-link", headers=headers
+        )
+
+    assert (await send(target_id)).status_code == 200
+    denied = await send(target_id)
+    assert denied.status_code == 429
+    assert 1 <= int(denied.headers["retry-after"]) <= 60
+    # The refused request neither sends mail nor revokes the link already sent.
+    tokens = await db_session.scalars(
+        select(AccountActionToken).where(AccountActionToken.user_id == target_id)
+    )
+    assert [token.used_at for token in tokens] == [None]
+    assert (await send(other_id)).status_code == 200
 
 
 async def test_mfa_denial_preserves_challenge_and_single_use_code(

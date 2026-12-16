@@ -40,15 +40,16 @@ The [policy registry](../server/app/core/rate_limit_policies.py) defines the pro
 | --- | --- | ---: | ---: | --- |
 | `capacity` | All admitted `/api/v1/*`, one budget per deployment | 18,000 / 60 s | 3,000 | Open |
 | `credential_capacity` | Password proof, signup and password setup/reset, shared across the deployment before Argon2 work | 720 / 60 s | 36 | 503 |
-| `source` | All admitted `/api/v1/*` except recovery, per source | 1,200 / 60 s | 300 | Open |
-| `public_search` | Public events, coordinators, qualifications, resource list/categories/attachments, locations network and search, per source | 180 / 60 s | 60 | 503 |
+| `source` | All admitted `/api/v1/*` except recovery, per source | 3,000 / 60 s | 600 | Open |
+| `public_search` | Public events, coordinators, qualifications, resource list/categories/attachments, locations network and search, per source | 600 / 60 s | 150 | 503 |
 | `actor` | APIs that resolve the normal bearer user, including notification and Vimo connection attempts, per actor | 240 / 60 s | 80 | Open |
 | `write` | Other authenticated POST, PUT, PATCH and DELETE, per actor | 90 / 60 s | 30 | 503 |
-| `export` | Authenticated export and PDF routes, shortlist selection preview and consolidated report preview, per actor | 12 / 60 s | 4 | 503 |
+| `export` | Authenticated export and PDF routes, shortlist selection preview and PDF report, and consolidated report preview, per actor | 12 / 60 s | 4 | 503 |
 | `upload` | File upload initiation/completion and multipart initialization, part presigning and completion, per actor | 60 / 60 s | 24 | 503 |
 | `password_source` | Login, verification-session start, password change, self-deletion, MFA setup and disable, per source | 90 / 60 s | 30 | 503 |
 | `password_account` | Login and verification-session start, shared by normalized email | 30 / 600 s | 15 | 503 |
 | `current_password` | Change password, self-deletion, MFA setup and disable, per actor | 10 / 60 s | 6 | 503 |
+| `account_link` | Administrator invitation and recovery links, per recipient user, always enforced | 1 / 60 s | 1 | 503 |
 | `signup_source` | `POST /api/v1/auth/register`, per source | 30 / 60 s | 15 | 503 |
 | `signup_recipient` | Same route, normalized email | 4 / 600 s | 3 | 503 |
 | `recovery_source` | `POST /api/v1/auth/forgot-password`, per source, independent of login | 20 / 600 s | 20 | Generic 202, skip delivery |
@@ -63,7 +64,7 @@ The [policy registry](../server/app/core/rate_limit_policies.py) defines the pro
 | `refresh_source`, `refresh_actor` | `POST /api/v1/auth/refresh`, source then owner of a live refresh session, before rotation | 360 / 60 s, 24 / 60 s | 120, 12 | 503 |
 | `stream_source`, `stream_actor` | `GET /api/v1/me/notifications/stream` and `POST /api/v1/assistant/chat/stream` connection attempts | 240 / 60 s, 24 / 60 s | 80, 8 | 503 |
 
-Health, CORS OPTIONS, logout and verification cancellation bypass admission so liveness, preflights and credential cleanup work independently of Redis. Root and framework metadata are outside the API prefix. Workers and Beat use private broker connections and make no exempt application HTTP calls. Storage presigned PUTs go directly to storage and are bounded by the file-session and storage policies. Multipart abort retains the ordinary authenticated write budget. Every other API route is covered by deployment and source admission, including HTTP errors from invalid requests. There is no bypass for a client-supplied header, private source address, role or internal caller.
+Health, CORS OPTIONS, logout and verification cancellation bypass admission so liveness, preflights and credential cleanup work independently of Redis. `/health/ready` and `/health/worker` share one dependency check per API process for five seconds, so repeated calls cannot multiply database, storage, scanner or Redis work. Root and framework metadata are outside the API prefix. Workers and Beat use private broker connections and make no exempt application HTTP calls. Storage presigned PUTs go directly to storage and are bounded by the file-session and storage policies. Multipart abort retains the ordinary authenticated write budget. Every other API route is covered by deployment and source admission, including HTTP errors from invalid requests. There is no bypass for a client-supplied header, private source address, role or internal caller.
 
 Redis GCRA uses server time and advances a per-key theoretical arrival by one refill interval for each admitted request. A full bucket admits its burst immediately and refills one permit at a time. Keys expire when all permits would be available again. An enforced denial makes no changes to any budget in the same atomic stage. A shadow denial leaves that bucket unchanged. The earlier source stage remains charged when later identity admission or a domain check fails. Denials return VMIS `detail`, no-store and whole seconds rounded up in `Retry-After`. Recovery suppresses recipient throttling and applicable dependency failures behind the same accepted response and a minimum response delay. Source quota exhaustion returns a uniform 429. Only admission budgets produce `Retry-After` before password proof. CORS exposes the header to the configured browser origin.
 

@@ -131,11 +131,9 @@ async def apply_personal_update(
             ):
                 raise HTTPException(409, "This CID is already in use.") from error
             raise
-    if {"first_name", "middle_name", "last_name"} & data.model_fields_set:
-        full_name = " ".join(
-            name for name in (row.first_name, row.middle_name, row.last_name) if name
-        )
-        # Split names permit 302 characters; retain them without truncation.
+    if {"first_name", "last_name"} & data.model_fields_set:
+        full_name = " ".join(name for name in (row.first_name, row.last_name) if name)
+        # Split names permit 201 characters; retain them without truncation.
         row.full_name = full_name if len(full_name) <= 200 else None
     await emit(
         db,

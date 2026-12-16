@@ -317,10 +317,7 @@ export function ResourcesLibrary() {
                 setMaterial(value)
             }}
           >
-            <TabsList
-              aria-label="Resource format"
-              className="h-auto max-w-full flex-wrap"
-            >
+            <TabsList aria-label="Resource format">
               <TabsTrigger value="ALL">All</TabsTrigger>
               <TabsTrigger value="DOCUMENTS">
                 <FileText aria-hidden="true" /> Documents
@@ -355,13 +352,15 @@ export function ResourcesLibrary() {
                 />
               </Button>
             }
+            primaryControl={
+              <SearchField
+                label="Search resources"
+                value={search}
+                maxLength={200}
+                onChange={(next) => setSearch(next)}
+              />
+            }
           >
-            <SearchField
-              label="Search resources"
-              value={search}
-              maxLength={200}
-              onChange={(next) => setSearch(next)}
-            />
             <div className="min-w-0 flex-1 basis-48 sm:max-w-64">
               <PublicResourceCategoryFilter
                 value={category}

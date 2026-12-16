@@ -3,7 +3,7 @@
 import { useState } from "react"
 import Link from "next/link"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { ArrowLeft, Award, ClipboardList } from "lucide-react"
+import { ArrowLeft, Award, ChevronDown, ClipboardList } from "lucide-react"
 import { toast } from "sonner"
 import { PageTitle } from "@/components/page-title"
 import { Alert, AlertDescription } from "@/components/ui/alert"
@@ -375,6 +375,7 @@ function CertificateReview({ id, actor }: { id: string; actor: string }) {
                   <DropdownMenu>
                     <DropdownMenuTrigger render={<Button variant="outline" />}>
                       Other actions
+                      <ChevronDown aria-hidden="true" />
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
                       <DropdownMenuItem

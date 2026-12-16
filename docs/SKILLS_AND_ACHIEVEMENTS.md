@@ -114,6 +114,9 @@ and paginated for skills; category options include the owner's usage.
 Staff can retrieve an applicant avatar through `GET /{id}/avatar-url`; the
 submission's current read scope is checked before the private avatar URL is issued.
 `/api/v1/achievement-categories` supports bounded list/create, detail and update.
+The category table's bulk activation uses `PATCH /api/v1/achievement-categories/{id}/status`
+with `is_active`. Each request checks `achievement_categories.manage` and locks the
+category before updating its availability.
 
 Relevant checks are the backend integration suite
 `tests/integration/onboarding/test_portfolio_records.py`, independent-session race

@@ -1,0 +1,161 @@
+"""Regressions for failures that only appear after the API has run for a while."""
+
+import asyncio
+import uuid
+from pathlib import Path
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+from celery.beat import ScheduleEntry
+
+from app.core.config import Settings
+from app.core.rate_limit_policies import Budget
+from app.integrations.celery import celery_app
+from app.modules.notifications import tasks
+from app.modules.notifications.services import realtime, runtime, scheduler
+
+
+def settings(**values):
+    return Settings(
+        _env_file=None,
+        database_url="postgresql+asyncpg://local:local@127.0.0.1/vmis",
+        jwt_secret_key="synthetic-key-that-is-at-least-32-characters",
+        **values,
+    )
+
+
+class BrokerRedis:
+    """Only the commands the scheduler uses."""
+
+    def __init__(self):
+        self.waiting = 0
+        self.marker = False
+
+    def llen(self, key):
+        assert key == "vmis:celery:vmis.notifications"
+        return self.waiting
+
+    def set(self, key, value, *, nx, ex):
+        assert key == "vmis:tick-scheduled" and nx and ex > 0
+        if self.marker:
+            return None
+        self.marker = True
+        return True
+
+
+def test_managed_child_loads_the_same_settings(monkeypatch):
+    configured = settings(
+        rate_limit_hmac_key="synthetic-limiter-key-of-at-least-32-characters",
+        rate_limit_budgets={"upload": Budget(rate=90, window=60, burst=30)},
+        certificate_signing_trusted_public_keys_pem=["synthetic"],
+    )
+    for key, value in runtime.worker_environment(configured).items():
+        monkeypatch.setenv(key, value)
+
+    child = Settings(_env_file=None)
+
+    assert child.notifications_worker_in_app is False
+    assert child == configured.model_copy(update={"notifications_worker_in_app": False})
+
+
+def test_stopped_worker_cannot_grow_the_queue():
+    redis, celery = BrokerRedis(), MagicMock()
+
+    def publish(*args, **kwargs):
+        assert kwargs["expires"]
+        redis.waiting += 1
+
+    celery.send_task.side_effect = publish
+    for _ in range(1000):
+        scheduler.enqueue_tick(redis, celery, settings())
+        redis.marker = False  # The marker expires while no worker is running.
+    assert redis.waiting == 1
+
+    redis.waiting = 0
+    assert scheduler.enqueue_tick(redis, celery, settings())
+
+
+def test_running_tick_is_not_duplicated():
+    redis, celery = BrokerRedis(), MagicMock()
+    redis.marker = True
+    assert not scheduler.enqueue_tick(redis, celery, settings())
+    celery.send_task.assert_not_called()
+
+
+def test_beat_uses_the_bounded_scheduler(monkeypatch, tmp_path):
+    enqueue = MagicMock(return_value=True)
+    monkeypatch.setattr(scheduler, "enqueue_tick", enqueue)
+    monkeypatch.setattr(scheduler, "scheduler_redis", MagicMock())
+    beat = celery_app.Beat(schedule=str(tmp_path / "schedule"))
+    assert beat.scheduler_cls == celery_app.conf.beat_scheduler
+    instance = scheduler.BoundedScheduler(
+        app=celery_app, schedule_filename=str(tmp_path / "schedule"), lazy=True
+    )
+    entry = ScheduleEntry(
+        name="notification-reconcile",
+        task=scheduler.TICK_TASK,
+        schedule=2,
+        app=celery_app,
+    )
+    instance.apply_entry(entry)
+    enqueue.assert_called_once()
+
+
+def test_tick_does_not_multiply_through_retries():
+    assert not hasattr(tasks.notification_tick, "autoretry_for")
+
+
+def test_exited_worker_is_restarted_with_backoff(monkeypatch):
+    clock = [100.0]
+    monkeypatch.setattr(runtime.time, "monotonic", lambda: clock[0])
+    spawn = MagicMock(side_effect=lambda *a, **k: MagicMock(poll=lambda: 1))
+    monkeypatch.setattr(runtime.subprocess, "Popen", spawn)
+    worker = runtime.ManagedWorker(["worker"], Path(), {})
+    worker.start()
+
+    worker.check()
+    assert worker.process is None
+    worker.check()
+    assert spawn.call_count == 1
+    clock[0] += 2
+    worker.check()
+    assert spawn.call_count == 2
+
+    for _ in range(20):
+        worker.check()
+        clock[0] += 60
+        worker.check()
+    assert worker.delay <= runtime.WORKER_RESTART_MAX_SECONDS
+
+
+@pytest.mark.asyncio
+async def test_clients_refresh_after_realtime_reconnect(monkeypatch):
+    hub = realtime.NotificationHub()
+    attempts = []
+
+    class PubSub:
+        async def __aenter__(self):
+            attempts.append(True)
+            if len(attempts) == 1:
+                raise ConnectionError("synthetic outage")
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        subscribe = unsubscribe = AsyncMock()
+
+        async def get_message(self, **kwargs):
+            await sleep(0)
+
+    sleep = asyncio.sleep
+    monkeypatch.setattr(realtime.asyncio, "sleep", lambda seconds: sleep(0))
+    client = MagicMock(pubsub=PubSub, aclose=AsyncMock())
+    monkeypatch.setattr(realtime.Redis, "from_url", lambda *a, **k: client)
+    queue = await hub.attach(uuid.uuid4())
+    try:
+        assert await asyncio.wait_for(queue.get(), 1) == "changed"
+        await sleep(0.01)
+        assert queue.empty()
+    finally:
+        await hub.close()

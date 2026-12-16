@@ -123,7 +123,6 @@ async function main() {
       const profile = {
         user_id: id(2),
         first_name: "Karma",
-        middle_name: null,
         last_name: "Wangmo",
         date_of_birth: "2008-02-01",
         gender: "FEMALE",

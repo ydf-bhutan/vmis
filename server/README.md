@@ -173,7 +173,7 @@ activate pending users when their password is set, while recovery tokens preserv
 the current account status. Deactivation preserves user data and revokes active
 refresh sessions.
 
-Registration requires `email`, `username`, `password`, and `first_name`; `middle_name`, `last_name`, `date_of_birth`, `gender`, and `phone` are optional. Passwords must have at least 12 characters. Usernames allow letters, digits, `_`, `.`, and `-`. Email and username are normalized to lowercase. Duplicate email or username returns HTTP 409. Registration does not log the user in; call login next.
+Registration requires `email`, `username`, `password`, and `first_name`; `last_name`, `date_of_birth`, `gender`, and `phone` are optional. Passwords must have at least 12 characters. Usernames allow letters, digits, `_`, `.`, and `-`. Email and username are normalized to lowercase. Duplicate email or username returns HTTP 409. Registration does not log the user in; call login next.
 
 Resource category names are unique without regard to letter
 case. New records are active by default and are retained when deactivated.
@@ -208,7 +208,6 @@ Standard successful endpoints use a generic envelope:
     "username": "volunteer1",
     "status": "ACTIVE",
     "first_name": "Demo",
-    "middle_name": null,
     "last_name": "Volunteer"
   }
 }

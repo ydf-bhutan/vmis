@@ -598,11 +598,20 @@ describe("testimonial submission and moderation with real components and transpo
     await waitFor(() =>
       expect(requests.at(-1)?.get("user_type")).toBe("VOLUNTEER")
     )
-    await user.click(screen.getByRole("combobox", { name: "Sort by date" }))
+    await user.click(screen.getByRole("button", { name: "Go to next page" }))
+    await waitFor(() => expect(requests.at(-1)?.get("page")).toBe("2"))
+    const dateHeader = screen.getByRole("columnheader", { name: /Submitted/ })
+    expect(dateHeader).toHaveAttribute("aria-sort", "descending")
     await user.click(
-      await screen.findByRole("option", { name: "Oldest first" })
+      within(dateHeader).getByRole("button", {
+        name: "Sort by Submitted ascending",
+      })
     )
     await waitFor(() => expect(requests.at(-1)?.get("sort_order")).toBe("asc"))
+    expect(requests.at(-1)?.get("page")).toBe("1")
+    expect(
+      await screen.findByRole("columnheader", { name: /Submitted/ })
+    ).toHaveAttribute("aria-sort", "ascending")
     await user.click(screen.getByRole("button", { name: "Clear filters" }))
     await waitFor(() =>
       expect(Object.fromEntries(requests.at(-1)!)).toEqual({

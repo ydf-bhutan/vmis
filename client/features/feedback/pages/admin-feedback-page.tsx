@@ -280,20 +280,24 @@ function SummaryTab({
         ))}
       </div>
       <ListToolbar
+        onRefresh={() => void query.refetch()}
+        refreshing={query.isFetching}
         actions={
           permissions.can("feedback.export") && (
             <ExportMenu view="summary" filters={filters} />
           )
         }
+        primaryControl={
+          <SearchField
+            id="summary-search"
+            label="Search questions"
+            value={filters.search}
+            onChange={(search) =>
+              setFilters((current) => ({ ...current, search }))
+            }
+          />
+        }
       >
-        <SearchField
-          id="summary-search"
-          label="Search questions"
-          value={filters.search}
-          onChange={(search) =>
-            setFilters((current) => ({ ...current, search }))
-          }
-        />
         <Choice
           toolbar
           label="Role"
@@ -544,20 +548,27 @@ function QuestionTab({
   return (
     <div className="space-y-6">
       <ListToolbar
+        onRefresh={() => {
+          void analytics.refetch()
+          if (selectedQuestion?.kind === "text") void responses.refetch()
+        }}
+        refreshing={analytics.isFetching || responses.isFetching}
         actions={
           permissions.can("feedback.export") && (
             <ExportMenu view="question" filters={filters} />
           )
         }
+        primaryControl={
+          selectedQuestion?.kind === "text" && (
+            <SearchField
+              id="response-search"
+              label="Search responses"
+              value={filters.search}
+              onChange={(search) => change({ search })}
+            />
+          )
+        }
       >
-        {selectedQuestion?.kind === "text" && (
-          <SearchField
-            id="response-search"
-            label="Search responses"
-            value={filters.search}
-            onChange={(search) => change({ search })}
-          />
-        )}
         <Choice
           toolbar
           label="Role"
@@ -798,18 +809,22 @@ function IndividualTab({
   return (
     <div className="space-y-6">
       <ListToolbar
+        onRefresh={() => void list.refetch()}
+        refreshing={list.isFetching}
         actions={
           permissions.can("feedback.export") && (
             <ExportMenu view="individual" filters={filters} />
           )
         }
+        primaryControl={
+          <SearchField
+            id="individual-search"
+            label="Search respondents"
+            value={filters.search}
+            onChange={(value) => update("search", value)}
+          />
+        }
       >
-        <SearchField
-          id="individual-search"
-          label="Search respondents"
-          value={filters.search}
-          onChange={(value) => update("search", value)}
-        />
         <Choice
           toolbar
           label="Role"

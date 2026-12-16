@@ -1,4 +1,11 @@
 "use client"
+import {
+  BulkSelectionCell,
+  BulkSelectionHead,
+  CatalogBulkActions,
+  CatalogBulkProvider,
+  type BulkAction,
+} from "@/features/catalog-management/components/catalog-bulk-actions"
 
 import { SearchField } from "@/components/search-field"
 import { StatusBadge } from "@/components/ui/status-badge"
@@ -7,6 +14,7 @@ import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import {
+  Archive,
   EyeOff,
   Send,
   CalendarDays,
@@ -73,6 +81,7 @@ import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import { countWords, richTextToPlainText } from "@/lib/description"
 import {
+  archiveEvent,
   submitEvent,
   unpublishEvent,
   cancelEvent,
@@ -94,7 +103,14 @@ import {
 import { formatEventDate } from "@/features/events/lib/event-time"
 
 type DialogAction = {
-  kind: "APPROVE" | "REJECT" | "CANCEL" | "PUBLISH" | "UNPUBLISH" | "DELETE"
+  kind:
+    | "APPROVE"
+    | "REJECT"
+    | "CANCEL"
+    | "PUBLISH"
+    | "UNPUBLISH"
+    | "ARCHIVE"
+    | "DELETE"
   event: EventRecord
 } | null
 
@@ -212,6 +228,7 @@ function EventsContent() {
       if (kind === "CANCEL") return cancelEvent(event.id, comment.trim())
       if (kind === "PUBLISH") return submitEvent(event.id)
       if (kind === "UNPUBLISH") return unpublishEvent(event.id)
+      if (kind === "ARCHIVE") return archiveEvent(event.id)
       await deleteEvent(event.id)
       return event
     },
@@ -228,6 +245,7 @@ function EventsContent() {
             ? "Event submitted for approval."
             : "Event published.",
         UNPUBLISH: "Event moved to drafts.",
+        ARCHIVE: "Event archived.",
         DELETE: "Event deleted.",
       }
       toast.success(messages[variables.kind])
@@ -244,6 +262,12 @@ function EventsContent() {
   })
   const records = eventsQuery.data?.data ?? []
   const totalPages = Math.max(1, eventsQuery.data?.meta.total_pages ?? 1)
+  if (
+    eventsQuery.isSuccess &&
+    !eventsQuery.isPlaceholderData &&
+    page > totalPages
+  )
+    setPage(totalPages)
   const activeFilterCount = [
     appliedFilters.status !== "ALL",
     appliedFilters.approvalStatus !== "ALL",
@@ -333,7 +357,75 @@ function EventsContent() {
   const sdgs = eventOptions.data?.sdgs ?? []
   const gnhPillars = eventOptions.data?.gnhPillars ?? []
 
-  return (
+  const canManageEvent = (event: EventRecord) =>
+    currentUser.data?.id === event.created_by_user_id ||
+    (event.status !== "REJECTED" && access.can("events.manage_all"))
+  const canArchiveEvent = (event: EventRecord) =>
+    canManageEvent(event) &&
+    (event.status === "CANCELLED" ||
+      (event.status === "COMPLETED" && event.attendance_review_count === 0))
+  const canUnpublishEvent = (event: EventRecord) =>
+    canManageEvent(event) &&
+    event.status === "OPEN" &&
+    Boolean(
+      event.published_at &&
+      event.start_at &&
+      clientNow !== undefined &&
+      Date.parse(event.start_at) > clientNow
+    ) &&
+    event.has_protected_history === false &&
+    !event.change_request_pending
+  const canDeleteEvent = (event: EventRecord) =>
+    canManageEvent(event) &&
+    event.has_protected_history === false &&
+    event.status !== "PENDING_APPROVAL" &&
+    event.status !== "ARCHIVED" &&
+    (!event.change_request_pending || event.status === "CANCELLED")
+  const byId = new Map(records.map((event) => [event.id, event]))
+  const eligible = (check: (event: EventRecord) => boolean) => (id: string) => {
+    const event = byId.get(id)
+    return Boolean(event && check(event))
+  }
+  const operations: BulkAction[] = []
+  if (access.can("events.archive"))
+    operations.push({
+      id: "archive",
+      label: "Archive",
+      completed: "archived",
+      description:
+        "Completed or cancelled events move to Archived and keep their event records.",
+      eligible: eligible(canArchiveEvent),
+      run: archiveEvent,
+      icon: Archive,
+    })
+  if (access.can("events.publish"))
+    operations.push({
+      id: "unpublish",
+      label: "Unpublish",
+      completed: "moved to drafts",
+      description:
+        "These upcoming events move to Draft and leave volunteer opportunities.",
+      eligible: eligible(canUnpublishEvent),
+      run: unpublishEvent,
+      icon: EyeOff,
+    })
+  if (access.can("events.delete"))
+    operations.push({
+      id: "delete-draft",
+      label: "Delete",
+      completed: "deleted",
+      destructive: true,
+      description:
+        "This permanently removes the selected drafts or rejected events.",
+      eligible: eligible(
+        (event) =>
+          (event.status === "DRAFT" || event.status === "REJECTED") &&
+          canDeleteEvent(event)
+      ),
+      run: (id) => deleteEvent(id, true),
+      icon: Trash2,
+    })
+  const content = (
     <main className="mx-auto w-full max-w-[1500px] min-w-0 p-5 sm:p-7 lg:p-8">
       <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
@@ -414,6 +506,7 @@ function EventsContent() {
       </section>
 
       <FilterBar
+        secondaryActions={operations.length > 0 && <CatalogBulkActions />}
         activeCount={activeFilterCount + (search.trim() ? 1 : 0)}
         onClear={clearAllFilters}
         onRefresh={() => {
@@ -609,16 +702,17 @@ function EventsContent() {
             )}
           </>
         }
-      >
-        <SearchField
-          label="Search events"
-          value={search}
-          onChange={(next) => {
-            setSearch(next)
-            setPage(1)
-          }}
-        />
-      </FilterBar>
+        primaryControl={
+          <SearchField
+            label="Search events"
+            value={search}
+            onChange={(next) => {
+              setSearch(next)
+              setPage(1)
+            }}
+          />
+        }
+      />
       {eventsQuery.isError ? (
         <div role="alert" className="rounded-xl border bg-card p-5">
           <p>{eventsQuery.error.message || "Could not load events."}</p>
@@ -659,9 +753,10 @@ function EventsContent() {
         />
       ) : (
         <TableFrame>
-          <Table className="min-w-[1050px]">
+          <Table responsive className="min-w-[1050px]">
             <TableHeader>
               <TableRow className="bg-muted/50">
+                <BulkSelectionHead />
                 <TableHead>Event</TableHead>
                 <TableHead>Event type</TableHead>
                 <TableHead>Date & time</TableHead>
@@ -675,12 +770,7 @@ function EventsContent() {
             </TableHeader>
             <TableBody>
               {records.map((event) => {
-                const ownsEvent =
-                  currentUser.data?.id === event.created_by_user_id
-                const canManage =
-                  ownsEvent ||
-                  (event.status !== "REJECTED" &&
-                    access.can("events.manage_all"))
+                const canManage = canManageEvent(event)
                 const draft =
                   event.status === "DRAFT" || event.status === "REJECTED"
                 const published =
@@ -690,7 +780,6 @@ function EventsContent() {
                   event.start_at !== null &&
                   clientNow !== undefined &&
                   Date.parse(event.start_at) > clientNow
-                const noProtectedHistory = event.has_protected_history === false
                 const canEdit =
                   (canManage || (event.can_co_manage && published)) &&
                   access.can("events.update") &&
@@ -701,19 +790,11 @@ function EventsContent() {
                   access.can("events.publish") &&
                   submissionPolicy.isSuccess
                 const canUnpublish =
-                  canManage &&
-                  upcoming &&
-                  noProtectedHistory &&
-                  !event.change_request_pending &&
-                  access.can("events.publish")
+                  access.can("events.publish") && canUnpublishEvent(event)
+                const canArchive =
+                  access.can("events.archive") && canArchiveEvent(event)
                 const canDelete =
-                  canManage &&
-                  noProtectedHistory &&
-                  event.status !== "PENDING_APPROVAL" &&
-                  event.status !== "ARCHIVED" &&
-                  (!event.change_request_pending ||
-                    event.status === "CANCELLED") &&
-                  access.can("events.delete")
+                  access.can("events.delete") && canDeleteEvent(event)
                 const canReview =
                   event.status === "PENDING_APPROVAL" &&
                   access.can("events.approve")
@@ -723,7 +804,11 @@ function EventsContent() {
                   access.can("events.cancel")
                 return (
                   <TableRow key={event.id}>
-                    <TableCell className="w-[250px] max-w-[250px] overflow-hidden">
+                    <BulkSelectionCell id={event.id} name={event.title} />
+                    <TableCell
+                      mobile="title"
+                      className="w-[250px] max-w-[250px] overflow-hidden"
+                    >
                       <Link
                         href={
                           draft && canEdit
@@ -736,11 +821,20 @@ function EventsContent() {
                         {event.title}
                       </Link>
                     </TableCell>
-                    <TableCell>{event.event_type_name}</TableCell>
-                    <TableCell className="whitespace-nowrap">
+                    <TableCell mobileLabel="Event type">
+                      {event.event_type_name}
+                    </TableCell>
+                    <TableCell
+                      mobileLabel="Date & time"
+                      className="whitespace-nowrap"
+                    >
                       {formatEventDate(event.start_at, event.timezone_name)}
                     </TableCell>
-                    <TableCell className="max-w-[180px]">
+                    <TableCell
+                      mobile="wide"
+                      mobileLabel="Location"
+                      className="max-w-[180px]"
+                    >
                       {event.venue_name ? (
                         <span
                           className="block truncate"
@@ -754,7 +848,7 @@ function EventsContent() {
                         "—"
                       )}
                     </TableCell>
-                    <TableCell>
+                    <TableCell mobileLabel="Volunteers">
                       {access.can("registrations.read") ? (
                         <Link
                           className="hover:text-primary-text"
@@ -768,17 +862,19 @@ function EventsContent() {
                         </>
                       )}
                     </TableCell>
-                    <TableCell>{event.participated_count}</TableCell>
-                    <TableCell>
+                    <TableCell mobileLabel="Participated">
+                      {event.participated_count}
+                    </TableCell>
+                    <TableCell mobileLabel="Hours">
                       {event.service_hours !== null
                         ? `${Number(event.service_hours).toLocaleString()} hrs`
                         : "Not set"}
                     </TableCell>
-                    <TableCell>
+                    <TableCell mobile="status">
                       <StatusBadge>{eventDisplayStatus(event)}</StatusBadge>
                     </TableCell>
 
-                    <TableCell className="text-right">
+                    <TableCell mobile="action" className="text-right">
                       <DropdownMenu>
                         <DropdownMenuTrigger
                           render={
@@ -818,6 +914,14 @@ function EventsContent() {
                             >
                               <EyeOff className="size-4" aria-hidden="true" />
                               Unpublish event
+                            </DropdownMenuItem>
+                          )}
+                          {canArchive && (
+                            <DropdownMenuItem
+                              onClick={() => openAction("ARCHIVE", event)}
+                            >
+                              <Archive className="size-4" aria-hidden="true" />
+                              Archive event
                             </DropdownMenuItem>
                           )}
                           {canReview && (
@@ -907,7 +1011,9 @@ function EventsContent() {
                       ? "Unpublish this event?"
                       : action?.kind === "PUBLISH"
                         ? `${publishLabel}?`
-                        : "Delete this event?"}
+                        : action?.kind === "ARCHIVE"
+                          ? "Archive this event?"
+                          : "Delete this event?"}
             </AlertDialogTitle>
             <AlertDialogDescription>
               {action?.kind === "APPROVE"
@@ -922,7 +1028,9 @@ function EventsContent() {
                         ? needsApproval
                           ? `"${action.event.title}" will become visible to its audience after approval.`
                           : `"${action.event.title}" will become visible to its selected audience.`
-                        : `"${action?.event.title}" will be permanently deleted.`}
+                        : action?.kind === "ARCHIVE"
+                          ? `"${action.event.title}" will move to Archived and keep its event records.`
+                          : `"${action?.event.title}" will be permanently deleted.`}
             </AlertDialogDescription>
             {(action?.kind === "APPROVE" ||
               action?.kind === "REJECT" ||
@@ -1024,12 +1132,29 @@ function EventsContent() {
                           ? "Cancel event"
                           : action?.kind === "UNPUBLISH"
                             ? "Unpublish event"
-                            : publishLabel}
+                            : action?.kind === "ARCHIVE"
+                              ? "Archive event"
+                              : publishLabel}
               </Button>
             </div>
           </AlertDialogPopup>
         </AlertDialogPortal>
       </AlertDialog>
     </main>
+  )
+  return (
+    <CatalogBulkProvider
+      records={records.map(({ id, title }) => ({ id, name: title }))}
+      scope={JSON.stringify(filters)}
+      operations={operations}
+      disabled={
+        Boolean(action) || mutation.isPending || eventsQuery.isPlaceholderData
+      }
+      onComplete={() =>
+        queryClient.invalidateQueries({ queryKey: eventKeys.all })
+      }
+    >
+      {content}
+    </CatalogBulkProvider>
   )
 }

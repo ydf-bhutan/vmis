@@ -112,17 +112,21 @@ export function EventExperience({
             <TabsTrigger value="coordinated">Coordinated</TabsTrigger>
           </TabsList>
         </Tabs>
-        <ListToolbar>
-          <SearchField
-            label="Search event experience"
-            maxLength={200}
-            value={search}
-            onChange={(next) => {
-              setSearch(next)
-              setPage(1)
-            }}
-          />
-        </ListToolbar>
+        <ListToolbar
+          onRefresh={() => void query.refetch()}
+          refreshing={query.isFetching}
+          primaryControl={
+            <SearchField
+              label="Search event experience"
+              maxLength={200}
+              value={search}
+              onChange={(next) => {
+                setSearch(next)
+                setPage(1)
+              }}
+            />
+          }
+        />
         {query.isPending || search.trim() !== debounced ? (
           <Skeleton className="h-32 w-full" />
         ) : query.isError ? (
@@ -134,7 +138,7 @@ export function EventExperience({
           </div>
         ) : query.data?.data.length ? (
           <TableFrame className="bg-transparent">
-            <Table className="min-w-[600px]">
+            <Table responsive className="min-w-[600px]">
               <TableHeader>
                 <TableRow>
                   <TableHead>Event</TableHead>
@@ -163,7 +167,10 @@ export function EventExperience({
                               : "Registered"
                   return (
                     <TableRow key={item.event_id}>
-                      <TableCell className="max-w-xs font-medium whitespace-normal">
+                      <TableCell
+                        mobile="title"
+                        className="max-w-xs font-medium whitespace-normal"
+                      >
                         {access.can("events.read") ? (
                           <Link
                             className="hover:text-primary-text"
@@ -183,7 +190,7 @@ export function EventExperience({
                             : ""}
                         </span>
                       </TableCell>
-                      <TableCell>
+                      <TableCell mobileLabel="Date">
                         {item.start_at
                           ? new Intl.DateTimeFormat(undefined, {
                               dateStyle: "medium",
@@ -191,7 +198,13 @@ export function EventExperience({
                             }).format(new Date(item.start_at))
                           : "—"}
                       </TableCell>
-                      <TableCell>
+                      <TableCell
+                        mobileLabel={
+                          tab === "participated"
+                            ? "Participation"
+                            : "Contribution"
+                        }
+                      >
                         <StatusBadge>{status}</StatusBadge>
                         {tab === "participated" &&
                           item.hours_status &&
@@ -201,7 +214,10 @@ export function EventExperience({
                             </span>
                           )}
                       </TableCell>
-                      <TableCell className="text-right tabular-nums">
+                      <TableCell
+                        mobileLabel="Verified hours"
+                        className="text-right tabular-nums"
+                      >
                         {item.verified_hours === null
                           ? "—"
                           : Number(item.verified_hours).toLocaleString()}

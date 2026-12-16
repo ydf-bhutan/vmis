@@ -25,11 +25,16 @@ async def test_no_blind_write_retry_and_circuit_recovers():
     limiter = RateLimiter(redis, get_settings(), "synthetic-hmac-key")
     with pytest.raises(HTTPException, match="503"):
         await limiter.admit(("password_source", "192.0.2.1"))
+    # One slow command rejects its own request without opening the circuit.
+    redis.evalsha.assert_awaited_once()
+    assert limiter.retry_at == 0
     assert await limiter.admit(("source", "192.0.2.1"))
     assert not await limiter.admit(
         ("recovery_recipient", "sample@example.org"), silent=True
     )
-    redis.evalsha.assert_awaited_once()
+    assert limiter.retry_at > monotonic()
+    assert await limiter.admit(("source", "192.0.2.1"))
+    assert redis.evalsha.await_count == 3
     redis.eval.assert_not_awaited()
     limiter.retry_at = monotonic() - 1
     redis.evalsha.side_effect = NoScriptError("synthetic cache loss")
@@ -37,6 +42,7 @@ async def test_no_blind_write_retry_and_circuit_recovers():
     assert await limiter.admit(("password_source", "192.0.2.1"))
     redis.eval.assert_awaited_once()
     assert limiter.retry_at == 0
+    assert limiter.failures == 0
 
 
 async def test_command_deadline_includes_script_cache_fallback():

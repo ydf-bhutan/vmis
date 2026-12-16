@@ -1,4 +1,11 @@
 "use client"
+import {
+  BulkSelectionCell,
+  BulkSelectionHead,
+  CatalogBulkActions,
+  CatalogBulkProvider,
+  type BulkAction,
+} from "@/features/catalog-management/components/catalog-bulk-actions"
 
 import { SearchField } from "@/components/search-field"
 import { useEffect, useRef, useState } from "react"
@@ -20,6 +27,8 @@ import { toast } from "sonner"
 
 import { ListEmptyState } from "@/components/empty-state"
 import { ListToolbar } from "@/components/list-toolbar"
+import { SortableTableHead } from "@/components/ui/table-sort"
+import { nextSortDirection, type SortDirection } from "@/lib/table-sort"
 import { PageTitle } from "@/components/page-title"
 import { Badge } from "@/components/ui/badge"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -60,7 +69,11 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useDebouncedSearch } from "@/features/catalog-management/hooks/use-catalog"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
-import { setResourceActive } from "../api/resources-api"
+import {
+  deleteResource,
+  resourceAction,
+  setResourceActive,
+} from "../api/resources-api"
 import { ResourceStatusBadge } from "../components/resource-status-badge"
 import { DeleteResourceDialog } from "../components/delete-resource-dialog"
 import { ResourceCategoryFilter } from "../components/resource-category-filter"
@@ -134,6 +147,7 @@ function formatDate(value: string) {
     day: "2-digit",
     month: "long",
     year: "numeric",
+    timeZone: value.length === 10 ? "UTC" : undefined,
   }).format(new Date(value))
 }
 
@@ -231,8 +245,30 @@ export function ResourcesManagementPage() {
     sort_order: "desc",
   })
   const listFilters = { ...filters, search: debounced }
+  function sortResources(
+    sortBy: ResourceFilters["sort_by"],
+    firstDirection: SortDirection
+  ) {
+    setFilters((current) => ({
+      ...current,
+      page: 1,
+      sort_by: sortBy,
+      sort_order:
+        current.sort_by === sortBy
+          ? nextSortDirection(current.sort_order)
+          : firstDirection,
+    }))
+  }
   const tableQuery = useManagedResources(listFilters, view === "table")
   const cardsQuery = useInfiniteManagedResources(listFilters, view === "cards")
+  const lastTablePage = Math.max(1, tableQuery.data?.meta.total_pages ?? 1)
+  if (
+    view === "table" &&
+    tableQuery.isSuccess &&
+    !tableQuery.isPlaceholderData &&
+    filters.page > lastTablePage
+  )
+    setFilters((current) => ({ ...current, page: lastTablePage }))
   const records =
     view === "cards"
       ? (cardsQuery.data?.pages.flatMap((page) => page.data) ?? [])
@@ -529,15 +565,45 @@ export function ResourcesManagementPage() {
     return (
       <TableFrame>
         <Table
+          responsive
           className={
             manager ? "min-w-[1120px] text-sm" : "min-w-[760px] text-sm"
           }
         >
           <TableHeader>
             <TableRow>
-              <TableHead className="min-w-56 pl-4">Resource</TableHead>
+              <BulkSelectionHead />
+              <SortableTableHead
+                className="min-w-56 pl-4"
+                label="Resource"
+                direction={
+                  filters.sort_by === "name" ? filters.sort_order : undefined
+                }
+                onSort={() => sortResources("name", "asc")}
+              />
               <TableHead className="min-w-40">Category</TableHead>
-              <TableHead className="min-w-40">Date added</TableHead>
+              <SortableTableHead
+                className="min-w-40"
+                label="Date added"
+                direction={
+                  filters.sort_by === "created_at"
+                    ? filters.sort_order
+                    : undefined
+                }
+                initialDirection="desc"
+                onSort={() => sortResources("created_at", "desc")}
+              />
+              <SortableTableHead
+                className="min-w-36"
+                label="Resource date"
+                direction={
+                  filters.sort_by === "resource_date"
+                    ? filters.sort_order
+                    : undefined
+                }
+                initialDirection="desc"
+                onSort={() => sortResources("resource_date", "desc")}
+              />
               <TableHead className="min-w-44">Available materials</TableHead>
               {manager && (
                 <>
@@ -553,7 +619,9 @@ export function ResourcesManagementPage() {
           <TableBody>
             {page.data.map((record) => (
               <TableRow key={record.id}>
+                <BulkSelectionCell id={record.id} name={record.name} />
                 <TableCell
+                  mobile="title"
                   className="max-w-80 truncate pl-4 font-medium"
                   title={record.name}
                 >
@@ -565,26 +633,37 @@ export function ResourcesManagementPage() {
                   </Link>
                 </TableCell>
                 <TableCell
+                  mobileLabel="Category"
                   className="max-w-56 truncate"
                   title={record.category.name}
                 >
                   {record.category.name}
                 </TableCell>
-                <TableCell className="whitespace-nowrap">
+                <TableCell
+                  mobileLabel="Date added"
+                  className="whitespace-nowrap"
+                >
                   {formatDate(record.created_at)}
                 </TableCell>
-                <TableCell>
+                <TableCell
+                  mobileLabel="Resource date"
+                  className="whitespace-nowrap"
+                >
+                  {formatDate(record.resource_date)}
+                </TableCell>
+                <TableCell mobile="wide" mobileLabel="Available materials">
                   <ResourceMaterials record={record} />
                 </TableCell>
                 {manager && (
                   <>
                     <TableCell
+                      mobileLabel="Access"
                       className="max-w-56 truncate"
                       title={record.access_label}
                     >
                       {record.access_label}
                     </TableCell>
-                    <TableCell>
+                    <TableCell mobile="status">
                       <div className="flex items-center gap-2">
                         {record.status !== "ARCHIVED" && (
                           <Switch
@@ -606,7 +685,7 @@ export function ResourcesManagementPage() {
                         />
                       </div>
                     </TableCell>
-                    <TableCell className="text-center">
+                    <TableCell mobile="action" className="text-center">
                       {canUpdate || canDelete ? (
                         <ResourceActions
                           record={record}
@@ -629,7 +708,43 @@ export function ResourcesManagementPage() {
     )
   }
 
-  return (
+  const tableBulk = manager && view === "table"
+  const bulkRecords = tableQuery.data?.data ?? []
+  const archived = new Set(
+    bulkRecords.filter((row) => row.status === "ARCHIVED").map((row) => row.id)
+  )
+  const operations: BulkAction[] = []
+  if (tableBulk && access.can("resources.archive"))
+    operations.push(
+      {
+        id: "archive",
+        label: "Archive",
+        completed: "archived",
+        description:
+          "Archived resources leave the library and can be restored later.",
+        eligible: (id) => !archived.has(id),
+        run: (id) => resourceAction(id, "archive"),
+      },
+      {
+        id: "restore",
+        label: "Restore",
+        completed: "restored",
+        description:
+          "Each archived resource returns to its previous status and keeps its access settings.",
+        eligible: (id) => archived.has(id),
+        run: (id) => resourceAction(id, "restore"),
+      }
+    )
+  if (tableBulk && canDelete)
+    operations.push({
+      id: "delete",
+      label: "Delete",
+      completed: "deleted",
+      destructive: true,
+      description: "These resources will be removed from the library.",
+      run: deleteResource,
+    })
+  const content = (
     <main className="w-full min-w-0 p-5 sm:p-7 lg:p-8">
       <PageTitle icon={LibraryBig}>Resources Library</PageTitle>
       <p className="mt-1 text-sm text-muted-foreground">
@@ -646,9 +761,12 @@ export function ResourcesManagementPage() {
         className="mt-7 w-full min-w-0 gap-0"
       >
         <ListToolbar
+          onRefresh={() => void activeQuery.refetch()}
+          refreshing={activeQuery.isFetching}
           className="mb-4"
-          actions={
+          secondaryActions={
             <>
+              {tableBulk && <CatalogBulkActions />}
               <TabsList aria-label="Resource view">
                 <TabsTrigger value="cards" aria-label="Card view">
                   <LayoutGrid />
@@ -659,25 +777,30 @@ export function ResourcesManagementPage() {
                   <span className="hidden sm:inline">Table</span>
                 </TabsTrigger>
               </TabsList>
-              {!showEmptyCreate && canCreate && (
-                <Button
-                  nativeButton={false}
-                  render={<Link href="/dashboard/resources/new" />}
-                >
-                  <Plus className="size-4" /> New Resource
-                </Button>
-              )}
             </>
           }
+          actions={
+            !showEmptyCreate &&
+            canCreate && (
+              <Button
+                nativeButton={false}
+                render={<Link href="/dashboard/resources/new" />}
+              >
+                <Plus className="size-4" /> New Resource
+              </Button>
+            )
+          }
+          primaryControl={
+            <SearchField
+              label="Search resources"
+              value={search}
+              onChange={(next) => {
+                setSearch(next)
+                setFilter("page", 1)
+              }}
+            />
+          }
         >
-          <SearchField
-            label="Search resources"
-            value={search}
-            onChange={(next) => {
-              setSearch(next)
-              setFilter("page", 1)
-            }}
-          />
           <Popover>
             <PopoverTrigger
               render={<Button variant="outline" className="bg-card" />}
@@ -788,47 +911,49 @@ export function ResourcesManagementPage() {
               )}
             </PopoverContent>
           </Popover>
-          <Select
-            value={`${filters.sort_by}:${filters.sort_order}`}
-            onValueChange={(value) => {
-              const [sortBy, sortOrder] = (value ?? "created_at:desc").split(
-                ":"
-              )
-              setFilters((current) => ({
-                ...current,
-                sort_by: sortBy as ResourceFilters["sort_by"],
-                sort_order: sortOrder as ResourceFilters["sort_order"],
-                page: 1,
-              }))
-            }}
-          >
-            <SelectTrigger
-              aria-label="Sort resources"
-              className="w-full bg-card sm:w-40"
+          {view === "cards" && (
+            <Select
+              value={`${filters.sort_by}:${filters.sort_order}`}
+              onValueChange={(value) => {
+                const [sortBy, sortOrder] = (value ?? "created_at:desc").split(
+                  ":"
+                )
+                setFilters((current) => ({
+                  ...current,
+                  sort_by: sortBy as ResourceFilters["sort_by"],
+                  sort_order: sortOrder as ResourceFilters["sort_order"],
+                  page: 1,
+                }))
+              }}
             >
-              <SelectValue>
-                {filters.sort_by === "name"
-                  ? `Name ${filters.sort_order === "asc" ? "A–Z" : "Z–A"}`
-                  : filters.sort_by === "resource_date"
-                    ? `Resource date ${filters.sort_order === "asc" ? "oldest" : "newest"}`
-                    : filters.sort_order === "asc"
-                      ? "Oldest added"
-                      : "Newest added"}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="created_at:desc">Newest added</SelectItem>
-              <SelectItem value="created_at:asc">Oldest added</SelectItem>
-              <SelectItem value="name:asc">Name A–Z</SelectItem>
-              <SelectItem value="name:desc">Name Z–A</SelectItem>
-              <SelectItem value="resource_date:desc">
-                Resource date, newest
-              </SelectItem>
-              <SelectItem value="resource_date:asc">
-                Resource date, oldest
-              </SelectItem>
-            </SelectContent>
-          </Select>
+              <SelectTrigger
+                aria-label="Sort resources"
+                className="w-full bg-card sm:w-40"
+              >
+                <SelectValue>
+                  {filters.sort_by === "name"
+                    ? `Name ${filters.sort_order === "asc" ? "A–Z" : "Z–A"}`
+                    : filters.sort_by === "resource_date"
+                      ? `Resource date ${filters.sort_order === "asc" ? "oldest" : "newest"}`
+                      : filters.sort_order === "asc"
+                        ? "Oldest added"
+                        : "Newest added"}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="created_at:desc">Newest added</SelectItem>
+                <SelectItem value="created_at:asc">Oldest added</SelectItem>
+                <SelectItem value="name:asc">Name A–Z</SelectItem>
+                <SelectItem value="name:desc">Name Z–A</SelectItem>
+                <SelectItem value="resource_date:desc">
+                  Resource date, newest
+                </SelectItem>
+                <SelectItem value="resource_date:asc">
+                  Resource date, oldest
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          )}
         </ListToolbar>
 
         <TabsContent value="table">{listState ?? renderTable()}</TabsContent>
@@ -840,5 +965,26 @@ export function ResourcesManagementPage() {
         onDeleted={() => setFilters((current) => ({ ...current, page: 1 }))}
       />
     </main>
+  )
+  return (
+    <CatalogBulkProvider
+      records={bulkRecords}
+      scope={JSON.stringify([view, filters, search])}
+      operations={operations}
+      disabled={
+        tableQuery.isFetching ||
+        search.trim() !== debounced ||
+        statusMutation.isPending ||
+        Boolean(deleting)
+      }
+      onComplete={() =>
+        Promise.all([
+          queryClient.invalidateQueries({ queryKey: resourceKeys.all }),
+          queryClient.invalidateQueries({ queryKey: publicResourceKeys.all }),
+        ])
+      }
+    >
+      {content}
+    </CatalogBulkProvider>
   )
 }

@@ -43,9 +43,7 @@ async def list_logs(
                 [
                     account.email,
                     profile.full_name,
-                    func.concat_ws(
-                        " ", profile.first_name, profile.middle_name, profile.last_name
-                    ),
+                    func.concat_ws(" ", profile.first_name, profile.last_name),
                 ]
             )
         statement = statement.where(
@@ -78,7 +76,6 @@ async def identities(db: AsyncSession, identifiers: set[uuid.UUID]):
             User.email,
             UserProfile.full_name,
             UserProfile.first_name,
-            UserProfile.middle_name,
             UserProfile.last_name,
         )
         .outerjoin(UserProfile, UserProfile.user_id == User.id)
@@ -89,11 +86,7 @@ async def identities(db: AsyncSession, identifiers: set[uuid.UUID]):
             "id": row.id,
             "email": row.email,
             "name": row.full_name
-            or " ".join(
-                part
-                for part in [row.first_name, row.middle_name, row.last_name]
-                if part
-            )
+            or " ".join(part for part in [row.first_name, row.last_name] if part)
             or row.email,
         }
         for row in rows

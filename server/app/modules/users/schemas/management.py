@@ -20,7 +20,6 @@ class ManagedUserRead(BaseModel):
     username: str
     status: UserStatus
     first_name: str | None
-    middle_name: str | None
     last_name: str | None
     full_name: str | None
     avatar_file_id: uuid.UUID | None = None
@@ -44,7 +43,6 @@ class ManagedAccountIdentity(BaseModel):
         None, min_length=3, max_length=100, pattern=r"^[A-Za-z0-9_.-]+$"
     )
     first_name: str = Field(min_length=1, max_length=100)
-    middle_name: str | None = Field(None, max_length=100)
     last_name: str | None = Field(None, max_length=100)
 
     @field_validator("email", "username")
@@ -59,7 +57,7 @@ class ManagedAccountIdentity(BaseModel):
             raise ValueError("First name is required")
         return value.strip()
 
-    @field_validator("middle_name", "last_name", mode="before")
+    @field_validator("last_name", mode="before")
     @classmethod
     def optional_name(cls, value):
         return value.strip() or None if isinstance(value, str) else value

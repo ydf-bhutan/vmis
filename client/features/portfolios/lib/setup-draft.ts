@@ -68,7 +68,6 @@ export function setupConsentErrors(
 }
 export type SetupPersonal = {
   firstName: string
-  middleName: string
   lastName: string
   cid: string
   nationalityCountryId: string
@@ -145,7 +144,6 @@ export function initialSetup(data: Portfolio): SetupData {
   return {
     personal: {
       firstName: data.account.first_name ?? p?.firstName ?? "",
-      middleName: data.account.middle_name ?? p?.middleName ?? "",
       lastName: data.account.last_name ?? p?.lastName ?? "",
       cid: data.profile?.cid ?? "",
       nationalityCountryId: data.profile?.nationality_country_id ?? "",

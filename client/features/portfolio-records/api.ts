@@ -215,3 +215,10 @@ export function saveCategory(data: CategoryInput, id?: string) {
     { method: id ? "PUT" : "POST", body: JSON.stringify(data) }
   )
 }
+
+export function setAchievementCategoryActive(id: string, isActive: boolean) {
+  return request<ApiResponse<AchievementCategory>>(
+    `/api/v1/achievement-categories/${encodeURIComponent(id)}/status`,
+    { method: "PATCH", body: JSON.stringify({ is_active: isActive }) }
+  )
+}

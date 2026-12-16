@@ -35,7 +35,6 @@ async def scoped_cluster_coordinators(
                 func.concat_ws(
                     " ",
                     UserProfile.first_name,
-                    UserProfile.middle_name,
                     UserProfile.last_name,
                 )
             ),

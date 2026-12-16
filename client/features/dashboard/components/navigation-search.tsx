@@ -120,7 +120,7 @@ export function NavigationSearch({ compact = false }: { compact?: boolean }) {
         variant="ghost"
         size="icon-sm"
         aria-label="Go to page"
-        title="Go to page (Ctrl/Cmd + K)"
+        title="Go to page"
         onClick={() => openSearch?.()}
       >
         <Search />
@@ -128,14 +128,14 @@ export function NavigationSearch({ compact = false }: { compact?: boolean }) {
     )
   return (
     <SidebarMenuButton
-      tooltip="Go to page (Ctrl/Cmd + K)"
+      tooltip="Go to page"
       aria-label="Go to page"
       onClick={() => openSearch?.()}
       className="border border-border bg-background text-muted-foreground"
     >
       <Search />
       <span>Go to…</span>
-      <span className="ml-auto text-[10px] group-data-[collapsible=icon]:hidden">
+      <span className="ml-auto hidden text-[10px] md:inline group-data-[collapsible=icon]:hidden [@media(pointer:coarse)]:hidden">
         Ctrl / ⌘ K
       </span>
     </SidebarMenuButton>

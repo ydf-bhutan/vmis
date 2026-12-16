@@ -218,20 +218,17 @@ export function ParentRulesTab({
         <LocationToolbar
           title={`Parent rules in ${country.name}`}
           description="Define which location types can be connected as parent and child."
-          action={
-            <>
-              <CatalogBulkActions />
-              {!!rules.data?.length && addButton}
-            </>
-          }
+          secondaryActions={<CatalogBulkActions />}
+          action={!!rules.data?.length && addButton}
           onRefresh={() => {
             void types.refetch()
             void rules.refetch()
           }}
           refreshing={types.isFetching || rules.isFetching}
-        >
-          <div className="w-full sm:max-w-sm">{countryControl}</div>
-        </LocationToolbar>
+          primaryControl={
+            <div className="w-full sm:max-w-sm">{countryControl}</div>
+          }
+        />
         <QueryState
           emptyTitle={"No parent rules yet"}
           emptyIcon={Network}
@@ -253,7 +250,7 @@ export function ParentRulesTab({
           empty={!rules.data?.length}
         >
           {access.can("locations.parent_rules.manage") && (
-            <div className="px-4">
+            <div className="px-4 empty:hidden">
               <BulkSelectAll>Select parent rules</BulkSelectAll>
             </div>
           )}

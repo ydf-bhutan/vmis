@@ -1,4 +1,12 @@
 "use client"
+import {
+  BulkSelectAll,
+  BulkSelectRow,
+  CatalogBulkActions,
+  CatalogBulkProvider,
+  type BulkAction,
+} from "@/features/catalog-management/components/catalog-bulk-actions"
+import { useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -20,7 +28,11 @@ import {
   ActionMenu,
   ReviewConfirmation,
 } from "@/features/management/components/workflow-ui"
-import { deleteShortlist, listShortlists } from "../api/shortlists-api"
+import {
+  deleteShortlist,
+  listShortlists,
+  setShortlistStatus,
+} from "../api/shortlists-api"
 import type { Shortlist } from "../types"
 import { formatDate } from "@/features/management/lib/workflow"
 import { shortlistWorkspace, type ShortlistKind } from "../lib/routes"
@@ -32,6 +44,7 @@ export function VolunteerShortlists({
 }) {
   const { detailBase: shortlistDetailBase, people } = shortlistWorkspace(kind)
   const router = useRouter()
+  const cache = useQueryClient()
   const [search, setSearch] = useState(""),
     [status, setStatus] = useState("ACTIVE"),
     [page, setPage] = useState(1)
@@ -65,9 +78,39 @@ export function VolunteerShortlists({
     setStatus("ACTIVE")
     setPage(1)
   }
-  return (
+  const shortlistRows = query.data?.data ?? []
+  const byId = new Map(shortlistRows.map((row) => [row.id, row]))
+  async function changeSelectedStatus(
+    id: string,
+    action: "archive" | "restore"
+  ) {
+    const row = byId.get(id)
+    if (!row) throw new Error("This shortlist is no longer on the page.")
+    await setShortlistStatus(id, row.version, action, kind)
+  }
+  const operations: BulkAction[] = [
+    {
+      id: "archive",
+      label: "Archive",
+      completed: "archived",
+      description:
+        "Archived shortlists become read-only and can be restored later.",
+      eligible: (id) => byId.get(id)?.status === "ACTIVE",
+      run: (id) => changeSelectedStatus(id, "archive"),
+    },
+    {
+      id: "restore",
+      label: "Restore",
+      completed: "restored",
+      description: "Restored shortlists become active and editable again.",
+      eligible: (id) => byId.get(id)?.status === "ARCHIVED",
+      run: (id) => changeSelectedStatus(id, "restore"),
+    },
+  ]
+  const content = (
     <>
       <FilterBar
+        secondaryActions={<CatalogBulkActions />}
         activeCount={
           [search.trim(), status !== "ACTIVE"].filter(Boolean).length
         }
@@ -83,15 +126,17 @@ export function VolunteerShortlists({
             Create shortlist
           </Button>
         }
+        primaryControl={
+          <SearchField
+            label="Search shortlists"
+            value={search}
+            onChange={(v) => {
+              setSearch(v)
+              setPage(1)
+            }}
+          />
+        }
       >
-        <SearchField
-          label="Search shortlists"
-          value={search}
-          onChange={(v) => {
-            setSearch(v)
-            setPage(1)
-          }}
-        />
         <Choice
           label="Status"
           value={status}
@@ -125,6 +170,7 @@ export function VolunteerShortlists({
         }
       >
         <RecordsTable
+          selection={<BulkSelectAll />}
           headers={[
             "Shortlist",
             "Purpose",
@@ -145,13 +191,15 @@ export function VolunteerShortlists({
           {query.data?.data.map((row) => (
             <TableRow key={row.id}>
               <TableCell>
-                <Button
-                  variant="link"
-                  nativeButton={false}
-                  render={<Link href={`${shortlistDetailBase}/${row.id}`} />}
-                >
-                  {row.name}
-                </Button>
+                <BulkSelectRow id={row.id} name={row.name}>
+                  <Button
+                    variant="link"
+                    nativeButton={false}
+                    render={<Link href={`${shortlistDetailBase}/${row.id}`} />}
+                  >
+                    {row.name}
+                  </Button>
+                </BulkSelectRow>
               </TableCell>
               <TableCell>
                 <p className="line-clamp-2 max-w-sm whitespace-pre-line text-muted-foreground">
@@ -210,5 +258,20 @@ export function VolunteerShortlists({
         />
       )}
     </>
+  )
+  return (
+    <CatalogBulkProvider
+      records={shortlistRows}
+      scope={JSON.stringify([kind, search, status, page])}
+      operations={operations}
+      disabled={deletion.isPending || Boolean(deleting)}
+      onComplete={() =>
+        cache.invalidateQueries({
+          queryKey: ["management", "volunteer-shortlists"],
+        })
+      }
+    >
+      {content}
+    </CatalogBulkProvider>
   )
 }

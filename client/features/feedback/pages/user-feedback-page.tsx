@@ -1,4 +1,11 @@
 "use client"
+import {
+  BulkSelectionCell,
+  BulkSelectionHead,
+  CatalogBulkActions,
+  CatalogBulkProvider,
+} from "@/features/catalog-management/components/catalog-bulk-actions"
+import { ListToolbar } from "@/components/list-toolbar"
 
 import Link from "next/link"
 import { useEffect, useMemo, useState } from "react"
@@ -520,6 +527,9 @@ function FeedbackHistory() {
   const permissions = usePermissions()
   const canDelete = permissions.can("feedback.delete_own")
   const list = useMyFeedbackSubmissions(page)
+  const lastPage = Math.max(1, list.data?.meta.total_pages ?? 1)
+  if (list.isSuccess && !list.isPlaceholderData && page > lastPage)
+    setPage(lastPage)
   const remove = useMutation({
     mutationFn: () => deleteMyFeedbackSubmission(deletingId!),
     onSuccess: async () => {
@@ -530,7 +540,7 @@ function FeedbackHistory() {
     },
     onError: (error) => toast.error(error.message),
   })
-  return (
+  const content = (
     <section className="mt-14" aria-labelledby="my-feedback-title">
       <div>
         <h2 id="my-feedback-title" className="text-lg font-semibold">
@@ -540,6 +550,14 @@ function FeedbackHistory() {
           A record of the feedback you have shared with VMIS.
         </p>
       </div>
+      <ListToolbar
+        onRefresh={() => void list.refetch()}
+        refreshing={list.isFetching}
+        className="mt-6 mb-2"
+        secondaryActions={
+          canDelete && !!list.data?.data.length && <CatalogBulkActions />
+        }
+      />
       {list.isPending ? (
         <div className="mt-7 space-y-3">
           <Skeleton className="h-24" />
@@ -550,68 +568,82 @@ function FeedbackHistory() {
           <QueryState error={list.error} retry={() => void list.refetch()} />
         </div>
       ) : list.data.data.length ? (
-        <TableFrame className="mt-6">
-          <Table className="min-w-[34rem]">
-            <TableHeader>
-              <TableRow>
-                <TableHead>Overall rating</TableHead>
-                <TableHead>Shared</TableHead>
-                <TableHead className="w-20 text-right">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {list.data.data.map((item) => (
-                <TableRow key={item.id}>
-                  <TableCell className="whitespace-nowrap">
-                    {item.overall_rating !== null
-                      ? `${item.overall_rating} out of 5`
-                      : "—"}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap">
-                    {formatDate(item.submitted_at)}
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex justify-end gap-1">
-                      <Button
-                        nativeButton={false}
-                        render={
-                          <Link href={`/dashboard/feedback/${item.id}`} />
-                        }
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={`View feedback shared ${formatDate(item.submitted_at)}`}
-                        title="View feedback"
-                      >
-                        <Eye className="size-4" />
-                      </Button>
-                      {canDelete && (
+        <>
+          <TableFrame>
+            <Table responsive className="min-w-[34rem]">
+              <TableHeader>
+                <TableRow>
+                  <BulkSelectionHead />
+                  <TableHead>Overall rating</TableHead>
+                  <TableHead>Shared</TableHead>
+                  <TableHead className="w-20 text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {list.data.data.map((item) => (
+                  <TableRow key={item.id}>
+                    <BulkSelectionCell
+                      id={item.id}
+                      name={`Feedback shared ${formatDate(item.submitted_at)}`}
+                    />
+                    <TableCell
+                      mobile="title"
+                      mobileLabel="Overall rating"
+                      className="whitespace-nowrap"
+                    >
+                      {item.overall_rating !== null
+                        ? `${item.overall_rating} out of 5`
+                        : "—"}
+                    </TableCell>
+                    <TableCell
+                      mobileLabel="Shared"
+                      className="whitespace-nowrap"
+                    >
+                      {formatDate(item.submitted_at)}
+                    </TableCell>
+                    <TableCell mobile="action">
+                      <div className="flex justify-end gap-1">
                         <Button
+                          nativeButton={false}
+                          render={
+                            <Link href={`/dashboard/feedback/${item.id}`} />
+                          }
                           variant="ghost"
                           size="icon-sm"
-                          className="text-destructive"
-                          aria-label={`Delete feedback shared ${formatDate(item.submitted_at)}`}
-                          title="Delete feedback"
-                          onClick={() => {
-                            setDeletingId(item.id)
-                            setDeleting(true)
-                          }}
+                          aria-label={`View feedback shared ${formatDate(item.submitted_at)}`}
+                          title="View feedback"
                         >
-                          <Trash2 className="size-4" />
+                          <Eye className="size-4" />
                         </Button>
-                      )}
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-          <DataTablePagination
-            page={list.data.meta.page}
-            pageSize={list.data.meta.page_size}
-            totalItems={list.data.meta.total_items}
-            onPageChange={setPage}
-          />
-        </TableFrame>
+                        {canDelete && (
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            className="text-destructive"
+                            aria-label={`Delete feedback shared ${formatDate(item.submitted_at)}`}
+                            title="Delete feedback"
+                            onClick={() => {
+                              setDeletingId(item.id)
+                              setDeleting(true)
+                            }}
+                          >
+                            <Trash2 className="size-4" />
+                          </Button>
+                        )}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+            <DataTablePagination
+              page={list.data.meta.page}
+              pageSize={list.data.meta.page_size}
+              totalItems={list.data.meta.total_items}
+              onPageChange={setPage}
+            />
+          </TableFrame>
+        </>
       ) : (
         <div className="mt-6">
           <EmptyState
@@ -650,6 +682,20 @@ function FeedbackHistory() {
         </AlertDialogPortal>
       </AlertDialog>
     </section>
+  )
+  return (
+    <CatalogBulkProvider
+      records={(list.data?.data ?? []).map((item) => ({
+        id: item.id,
+        name: `Feedback shared ${formatDate(item.submitted_at)}`,
+      }))}
+      scope={String(page)}
+      onDelete={canDelete ? deleteMyFeedbackSubmission : undefined}
+      disabled={remove.isPending || deleting}
+      onComplete={() => cache.invalidateQueries({ queryKey: feedbackKeys })}
+    >
+      {content}
+    </CatalogBulkProvider>
   )
 }
 

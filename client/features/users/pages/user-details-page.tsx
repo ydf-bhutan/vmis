@@ -259,7 +259,6 @@ export function UserDetailsPage() {
           <ProfileSection title="Account details" icon={UserRound}>
             <dl className="grid gap-5 sm:grid-cols-2">
               <ProfileField label="First name" value={user.firstName} />
-              <ProfileField label="Middle name" value={user.middleName} />
               <ProfileField label="Last name" value={user.lastName} />
               <ProfileField label="Username" value={user.username} />
             </dl>

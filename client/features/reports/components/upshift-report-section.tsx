@@ -378,7 +378,7 @@ function UpshiftEditor({
     >
       <p className="font-medium">{draft.organization}</p>
       <Tabs defaultValue="monthly">
-        <TabsList className="h-auto flex-wrap">
+        <TabsList>
           <TabsTrigger value="monthly">Monthly check-in</TabsTrigger>
           <TabsTrigger value="progress">Progress to date</TabsTrigger>
           <TabsTrigger value="details">Details and evidence</TabsTrigger>

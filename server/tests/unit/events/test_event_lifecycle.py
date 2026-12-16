@@ -241,6 +241,18 @@ async def test_manager_can_delete_event_without_history(context, monkeypatch, st
 
 
 @pytest.mark.asyncio
+async def test_draft_only_delete_rechecks_current_state_after_locking(context):
+    db, event, event_id, actor_id, lookup, _ = context
+    event.status = "OPEN"
+    with pytest.raises(HTTPException, match="Only draft or rejected events") as error:
+        await service.delete_event(db, event_id, actor_id, drafts_only=True)
+    assert error.value.status_code == 409
+    lookup.assert_awaited_once_with(db, event_id, lock=True)
+    db.delete.assert_not_awaited()
+    db.commit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("action", [service.delete_event, service.unpublish_event])
 async def test_event_history_blocks_destructive_transitions(
     context, monkeypatch, action

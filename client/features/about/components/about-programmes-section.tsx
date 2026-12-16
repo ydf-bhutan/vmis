@@ -1,8 +1,5 @@
 import Image, { type StaticImageData } from "next/image"
-
-import nurtureImage from "@/assets/home-page/programme-nurture-a-tree.webp"
-import upshiftImage from "@/assets/home-page/programme-upshift.webp"
-import walkImage from "@/assets/home-page/programme-walk-the-talk.webp"
+import { siteImages } from "@/lib/site-images"
 
 const programmes: {
   title: string
@@ -16,15 +13,15 @@ const programmes: {
     category: "Climate Change",
     description:
       "Scaling up tree plantation initiatives while empowering young people to lead climate action as Earth Ambassadors, promoting environmental stewardship, sustainability and community resilience.",
-    image: nurtureImage,
-    alt: "Y-VIA members caring for newly planted trees",
+    image: siteImages.programmes.nurtureATree,
+    alt: "Hands planting a young sapling in freshly dug soil",
   },
   {
     title: "Walk the Talk",
     category: "Health & wellbeing",
     description:
       "Creating awareness and advocacy on non-communicable diseases (NCDs) through partnership with relevant organisations, while empowering young people as Health Ambassadors to lead peer education, community outreach and healthy lifestyle promotion.",
-    image: walkImage,
+    image: siteImages.programmes.walkTheTalk,
     alt: "Y-VIA volunteers gathered for a health programme",
   },
   {
@@ -32,7 +29,7 @@ const programmes: {
     category: "Skills Building",
     description:
       "A social innovation and entrepreneurship programme implemented in collaboration with the Ministry of Education & Skills Development (MoESD) and UNICEF, equipping young people with the mindset, skills and opportunities to address real-world challenges through creativity, critical thinking and civic engagement.",
-    image: upshiftImage,
+    image: siteImages.programmes.upshift,
     alt: "Young volunteers participating in a community programme",
   },
 ]

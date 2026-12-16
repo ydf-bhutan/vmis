@@ -8,6 +8,7 @@ import {
   CatalogBulkActions,
   BulkSelectAll,
   BulkSelectRow,
+  type BulkAction,
 } from "./catalog-bulk-actions"
 
 vi.mock("@/features/users/hooks/use-current-user", () => ({
@@ -28,6 +29,7 @@ function Fixture({
   onDeactivate,
   onReactivate,
   onComplete = refresh,
+  operations,
 }: {
   scope?: string
   rows?: typeof records
@@ -35,6 +37,7 @@ function Fixture({
   onDeactivate?: (id: string) => Promise<unknown>
   onReactivate?: (id: string) => Promise<unknown>
   onComplete?: () => Promise<unknown>
+  operations?: BulkAction[]
 }) {
   return (
     <CatalogBulkProvider
@@ -44,6 +47,7 @@ function Fixture({
       onDeactivate={onDeactivate}
       onReactivate={onReactivate}
       onComplete={onComplete}
+      operations={operations}
     >
       <CatalogBulkActions />
       <BulkSelectAll />
@@ -67,6 +71,55 @@ async function choose(
 }
 
 describe("catalog bulk selection and mutations", () => {
+  it("selects only eligible records and confirms the targets for the chosen action", async () => {
+    const archive = vi.fn(async (id: string) => id)
+    const user = userEvent.setup()
+    render(
+      <Fixture
+        operations={[
+          {
+            id: "archive",
+            label: "Archive",
+            completed: "archived",
+            description: "Archived records become read-only.",
+            eligible: (id) => id === "a",
+            run: archive,
+          },
+          {
+            id: "restore",
+            label: "Restore",
+            completed: "restored",
+            description: "Restored records can be edited.",
+            eligible: (id) => id === "b",
+            run: async () => {},
+          },
+        ]}
+      />
+    )
+    expect(
+      screen.queryByRole("checkbox", { name: "Select Gamma" })
+    ).not.toBeInTheDocument()
+    await user.click(
+      screen.getByRole("checkbox", { name: "Select all records on this page" })
+    )
+    await user.click(screen.getByRole("button", { name: "Bulk actions (2)" }))
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Archive selected" })
+    )
+    const dialog = within(await screen.findByRole("alertdialog"))
+    expect(dialog.getByRole("heading")).toHaveTextContent(
+      "Archive 1 selected record"
+    )
+    expect(dialog.queryByText("Beta")).not.toBeInTheDocument()
+    expect(archive).not.toHaveBeenCalled()
+    await user.click(dialog.getByRole("button", { name: "Archive selected" }))
+    await waitFor(() =>
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
+    )
+    expect(archive.mock.calls).toEqual([["a"]])
+    expect(screen.getByRole("checkbox", { name: "Select Beta" })).toBeChecked()
+  })
+
   it("hides selection and actions without a permitted operation", () => {
     render(<Fixture />)
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument()
@@ -196,7 +249,11 @@ describe("catalog bulk selection and mutations", () => {
       expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
     )
     expect(deactivate.mock.calls).toEqual([["a"], ["b"]])
-    expect(screen.getByRole("checkbox", { name: "Select Gamma" })).toBeChecked()
+    expect(
+      screen.getByRole("checkbox", {
+        name: "Gamma is unavailable for bulk actions",
+      })
+    ).toHaveAttribute("aria-disabled", "true")
   })
 
   it("reactivates only inactive selections using a separately permitted action", async () => {
@@ -230,17 +287,44 @@ describe("catalog bulk selection and mutations", () => {
     expect(reactivate.mock.calls).toEqual([["c"]])
   })
 
-  it("disables deactivation when only inactive records are selected", async () => {
-    const user = userEvent.setup()
+  it("hides bulk controls on a page with no eligible records", () => {
     render(<Fixture rows={records.slice(2)} onDeactivate={async () => {}} />)
-    await user.click(screen.getByRole("checkbox", { name: "Select Gamma" }))
-    await user.click(screen.getByRole("button", { name: /Bulk actions/ }))
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument()
     expect(
-      await screen.findByRole("menuitem", { name: "Deactivate selected" })
-    ).toHaveAttribute("aria-disabled", "true")
-    expect(
-      screen.queryByRole("menuitem", { name: "Delete selected" })
+      screen.queryByRole("button", { name: /Bulk actions/ })
     ).not.toBeInTheDocument()
+  })
+
+  it("does not add newly eligible records to a confirmation after refresh", async () => {
+    const user = userEvent.setup()
+    const deactivate = vi.fn(async (id: string) => id)
+    const reactivate = vi.fn(async (id: string) => id)
+    const view = render(
+      <Fixture onDeactivate={deactivate} onReactivate={reactivate} />
+    )
+    await user.click(
+      screen.getByRole("checkbox", { name: "Select all records on this page" })
+    )
+    const dialog = await choose("Deactivate", user)
+    view.rerender(
+      <Fixture
+        rows={records.map((row) => ({ ...row, is_active: true }))}
+        onDeactivate={deactivate}
+        onReactivate={reactivate}
+      />
+    )
+    expect(dialog.getByRole("heading")).toHaveTextContent(
+      "Deactivate 2 selected records"
+    )
+    expect(dialog.queryByText("Gamma")).not.toBeInTheDocument()
+    await user.click(
+      dialog.getByRole("button", { name: "Deactivate selected" })
+    )
+    await waitFor(() =>
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
+    )
+    expect(deactivate.mock.calls).toEqual([["a"], ["b"]])
+    expect(screen.getByRole("checkbox", { name: "Select Gamma" })).toBeChecked()
   })
 
   it("stops subsequent writes on an authorization failure", async () => {

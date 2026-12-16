@@ -625,6 +625,17 @@ function ReportsContent({
       </header>
       {!(kind === "my-reports" && role === "CLUSTER_COORDINATOR") && (
         <ReportFiltersBar
+          onRefresh={
+            kind === "overview" || kind === "system"
+              ? () => {
+                  void overview.refetch()
+                  if (kind === "overview") void rows.refetch()
+                }
+              : undefined
+          }
+          refreshing={
+            overview.isFetching || (kind === "overview" && rows.isFetching)
+          }
           filters={reportFilters}
           options={overview.data?.options}
           showContextFilters={kind !== "skills"}
@@ -1080,7 +1091,7 @@ function CumulativeClusterOverview({
           )}
           {data.sources.length ? (
             <TableFrame className="bg-transparent">
-              <Table>
+              <Table responsive>
                 <TableHeader>
                   <TableRow>
                     <TableHead>Event</TableHead>
@@ -1095,15 +1106,22 @@ function CumulativeClusterOverview({
                 <TableBody>
                   {data.sources.map((source) => (
                     <TableRow key={source.report_id}>
-                      <TableCell className="font-medium">
+                      <TableCell mobile="title" className="font-medium">
                         {source.event_title}
                       </TableCell>
-                      <TableCell>{source.organization || "—"}</TableCell>
-                      <TableCell>{source.event_date}</TableCell>
-                      <TableCell>
+                      <TableCell mobileLabel="Organization / Institution">
+                        {source.organization || "—"}
+                      </TableCell>
+                      <TableCell mobileLabel="Date">
+                        {source.event_date}
+                      </TableCell>
+                      <TableCell mobile="status">
                         <StatusBadge>{source.status}</StatusBadge>
                       </TableCell>
-                      <TableCell className="text-right tabular-nums">
+                      <TableCell
+                        mobileLabel="Verified attendance"
+                        className="text-right tabular-nums"
+                      >
                         {source.verified_participants}
                       </TableCell>
                     </TableRow>
@@ -1321,6 +1339,8 @@ function ReportTableArea({
   const content = (
     <>
       <ListToolbar
+        onRefresh={() => void query.refetch()}
+        refreshing={query.isFetching}
         actions={
           <DropdownMenu>
             <DropdownMenuTrigger
@@ -1345,12 +1365,14 @@ function ReportTableArea({
             </DropdownMenuContent>
           </DropdownMenu>
         }
+        primaryControl={
+          <SearchField
+            label="Search report records"
+            value={search}
+            onChange={(next) => setSearch(next)}
+          />
+        }
       >
-        <SearchField
-          label="Search report records"
-          value={search}
-          onChange={(next) => setSearch(next)}
-        />
         <Select
           value={String(pageSize)}
           onValueChange={(value) => setPageSize(Number(value))}
@@ -1369,7 +1391,7 @@ function ReportTableArea({
       </ListToolbar>
       {query.isPending ? (
         <TableFrame aria-busy="true">
-          <Table>
+          <Table responsive>
             <TableHeader>
               <TableRow>
                 <TableHead>Name</TableHead>
@@ -1400,7 +1422,7 @@ function ReportTableArea({
         />
       ) : query.data?.data.length ? (
         <TableFrame aria-busy={query.isFetching}>
-          <Table>
+          <Table responsive>
             <TableHeader>
               <TableRow>
                 <TableHead>Name</TableHead>
@@ -1434,7 +1456,7 @@ function ReportTableArea({
                 <TableRow
                   key={`${row.report_id ?? row.id}-${row.secondary ?? ""}`}
                 >
-                  <TableCell className="font-medium">
+                  <TableCell mobile="title" className="font-medium">
                     {detailHref(row) ? (
                       <Link
                         className="hover:text-primary-text"
@@ -1452,8 +1474,10 @@ function ReportTableArea({
                       </Button>
                     )}
                   </TableCell>
-                  <TableCell>{row.secondary ?? "—"}</TableCell>
-                  <TableCell>
+                  <TableCell mobileLabel="Context">
+                    {row.secondary ?? "—"}
+                  </TableCell>
+                  <TableCell mobile="status">
                     {row.status ? (
                       <StatusBadge>
                         {row.status.replaceAll("_", " ")}
@@ -1465,6 +1489,7 @@ function ReportTableArea({
                   {Object.entries(row.values).map(
                     ([key, value]: [string, number | string | null]) => (
                       <TableCell
+                        mobileLabel={key.replaceAll("_", " ")}
                         key={key}
                         className={
                           [
@@ -1483,7 +1508,7 @@ function ReportTableArea({
                     )
                   )}
                   {query.data.data.some((item) => item.actions.length > 0) && (
-                    <TableCell className="text-right">
+                    <TableCell mobile="wide" className="text-right">
                       <div className="flex justify-end">
                         {row.actions.length === 1 &&
                         row.actions[0] !== "RETURN" ? (
@@ -1685,7 +1710,7 @@ function ReportTableArea({
                   </section>
                 ))}
                 <TableFrame className="bg-transparent">
-                  <Table>
+                  <Table responsive>
                     <TableHeader>
                       <TableRow>
                         <TableHead>Source event</TableHead>
@@ -1697,12 +1722,19 @@ function ReportTableArea({
                     <TableBody>
                       {consolidatedDetail.data.sources.map((source) => (
                         <TableRow key={source.report_id}>
-                          <TableCell>{source.event_title}</TableCell>
-                          <TableCell>{source.organization || "—"}</TableCell>
-                          <TableCell className="text-right tabular-nums">
+                          <TableCell mobile="title">
+                            {source.event_title}
+                          </TableCell>
+                          <TableCell mobileLabel="Organization / Institution">
+                            {source.organization || "—"}
+                          </TableCell>
+                          <TableCell
+                            mobileLabel="Attendance"
+                            className="text-right tabular-nums"
+                          >
                             {source.verified_participants}
                           </TableCell>
-                          <TableCell>
+                          <TableCell mobile="status">
                             <StatusBadge>{source.status}</StatusBadge>
                           </TableCell>
                         </TableRow>

@@ -15,16 +15,25 @@ test("a private inbox receipt can be read and retains that state on reload", asy
   await signIn(page, info, "member")
   await page.goto("/dashboard/notifications")
   await expect(page.getByText(title, { exact: true })).toBeVisible()
+  const rowActions = page.getByRole("button", {
+    name: `Actions for ${title}`,
+    exact: true,
+  })
+  await rowActions.click()
   await page
-    .getByRole("button", { name: `Mark read: ${title}`, exact: true })
+    .getByRole("menuitem", { name: "Mark as read", exact: true })
     .click()
+  await expect(rowActions).toBeEnabled()
+  await rowActions.click()
   await expect(
-    page.getByRole("button", { name: `Mark unread: ${title}`, exact: true })
+    page.getByRole("menuitem", { name: "Mark as unread", exact: true })
   ).toBeVisible()
   await page.reload()
+  await rowActions.click()
   await expect(
-    page.getByRole("button", { name: `Mark unread: ${title}`, exact: true })
+    page.getByRole("menuitem", { name: "Mark as unread", exact: true })
   ).toBeVisible()
-  await page.getByRole("button", { name: "Unread", exact: true }).click()
+  await page.keyboard.press("Escape")
+  await page.getByRole("tab", { name: "Unread", exact: true }).click()
   await expect(page.getByText(title, { exact: true })).toHaveCount(0)
 })

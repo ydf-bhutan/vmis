@@ -52,7 +52,7 @@ def coordinator_name(profile: UserProfile | None) -> str | None:
         return None
     parts = [
         part.strip()
-        for part in (profile.first_name, profile.middle_name, profile.last_name)
+        for part in (profile.first_name, profile.last_name)
         if part and part.strip()
     ]
     return " ".join(parts) or (profile.full_name or "").strip() or None
@@ -109,7 +109,6 @@ async def list_coordinators(
                 func.concat_ws(
                     " ",
                     UserProfile.first_name,
-                    UserProfile.middle_name,
                     UserProfile.last_name,
                 ).icontains(search, autoescape=True),
             )

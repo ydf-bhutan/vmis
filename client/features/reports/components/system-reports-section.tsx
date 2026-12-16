@@ -1,4 +1,10 @@
 "use client"
+import {
+  BulkSelectionCell,
+  BulkSelectionHead,
+  CatalogBulkActions,
+  CatalogBulkProvider,
+} from "@/features/catalog-management/components/catalog-bulk-actions"
 
 import { ListToolbar } from "@/components/list-toolbar"
 import { SearchField } from "@/components/search-field"
@@ -88,6 +94,9 @@ export function SystemReportsSection({ filters }: { filters: ReportFilters }) {
     queryFn: ({ signal }) => getSystemReport(editingId!, signal),
     enabled: Boolean(editingId),
   })
+  const lastPage = Math.max(1, reports.data?.meta.total_pages ?? 1)
+  if (reports.isSuccess && !reports.isPlaceholderData && page > lastPage)
+    setPage(lastPage)
   useEffect(() => {
     if (selected.data && selected.data.id !== loadedId) {
       // Hydrate the asynchronous detail query into the active editor draft.
@@ -235,7 +244,7 @@ export function SystemReportsSection({ filters }: { filters: ReportFilters }) {
     })
   }
 
-  return (
+  const content = (
     <div className="space-y-5">
       <Card>
         <CardHeader>
@@ -368,17 +377,22 @@ export function SystemReportsSection({ filters }: { filters: ReportFilters }) {
           <CardTitle>Saved system reports</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <ListToolbar>
-            <SearchField
-              label="Search saved system reports"
-              placeholder="Search reports"
-              value={search}
-              onChange={(next) => {
-                setPage(1)
-                setSearch(next)
-              }}
-            />
-          </ListToolbar>
+          <ListToolbar
+            onRefresh={() => void reports.refetch()}
+            refreshing={reports.isFetching}
+            secondaryActions={<CatalogBulkActions />}
+            primaryControl={
+              <SearchField
+                label="Search saved system reports"
+                placeholder="Search reports"
+                value={search}
+                onChange={(next) => {
+                  setPage(1)
+                  setSearch(next)
+                }}
+              />
+            }
+          />
           {reports.isPending ? (
             <Skeleton className="h-56" />
           ) : reports.isError ? (
@@ -399,9 +413,10 @@ export function SystemReportsSection({ filters }: { filters: ReportFilters }) {
           ) : reports.data.data.length ? (
             <div className="space-y-3">
               <TableFrame className="bg-transparent">
-                <Table>
+                <Table responsive>
                   <TableHeader>
                     <TableRow>
+                      <BulkSelectionHead />
                       <TableHead>Report</TableHead>
                       <TableHead>Period</TableHead>
                       <TableHead>Updated</TableHead>
@@ -411,19 +426,20 @@ export function SystemReportsSection({ filters }: { filters: ReportFilters }) {
                   <TableBody>
                     {reports.data.data.map((report) => (
                       <TableRow key={report.id}>
-                        <TableCell>
+                        <BulkSelectionCell id={report.id} name={report.title} />
+                        <TableCell mobile="title">
                           <p className="font-medium">{report.title}</p>
                           <p className="mt-1 line-clamp-2 max-w-xl text-xs text-muted-foreground">
                             {report.conclusions}
                           </p>
                         </TableCell>
-                        <TableCell>
+                        <TableCell mobileLabel="Period">
                           {report.date_from} – {report.date_to}
                         </TableCell>
-                        <TableCell>
+                        <TableCell mobileLabel="Updated">
                           {new Date(report.updated_at).toLocaleDateString()}
                         </TableCell>
-                        <TableCell>
+                        <TableCell mobile="wide">
                           <div className="flex justify-end">
                             <DropdownMenu>
                               <DropdownMenuTrigger
@@ -519,6 +535,21 @@ export function SystemReportsSection({ filters }: { filters: ReportFilters }) {
         </AlertDialogPortal>
       </AlertDialog>
     </div>
+  )
+  return (
+    <CatalogBulkProvider
+      records={(reports.data?.data ?? [])
+        .filter((row) => row.id !== editingId)
+        .map(({ id, title }) => ({ id, name: title }))}
+      scope={JSON.stringify([page, search, filters])}
+      onDelete={deleteSystemReport}
+      disabled={save.isPending || remove.isPending || Boolean(deleting)}
+      onComplete={() =>
+        client.invalidateQueries({ queryKey: ["reports", "system"] })
+      }
+    >
+      {content}
+    </CatalogBulkProvider>
   )
 }
 

@@ -6,7 +6,13 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query"
-import { Ellipsis, MessageSquare, Pencil, Search, Trash2 } from "lucide-react"
+import {
+  EllipsisVertical,
+  MessageSquare,
+  Pencil,
+  Search,
+  Trash2,
+} from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -191,7 +197,7 @@ export function ConversationHistory({
                     aria-label={`Actions for ${item.title}`}
                     disabled={busy || deletion.isPending}
                   >
-                    <Ellipsis />
+                    <EllipsisVertical aria-hidden="true" />
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
                     <DropdownMenuItem

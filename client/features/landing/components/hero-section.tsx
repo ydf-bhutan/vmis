@@ -14,10 +14,7 @@ import { ArrowLeft, ArrowRight, ArrowUpRight, Pause, Play } from "lucide-react"
 import { Header } from "@/components/header"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
-import heroOneImage from "@/assets/hero-banner/vmis-hero-1.webp"
-import heroTwoImage from "@/assets/hero-banner/climate-action-tree-planting.webp"
-import heroThreeImage from "@/assets/hero-banner/vmis-hero-3.webp"
-import heroFourImage from "@/assets/hero-banner/youth-participation-laya.webp"
+import { siteImages } from "@/lib/site-images"
 
 const slides = [
   {
@@ -26,7 +23,7 @@ const slides = [
     title: ["Serve with purpose.", "Grow together."],
     description:
       "Y-VIA brings young people together for community service, civic responsibility and meaningful participation.",
-    image: heroOneImage,
+    image: siteImages.hero.volunteersGroup,
     alt: "Y-VIA volunteers gathered outdoors in Bhutan",
   },
   {
@@ -35,7 +32,7 @@ const slides = [
     title: ["Plant for today.", "Protect tomorrow."],
     description:
       "Tree-planting initiatives empower young people to lead climate action and strengthen environmental stewardship in their communities.",
-    image: heroTwoImage,
+    image: siteImages.hero.climateAction,
     alt: "Volunteers' hands place a young sapling in the soil",
   },
   {
@@ -44,7 +41,7 @@ const slides = [
     title: ["Build the skills", "to lead and act."],
     description:
       "Y-VIA activities develop communication, creative problem-solving, self-management, teamwork and leadership.",
-    image: heroThreeImage,
+    image: siteImages.hero.volunteersInSession,
     alt: "Young Y-VIA volunteers taking part in an indoor activity",
   },
   {
@@ -53,7 +50,7 @@ const slides = [
     title: ["Connected across Bhutan.", "United through service."],
     description:
       "Y-VIA members work together in hands-on group activities, sharing skills and learning from one another through active participation.",
-    image: heroFourImage,
+    image: siteImages.hero.youthParticipation,
     alt: "Y-VIA members in green vests work together at an outdoor activity table",
   },
 ] as const

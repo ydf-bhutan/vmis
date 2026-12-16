@@ -42,8 +42,7 @@ const area = {
 }
 const profile = {
   first_name: "Tshering",
-  middle_name: "Pema",
-  last_name: "Yangden",
+  last_name: "Pema Yangden",
   date_of_birth: "2004-11-07",
   gender: "FEMALE",
   phone: "+97517882330",
@@ -61,8 +60,7 @@ const account = {
   status: "ACTIVE",
   full_name: "Tshering Pema Yangden",
   first_name: "Tshering",
-  middle_name: "Pema",
-  last_name: "Yangden",
+  last_name: "Pema Yangden",
   permissions: ["profile.read", "profile.update"],
 }
 const detail = {
@@ -194,9 +192,8 @@ async function main() {
         const value = state.data.profile
         Object.assign(state.data.account, {
           first_name: value.first_name,
-          middle_name: value.middle_name,
           last_name: value.last_name,
-          full_name: [value.first_name, value.middle_name, value.last_name]
+          full_name: [value.first_name, value.last_name]
             .filter(Boolean)
             .join(" "),
         })
@@ -388,14 +385,7 @@ async function main() {
         .getAttribute("required"),
       null
     )
-    assert.equal(
-      await editor
-        .getByLabel("Middle name", { exact: true })
-        .getAttribute("required"),
-      null
-    )
     await editor.getByLabel("Last name", { exact: true }).fill("")
-    await editor.getByLabel("Middle name", { exact: true }).fill("")
     await editor.getByRole("button", { name: "Save changes" }).click()
     await editor.waitFor({ state: "hidden" })
     await s.page
@@ -407,10 +397,10 @@ async function main() {
           (call) => call.method === "PATCH" && call.p.endsWith("/me/profile")
         )
         .at(-1).body,
-      { middle_name: null, last_name: null }
+      { last_name: null }
     )
     results.push(
-      "Optional middle/last names can be cleared; single-name identity refreshes"
+      "Optional last name can be cleared; single-name identity refreshes"
     )
     await s.page
       .getByRole("button", { name: "Edit profile", exact: true })

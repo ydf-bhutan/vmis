@@ -14,7 +14,6 @@ class CoordinatorDraftFields(BaseModel):
 
     model_config = ConfigDict(extra="forbid", str_max_length=4000)
     firstName: str = Field("", max_length=100)
-    middleName: str = Field("", max_length=100)
     lastName: str = Field("", max_length=100)
     gender: str = Field("", max_length=20)
     dateOfBirth: str = Field("", max_length=10)

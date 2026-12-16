@@ -695,3 +695,21 @@ async def test_category_validation_and_permissions(evidence, bad):
         as_user="volunteer",
         expected=403,
     )
+
+
+async def test_category_status_update_preserves_other_fields(evidence):
+    path = f"/achievement-categories/{evidence['category']['id']}"
+    original = await flows.call(evidence, "GET", path)
+    await flows.call(
+        evidence,
+        "PATCH",
+        f"{path}/status",
+        {"is_active": False},
+        as_user="volunteer",
+        expected=403,
+    )
+    updated = await flows.call(
+        evidence, "PATCH", f"{path}/status", {"is_active": False}
+    )
+    assert updated == {**original, "is_active": False}
+    assert await flows.call(evidence, "GET", path) == updated

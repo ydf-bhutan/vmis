@@ -735,7 +735,7 @@ export function VolunteerRegistrationForm() {
                 {[
                   [
                     "Name",
-                    [draft.firstName, draft.middleName, draft.lastName]
+                    [draft.firstName, draft.lastName]
                       .map((name) => name.trim())
                       .filter(Boolean)
                       .join(" "),
@@ -847,10 +847,8 @@ export function VolunteerRegistrationForm() {
               <>
                 <p className="text-sm text-muted-foreground">
                   Account name:{" "}
-                  {[draft.firstName, draft.middleName, draft.lastName]
-                    .filter(Boolean)
-                    .join(" ")}
-                  . You can update your name from My profile.
+                  {[draft.firstName, draft.lastName].filter(Boolean).join(" ")}.
+                  You can update your name from My profile.
                 </p>
                 <div className="grid gap-5 sm:grid-cols-2">
                   {field("gender", "Gender", {

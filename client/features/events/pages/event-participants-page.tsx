@@ -405,14 +405,21 @@ function EventParticipantsContent({
   const selectableRows = canBulkMark
     ? rows.filter((row) => row.status === "REGISTERED")
     : []
-  const selectedOnPage = selectableRows.filter((row) =>
-    selectedIds.includes(row.id)
-  ).length
+  const selectableIds = new Set(selectableRows.map((row) => row.id))
+  const selectedOnPageIds = selectedIds.filter((id) => selectableIds.has(id))
+  const selectedOnPage = selectedOnPageIds.length
+  const selectionBusy = rowsQuery.isFetching || bulkAttendanceMutation.isPending
+  if (
+    rowsQuery.isSuccess &&
+    !selectionBusy &&
+    selectedOnPage !== selectedIds.length
+  )
+    setSelectedIds(selectedOnPageIds)
   const allSelectableSelected =
     selectableRows.length > 0 && selectedOnPage === selectableRows.length
   const someSelectableSelected = selectedOnPage > 0 && !allSelectableSelected
   const setPageSelection = (checked: boolean) =>
-    setSelectedIds(checked ? selectableRows.map((row) => row.id) : [])
+    setSelectedIds(checked ? [...selectableIds] : [])
   const summaryCards = eventQuery.data
     ? selectedSession
       ? [
@@ -676,9 +683,19 @@ function EventParticipantsContent({
         </div>
         <div className="mt-4 space-y-4">
           <ListToolbar
-            actions={
+            onRefresh={() => {
+              void rowsQuery.refetch()
+              void eventQuery.refetch()
+              if (selectedSessionId) void sessionSummaryQuery.refetch()
+            }}
+            refreshing={
+              rowsQuery.isFetching ||
+              eventQuery.isFetching ||
+              sessionSummaryQuery.isFetching
+            }
+            secondaryActions={
               <>
-                {canRecord && (
+                {selectableRows.length > 0 && (
                   <DropdownMenu>
                     <DropdownMenuTrigger
                       render={
@@ -686,16 +703,12 @@ function EventParticipantsContent({
                           type="button"
                           variant="outline"
                           className="shrink-0"
-                          disabled={
-                            !canBulkMark ||
-                            selectedOnPage === 0 ||
-                            bulkAttendanceMutation.isPending
-                          }
+                          disabled={selectedOnPage === 0 || selectionBusy}
                         />
                       }
                     >
                       <ListChecks className="size-4" />
-                      Bulk actions ({selectedOnPage})
+                      Bulk actions{selectedOnPage ? ` (${selectedOnPage})` : ""}
                       <ChevronDown className="size-4" />
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="w-56">
@@ -719,36 +732,6 @@ function EventParticipantsContent({
                     </DropdownMenuContent>
                   </DropdownMenu>
                 )}
-                <DropdownMenu>
-                  <DropdownMenuTrigger
-                    render={
-                      <Button
-                        type="button"
-                        variant="outline"
-
-                        disabled={exportingFormat !== null}
-                      />
-                    }
-                  >
-                    <Download className="size-4" />
-                    {exportingFormat ? "Preparing export…" : "Export"}
-                    <ChevronDown className="size-4" />
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-48">
-                    <DropdownMenuItem
-                      onClick={() => void downloadRoster("xlsx")}
-                    >
-                      <FileSpreadsheet />
-                      Excel workbook (.xlsx)
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onClick={() => void downloadRoster("csv")}
-                    >
-                      <Download />
-                      CSV file (.csv)
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
                 {canRecord && (
                   <>
                     <Button
@@ -777,17 +760,47 @@ function EventParticipantsContent({
                 </Button>
               </>
             }
+            actions={
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      type="button"
+                      variant="outline"
+
+                      disabled={exportingFormat !== null}
+                    />
+                  }
+                >
+                  <Download className="size-4" />
+                  {exportingFormat ? "Preparing export…" : "Export"}
+                  <ChevronDown className="size-4" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-48">
+                  <DropdownMenuItem onClick={() => void downloadRoster("xlsx")}>
+                    <FileSpreadsheet />
+                    Excel workbook (.xlsx)
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => void downloadRoster("csv")}>
+                    <Download />
+                    CSV file (.csv)
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            }
+            primaryControl={
+              <SearchField
+                label="Search by name or email"
+                id="event-participant-search"
+                value={search}
+                onChange={(next) => {
+                  setSearch(next)
+                  setPage(1)
+                  setSelectedIds([])
+                }}
+              />
+            }
           >
-            <SearchField
-              label="Search by name or email"
-              id="event-participant-search"
-              value={search}
-              onChange={(next) => {
-                setSearch(next)
-                setPage(1)
-                setSelectedIds([])
-              }}
-            />
             <ToolbarFilter
               label="Registration"
               options={[
@@ -851,7 +864,9 @@ function EventParticipantsContent({
               ? "Choose Single day to import attendance, manage attendance files, or select volunteers for bulk attendance."
               : selectedSession && !sessionStarted
                 ? "Bulk attendance is available when this event day starts."
-                : "Select volunteers in the table to enable bulk attendance."}
+                : selectableRows.length
+                  ? "Select volunteers in the table to enable bulk attendance."
+                  : "Bulk attendance requires eligible registered volunteers."}
           </p>
         )}
         {sessionMode && selectedSession && !sessionEnded && canBulkMark && (
@@ -910,28 +925,27 @@ function EventParticipantsContent({
       ) : (
         <>
           <TableFrame>
-            <Table className="w-full min-w-[900px] table-fixed xl:min-w-0">
+            <Table
+              responsive
+              className="w-full min-w-[900px] table-fixed xl:min-w-0"
+            >
               <TableHeader>
                 <TableRow className="bg-muted/50">
+                  {selectableRows.length > 0 && (
+                    <TableHead mobileControl="selection" className="w-12 pl-4">
+                      <Checkbox
+                        aria-label="Select all eligible participants on this page"
+                        checked={allSelectableSelected}
+                        indeterminate={someSelectableSelected}
+                        disabled={selectionBusy}
+                        onCheckedChange={setPageSelection}
+                      />
+                    </TableHead>
+                  )}
                   <TableHead
                     className={allDaysSelected ? "w-[35%]" : "w-[28%]"}
                   >
-                    <div className="flex items-center gap-3">
-                      {canBulkMark && selectableRows.length > 0 && (
-                        <Checkbox
-                          aria-label="Select all eligible participants on this page"
-                          checked={allSelectableSelected}
-                          indeterminate={someSelectableSelected}
-                          aria-checked={
-                            someSelectableSelected
-                              ? "mixed"
-                              : allSelectableSelected
-                          }
-                          onCheckedChange={setPageSelection}
-                        />
-                      )}
-                      <span>Volunteer</span>
-                    </div>
+                    Volunteer
                   </TableHead>
                   {allDaysSelected ? (
                     <>
@@ -958,27 +972,31 @@ function EventParticipantsContent({
               <TableBody>
                 {rows.map((row) => (
                   <TableRow key={row.id} className="align-middle">
-                    <TableCell className="py-3">
+                    {selectableRows.length > 0 && (
+                      <TableCell mobile="selection" className="pl-4">
+                        <Checkbox
+                          aria-label={
+                            selectableIds.has(row.id)
+                              ? `Select ${row.volunteer_name}`
+                              : `${row.volunteer_name} is unavailable for bulk attendance`
+                          }
+                          checked={
+                            selectableIds.has(row.id) &&
+                            selectedIds.includes(row.id)
+                          }
+                          disabled={selectionBusy || !selectableIds.has(row.id)}
+                          onCheckedChange={(checked) =>
+                            setSelectedIds((current) =>
+                              checked
+                                ? Array.from(new Set([...current, row.id]))
+                                : current.filter((id) => id !== row.id)
+                            )
+                          }
+                        />
+                      </TableCell>
+                    )}
+                    <TableCell mobile="title" className="py-3">
                       <div className="flex min-w-0 items-center gap-3">
-                        {canBulkMark &&
-                        selectableRows.some((item) => item.id === row.id) ? (
-                          <Checkbox
-                            aria-label={`Select ${row.volunteer_name}`}
-                            checked={selectedIds.includes(row.id)}
-                            onCheckedChange={(checked) =>
-                              setSelectedIds((current) =>
-                                checked
-                                  ? [...current, row.id]
-                                  : current.filter((id) => id !== row.id)
-                              )
-                            }
-                          />
-                        ) : (
-                          <span
-                            className="size-4 shrink-0"
-                            aria-hidden="true"
-                          />
-                        )}
                         <Avatar className="size-10">
                           {safeAvatarUrl(row.avatar_url) && (
                             <AvatarImage
@@ -1015,7 +1033,11 @@ function EventParticipantsContent({
                     </TableCell>
                     {allDaysSelected ? (
                       <>
-                        <TableCell className="py-3">
+                        <TableCell
+                          mobile="wide"
+                          mobileLabel="Attendance across days"
+                          className="py-3"
+                        >
                           {row.status === "CANCELLED" ? (
                             <StatusBadge>Withdrawn</StatusBadge>
                           ) : (
@@ -1056,7 +1078,10 @@ function EventParticipantsContent({
                             })()
                           )}
                         </TableCell>
-                        <TableCell className="py-3">
+                        <TableCell
+                          mobileLabel="Hours credited"
+                          className="py-3"
+                        >
                           {row.status === "CANCELLED"
                             ? "—"
                             : (() => {
@@ -1079,7 +1104,11 @@ function EventParticipantsContent({
                       </>
                     ) : (
                       <>
-                        <TableCell className="py-3">
+                        <TableCell
+                          mobile="wide"
+                          mobileLabel="Attendance status"
+                          className="py-3"
+                        >
                           {(() => {
                             const dayAttendance = selectedSession
                               ? row.session_attendance.find(
@@ -1112,7 +1141,10 @@ function EventParticipantsContent({
                             )
                           })()}
                         </TableCell>
-                        <TableCell className="py-3 text-sm">
+                        <TableCell
+                          mobileLabel="Checked in"
+                          className="py-3 text-sm"
+                        >
                           {dateLabel(
                             selectedSession
                               ? (row.session_attendance.find(
@@ -1122,7 +1154,10 @@ function EventParticipantsContent({
                               : row.check_in_at
                           )}
                         </TableCell>
-                        <TableCell className="py-3 text-sm">
+                        <TableCell
+                          mobileLabel="Checked out"
+                          className="py-3 text-sm"
+                        >
                           {dateLabel(
                             selectedSession
                               ? (row.session_attendance.find(
@@ -1132,7 +1167,10 @@ function EventParticipantsContent({
                               : row.check_out_at
                           )}
                         </TableCell>
-                        <TableCell className="py-3">
+                        <TableCell
+                          mobileLabel="Hours credited"
+                          className="py-3"
+                        >
                           {selectedSession
                             ? (() => {
                                 const dayAttendance =
@@ -1155,7 +1193,7 @@ function EventParticipantsContent({
                         </TableCell>
                       </>
                     )}
-                    <TableCell className="py-3 text-right">
+                    <TableCell mobile="action" className="py-3 text-right">
                       <DropdownMenu>
                         <DropdownMenuTrigger
                           render={
@@ -1513,13 +1551,17 @@ function EventParticipantsContent({
                 Go back
               </AlertDialogCancel>
               <Button
-                disabled={!bulkActionDialog || bulkAttendanceMutation.isPending}
+                disabled={
+                  !bulkActionDialog ||
+                  !selectedOnPage ||
+                  selectionBusy ||
+                  (bulkActionDialog === "ABSENT" &&
+                    !(sessionMode ? sessionEnded : eventStatus === "COMPLETED"))
+                }
                 onClick={() => {
                   if (bulkActionDialog) {
                     bulkAttendanceMutation.mutate({
-                      registrationIds: selectableRows
-                        .filter((row) => selectedIds.includes(row.id))
-                        .map((row) => row.id),
+                      registrationIds: selectedOnPageIds,
                       action: bulkActionDialog,
                       sessionId: selectedSession?.id,
                     })

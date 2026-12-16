@@ -113,7 +113,6 @@ export function CoordinatorApplicationForm({
         Object.entries(profile).filter(([key]) =>
           [
             "firstName",
-            "middleName",
             "lastName",
             "dateOfBirth",
             "gender",
@@ -134,7 +133,6 @@ export function CoordinatorApplicationForm({
           Object.entries(profile).filter(([key]) =>
             [
               "firstName",
-              "middleName",
               "lastName",
               "dateOfBirth",
               "gender",

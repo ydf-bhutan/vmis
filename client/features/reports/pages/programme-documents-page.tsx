@@ -249,6 +249,48 @@ function Documents({
     view === "district" &&
     canForward &&
     Boolean(options.data?.dzongkhags.length)
+  const eligibleSources = canCompile
+    ? (reports.data?.data ?? []).filter(
+        (row) =>
+          row.status === "WITH_DZONGKHAG" &&
+          options.data?.dzongkhags.some(({ id }) => id === row.dzongkhag_id)
+      )
+    : []
+  const sourceIds = new Set(sources.map(({ id }) => id))
+  const eligibleIds = new Set(eligibleSources.map(({ id }) => id))
+  const districts = new Set(eligibleSources.map((row) => row.dzongkhag_id))
+  const pageDistrict =
+    sources[0]?.dzongkhag_id ??
+    (districts.size === 1 ? eligibleSources[0].dzongkhag_id : undefined)
+  const pageSources = eligibleSources.filter(
+    (row) => row.dzongkhag_id === pageDistrict
+  )
+  const selectedOnPage = pageSources.filter(({ id }) =>
+    sourceIds.has(id)
+  ).length
+  const allPageSourcesSelected =
+    pageSources.length > 0 && selectedOnPage === pageSources.length
+  const selectionBusy = reports.isFetching || forwardMutation.isPending
+  if (canCompile && reports.isSuccess && !selectionBusy && sources.length) {
+    const visibleIds = new Set(reports.data.data.map(({ id }) => id))
+    if (sources.some(({ id }) => visibleIds.has(id) && !eligibleIds.has(id)))
+      setSources((current) =>
+        current.filter(({ id }) => !visibleIds.has(id) || eligibleIds.has(id))
+      )
+  }
+
+  function toggleSources(rows: ProgrammeReport[], checked: boolean) {
+    const ids = new Set(rows.map(({ id }) => id))
+    setSources((current) => {
+      if (!checked) return current.filter(({ id }) => !ids.has(id))
+      const district = current[0]?.dzongkhag_id ?? rows[0]?.dzongkhag_id
+      const currentIds = new Set(current.map(({ id }) => id))
+      const additions = rows.filter(
+        (row) => row.dzongkhag_id === district && !currentIds.has(row.id)
+      )
+      return [...current, ...additions].slice(0, 100)
+    })
+  }
   const empty = reports.isSuccess && !reports.data.data.length
   return (
     <main className="mx-auto w-full max-w-[1500px] min-w-0 space-y-5 p-5 sm:p-7 lg:p-8">
@@ -281,34 +323,45 @@ function Documents({
         </Tabs>
       )}
       <ListToolbar
-        actions={
+        secondaryActions={
           <>
-            {sources.length > 0 && (
+            {canCompile && sources.length > 0 && (
               <Button variant="outline" onClick={() => setCompiling(true)}>
                 Compile selected ({sources.length})
               </Button>
             )}
+          </>
+        }
+        actions={
+          <>
             <Button
               variant="outline"
               size="icon"
               aria-label="Refresh reports"
               onClick={() => void reports.refetch()}
+              disabled={reports.isFetching}
             >
-              <RotateCcw />
+              <RotateCcw
+                className={
+                  reports.isFetching ? "motion-safe:animate-spin" : undefined
+                }
+              />
             </Button>
             {(!empty || filtered || view !== "mine") && submitAction}
           </>
         }
+        primaryControl={
+          <SearchField
+            label="Search reports"
+            value={search}
+            maxLength={200}
+            onChange={(next) => {
+              setSearch(next)
+              setPage(1)
+            }}
+          />
+        }
       >
-        <SearchField
-          label="Search reports"
-          value={search}
-          maxLength={200}
-          onChange={(next) => {
-            setSearch(next)
-            setPage(1)
-          }}
-        />
         <Select
           value={kind || "all"}
           onValueChange={(value) => {
@@ -360,25 +413,43 @@ function Documents({
         />
       ) : (
         <TableFrame aria-busy={reports.isFetching}>
-          <Table aria-label={views.find((item) => item.value === view)?.label}>
+          <Table
+            responsive
+            aria-label={views.find((item) => item.value === view)?.label}
+          >
             <TableHeader className="bg-muted/50">
               <TableRow>
-                {canCompile && (
-                  <TableHead className="w-10">
-                    <span className="sr-only">Include in summary</span>
+                {eligibleSources.length > 0 && (
+                  <TableHead mobileControl="selection" className="w-12 pl-4">
+                    <Checkbox
+                      aria-label="Include eligible reports on this page in summary"
+                      title={
+                        pageDistrict
+                          ? undefined
+                          : "Select a report to choose its Dzongkhag"
+                      }
+                      checked={allPageSourcesSelected}
+                      indeterminate={
+                        selectedOnPage > 0 && !allPageSourcesSelected
+                      }
+                      disabled={
+                        selectionBusy ||
+                        !pageSources.length ||
+                        (!allPageSourcesSelected &&
+                          sources.length + pageSources.length - selectedOnPage >
+                            100)
+                      }
+                      onCheckedChange={(checked) =>
+                        toggleSources(pageSources, checked)
+                      }
+                    />
                   </TableHead>
                 )}
                 <TableHead>Report</TableHead>
-                <TableHead className="hidden xl:table-cell">
-                  Organization / Institution or Dzongkhag
-                </TableHead>
-                <TableHead className="hidden xl:table-cell">
-                  Reporting period
-                </TableHead>
-                <TableHead className="hidden xl:table-cell">
-                  Submitted
-                </TableHead>
-                <TableHead className="hidden xl:table-cell">Status</TableHead>
+                <TableHead>Organization / Institution or Dzongkhag</TableHead>
+                <TableHead>Reporting period</TableHead>
+                <TableHead>Submitted</TableHead>
+                <TableHead>Status</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
@@ -388,12 +459,8 @@ function Documents({
                   view === "district" &&
                   canForward &&
                   row.status === "WITH_DZONGKHAG"
-                const canSelect =
-                  canForwardRow &&
-                  options.data?.dzongkhags.some(
-                    ({ id }) => id === row.dzongkhag_id
-                  )
-                const selected = sources.some(({ id }) => id === row.id)
+                const canSelect = eligibleIds.has(row.id)
+                const selected = canSelect && sourceIds.has(row.id)
                 const status = row.forwarded_in_id
                   ? "Included in summary"
                   : row.status === "WITH_DZONGKHAG"
@@ -402,56 +469,57 @@ function Documents({
                 const period = `${programmeDate(row.date_from)} – ${programmeDate(row.date_to)}`
                 return (
                   <TableRow key={row.id}>
-                    {canCompile && (
-                      <TableCell>
-                        {canSelect && (
-                          <Checkbox
-                            aria-label={`Include ${row.title} in summary`}
-                            checked={selected}
-                            disabled={
-                              !selected &&
+                    {eligibleSources.length > 0 && (
+                      <TableCell mobile="selection" className="pl-4">
+                        <Checkbox
+                          aria-label={
+                            canSelect
+                              ? `Include ${row.title} in summary`
+                              : `${row.title} is unavailable for compilation`
+                          }
+                          checked={selected}
+                          disabled={
+                            selectionBusy ||
+                            !canSelect ||
+                            (!selected &&
                               (sources.length >= 100 ||
                                 (sources.length > 0 &&
-                                  sources[0].dzongkhag_id !== row.dzongkhag_id))
-                            }
-                            onCheckedChange={(checked) =>
-                              setSources((current) =>
-                                checked
-                                  ? [...current, row]
-                                  : current.filter(({ id }) => id !== row.id)
-                              )
-                            }
-                          />
-                        )}
+                                  sources[0].dzongkhag_id !==
+                                    row.dzongkhag_id)))
+                          }
+                          onCheckedChange={(checked) =>
+                            toggleSources([row], checked)
+                          }
+                        />
                       </TableCell>
                     )}
-                    <TableCell className="min-w-0 whitespace-normal xl:min-w-44">
+                    <TableCell
+                      mobile="title"
+                      className="min-w-0 whitespace-normal xl:min-w-44"
+                    >
                       <p className="font-medium [overflow-wrap:anywhere]">
                         {row.title}
                       </p>
                       <p className="text-xs text-muted-foreground">
                         {reportKinds[row.kind]}
                       </p>
-                      <div className="mt-2 space-y-1 text-xs text-muted-foreground xl:hidden">
-                        <p>{row.scope_name}</p>
-                        <p>{period}</p>
-                        <p>Submitted {formatDate(row.created_at)}</p>
-                        <StatusBadge>{status}</StatusBadge>
-                      </div>
                     </TableCell>
-                    <TableCell className="hidden min-w-40 whitespace-normal xl:table-cell">
+                    <TableCell
+                      mobileLabel="Organization / Institution or Dzongkhag"
+                      className="min-w-40 whitespace-normal"
+                    >
                       {row.scope_name}
                     </TableCell>
-                    <TableCell className="hidden xl:table-cell">
+                    <TableCell mobileLabel="Reporting period">
                       {period}
                     </TableCell>
-                    <TableCell className="hidden xl:table-cell">
+                    <TableCell mobileLabel="Submitted">
                       {formatDate(row.created_at)}
                     </TableCell>
-                    <TableCell className="hidden xl:table-cell">
+                    <TableCell mobile="status">
                       <StatusBadge>{status}</StatusBadge>
                     </TableCell>
-                    <TableCell className="text-right">
+                    <TableCell mobile="action" className="text-right">
                       <ActionMenu
                         name={row.title}
                         actions={[
@@ -688,7 +756,7 @@ function SubmissionForm({
                   Use a reporting period that covers every selected report.
                 </p>
                 <TableFrame>
-                  <Table>
+                  <Table responsive>
                     <TableHeader className="bg-muted/50">
                       <TableRow>
                         <TableHead>Report</TableHead>
@@ -699,11 +767,16 @@ function SubmissionForm({
                     <TableBody>
                       {sources.map((row) => (
                         <TableRow key={row.id}>
-                          <TableCell className="whitespace-normal">
+                          <TableCell
+                            mobile="title"
+                            className="whitespace-normal"
+                          >
                             {row.title}
                           </TableCell>
-                          <TableCell>{row.scope_name}</TableCell>
-                          <TableCell>
+                          <TableCell mobileLabel="Organization / Institution">
+                            {row.scope_name}
+                          </TableCell>
+                          <TableCell mobileLabel="Reporting period">
                             {programmeDate(row.date_from)} –{" "}
                             {programmeDate(row.date_to)}
                           </TableCell>

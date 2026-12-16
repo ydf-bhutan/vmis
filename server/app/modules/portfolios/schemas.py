@@ -126,16 +126,15 @@ class PortfolioPersonalUpdate(PatchInput):
 class PortfolioSetupPersonal(PortfolioPersonalUpdate):
     nationality_country_id: uuid.UUID
     first_name: str = Field(min_length=1, max_length=100)
-    middle_name: str | None = Field(None, max_length=100)
     last_name: str | None = Field(None, max_length=100)
     date_of_birth: date
     gender: GenderCode
     phone: RegistrationPhone
     nullable_fields: ClassVar[frozenset[str]] = (
-        PortfolioPersonalUpdate.nullable_fields | {"middle_name", "last_name"}
+        PortfolioPersonalUpdate.nullable_fields | {"last_name"}
     )
 
-    @field_validator("first_name", "middle_name", "last_name", mode="before")
+    @field_validator("first_name", "last_name", mode="before")
     @classmethod
     def trim_names(cls, value: object) -> object:
         return value.strip() if isinstance(value, str) else value

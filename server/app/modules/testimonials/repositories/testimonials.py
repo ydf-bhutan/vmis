@@ -127,7 +127,6 @@ def apply_filters(
                 func.concat_ws(
                     " ",
                     func.nullif(func.trim(UserProfile.first_name), ""),
-                    func.nullif(func.trim(UserProfile.middle_name), ""),
                     func.nullif(func.trim(UserProfile.last_name), ""),
                 ).ilike(pattern, escape="\\"),
             )

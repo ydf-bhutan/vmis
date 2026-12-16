@@ -1,17 +1,11 @@
 import type { User } from "../types/user"
 
 export function userDisplayName(
-  user?: Pick<
-    User,
-    "full_name" | "first_name" | "middle_name" | "last_name" | "username"
-  >
+  user?: Pick<User, "full_name" | "first_name" | "last_name" | "username">
 ) {
   return (
     user?.full_name?.trim() ||
-    [user?.first_name, user?.middle_name, user?.last_name]
-      .filter(Boolean)
-      .join(" ")
-      .trim() ||
+    [user?.first_name, user?.last_name].filter(Boolean).join(" ").trim() ||
     user?.username ||
     "My account"
   )

@@ -45,6 +45,15 @@
     "policy": "permission-and-domain-scope"
   },
   {
+    "method": "PATCH",
+    "path": "/api/v1/achievement-categories/{identifier}/status",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.portfolio_records.routers.update_category_status",
+    "policy": "permission-and-domain-scope"
+  },
+  {
     "method": "POST",
     "path": "/api/v1/admin/administrative-area-coordinator-assignments/{assignment_id}/deactivate",
     "authenticated": true,

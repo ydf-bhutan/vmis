@@ -1,4 +1,13 @@
 "use client"
+import {
+  BulkSelectionCell,
+  BulkSelectionHead,
+  CatalogBulkActions,
+  CatalogBulkProvider,
+  type BulkAction,
+} from "@/features/catalog-management/components/catalog-bulk-actions"
+import { useQueryClient } from "@tanstack/react-query"
+import { announcementAction } from "../api/announcements-api"
 
 import { useState } from "react"
 import Link from "next/link"
@@ -29,8 +38,10 @@ import {
 import { Choice } from "@/features/locations/components/management-controls"
 import { useDebouncedSearch } from "@/features/catalog-management/hooks/use-catalog"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
+import { SortableTableHead } from "@/components/ui/table-sort"
+import { nextSortDirection } from "@/lib/table-sort"
 import { AnnouncementStatusBadge } from "../components/status-badge"
-import { useAnnouncements } from "../hooks/use-announcements"
+import { announcementKeys, useAnnouncements } from "../hooks/use-announcements"
 import { formatAnnouncementDate } from "../lib/format"
 import type { AnnouncementFilters } from "../types/announcement"
 
@@ -46,6 +57,9 @@ export function AnnouncementsPage() {
     sort_order: "desc",
   })
   const query = useAnnouncements({ ...filters, search: debounced })
+  const lastPage = Math.max(1, query.data?.meta.total_pages ?? 1)
+  if (query.isSuccess && !query.isPlaceholderData && filters.page > lastPage)
+    setFilters((current) => ({ ...current, page: lastPage }))
   const setFilter = <K extends keyof typeof filters>(
     key: K,
     value: (typeof filters)[K]
@@ -63,7 +77,36 @@ export function AnnouncementsPage() {
   )
   const showEmptyCreate =
     query.isSuccess && !query.data.data.length && !hasFilters
-  return (
+  const client = useQueryClient()
+  const bulkRecords = query.data?.data ?? []
+  const published = new Set(
+    bulkRecords.filter((row) => row.status === "PUBLISHED").map((row) => row.id)
+  )
+  const scheduled = new Set(
+    bulkRecords.filter((row) => row.status === "SCHEDULED").map((row) => row.id)
+  )
+  const operations: BulkAction[] = []
+  if (manager && access.can("announcements.archive"))
+    operations.push({
+      id: "archive",
+      label: "Archive",
+      completed: "archived",
+      description:
+        "Archived announcements are removed from the published feed.",
+      eligible: (id) => published.has(id),
+      run: (id) => announcementAction(id, "archive"),
+    })
+  if (manager && access.can("announcements.publish"))
+    operations.push({
+      id: "cancel-schedule",
+      label: "Unschedule",
+      completed: "returned to draft",
+      description:
+        "These scheduled announcements will return to draft and will stay unpublished.",
+      eligible: (id) => scheduled.has(id),
+      run: (id) => announcementAction(id, "cancel-schedule"),
+    })
+  const content = (
     <main className="mx-auto w-full max-w-[1500px] min-w-0 p-5 sm:p-7 lg:p-8">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
@@ -76,6 +119,9 @@ export function AnnouncementsPage() {
         </div>
       </div>
       <ListToolbar
+        onRefresh={() => void query.refetch()}
+        refreshing={query.isFetching}
+        secondaryActions={operations.length > 0 && <CatalogBulkActions />}
         className="mt-7 mb-4"
         actions={
           !showEmptyCreate &&
@@ -89,15 +135,17 @@ export function AnnouncementsPage() {
             </Button>
           )
         }
+        primaryControl={
+          <SearchField
+            label="Search announcements"
+            value={search}
+            onChange={(value) => {
+              setSearch(value)
+              setFilter("page", 1)
+            }}
+          />
+        }
       >
-        <SearchField
-          label="Search announcements"
-          value={search}
-          onChange={(value) => {
-            setSearch(value)
-            setFilter("page", 1)
-          }}
-        />
         {manager && (
           <>
             <Choice
@@ -130,16 +178,20 @@ export function AnnouncementsPage() {
             />
           </>
         )}
-        <Choice
-          toolbar
-          label="Sort by date"
-          value={filters.sort_order}
-          onChange={(value) => setFilter("sort_order", value as "asc" | "desc")}
-          options={[
-            { value: "desc", label: "Newest first" },
-            { value: "asc", label: "Oldest first" },
-          ]}
-        />
+        {!manager && (
+          <Choice
+            toolbar
+            label="Sort by date"
+            value={filters.sort_order}
+            onChange={(value) =>
+              setFilter("sort_order", value as "asc" | "desc")
+            }
+            options={[
+              { value: "desc", label: "Newest first" },
+              { value: "asc", label: "Oldest first" },
+            ]}
+          />
+        )}
       </ListToolbar>
       {query.isError ? (
         <div role="alert" className="rounded-lg border bg-card p-5">
@@ -193,13 +245,23 @@ export function AnnouncementsPage() {
       ) : (
         <TableFrame>
           {manager ? (
-            <Table className="min-w-[760px]">
+            <Table responsive className="min-w-[760px]">
               <TableHeader>
                 <TableRow>
+                  <BulkSelectionHead />
                   <TableHead>Announcement</TableHead>
                   <TableHead>Target Audience</TableHead>
                   <TableHead>Status</TableHead>
-                  <TableHead>Publish Date</TableHead>
+                  <SortableTableHead
+                    label="Date"
+                    direction={filters.sort_order}
+                    onSort={() =>
+                      setFilter(
+                        "sort_order",
+                        nextSortDirection(filters.sort_order)
+                      )
+                    }
+                  />
                   <TableHead className="w-16">
                     <span className="sr-only">View</span>
                   </TableHead>
@@ -208,7 +270,11 @@ export function AnnouncementsPage() {
               <TableBody>
                 {query.data.data.map((record) => (
                   <TableRow key={record.id}>
-                    <TableCell className="font-medium">
+                    <BulkSelectionCell
+                      id={record.id}
+                      name={record.title || "Untitled draft"}
+                    />
+                    <TableCell mobile="title" className="font-medium">
                       <Link
                         href={`/dashboard/announcements/${record.id}`}
                         className="hover:text-primary-text"
@@ -222,21 +288,22 @@ export function AnnouncementsPage() {
                       )}
                     </TableCell>
                     <TableCell
+                      mobileLabel="Target Audience"
                       className="max-w-xs truncate"
                       title={record.audience_label ?? undefined}
                     >
                       {record.audience_label ?? "—"}
                     </TableCell>
-                    <TableCell>
+                    <TableCell mobile="status">
                       <AnnouncementStatusBadge status={record.status} />
                     </TableCell>
-                    <TableCell>
+                    <TableCell mobileLabel="Date">
                       {formatAnnouncementDate(
-                        record.publish_at,
+                        record.publish_at ?? record.created_at,
                         record.status === "SCHEDULED"
                       )}
                     </TableCell>
-                    <TableCell>
+                    <TableCell mobile="action">
                       <Button
                         nativeButton={false}
                         render={
@@ -311,5 +378,21 @@ export function AnnouncementsPage() {
         </TableFrame>
       )}
     </main>
+  )
+  return (
+    <CatalogBulkProvider
+      records={bulkRecords.map(({ id, title }) => ({
+        id,
+        name: title || "Untitled draft",
+      }))}
+      scope={JSON.stringify([filters, search])}
+      operations={operations}
+      disabled={query.isFetching || search.trim() !== debounced}
+      onComplete={() =>
+        client.invalidateQueries({ queryKey: announcementKeys.all })
+      }
+    >
+      {content}
+    </CatalogBulkProvider>
   )
 }

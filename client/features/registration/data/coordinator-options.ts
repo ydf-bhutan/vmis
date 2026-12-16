@@ -34,7 +34,6 @@ export const coordinatorPages = {
 
 export const initialCoordinatorDraft: CoordinatorDraft = {
   firstName: "",
-  middleName: "",
   lastName: "",
   username: "",
   email: "",

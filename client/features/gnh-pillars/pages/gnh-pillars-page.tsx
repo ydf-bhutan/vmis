@@ -122,32 +122,35 @@ function Content() {
           </div>
         </div>
         <ListToolbar
+          onRefresh={() => void query.refetch()}
+          refreshing={query.isFetching}
           className="mb-4"
+          secondaryActions={<CatalogBulkActions />}
           actions={
-            <>
-              <CatalogBulkActions />
-              {!showEmptyCreate && access.can("gnh_pillars.create") && (
-                <Button
-                  nativeButton={false}
-                  render={<Link href="/dashboard/gnh-pillars/new" />}
-                  className="gap-2 bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
-                >
-                  <Plus className="size-4" />
-                  Add GNH Pillar
-                </Button>
-              )}
-            </>
+            !showEmptyCreate &&
+            access.can("gnh_pillars.create") && (
+              <Button
+                nativeButton={false}
+                render={<Link href="/dashboard/gnh-pillars/new" />}
+                className="gap-2 bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
+              >
+                <Plus className="size-4" />
+                Add GNH Pillar
+              </Button>
+            )
+          }
+          primaryControl={
+            <SearchField
+              label="Search GNH pillars"
+              value={search}
+              maxLength={255}
+              onChange={(next) => {
+                setSearch(next)
+                setPage(1)
+              }}
+            />
           }
         >
-          <SearchField
-            label="Search GNH pillars"
-            value={search}
-            maxLength={255}
-            onChange={(next) => {
-              setSearch(next)
-              setPage(1)
-            }}
-          />
           <CatalogStatusFilter
             value={status}
             onChange={(value) => {
@@ -205,7 +208,10 @@ function Content() {
           />
         ) : (
           <TableFrame>
-            <Table className="w-full min-w-[900px] border-collapse text-left text-sm">
+            <Table
+              responsive
+              className="w-full min-w-[900px] border-collapse text-left text-sm"
+            >
               <TableHeader>
                 <TableRow>
                   <SortableTableHead
@@ -226,7 +232,7 @@ function Content() {
               <TableBody>
                 {query.data.data.map((pillar) => (
                   <TableRow key={pillar.id}>
-                    <TableCell className="px-3 py-2 font-medium">
+                    <TableCell mobile="title" className="px-3 py-2 font-medium">
                       <BulkSelectRow id={pillar.id} name={pillar.name}>
                         <Link
                           href={`/dashboard/gnh-pillars/${pillar.id}/edit`}
@@ -236,14 +242,18 @@ function Content() {
                         </Link>
                       </BulkSelectRow>
                     </TableCell>
-                    <TableCell className="px-3 py-2">
+                    <TableCell
+                      mobile="wide"
+                      mobileLabel="GNH Description"
+                      className="px-3 py-2"
+                    >
                       {pillar.description || (
                         <span className="text-muted-foreground italic">
                           No description
                         </span>
                       )}
                     </TableCell>
-                    <TableCell className="px-3 py-2">
+                    <TableCell mobile="status" className="px-3 py-2">
                       <div className="flex items-center gap-2">
                         <Switch
                           checked={pillar.is_active}
@@ -261,7 +271,7 @@ function Content() {
                         </StatusBadge>
                       </div>
                     </TableCell>
-                    <TableCell className="px-3 py-2">
+                    <TableCell mobile="action" className="px-3 py-2">
                       <CatalogRowActions
                         name={pillar.name}
                         singular="GNH pillar"

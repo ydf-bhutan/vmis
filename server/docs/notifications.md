@@ -46,7 +46,7 @@ DB_POOL_SIZE=5
 DB_MAX_OVERFLOW=5
 ```
 
-These are examples, not exported application credentials. `REDIS_URL` is treated as a secret. The API starts a managed dispatch worker, plus a separate email worker when EMAIL_ENABLED is true, and a bounded reconciliation scheduler. Starting Redis is an explicit setup step; API startup does not provision Docker infrastructure. Stop/reload the API to stop/restart its children. A parent watcher exits orphan workers after a forced parent termination; unfinished database leases remain recoverable.
+These are examples, not exported application credentials. `REDIS_URL` is treated as a secret. The API starts a managed dispatch worker, plus a separate email worker when EMAIL_ENABLED is true, and a bounded reconciliation scheduler. If a managed worker exits, the API logs `notification_worker_exited` and restarts it with a delay of up to 60 seconds. Starting Redis is an explicit setup step; API startup does not provision Docker infrastructure. Stop/reload the API to stop/restart its children. A parent watcher exits orphan workers after a forced parent termination; unfinished database leases remain recoverable.
 
 In-app processing remains enabled when EMAIL_ENABLED is false. Requested email jobs stay durably pending until delivery is enabled, except categories disabled by recipient preferences. EMAIL_ENABLED pauses transport; NOTIFICATIONS_ENABLED pauses reconciliation. Own-inbox history APIs remain readable. No registration/account API waits for SMTP.
 
@@ -61,7 +61,7 @@ uv run python -m app.scripts.notification_worker
 uv run python -m app.scripts.notification_worker --beat
 ```
 
-Only one Beat scheduler should run per namespace. Multiple worker replicas are supported by PostgreSQL reservations/leases and Celery acknowledgements. Use separate `vmis.notifications`, `vmis.email_critical`, and `vmis.email` queues when deployment requires dedicated capacity. The critical queue contains account links and verification; the publisher also selects critical jobs before normal jobs. In-flight publication is bounded across replicas, and broker prefetch is one per worker slot.
+Only one Beat scheduler should run per namespace. Beat and the development scheduler queue a reconciliation only when none is waiting or running, so a stopped worker cannot fill Redis. A failed reconciliation is retried by the schedule. Multiple worker replicas are supported by PostgreSQL reservations/leases and Celery acknowledgements. Use separate `vmis.notifications`, `vmis.email_critical`, and `vmis.email` queues when deployment requires dedicated capacity. The critical queue contains account links and verification; the publisher also selects critical jobs before normal jobs. In-flight publication is bounded across replicas, and broker prefetch is one per worker slot.
 
 Windows uses solo workers as a tested local-development convenience. Celery does not officially support native Windows; supported production uses Linux workers with prefork concurrency. The standalone CLI chooses solo on Windows and prefork on Linux; worker concurrency is configurable. Avoid using thread pools with these tasks: each worker process reuses one async event loop, database pool and SMTP transport. Budget total PostgreSQL connections across API and worker replicas.
 
@@ -100,7 +100,7 @@ Migrations 0021/0022 preserve existing email statuses and payloads, add broker t
 
 Database receipts, email jobs and workflow processing are committed atomically per batch. Redis loss can delay execution/live updates; the next reconciliation republishes durable pending jobs. Read/dismiss state is recipient-specific and separate from SMTP state. SENT means accepted by SMTP. Exactly-once inbox insertion is enforced by unique keys; exactly-once SMTP recipient delivery cannot be guaranteed across network/commit failure.
 
-Bounded indexed cleanup removes receipts/shared content, terminal email records, and processed unreferenced workflow events after the configured retention. Pending/processing jobs and their source receipts/content remain. Sender quota reservations age out after 48 hours. Idempotency keys are scoped to retained records. Audit logs and account tokens have their own lifecycle and are not deleted by notification retention.
+Every ten minutes per worker process, bounded indexed cleanup removes receipts/shared content, terminal email records, and processed unreferenced workflow events after the configured retention. Pending/processing jobs and their source receipts/content remain. Sender quota reservations age out after 48 hours. Idempotency keys are scoped to retained records. Audit logs and account tokens have their own lifecycle and are not deleted by notification retention.
 
 Existing `/admin/emails` retry/cancel remains authoritative for email jobs. Inspect `/admin/notifications/stats` for pending workflow age, unpublished hints and email state counts. Monitor growing queue age, failed jobs, worker loss, DB pool pressure, broker availability, and SMTP quota deferrals. Tune with measured workloads; this implementation has functional/concurrency checks, not a production throughput benchmark.
 

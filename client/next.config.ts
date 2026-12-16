@@ -22,22 +22,6 @@ const nextConfig: NextConfig = {
       },
     ]
   },
-  async redirects() {
-    return [
-      { source: "/join", destination: "/signup", permanent: false },
-      { source: "/register", destination: "/signup", permanent: false },
-      {
-        source: "/apply/cluster-coordinator",
-        destination: "/register/cluster-coordinator",
-        permanent: true,
-      },
-      {
-        source: "/apply/dzongkhag-coordinator",
-        destination: "/register/dzongkhag-coordinator",
-        permanent: true,
-      },
-    ]
-  },
 }
 
 export default nextConfig

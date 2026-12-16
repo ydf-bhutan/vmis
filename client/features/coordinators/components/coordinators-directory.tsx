@@ -95,17 +95,24 @@ export function CoordinatorsDirectory({
 
         {!featured && (
           <div className="mt-8 max-w-5xl">
-            <ListToolbar role="search" aria-label="Filter coordinators">
-              <SearchField
-                label="Search coordinators"
-                id="coordinator-search"
-                type="search"
-                value={search}
-                onChange={(next) => {
-                  setSearch(next)
-                  setPage(1)
-                }}
-              />
+            <ListToolbar
+              onRefresh={() => void query.refetch()}
+              refreshing={query.isFetching}
+              role="search"
+              aria-label="Filter coordinators"
+              primaryControl={
+                <SearchField
+                  label="Search coordinators"
+                  id="coordinator-search"
+                  type="search"
+                  value={search}
+                  onChange={(next) => {
+                    setSearch(next)
+                    setPage(1)
+                  }}
+                />
+              }
+            >
               <ToolbarFilter
                 label="Dzongkhag"
                 options={dzongkhagItems}

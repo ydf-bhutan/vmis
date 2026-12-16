@@ -7,7 +7,6 @@ export type ApiManagedUser = {
   username: string
   status: ApiManagedUserStatus
   first_name: string | null
-  middle_name: string | null
   last_name: string | null
   full_name: string | null
   avatar_file_id?: string | null
@@ -23,7 +22,6 @@ export type CreateApiUserInput = {
   email: string
   username?: string | null
   first_name: string
-  middle_name: string | null
   last_name: string | null
   role_id: string
 }
@@ -42,7 +40,6 @@ export type ManagedUser = {
   fullName: string
   avatarFileId?: string | null
   firstName: string
-  middleName: string
   lastName: string
   username: string
   email: string
@@ -55,7 +52,6 @@ export type ManagedUser = {
 }
 export type ManagedUserInput = {
   firstName: string
-  middleName: string
   lastName: string
   username: string
   email: string

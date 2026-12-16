@@ -43,8 +43,9 @@ import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import {
   CatalogBulkProvider,
   CatalogBulkActions,
-  BulkSelectAll,
-  BulkSelectRow,
+  BulkSelectionHead,
+  BulkSelectionColumn,
+  BulkSelectionCell,
 } from "@/features/catalog-management/components/catalog-bulk-actions"
 
 import { useQueryClient } from "@tanstack/react-query"
@@ -135,8 +136,10 @@ export function OrganizationTypesPage() {
         </div>
 
         <ListToolbar
+          onRefresh={() => void organizationTypesQuery.refetch()}
+          refreshing={organizationTypesQuery.isFetching}
           className="mb-4"
-          actions={
+          secondaryActions={
             <>
               <CatalogBulkActions />
               <Button
@@ -159,27 +162,31 @@ export function OrganizationTypesPage() {
               >
                 Import browser records
               </Button>
-              {!showEmptyCreate && (
-                <Button
-                  nativeButton={false}
-                  render={<Link href="/dashboard/organization-types/new" />}
-                  className="gap-2 bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
-                >
-                  <Plus className="size-4" />
-                  Add Type
-                </Button>
-              )}
             </>
           }
+          actions={
+            !showEmptyCreate && (
+              <Button
+                nativeButton={false}
+                render={<Link href="/dashboard/organization-types/new" />}
+                className="gap-2 bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
+              >
+                <Plus className="size-4" />
+                Add Type
+              </Button>
+            )
+          }
+          primaryControl={
+            <SearchField
+              label="Search organization / institution types"
+              value={search}
+              onChange={(next) => {
+                setSearch(next)
+                setPage(1)
+              }}
+            />
+          }
         >
-          <SearchField
-            label="Search organization / institution types"
-            value={search}
-            onChange={(next) => {
-              setSearch(next)
-              setPage(1)
-            }}
-          />
           <CatalogStatusFilter
             value={range.toLowerCase() as CatalogStatus}
             onChange={(value) => {
@@ -238,12 +245,12 @@ export function OrganizationTypesPage() {
           />
         ) : (
           <TableFrame>
-            <Table className="w-full min-w-[800px] table-fixed border-collapse text-left text-sm">
+            <Table
+              responsive
+              className="w-full min-w-[800px] table-fixed border-collapse text-left text-sm"
+            >
               <colgroup>
-                {(access.can("organizations.types.delete") ||
-                  access.can("organizations.types.manage")) && (
-                  <col className="w-12" />
-                )}
+                <BulkSelectionColumn />
                 <col className="w-[25%]" />
                 <col className="w-[40%]" />
                 <col className="w-[18%]" />
@@ -251,12 +258,7 @@ export function OrganizationTypesPage() {
               </colgroup>
               <TableHeader className="border-b border-border bg-background text-xs font-medium text-muted-foreground">
                 <TableRow>
-                  {(access.can("organizations.types.delete") ||
-                    access.can("organizations.types.manage")) && (
-                    <TableHead className="w-12 px-3 py-2">
-                      <BulkSelectAll />
-                    </TableHead>
-                  )}
+                  <BulkSelectionHead />
                   <SortableTableHead
                     className="w-[25%] px-3 py-2"
                     label="Type Name"
@@ -279,16 +281,11 @@ export function OrganizationTypesPage() {
                     key={organizationType.id}
                     className="hover:bg-muted"
                   >
-                    {(access.can("organizations.types.delete") ||
-                      access.can("organizations.types.manage")) && (
-                      <TableCell className="px-3 py-2">
-                        <BulkSelectRow
-                          id={organizationType.id}
-                          name={organizationType.name}
-                        />
-                      </TableCell>
-                    )}
-                    <TableCell className="px-3 py-2">
+                    <BulkSelectionCell
+                      id={organizationType.id}
+                      name={organizationType.name}
+                    />
+                    <TableCell mobile="title" className="px-3 py-2">
                       <Link
                         href={`/dashboard/organization-types/${organizationType.id}/edit`}
                         className="hover:text-primary-text"
@@ -297,12 +294,14 @@ export function OrganizationTypesPage() {
                       </Link>
                     </TableCell>
                     <TableCell
+                      mobile="wide"
+                      mobileLabel="Description"
                       className="truncate px-3 py-2 text-sm"
                       title={organizationType.description}
                     >
                       {organizationType.description}
                     </TableCell>
-                    <TableCell className="px-3 py-2">
+                    <TableCell mobile="status" className="px-3 py-2">
                       <div className="flex items-center gap-2 whitespace-nowrap">
                         <Switch
                           checked={organizationType.active}
@@ -323,7 +322,7 @@ export function OrganizationTypesPage() {
                         </StatusBadge>
                       </div>
                     </TableCell>
-                    <TableCell className="px-3 py-2">
+                    <TableCell mobile="action" className="px-3 py-2">
                       <CatalogRowActions
                         name={organizationType.name}
                         singular="Organization / Institution type"

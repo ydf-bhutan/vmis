@@ -129,15 +129,17 @@ function MembershipList({
             />
           ) : undefined
         }
+        primaryControl={
+          <SearchField
+            label="Search applicants"
+            value={search}
+            onChange={(value) => {
+              setSearch(value)
+              setPage(1)
+            }}
+          />
+        }
       >
-        <SearchField
-          label="Search applicants"
-          value={search}
-          onChange={(value) => {
-            setSearch(value)
-            setPage(1)
-          }}
-        />
         <Choice
           label="Status"
           value={status}

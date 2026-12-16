@@ -637,7 +637,6 @@ async def list_events(
                     or_(
                         UserProfile.full_name.ilike(term),
                         UserProfile.first_name.ilike(term),
-                        UserProfile.middle_name.ilike(term),
                         UserProfile.last_name.ilike(term),
                     )
                 ),

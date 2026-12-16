@@ -68,7 +68,6 @@ beforeEach(() => {
             user_id: "person",
             username: "pema",
             first_name: "Pema",
-            middle_name: null,
             last_name: "Dorji",
             account_status: "ACTIVE",
             avatar_file_id: null,
@@ -124,7 +123,7 @@ describe("directory filters", () => {
     renderWithProviders(<VolunteersPage />)
     const user = userEvent.setup()
     await screen.findAllByText("Pema Dorji")
-    await user.click(screen.getByRole("button", { name: "Filters" }))
+    await user.click(screen.getByRole("button", { name: "More filters" }))
     await user.click(
       screen.getByRole("combobox", { name: "Highest qualification" })
     )
@@ -180,7 +179,7 @@ describe("directory filters", () => {
     await screen.findAllByText("Pema Dorji")
     await userEvent
       .setup()
-      .click(screen.getByRole("button", { name: "Filters" }))
+      .click(screen.getByRole("button", { name: "More filters" }))
     expect(
       screen.getByRole("combobox", { name: "Highest qualification" })
     ).toBeInTheDocument()
@@ -196,7 +195,7 @@ describe("directory filters", () => {
     renderWithProviders(<VolunteersPage />)
     const user = userEvent.setup()
     await screen.findAllByText("Pema Dorji")
-    await user.click(screen.getByRole("button", { name: "Filters" }))
+    await user.click(screen.getByRole("button", { name: "More filters" }))
     await user.type(
       screen.getByRole("spinbutton", { name: "Minimum age" }),
       "40"
@@ -366,7 +365,7 @@ describe("directory filters", () => {
     renderWithProviders(<VolunteersPage />)
     const user = userEvent.setup()
     await screen.findAllByText("Pema Dorji")
-    await user.click(screen.getByRole("button", { name: "Filters" }))
+    await user.click(screen.getByRole("button", { name: "More filters" }))
     await user.click(
       await screen.findByRole("combobox", {
         name: "Organization / Institution",
@@ -438,7 +437,7 @@ describe("directory filters", () => {
     await user.click(
       await screen.findByRole("menuitemradio", { name: "Cluster Coordinator" })
     )
-    await user.click(screen.getByRole("button", { name: "Filters" }))
+    await user.click(screen.getByRole("button", { name: "More filters" }))
     await user.click(
       await screen.findByRole("combobox", {
         name: "Organization / Institution",
@@ -503,7 +502,7 @@ describe("directory filters", () => {
     renderWithProviders(<VolunteersPage />)
     const user = userEvent.setup()
     await screen.findAllByText("Pema Dorji")
-    await user.click(screen.getByRole("button", { name: "Filters" }))
+    await user.click(screen.getByRole("button", { name: "More filters" }))
     await user.click(screen.getByRole("combobox", { name: "Current location" }))
     await user.type(
       await screen.findByRole("combobox", { name: "Search locations" }),
@@ -542,7 +541,7 @@ describe("directory filters", () => {
         name: "Dzongkhag Coordinator",
       })
     )
-    await user.click(screen.getByRole("button", { name: "Filters" }))
+    await user.click(screen.getByRole("button", { name: "More filters" }))
     await waitFor(() =>
       expect(
         screen.getByRole("combobox", { name: "Country (select Bhutan)" })

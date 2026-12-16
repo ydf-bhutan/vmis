@@ -147,30 +147,33 @@ export function ResourceCategoriesPage() {
         </div>
 
         <ListToolbar
+          onRefresh={() => void categoriesQuery.refetch()}
+          refreshing={categoriesQuery.isFetching}
           className="mb-4"
+          secondaryActions={<CatalogBulkActions />}
           actions={
-            <>
-              <CatalogBulkActions />
-              {!showEmptyCreate && access.can("resource_categories.create") && (
-                <Button
-                  nativeButton={false}
-                  render={<Link href="/dashboard/resource-categories/new" />}
-                  className="gap-2"
-                >
-                  <Plus className="size-4" /> Add Resource Category
-                </Button>
-              )}
-            </>
+            !showEmptyCreate &&
+            access.can("resource_categories.create") && (
+              <Button
+                nativeButton={false}
+                render={<Link href="/dashboard/resource-categories/new" />}
+                className="gap-2"
+              >
+                <Plus className="size-4" /> Add Resource Category
+              </Button>
+            )
+          }
+          primaryControl={
+            <SearchField
+              label="Search resource categories"
+              value={search}
+              onChange={(next) => {
+                setSearch(next)
+                setPage(1)
+              }}
+            />
           }
         >
-          <SearchField
-            label="Search resource categories"
-            value={search}
-            onChange={(next) => {
-              setSearch(next)
-              setPage(1)
-            }}
-          />
           <div>
             <CatalogStatusFilter
               value={status.toLowerCase() as CatalogStatus}
@@ -255,7 +258,10 @@ export function ResourceCategoriesPage() {
           />
         ) : (
           <TableFrame>
-            <Table className="w-full min-w-[760px] table-fixed border-collapse text-left text-sm">
+            <Table
+              responsive
+              className="w-full min-w-[760px] table-fixed border-collapse text-left text-sm"
+            >
               <colgroup>
                 <col className="w-[29%]" />
                 <col className="w-[40%]" />
@@ -285,6 +291,7 @@ export function ResourceCategoriesPage() {
                 {visible.map((category) => (
                   <TableRow key={category.id} className="hover:bg-muted/30">
                     <TableCell
+                      mobile="title"
                       className="truncate px-4 py-2 font-medium"
                       title={category.name}
                     >
@@ -293,6 +300,8 @@ export function ResourceCategoriesPage() {
                       </BulkSelectRow>
                     </TableCell>
                     <TableCell
+                      mobile="wide"
+                      mobileLabel="Description"
                       className="truncate px-4 py-2 text-muted-foreground"
                       title={category.description ?? "No description"}
                     >
@@ -300,7 +309,7 @@ export function ResourceCategoriesPage() {
                         <span className="italic">No description</span>
                       )}
                     </TableCell>
-                    <TableCell className="px-4 py-2">
+                    <TableCell mobile="status" className="px-4 py-2">
                       <div className="flex items-center gap-2">
                         <Switch
                           checked={category.is_active}
@@ -315,7 +324,7 @@ export function ResourceCategoriesPage() {
                         </StatusBadge>
                       </div>
                     </TableCell>
-                    <TableCell className="px-2 py-2">
+                    <TableCell mobile="action" className="px-2 py-2">
                       <CatalogRowActions
                         name={category.name}
                         singular="Resource category"

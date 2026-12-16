@@ -100,9 +100,10 @@ export function LocationsTab({
           description="Select a country to manage its geographic areas."
           onRefresh={() => void types.refetch()}
           refreshing={types.isFetching}
-        >
-          <div className="w-full sm:max-w-sm">{countryControl}</div>
-        </LocationToolbar>
+          primaryControl={
+            <div className="w-full sm:max-w-sm">{countryControl}</div>
+          }
+        />
         <QueryState
           empty
           emptyMessage="Structured location data has not been configured for this country."
@@ -181,16 +182,14 @@ export function LocationsTab({
         <LocationToolbar
           title={`Locations in ${country.name}`}
           description="Browse the hierarchy or switch to a table to manage locations."
+          secondaryActions={<CatalogBulkActions />}
           action={
-            <>
-              <CatalogBulkActions />
-              {!showEmptyCreate && access.can("locations.areas.create") ? (
-                <Button onClick={() => setEdit(null)}>
-                  <Plus />
-                  Add Location
-                </Button>
-              ) : undefined}
-            </>
+            !showEmptyCreate && access.can("locations.areas.create") ? (
+              <Button onClick={() => setEdit(null)}>
+                <Plus />
+                Add Location
+              </Button>
+            ) : undefined
           }
           activeCount={
             [
@@ -231,15 +230,17 @@ export function LocationsTab({
               )}
             </>
           }
+          primaryControl={
+            <SearchField
+              label="Search locations"
+              value={search}
+              onChange={(value) => {
+                setSearch(value)
+                setPage(1)
+              }}
+            />
+          }
         >
-          <SearchField
-            label="Search locations"
-            value={search}
-            onChange={(value) => {
-              setSearch(value)
-              setPage(1)
-            }}
-          />
           <Choice
             label="Location Type"
             value={type}

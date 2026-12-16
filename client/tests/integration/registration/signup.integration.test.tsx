@@ -32,6 +32,11 @@ async function enterAccount() {
     "long-synthetic-password"
   )
   await user.click(screen.getByRole("button", { name: "Create account" }))
+  expect(
+    await screen.findByText(/Agree to the terms of service/)
+  ).toBeInTheDocument()
+  await user.click(screen.getByRole("checkbox", { name: /I agree/ }))
+  await user.click(screen.getByRole("button", { name: "Create account" }))
   return user
 }
 describe("account registration", () => {
@@ -76,7 +81,6 @@ describe("account registration", () => {
             email: identity.email,
             password: "long-synthetic-password",
             first_name: "Test",
-            middle_name: null,
             last_name: null,
           })
           registered()
