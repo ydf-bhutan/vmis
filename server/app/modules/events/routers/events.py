@@ -1,7 +1,9 @@
 import asyncio
+import base64
 import re
 import uuid
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from typing import Literal
 
 from fastapi import (
@@ -9,6 +11,7 @@ from fastapi import (
     Depends,
     Form,
     HTTPException,
+    Path,
     Query,
     Response,
     UploadFile,
@@ -31,6 +34,7 @@ from app.modules.events.models import (
 from app.modules.events.schemas import (
     CertificateCidCheckInput,
     CertificateCidCheckRead,
+    CertificatePreviewRead,
     CertificateRevocationInput,
     EventAttendanceQrs,
     EventAttendanceScanInput,
@@ -40,7 +44,6 @@ from app.modules.events.schemas import (
     EventBulkAttendanceInput,
     EventBulkAttendanceRead,
     EventCancelInput,
-    EventCertificateRead,
     EventCertificateTemplateInput,
     EventCertificateTemplateRead,
     EventChangeRequestRead,
@@ -70,6 +73,8 @@ from app.modules.events.schemas import (
     EventSummary,
     EventVolunteerDetailRead,
     EventWithdrawalInput,
+    IssuedCertificateRead,
+    MyCertificateRead,
     PublicCertificateVerificationRead,
 )
 from app.modules.events.schemas.certificate_requests import (
@@ -84,16 +89,24 @@ from app.modules.events.schemas.certificate_requests import (
 from app.modules.events.schemas.event import EventEditorOptions, EventFeedbackAnswerRead
 from app.modules.events.services import certificate_issuance, certificate_requests
 from app.modules.events.services import events as service
-from app.modules.events.services.certificate_document import fill_certificate_docx
+from app.modules.events.services.certificate_designs import (
+    CertificateDetails,
+    CertificateFacts,
+    CertificateSignatory,
+    render_certificate,
+)
 from app.modules.events.services.certificate_output import (
-    certificate_layout_assets,
+    certificate_pdf,
     certificate_pdf_response,
+    load_certificate_image,
 )
 from app.modules.events.services.certificate_pdf import render_certificate_pdf
-from app.modules.events.services.certificate_rendering import render_certificate_html
 from app.modules.events.services.options import editor_options
-from app.modules.events.services.report_export import convert_event_report_docx_to_pdf
-from app.modules.files.constants import GENERAL_PRIVATE_DOCUMENT, FileStatus
+from app.modules.files.constants import (
+    GENERAL_PRIVATE_DOCUMENT,
+    GENERAL_PRIVATE_IMAGE,
+    FileStatus,
+)
 from app.modules.files.models import File
 from app.modules.files.policies.access import FileActor
 from app.modules.files.routers.dependencies import (
@@ -117,6 +130,7 @@ from app.shared import (
     PaginationParams,
     pagination_params,
 )
+from app.shared.responses import PaginationMeta
 
 router = APIRouter(prefix="/api/v1/events", tags=["events"])
 
@@ -127,6 +141,18 @@ def _event_export_content_disposition(
     safe_title = re.sub(r'[\x00-\x1f\x7f<>:"/\\|?*]+', "-", event_title)
     safe_title = " ".join(safe_title.split()).strip(" .-")[:120].rstrip(" .-")
     return content_disposition(f"{safe_title or 'Event'} - {description}.{extension}")
+
+
+def _page_meta(pagination: PaginationParams, total: int) -> PaginationMeta:
+    pages = max(1, -(-total // pagination.page_size))
+    return PaginationMeta(
+        page=pagination.page,
+        page_size=pagination.page_size,
+        total_items=total,
+        total_pages=pages,
+        has_next=pagination.page < pages,
+        has_previous=pagination.page > 1,
+    )
 
 
 @router.get(
@@ -154,41 +180,141 @@ async def get_certificate_template_asset(
     asset = await session.get(EventCertificateTemplateAsset, (template_id, file_id))
     if asset is None:
         raise HTTPException(404, "Certificate image not found")
-    file = await session.get(File, file_id)
-    if (
-        file is None
-        or file.status != FileStatus.READY
-        or file.is_temporary
-        or file.deleted_at is not None
-        or file.purpose != "GENERAL_PRIVATE_IMAGE"
-        or file.size_bytes is None
-        or file.size_bytes <= 0
-        or file.size_bytes > 5 * 1024 * 1024
-        or file.detected_mime_type not in {"image/png", "image/jpeg"}
-        or file.etag is None
-    ):
-        raise HTTPException(404, "Certificate image not found")
-    info = await files.storage.head_object(file.bucket, file.object_key)
-    if (
-        info.size_bytes != file.size_bytes
-        or info.etag != file.etag
-        or info.metadata.get("file-id") != str(file.id)
-    ):
-        raise HTTPException(503, "Certificate image failed integrity checks")
-    await files.ensure_clean_for_read(file, info)
-    content = await files.storage.get_object_range(
-        file.bucket, file.object_key, file.size_bytes, etag=file.etag
-    )
-    if len(content) != file.size_bytes:
-        raise HTTPException(503, "Certificate image is incomplete")
+    data_uri, _ = await load_certificate_image(session, files, file_id)
+    media_type, encoded = data_uri.removeprefix("data:").split(";base64,", 1)
     return Response(
-        content,
-        media_type=file.detected_mime_type,
+        base64.b64decode(encoded),
+        media_type=media_type,
         headers={
             "Cache-Control": "private, no-store",
             "X-Content-Type-Options": "nosniff",
         },
     )
+
+
+async def _draft_signature_images(
+    session: AsyncSession,
+    files: FileService,
+    actor_id: uuid.UUID,
+    data: EventCertificateTemplateInput,
+) -> dict[uuid.UUID, tuple[str, str]]:
+    """Load the draft's signature images: the actor's uploads or saved assets."""
+    images: dict[uuid.UUID, tuple[str, str]] = {}
+    for signatory in data.signatories:
+        file_id = signatory.file_id
+        if file_id is None:
+            continue
+        file = await session.get(File, file_id)
+        attached = await session.scalar(
+            select(EventCertificateTemplateAsset.file_id)
+            .where(EventCertificateTemplateAsset.file_id == file_id)
+            .limit(1)
+        )
+        if file is None or (attached is None and file.uploaded_by_user_id != actor_id):
+            raise HTTPException(
+                422, "A signature image is unavailable. Upload it again."
+            )
+        images[file_id] = await load_certificate_image(
+            session, files, file_id, signature=True
+        )
+    return images
+
+
+def _draft_facts(
+    data: EventCertificateTemplateInput,
+    images: dict[uuid.UUID, tuple[str, str]],
+) -> CertificateFacts:
+    now = datetime.now(UTC)
+    kind = data.kind
+    return CertificateFacts(
+        certificate_code=f"YVIA-{now.year}-XXXX-XXXX",
+        kind=kind,
+        recipient_name="Volunteer name",
+        title=data.title,
+        statement=data.statement,
+        event_title="Event name" if kind == "EVENT" else None,
+        badge_name="Badge name" if kind == "BADGE" else None,
+        event_type_name="Event type",
+        event_start=now,
+        event_end=now,
+        verified_hours=Decimal("4.00"),
+        issued_at=now,
+        signatories=[
+            CertificateSignatory(
+                name=item.name,
+                title=item.title,
+                file_id=str(item.file_id) if item.file_id else None,
+                sha256=images[item.file_id][1] if item.file_id else None,
+            )
+            for item in data.signatories
+        ],
+        details=CertificateDetails(
+            event_date=data.show_event_date,
+            hours=data.show_hours,
+            event_type=data.show_event_type,
+        ),
+        design=data.design,
+    )
+
+
+def _draft_html(
+    data: EventCertificateTemplateInput, images: dict[uuid.UUID, tuple[str, str]]
+) -> str:
+    facts = _draft_facts(data, images)
+    return render_certificate(
+        facts,
+        f"{get_settings().frontend_url.rstrip('/')}/verify/{facts.certificate_code}",
+        {str(file_id): image for file_id, (image, _) in images.items()},
+    )
+
+
+def _pdf_response(pdf: bytes, filename: str) -> Response:
+    return Response(
+        content=pdf,
+        media_type="application/pdf",
+        headers={
+            "Cache-Control": "private, no-store",
+            "Content-Disposition": f'inline; filename="{filename}"',
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.post(
+    "/certificate-templates/preview",
+    response_model=ApiResponse[CertificatePreviewRead],
+)
+async def preview_certificate_template(
+    data: EventCertificateTemplateInput,
+    actor: User = Depends(require_permission("certificate_templates.create")),
+    files: FileService = Depends(get_file_service),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[CertificatePreviewRead]:
+    images = await _draft_signature_images(session, files, actor.id, data)
+    return ApiResponse(
+        message="Certificate preview generated",
+        data=CertificatePreviewRead(html=_draft_html(data, images)),
+    )
+
+
+@router.post("/certificate-templates/preview/pdf")
+async def preview_certificate_template_pdf(
+    data: EventCertificateTemplateInput,
+    actor: User = Depends(require_permission("certificate_templates.create")),
+    files: FileService = Depends(get_file_service),
+    session: AsyncSession = Depends(get_db),
+) -> Response:
+    images = await _draft_signature_images(session, files, actor.id, data)
+    document = _draft_html(data, images)
+    await session.rollback()
+    try:
+        pdf = await render_certificate_pdf(document, landscape=True)
+    except Exception as error:
+        raise HTTPException(
+            503,
+            "Certificate preview is unavailable. Check the API host's Chromium installation.",
+        ) from error
+    return _pdf_response(pdf, "Certificate-sample.pdf")
 
 
 @router.get("/certificate-templates/active/preview/pdf")
@@ -201,77 +327,45 @@ async def preview_active_certificate_template(
     files: FileService = Depends(get_file_service),
     session: AsyncSession = Depends(get_db),
 ) -> Response:
-    certificate = await service.get_active_certificate_template_preview(session)
-    try:
-        if certificate.document_template_format == "DOCX":
-            docx = fill_certificate_docx(
-                certificate, certificate.document_template_data or ""
-            )
-            pdf = await asyncio.to_thread(
-                convert_event_report_docx_to_pdf,
-                docx,
-                get_settings().libreoffice_path,
-            )
-        else:
-            document = render_certificate_html(
-                certificate,
-                await certificate_layout_assets(session, files, certificate),
-            )
-            pdf = await render_certificate_pdf(
-                document, landscape=certificate.orientation == "LANDSCAPE"
-            )
-    except HTTPException:
-        raise
-    except Exception as error:
-        detail = (
-            "DOCX certificate preview is unavailable. Check the API host's LibreOffice installation."
-            if certificate.document_template_format == "DOCX"
-            else "Certificate preview is unavailable. Check the API host's Chromium installation."
-        )
-        raise HTTPException(503, detail) from error
-    return Response(
-        content=pdf,
-        media_type="application/pdf",
-        headers={
-            "Cache-Control": "private, no-store",
-            "Content-Disposition": 'inline; filename="Active-certificate-sample.pdf"',
-            "X-Content-Type-Options": "nosniff",
-        },
+    template = await service.active_template_for_preview(session, "EVENT")
+    data = EventCertificateTemplateInput.model_validate(
+        {
+            "kind": "EVENT",
+            "template_name": template.template_name,
+            "design": template.design or "CLASSIC",
+            "title": template.certificate_title,
+            "statement": template.participation_text,
+            "show_event_date": template.show_event_date,
+            "show_event_type": template.show_event_type,
+            "show_hours": template.show_hours,
+            "signatories": [
+                {
+                    "name": block.get("name", ""),
+                    "title": block.get("title", ""),
+                    "file_id": block.get("file_id"),
+                }
+                for block in template.signature_blocks or []
+                if block.get("name", "").strip()
+            ],
+        }
     )
-
-
-@router.get("/certificate-templates/{template_id}/preview/pdf")
-async def preview_docx_certificate_template(
-    template_id: uuid.UUID,
-    actor: User = Depends(require_permission("certificate_templates.read")),
-    session: AsyncSession = Depends(get_db),
-) -> Response:
-    certificate = await service.get_docx_certificate_template_preview(
-        session, template_id
-    )
+    images = {
+        item.file_id: await load_certificate_image(
+            session, files, item.file_id, signature=True
+        )
+        for item in data.signatories
+        if item.file_id is not None
+    }
+    document = _draft_html(data, images)
+    await session.rollback()
     try:
-        docx = fill_certificate_docx(
-            certificate, certificate.document_template_data or ""
-        )
-        pdf = await asyncio.to_thread(
-            convert_event_report_docx_to_pdf,
-            docx,
-            get_settings().libreoffice_path,
-        )
+        pdf = await render_certificate_pdf(document, landscape=True)
     except Exception as error:
         raise HTTPException(
             503,
-            "DOCX certificate preview is unavailable. Check the API host's LibreOffice installation.",
+            "Certificate preview is unavailable. Check the API host's Chromium installation.",
         ) from error
-    return Response(
-        content=pdf,
-        media_type="application/pdf",
-        headers={
-            "Cache-Control": "private, no-store",
-            "Content-Disposition": 'inline; filename="Certificate-template-sample.pdf"',
-            "X-Content-Type-Options": "nosniff",
-        },
-    )
+    return _pdf_response(pdf, "Active-certificate-sample.pdf")
 
 
 @router.post(
@@ -288,19 +382,26 @@ async def create_certificate_template_version(
 ) -> ApiResponse[EventCertificateTemplateRead]:
     if file_actor.user_id != actor.id:
         raise HTTPException(403, "Certificate asset uploader does not match actor")
-    if data.layout_json:
-        asset_ids = {
-            element.file_id
-            for element in data.layout_json.elements
-            if element.type == "image" and element.file_id is not None
-        }
-        for file_id in asset_ids:
+    digests: dict[uuid.UUID, str] = {}
+    for signatory in data.signatories:
+        file_id = signatory.file_id
+        if file_id is None:
+            continue
+        attached = await session.scalar(
+            select(EventCertificateTemplateAsset.file_id)
+            .where(EventCertificateTemplateAsset.file_id == file_id)
+            .limit(1)
+        )
+        if attached is None:
             await files.promote_file(
-                file_actor, file_id, allowed_purposes={"GENERAL_PRIVATE_IMAGE"}
+                file_actor, file_id, allowed_purposes={GENERAL_PRIVATE_IMAGE}
             )
+        _, digests[file_id] = await load_certificate_image(session, files, file_id)
     return ApiResponse(
         message="Certificate template version saved successfully",
-        data=await service.create_certificate_template_version(session, data, actor.id),
+        data=await service.create_certificate_template_version(
+            session, data, actor.id, digests
+        ),
     )
 
 
@@ -331,6 +432,77 @@ async def delete_certificate_template_version(
 ) -> Response:
     await service.delete_certificate_template_version(session, template_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get(
+    "/certificates/verify/{reference}",
+    response_model=ApiResponse[PublicCertificateVerificationRead],
+)
+async def verify_public_certificate(
+    reference: str = Path(min_length=1, max_length=64),
+    response: Response = None,  # type: ignore[assignment]
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[PublicCertificateVerificationRead]:
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Robots-Tag"] = "noindex"
+    return ApiResponse(
+        message="Certificate verification retrieved successfully",
+        data=PublicCertificateVerificationRead.model_validate(
+            await certificate_issuance.public_certificate_verification(
+                session, reference
+            )
+        ),
+    )
+
+
+@router.get(
+    "/certificates/verify/{reference}/preview",
+    response_model=ApiResponse[CertificatePreviewRead],
+)
+async def preview_public_certificate(
+    reference: str = Path(min_length=1, max_length=64),
+    response: Response = None,  # type: ignore[assignment]
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[CertificatePreviewRead]:
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Robots-Tag"] = "noindex"
+    return ApiResponse(
+        message="Certificate picture retrieved successfully",
+        data=CertificatePreviewRead(
+            html=await certificate_issuance.public_certificate_preview(
+                session, reference
+            )
+        ),
+    )
+
+
+@router.get(
+    "/certificates",
+    response_model=PaginatedApiResponse[IssuedCertificateRead],
+)
+async def list_issued_certificates(
+    search: str | None = Query(default=None, max_length=120),
+    kind: Literal["EVENT", "BADGE"] | None = None,
+    status_filter: Literal["ISSUED", "REVOKED"] | None = Query(
+        default=None, alias="status"
+    ),
+    pagination: PaginationParams = Depends(pagination_params),
+    actor: User = Depends(require_permission("certificates.revoke")),
+    session: AsyncSession = Depends(get_db),
+) -> PaginatedApiResponse[IssuedCertificateRead]:
+    rows, total = await certificate_issuance.list_certificates(
+        session,
+        offset=pagination.offset,
+        limit=pagination.page_size,
+        search=search,
+        kind=kind,
+        status=status_filter,
+    )
+    return PaginatedApiResponse(
+        message="Certificates retrieved successfully",
+        data=[IssuedCertificateRead.model_validate(row) for row in rows],
+        meta=_page_meta(pagination, total),
+    )
 
 
 async def _attach_participant_avatar_url(
@@ -1755,20 +1927,14 @@ async def export_event_report(
     event_id: uuid.UUID,
     actor: User = Depends(require_permission("events.read")),
     session: AsyncSession = Depends(get_db),
-    file_format: Literal["docx", "pdf"] = Query(default="docx", alias="format"),
+    file_format: Literal["docx"] = Query(default="docx", alias="format"),
 ) -> Response:
-    if file_format == "pdf":
-        filename, content = await service.export_event_report_pdf(
-            session, event_id, actor.id
-        )
-        media_type = "application/pdf"
-    else:
-        filename, content = await service.export_event_report(
-            session, event_id, actor.id
-        )
-        media_type = (
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-        )
+    # Reports are exported as the Y-VIA Word template; open it in Word or
+    # Google Docs to save a PDF.
+    filename, content = await service.export_event_report(session, event_id, actor.id)
+    media_type = (
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    )
     return Response(
         content=content,
         media_type=media_type,
@@ -1950,50 +2116,40 @@ async def my_event_attendance_status(
 
 @router.get(
     "/{event_id}/certificate/me",
-    response_model=ApiResponse[EventCertificateRead],
+    response_model=ApiResponse[MyCertificateRead],
 )
 async def my_event_certificate(
     event_id: uuid.UUID,
     response: Response,
     actor: User = Depends(require_permission("activities.read")),
-    files: FileService = Depends(get_file_service),
     session: AsyncSession = Depends(get_db),
-) -> ApiResponse[EventCertificateRead]:
+) -> ApiResponse[MyCertificateRead]:
     response.headers["Cache-Control"] = "no-store"
-    certificate = await certificate_issuance.get_volunteer_event_certificate(
-        session, event_id, actor.id
-    )
-    certificate = certificate.model_copy(
-        update={
-            "preview_html": ""
-            if certificate.document_template_format == "DOCX"
-            else render_certificate_html(
-                certificate,
-                await certificate_layout_assets(session, files, certificate),
-                template_html=certificate.html_template,
-            )
-        }
+    row = await certificate_issuance.volunteer_certificate(
+        session, actor.id, event_id=event_id
     )
     return ApiResponse(
         message="Event participation certificate retrieved successfully",
-        data=certificate,
+        data=MyCertificateRead.model_validate(
+            certificate_issuance.volunteer_certificate_read(row)
+        ),
     )
 
 
 @router.get("/{event_id}/certificate/me/pdf")
 async def download_my_event_certificate(
     event_id: uuid.UUID,
-    response: Response,
     inline: bool = Query(default=False),
     actor: User = Depends(require_permission("activities.read")),
     files: FileService = Depends(get_file_service),
     session: AsyncSession = Depends(get_db),
 ) -> Response:
-    response.headers["Cache-Control"] = "no-store"
-    certificate = await certificate_issuance.get_volunteer_event_certificate(
-        session, event_id, actor.id
+    row = await certificate_issuance.volunteer_certificate(
+        session, actor.id, event_id=event_id
     )
-    return await certificate_pdf_response(session, files, certificate, inline=inline)
+    code = row.certificate_code
+    pdf = await certificate_pdf(session, files, row)
+    return certificate_pdf_response(pdf, code, inline=inline)
 
 
 @router.get("/certificates/badges/{award_id}/pdf")
@@ -2004,29 +2160,45 @@ async def download_my_badge_certificate(
     files: FileService = Depends(get_file_service),
     session: AsyncSession = Depends(get_db),
 ) -> Response:
-    certificate = await certificate_issuance.get_volunteer_badge_certificate(
-        session, award_id, actor.id
+    row = await certificate_issuance.volunteer_certificate(
+        session, actor.id, award_id=award_id
     )
-    return await certificate_pdf_response(session, files, certificate, inline=inline)
+    code = row.certificate_code
+    pdf = await certificate_pdf(session, files, row)
+    return certificate_pdf_response(pdf, code, inline=inline)
 
 
 @router.get(
-    "/certificates/{certificate_id}/verify",
-    response_model=ApiResponse[PublicCertificateVerificationRead],
+    "/{event_id}/certificates",
+    response_model=PaginatedApiResponse[IssuedCertificateRead],
 )
-async def verify_public_certificate(
-    certificate_id: uuid.UUID,
+async def list_event_certificates(
+    event_id: uuid.UUID,
     response: Response,
+    search: str | None = Query(default=None, max_length=120),
+    status_filter: Literal["ISSUED", "REVOKED"] | None = Query(
+        default=None, alias="status"
+    ),
+    pagination: PaginationParams = Depends(pagination_params),
+    actor: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_db),
-) -> ApiResponse[PublicCertificateVerificationRead]:
+) -> PaginatedApiResponse[IssuedCertificateRead]:
     response.headers["Cache-Control"] = "no-store"
-    return ApiResponse(
-        message="Certificate verification retrieved successfully",
-        data=PublicCertificateVerificationRead.model_validate(
-            await certificate_issuance.public_certificate_verification(
-                session, certificate_id
-            )
-        ),
+    await certificate_issuance.require_certificate_list_access(
+        session, actor.id, event_id
+    )
+    rows, total = await certificate_issuance.list_certificates(
+        session,
+        offset=pagination.offset,
+        limit=pagination.page_size,
+        event_id=event_id,
+        search=search,
+        status=status_filter,
+    )
+    return PaginatedApiResponse(
+        message="Certificates retrieved successfully",
+        data=[IssuedCertificateRead.model_validate(row) for row in rows],
+        meta=_page_meta(pagination, total),
     )
 
 
@@ -2063,9 +2235,11 @@ async def verify_certificate_cid(
 async def revoke_issued_certificate(
     certificate_id: uuid.UUID,
     data: CertificateRevocationInput,
-    actor: User = Depends(require_permission("events.update")),
+    actor: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_db),
 ) -> ApiResponse[None]:
+    # Event managers may revoke their event's certificates; holders of
+    # certificates.revoke may revoke any certificate. The service checks both.
     await certificate_issuance.revoke_certificate(
         session, certificate_id, actor.id, data.reason
     )

@@ -12,6 +12,7 @@ export function ProfileNationalityFields({
   onChange,
   errors = {},
   disabled = false,
+  managed = false,
 }: {
   countryId: string
   status: string
@@ -19,16 +20,19 @@ export function ProfileNationalityFields({
   onChange: (countryId: string, status: string, cid: string) => void
   errors?: Record<string, string>
   disabled?: boolean
+  /** An administrator is editing someone else, who may have an incomplete profile. */
+  managed?: boolean
 }) {
   const countries = useCountryOptions()
-  const bhutanese =
-    countries.data?.find((country) => country.id === countryId)?.is_bhutan
+  const bhutanese = countries.data?.find(
+    (country) => country.id === countryId
+  )?.is_bhutan
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       <div className="space-y-2">
         <CountrySelect
           label="Nationality (country)"
-          required
+          required={!managed}
           value={countryId}
           onValueChange={(id) => onChange(id, "", "")}
           disabled={disabled}
@@ -42,7 +46,7 @@ export function ProfileNationalityFields({
       {bhutanese && (
         <Choice
           label="CID"
-          required
+          required={!managed}
           value={status}
           placeholder="Select an option"
           onChange={(next) =>
@@ -50,8 +54,11 @@ export function ProfileNationalityFields({
           }
           disabled={disabled}
           options={[
-            { value: "HAS_CID", label: "I have a CID" },
-            { value: "NO_CID", label: "I don't have a CID" },
+            { value: "HAS_CID", label: managed ? "Has a CID" : "I have a CID" },
+            {
+              value: "NO_CID",
+              label: managed ? "No CID" : "I don't have a CID",
+            },
           ]}
         />
       )}

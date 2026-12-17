@@ -1,5 +1,8 @@
 import hashlib
 import hmac
+import re
+import uuid
+from dataclasses import replace
 from email.headerregistry import Address
 from email.message import EmailMessage
 from email.utils import formatdate
@@ -21,12 +24,16 @@ from app.modules.emails.schemas import (
 from app.modules.emails.services.dispatch import reviewers
 from app.modules.emails.templates import (
     account_action_email,
+    event_facts,
+    inline_images,
     notification_email,
     render_html,
     render_text,
     verification_email,
+    with_notification_copy,
     workflow_email,
 )
+from app.modules.events.models import Event
 from app.modules.notifications.models import (
     NotificationMessage,
     NotificationPreference,
@@ -36,11 +43,58 @@ from app.modules.notifications.schemas import NotificationContext
 from app.modules.onboarding.models import EmailVerification, WorkflowEvent
 from app.modules.onboarding.services.common import now
 from app.modules.onboarding.services.email_verification import hash_code, token_for
-from app.modules.users.models import User, UserStatus
+from app.modules.users.models import User, UserProfile, UserStatus
 
 
 class SuppressedEmail(Exception):
     """A queued email is no longer valid or authorized to send."""
+
+
+EVENT_PATH = re.compile(r"/dashboard/(?:volunteer-)?events/([0-9a-f-]{36})")
+CANCELLED_KEY = re.compile(r"event-cancelled:([0-9a-f-]{36})")
+
+
+async def _first_name(db: AsyncSession, user_id: uuid.UUID | None) -> str | None:
+    if user_id is None:
+        return None
+    row = (
+        await db.execute(
+            select(UserProfile.first_name, UserProfile.full_name).where(
+                UserProfile.user_id == user_id
+            )
+        )
+    ).one_or_none()
+    words = ((row.first_name or row.full_name or "") if row else "").split()
+    return words[0] if words else None
+
+
+async def _event_facts(
+    db: AsyncSession, notification: NotificationMessage
+) -> tuple[tuple[str, str], ...]:
+    """Current details for system event notices; never includes the meeting link."""
+    if notification.type == "EVENT_CANCELLED":
+        # Its button opens the events list because volunteers cannot open the event.
+        match = CANCELLED_KEY.fullmatch(notification.idempotency_key)
+    elif notification.type.startswith("EVENT_"):
+        match = EVENT_PATH.fullmatch(notification.action_path or "")
+    else:
+        match = None
+    if not match:
+        return ()
+    row = (
+        await db.execute(
+            select(
+                Event.title,
+                Event.start_at,
+                Event.end_at,
+                Event.timezone_name,
+                Event.participation_format,
+                Event.venue_name,
+                Event.address,
+            ).where(Event.id == uuid.UUID(match[1]))
+        )
+    ).one_or_none()
+    return event_facts(*row) if row else ()
 
 
 async def render(db: AsyncSession, job: EmailJob, settings: Settings) -> EmailMessage:
@@ -181,6 +235,9 @@ async def render(db: AsyncSession, job: EmailJob, settings: Settings) -> EmailMe
             notification.email_body or notification.body,
             action_url,
         )
+        content = with_notification_copy(
+            content, notification.type, await _event_facts(db, notification)
+        )
     elif job.template_name == "TRANSACTIONAL":
         transactional = TransactionalContent.model_validate(job.context)
         # All mail uses the shared, escaped shell. Legacy HTML remains accepted
@@ -190,6 +247,7 @@ async def render(db: AsyncSession, job: EmailJob, settings: Settings) -> EmailMe
         )
     else:
         raise SuppressedEmail("TEMPLATE_UNKNOWN")
+    content = replace(content, first_name=await _first_name(db, job.recipient_user_id))
     message = EmailMessage()
     address = str(settings.email_from_address)
     message["From"] = Address(display_name=settings.email_from_name, addr_spec=address)
@@ -197,6 +255,12 @@ async def render(db: AsyncSession, job: EmailJob, settings: Settings) -> EmailMe
     message["Subject"] = content.subject
     message["Date"] = formatdate(usegmt=True)
     message["Message-ID"] = f"<{job.id}@{address.rsplit('@', 1)[-1]}>"
-    message.set_content(render_text(content))
-    message.add_alternative(render_html(content), subtype="html")
+    message.set_content(render_text(content, settings.frontend_url))
+    message.add_alternative(render_html(content, settings.frontend_url), subtype="html")
+    html_part = message.get_body(preferencelist=("html",))
+    assert isinstance(html_part, EmailMessage)
+    for name, image in inline_images().items():
+        html_part.add_related(
+            image, maintype="image", subtype="png", cid=f"<{name}@vmis>"
+        )
     return message

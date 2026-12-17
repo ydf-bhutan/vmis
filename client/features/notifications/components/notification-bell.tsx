@@ -48,7 +48,7 @@ export function NotificationBell() {
         {Boolean(count.data) && (
           <span
             aria-hidden="true"
-            className="absolute -top-0.5 -right-0.5 rounded-full bg-primary px-1.5 text-[10px] leading-4 text-primary-foreground"
+            className="absolute -top-0.5 -right-0.5 rounded-full bg-primary px-1.5 text-[0.625rem] leading-4 text-primary-foreground"
           >
             {count.data! > 99 ? "99+" : count.data}
           </span>

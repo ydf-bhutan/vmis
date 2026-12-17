@@ -16,6 +16,7 @@ class ReviewPolicy(Base):
     consent_policy: Mapped[str] = mapped_column(String(20))
     consent_age_threshold: Mapped[int]
     allow_manual_coordinator_assignment: Mapped[bool | None]
+    allow_public_registration: Mapped[bool | None]
     allow_independent_volunteers: Mapped[bool | None]
     require_verified_email_for_applications: Mapped[bool | None]
     area_can_review_organizations: Mapped[bool | None]

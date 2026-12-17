@@ -110,7 +110,10 @@ class Settings(BaseSettings):
     certificate_signing_trusted_public_keys_pem: list[str] = Field(
         default_factory=list, repr=False
     )
-    libreoffice_path: str | None = None
+    # Keys the HMAC that lets authorised managers match a CID to a certificate.
+    # When unset, the JWT secret is used so hashes stored before this setting
+    # existed keep matching.
+    certificate_cid_hash_key: SecretStr | None = Field(default=None, repr=False)
     account_action_token_hours: int = Field(default=24, ge=1, le=168)
 
     # Provider credentials and custom endpoints are deployment configuration,
@@ -144,6 +147,7 @@ class Settings(BaseSettings):
     onboarding_consent_age_threshold: int = Field(default=18, ge=1, le=100)
     organization_membership_requires_verification: bool = True
     onboarding_review_destination: Literal["COORDINATOR", "ADMIN"] = "COORDINATOR"
+    onboarding_allow_public_registration: bool = True
     onboarding_allow_independent_volunteers: bool = False
     onboarding_consent_fallback: Literal["ADMIN", "ADMIN_AND_AREA"] = "ADMIN"
     onboarding_area_can_review_organizations: bool = False

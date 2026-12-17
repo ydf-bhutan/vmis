@@ -11,10 +11,15 @@ from app.modules.coordinators.models import (
     AdministrativeAreaCoordinatorAssignment as ACA,
 )
 from app.modules.coordinators.models import OrganizationCoordinatorAssignment as OCA
-from app.modules.coordinators.repositories import scoped_cluster_coordinators
+from app.modules.coordinators.repositories import (
+    directory_assignments,
+    scoped_cluster_coordinators,
+)
 from app.modules.coordinators.schemas import (
     AssignmentResponse,
     CoordinatorDetail,
+    CoordinatorDirectoryAssignment,
+    CoordinatorDirectoryEntry,
     CoordinatorSummary,
     ReplacementAssignment,
     ScopedClusterCoordinator,
@@ -35,6 +40,7 @@ from app.modules.onboarding.services.review_policy import (
 )
 from app.modules.service_hours.directory import directory_hours
 from app.modules.users.models import User, UserProfile, UserStatus
+from app.modules.users.repositories.users import display_name
 from app.modules.users.services.avatars import avatar_download
 from app.shared import (
     ApiResponse,
@@ -60,7 +66,7 @@ def coordinator_name(profile: UserProfile | None) -> str | None:
 
 @router.get(
     "/coordinators",
-    response_model=PaginatedApiResponse[CoordinatorSummary],
+    response_model=PaginatedApiResponse[CoordinatorDirectoryEntry],
     summary="GET admin/coordinators",
     description=operation_description("/api/v1/admin/coordinators", "GET"),
 )
@@ -114,7 +120,7 @@ async def list_coordinators(
             )
         )
     rows, meta = await paginate_statement(
-        db, stmt.order_by(User.username, User.id), pagination
+        db, stmt.order_by(func.lower(display_name()), User.id), pagination
     )
     hours = (
         await directory_hours(db, [user.id for user in rows])
@@ -127,10 +133,22 @@ async def list_coordinators(
             select(UserProfile).where(UserProfile.user_id.in_([u.id for u in rows]))
         )
     }
+    assignments = await directory_assignments(
+        db,
+        [user.id for user in rows],
+        active=active,
+        assignment_type=assignment_type,
+        organization_id=organization_id,
+        administrative_area_id=administrative_area_id,
+    )
     return {
         "data": [
-            CoordinatorSummary.model_validate(u).model_copy(
+            CoordinatorDirectoryEntry.model_validate(u).model_copy(
                 update={
+                    "assignments": [
+                        CoordinatorDirectoryAssignment.model_validate(row)
+                        for row in assignments.get(u.id, [])
+                    ],
                     "full_name": coordinator_name(profiles.get(u.id)),
                     "account_status": u.status.value,
                     "verified_volunteer_hours": hours[u.id][0]

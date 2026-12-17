@@ -25,8 +25,13 @@ from app.modules.onboarding.services.review_policy import (
 from app.modules.organizations.models import Organization, OrganizationMembership
 from app.modules.service_hours.directory import directory_hours
 from app.modules.users.models import User, UserProfile, UserStatus
+from app.modules.users.repositories.users import display_name
 from app.modules.users.services.avatars import avatar_download
 from app.modules.volunteers.repositories import profile_with_programme
+from app.modules.volunteers.repositories.directory import (
+    directory_locations,
+    directory_organizations,
+)
 from app.modules.volunteers.repositories.person_filters import (
     apply_person_filters,
     validate_person_filters,
@@ -155,7 +160,7 @@ async def directory(
             )
         )
     rows, meta = await paginate_statement(
-        db, statement.order_by(User.username, User.id), pagination
+        db, statement.order_by(func.lower(display_name()), User.id), pagination
     )
     ids = [u.id for u in rows]
     hours = await directory_hours(db, ids) if "hours.read" in actor.permissions else {}
@@ -165,6 +170,8 @@ async def directory(
             select(UserProfile).where(UserProfile.user_id.in_(ids))
         )
     }
+    organizations = await directory_organizations(db, ids, preferred_id=organization_id)
+    locations = await directory_locations(db, list(profiles.values()))
     return {
         "data": [
             VolunteerDirectoryEntry(
@@ -179,6 +186,8 @@ async def directory(
                 account_status=u.status.value,
                 verified_volunteer_hours=hours[u.id][0] if u.id in hours else None,
                 verified_coordinator_hours=hours[u.id][1] if u.id in hours else None,
+                organization_name=organizations.get(u.id),
+                location_name=locations.get(u.id),
             )
             for u in rows
         ],

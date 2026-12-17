@@ -31,7 +31,7 @@ def operation_description(path: str, method: str) -> str:
     if path == "/api/v1/onboarding/options":
         auth = "Public registration policy flags only. SMTP credentials and internal reviewer settings are excluded."
     elif path == "/api/v1/auth/register":
-        auth = "Public registration endpoint. Register once: duplicate normalized email or username returns 409; existing users must log in. Public registration assigns User. Volunteer applications are submitted separately from the signed-in profile and require approval."
+        auth = "Public registration endpoint. Register once: duplicate normalized email or username returns 409; existing users must log in. Returns 403 with code REGISTRATION_CLOSED while administrators have closed sign-ups. Public registration assigns User. Volunteer applications are submitted separately from the signed-in profile and require approval."
     elif path == "/api/v1/auth/login":
         auth = "Public login using email/password and a trusted Origin header. The account must be ACTIVE. Returns an access JWT; the opaque refresh token remains in the HttpOnly vmis_refresh cookie jar."
     elif path in {"/api/v1/auth/refresh", "/api/v1/auth/logout"}:
@@ -54,7 +54,7 @@ def operation_description(path: str, method: str) -> str:
     elif path.startswith(
         ("/api/v1/admin/volunteers", "/api/v1/coordinator/volunteers")
     ):
-        auth += " Requires volunteers.read_scoped with live organization/area assignments and roles, or volunteers.read_all. Lists omit guardian data and contact details."
+        auth += " Requires volunteers.read_scoped with live organization/area assignments and roles, or volunteers.read_all. Lists include one active affiliation and a current-address place name, and omit guardian data and contact details."
     elif path.startswith("/api/v1/admin/"):
         auth += " Requires the corresponding organizations lifecycle/types permission or coordinators.assignments read/manage permission."
     if path.endswith("/approve"):

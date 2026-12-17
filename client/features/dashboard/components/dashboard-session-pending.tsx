@@ -45,7 +45,7 @@ function ListPending({ volunteers }: { volunteers: boolean }) {
         loading
         headers={
           volunteers
-            ? ["Volunteer", "Username", "Account status", "Actions"]
+            ? ["Volunteer", "Organization / Institution", "Location", "Actions"]
             : ["Name", "Details", "Status", "Actions"]
         }
       >

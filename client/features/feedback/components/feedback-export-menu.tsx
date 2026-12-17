@@ -53,7 +53,6 @@ export function FeedbackExportMenu({
           <Button
             type="button"
             variant="outline"
-            className="bg-white"
             disabled={disabled || exporting}
           />
         }

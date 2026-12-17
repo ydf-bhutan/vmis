@@ -27,6 +27,7 @@ import { Switch } from "@/components/ui/switch"
 import type { EventFormStepContext } from "./event-form-step-context"
 import type { FormValues } from "./event-form-types"
 import type { EventInput } from "@/features/events/api/events-api"
+import { dateTimeInputInZone } from "@/features/events/lib/event-time"
 
 export function EventFormRequirementsStep({
   context,
@@ -42,6 +43,37 @@ export function EventFormRequirementsStep({
     localTimePart,
     localDateString,
   } = context
+  // Registration closes between now and the event start, in the event's zone.
+  const nowLocal = dateTimeInputInZone(
+    new Date().toISOString(),
+    values.timezoneName
+  )
+  const today = nowLocal.slice(0, 10)
+  const nowTime = nowLocal.slice(11, 16)
+  const startDay = values.startAt ? localDatePart(values.startAt) : ""
+  const startTime = values.startAt ? localTimePart(values.startAt, "") : ""
+  const deadlineDay = localDatePart(values.registrationClosesAt)
+  const deadlineHint = values.startAt
+    ? `Choose a time from now until the event starts (${new Date(
+        `${values.startAt}:00`
+      ).toLocaleString("en-GB", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+        hour12: true,
+      })}).`
+    : "Choose a time from now until the event starts."
+  function defaultDeadlineTime(date: string) {
+    let time = "17:00"
+    if (date === today && time <= nowTime) {
+      const hour = Number(nowTime.slice(0, 2)) + 1
+      time = hour > 23 ? "23:59" : `${String(hour).padStart(2, "0")}:00`
+    }
+    if (date === startDay && startTime && time > startTime) time = startTime
+    return time
+  }
   const skillOptions = options.data?.skills ?? []
   const selectedSkills = skillOptions.filter((item) =>
     values.skillIds.includes(item.id)
@@ -108,9 +140,7 @@ export function EventFormRequirementsStep({
                 date
                   ? `${date}T${localTimePart(
                       values.registrationClosesAt,
-                      values.startAt && localDatePart(values.startAt) === date
-                        ? localTimePart(values.startAt, "17:00")
-                        : "17:00"
+                      defaultDeadlineTime(date)
                     )}`
                   : ""
               )
@@ -123,19 +153,25 @@ export function EventFormRequirementsStep({
                   : ""
               )
             }
-            disabled={(date) =>
-              Boolean(
-                values.endAt &&
-                localDateString(date) > localDatePart(values.endAt)
-              )
-            }
+            disabled={(date) => {
+              const day = localDateString(date)
+              return day < today || Boolean(startDay && day > startDay)
+            }}
+            timeMin={deadlineDay === today ? nowTime : undefined}
+            timeMax={deadlineDay === startDay ? startTime : undefined}
             aria-invalid={Boolean(fieldErrors.registrationClosesAt)}
             aria-describedby={
               fieldErrors.registrationClosesAt
-                ? "registration-deadline-error"
-                : undefined
+                ? "registration-deadline-hint registration-deadline-error"
+                : "registration-deadline-hint"
             }
           />
+          <p
+            id="registration-deadline-hint"
+            className="text-xs text-muted-foreground"
+          >
+            {deadlineHint}
+          </p>
           {fieldErrors.registrationClosesAt && (
             <FieldError id="registration-deadline-error">
               {fieldErrors.registrationClosesAt}

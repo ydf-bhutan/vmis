@@ -346,7 +346,6 @@ export function MyOrganizationsPage({
           >
             <ToolbarFilter
               label="Membership view"
-              displayLabel={current ? "View: Current" : "View: Past"}
               value={current ? "current" : "past"}
               onChange={(value) => {
                 setCurrent(value === "current")

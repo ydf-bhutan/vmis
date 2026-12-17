@@ -53,6 +53,7 @@ The Administrator account cannot be appointed as a coordinator.
 
 - Identity email/username is normalized and unique case-insensitively among accounts that have not been deleted, including pending, suspended and deactivated accounts. Public registration generates a username when omitted; users can change it through their own profile. Deleted accounts release these login identifiers for fresh registration. Passwords are 12–128 characters; whitespace is not silently changed. First name is required; last name is optional. There is no separate middle-name field.
 - The signup form requires agreement to the [terms of service](../client/features/legal/components/terms-of-service.tsx) and [privacy policy](../client/features/legal/components/privacy-policy.tsx). This is a client-side check; the API does not record acceptance or the version accepted. Update `legalEffectiveDate` whenever either text changes.
+- Administrators with `onboarding.settings.update` can close public sign-ups in Onboarding settings. While closed, `POST /auth/register` returns 403 `REGISTRATION_CLOSED`; invitations, login and email verification of existing accounts continue to work. The default is open.
 - Public registration creates ACTIVE + User with email verification required. The signed-in volunteer application endpoint submits a review request for a completed personal profile. Administrator invitation creates PENDING with an unusable initial credential and an account action token.
 - Login, refresh and ordinary bearer access require an active, nondeleted account with verified email. Five failed password attempts lock authentication for 15 minutes. Unknown accounts use dummy hash verification and generic failure. Correct credentials for an unverified account can obtain only a 15-minute email-verification credential, which ordinary private routes reject.
 - Access JWT validates issuer/type/time/password version against current account. Refresh cookies are HttpOnly/SameSite Lax and rotate a hashed DB session token under lock.
@@ -70,6 +71,7 @@ Sources: [auth services](../server/app/modules/auth/services), [auth router](../
 | ONBOARDING_CONSENT_POLICY                          | ALL            | Verified consent required; UNDER_AGE/NONE are alternatives                                |
 | ONBOARDING_CONSENT_AGE_THRESHOLD                   | 18             | Unknown age requires consent under UNDER_AGE                                              |
 | ORGANIZATION_MEMBERSHIP_REQUIRES_VERIFICATION      | true           | Submitted affiliation begins PENDING                                                      |
+| ONBOARDING_ALLOW_PUBLIC_REGISTRATION               | true           | Visitors may create accounts; the saved setting overrides it                              |
 | ONBOARDING_ALLOW_INDEPENDENT_VOLUNTEERS            | false          | Active primary affiliation to active organization normally needed                         |
 | ONBOARDING_CONSENT_FALLBACK                        | ADMIN          | Optional ADMIN_AND_AREA fallback has additional scope conditions                          |
 | ONBOARDING_AREA_CAN_REVIEW_ORGANIZATIONS           | false          | Default district grants alone do not enable proposal review                               |
@@ -218,3 +220,13 @@ Bulk archive and unpublish use the same lifecycle endpoints as the row actions.
 Selection includes only events with an available action on the current page.
 
 The Events API describes the implemented rules for [registration, attendance, service credit and recognition](../server/docs/events-api.md#volunteer-registration-and-attendance).
+
+Certificates use fixed designs. Administrators choose only the template name,
+design, title, statement, which details appear and up to two signatories, for
+event and badge certificates separately. Each save is a new version; issued
+certificates keep the version they were issued with. Event managers can revoke
+their own event's certificates; `certificates.revoke` (Admin by default) can
+revoke any certificate, including badge certificates. A reason is required and
+audited, the volunteer is notified, and the certificate stops being
+downloadable. The public page shows the revocation date but not the reason.
+See [certificate signing](../server/docs/certificate-signing.md#how-a-certificate-is-made-checkable).

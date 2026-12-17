@@ -20,6 +20,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.core.config import Settings
 from app.core.rate_limit_policies import (
+    CERTIFICATE_VERIFY_PREFIX,
     EXEMPT,
     PASSWORD_WORK,
     POLICIES,
@@ -361,6 +362,8 @@ class RateLimitMiddleware:
             and "/attachments/" in path
         ):
             budgets.append(("public_search", source))
+        if route[0] in {"GET", "HEAD"} and path.startswith(CERTIFICATE_VERIFY_PREFIX):
+            budgets.append(("certificate_verify", source))
         response: Response
         try:
             await limiter.admit(*budgets)

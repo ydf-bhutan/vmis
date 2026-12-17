@@ -13,7 +13,7 @@ ENV PATH=/opt/vmis/.venv/bin:$PATH \
 WORKDIR /opt/vmis
 COPY --from=dependencies /opt/vmis/.venv ./.venv
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends libreoffice-writer fonts-liberation \
+    && apt-get install -y --no-install-recommends fonts-liberation \
     && python -m playwright install --with-deps chromium \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --system vmis \

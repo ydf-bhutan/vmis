@@ -21,10 +21,15 @@ export function ToolbarFilter(props: {
   displayLabel?: string
 }) {
   const selected = props.options.find((option) => option.value === props.value)
-  const text =
-    props.value && props.value.toLowerCase() !== "all" && selected
-      ? `${props.label}: ${selected.label}`
-      : props.label
+  // The first "", "all" or "any" choice means unfiltered. A later one is a real
+  // choice, such as an "All users" audience next to "All audiences".
+  const unfiltered = props.options.find((option) =>
+    ["", "all", "any"].includes(option.value.toLowerCase())
+  )
+  const applied = selected && selected !== unfiltered ? selected : null
+  const text = applied ? applied.label : props.label
+  // Screen readers still hear which filter the chosen value belongs to.
+  const name = applied ? `${props.label}: ${applied.label}` : props.label
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -32,7 +37,7 @@ export function ToolbarFilter(props: {
           <Button
             variant="outline"
             disabled={props.disabled}
-            aria-label={props.displayLabel ? text : undefined}
+            aria-label={props.displayLabel ?? name}
             className={cn(
               "max-w-full min-w-0 justify-start bg-card text-left",
               props.className

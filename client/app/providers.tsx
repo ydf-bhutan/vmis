@@ -1,11 +1,12 @@
 "use client"
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import type { ReactNode } from "react"
+import type { CSSProperties, ReactNode } from "react"
 import { Toaster } from "sonner"
 
 import { ApiError } from "@/lib/api/http"
-import { ThemeProvider } from "@/components/theme-provider"
+import { AppearanceSync } from "@/features/appearance/components/appearance-sync"
+import { RouteProgress } from "@/components/route-progress"
 import { SmoothScroll } from "@/components/smooth-scroll"
 
 function makeQueryClient() {
@@ -48,10 +49,19 @@ export function Providers({ children }: { children: ReactNode }) {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <ThemeProvider>
-        <SmoothScroll>{children}</SmoothScroll>
-        <Toaster position="top-right" />
-      </ThemeProvider>
+      <RouteProgress />
+      <AppearanceSync />
+      <SmoothScroll>{children}</SmoothScroll>
+      <Toaster
+        position="top-right"
+        style={
+          {
+            "--normal-bg": "var(--popover)",
+            "--normal-text": "var(--popover-foreground)",
+            "--normal-border": "var(--border)",
+          } as CSSProperties
+        }
+      />
     </QueryClientProvider>
   )
 }

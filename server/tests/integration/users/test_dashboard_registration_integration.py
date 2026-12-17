@@ -74,6 +74,7 @@ async def test_dashboard_invitation_registration_profile_and_recovery_use_one_ac
     data = response.json()["data"]
     user_id = uuid.UUID(data["id"])
     assert data["status"] == "PENDING" and data["first_name"] == "Invited"
+    assert data["username"].startswith("invited.person.")
     assert not {
         "qualification",
         "organization",

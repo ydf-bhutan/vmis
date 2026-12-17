@@ -19,7 +19,7 @@ export function EventBannerBackground({
   return (
     <div
       aria-hidden="true"
-      className="absolute inset-0 overflow-hidden bg-[#fff6eb]"
+      className="absolute inset-0 overflow-hidden bg-[#fff6eb] dark:brightness-75"
     >
       <div className="absolute inset-0 bg-gradient-to-br from-[#fffaf4] via-[#ffedd9] to-[#fbd5ae]" />
       <div className="absolute -top-20 right-[12%] size-44 rounded-full border border-[#dc8f55]/20 sm:size-56" />

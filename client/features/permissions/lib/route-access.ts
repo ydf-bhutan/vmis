@@ -97,6 +97,7 @@ export const dashboardPageShapes: Record<string, readonly string[]> = {
   testimonials: ["", ":id", "mine", "mine/:id"],
   "audit-logs": ["", ":id"],
   "certificate-templates": [""],
+  certificates: [""],
   "certificate-requests": ["", ":id"],
   notifications: [""],
   assistant: [""],
@@ -112,7 +113,7 @@ export const dashboardPageShapes: Record<string, readonly string[]> = {
     "participation",
   ],
   portfolio: ["", "edit", "participation"],
-  settings: ["", "edit", "security", "avatar", "volunteer"],
+  settings: ["", "edit", "security", "avatar", "volunteer", "appearance"],
   "participation-setup": [""],
   "my-coordinator-applications": ["", "cluster", "dzongkhag", ":id"],
   "my-organizations": [
@@ -216,6 +217,8 @@ export function dashboardRouteAccess(pathname: string): RouteAccess | null {
       return { all: ["organizations.types.manage"] }
     case "certificate-templates":
       return { all: ["certificate_templates.read"] }
+    case "certificates":
+      return { all: ["certificates.revoke"] }
     case "certificate-requests":
       return { all: ["certificates.review_events"] }
     case "locations":
@@ -338,8 +341,7 @@ export function dashboardRouteAccess(pathname: string): RouteAccess | null {
       }
     case "settings":
       return parts.length <= 1 &&
-        (!parts.length ||
-          ["edit", "security", "avatar", "volunteer"].includes(parts[0]))
+        (!parts.length || dashboardPageShapes.settings.includes(parts[0]))
         ? { self: true }
         : null
     default:

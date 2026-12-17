@@ -261,7 +261,7 @@ const dashboardPages: DashboardPage[] = [
   {
     route: "/dashboard/users",
     title: "User Accounts",
-    add: "Add New User",
+    add: "Invite User",
     edit: "Edit User",
     details: "User Details",
   },
@@ -413,7 +413,9 @@ function DashboardHeader({ ready }: { ready: boolean }) {
               ? "Profile photo"
               : pathname === "/dashboard/settings/volunteer"
                 ? "Volunteer preferences"
-                : (page?.details ?? `${sectionTitle} Details`))
+                : pathname === "/dashboard/settings/appearance"
+                  ? "Appearance"
+                  : (page?.details ?? `${sectionTitle} Details`))
 
   return (
     <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-sidebar-border bg-sidebar px-3 text-sidebar-foreground sm:px-4 md:px-6">
@@ -568,7 +570,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
               }}
             >
               {celebration && (
-                <DialogContent className="max-w-md overflow-hidden border-amber-200 bg-gradient-to-b from-amber-50 via-card to-amber-100 p-0 text-center sm:max-w-lg">
+                <DialogContent className="light max-w-md overflow-hidden border-amber-200 bg-gradient-to-b from-amber-50 via-card to-amber-100 p-0 text-center sm:max-w-lg">
                   <div className="relative overflow-hidden px-6 pt-8 pb-6 sm:px-10">
                     <PartyPopper
                       aria-hidden="true"

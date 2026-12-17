@@ -85,16 +85,67 @@ Start the notification reconciliation worker and scheduler. The worker generates
 - [Cryptography Ed25519 documentation](https://cryptography.io/en/latest/hazmat/primitives/asymmetric/ed25519/)
 - [Cryptography key serialization documentation](https://cryptography.io/en/stable/hazmat/primitives/asymmetric/serialization/)
 
-## Development integration
+## How a certificate is made checkable
 
-Public verification exposes certificate validity and allowlisted certificate
-facts. CID matching requires authenticated event-management access and is absent
-from the public verification form. CID comparison values use HMAC-SHA256 with
-the configured JWT secret; rotating that secret invalidates CID comparisons for
-older certificates but does not invalidate their signed snapshots. Preserve the
-secret or reissue certificates if identity comparisons must survive rotation.
+Each certificate gets a readable ID such as `YVIA-2026-7K3M-Q9TD`: the issue
+year and eight random Crockford base32 characters (no I, L, O or U). The ID,
+a QR code and the address of the verification page are printed on the PDF.
+`/verify/<ID>` and older `/verify/<uuid>` links both work; older links move to
+the readable ID.
+
+Issuance runs in two steps:
+
+1. **Sign.** A short transaction writes the certificate with its ID and a
+   schema-2 snapshot. The snapshot holds only facts: recipient name, title,
+   statement, event or badge, dates, verified hours, signatories, issuer,
+   design and the digests of the built-in logos. It holds no layout HTML or
+   images. The private key signs the canonical snapshot (sorted JSON).
+2. **Render once.** The worker leases pending certificates, renders them with
+   one Chromium per batch while holding no database locks, and stores each PDF
+   in `event_certificate_documents` with its SHA-256 fingerprint. Only then is
+   the volunteer notified. Downloads return those stored bytes, so every copy
+   is identical. A failed render retries with backoff (2, 4, 8 … minutes,
+   capped at an hour); after five attempts the event request shows **Failed**
+   and **Retry issuance** resumes it.
+
+Certificates issued before revision 0157 keep their schema-1 snapshot and still
+verify. Their PDF is rendered from the old template on first download and then
+stored.
+
+The public page reports one of: valid, revoked (with the date, never the
+reason), could not be verified (signature or record mismatch), not found, or a
+network error. Anyone holding the PDF can choose **Check a PDF file**: the
+browser hashes the file with SubtleCrypto and compares it with the stored
+fingerprint without uploading it. A re-saved or scanned copy will differ, so the
+page asks the reader to compare the printed facts instead.
+
+The verify endpoint is public and rate limited separately
+(`certificate_verify`, 120 per minute per source). Responses are `no-store` and
+`noindex`.
+
+### Why not a PAdES digital signature yet
+
+PDF-embedded signatures (PAdES) need a certificate from a trusted authority to
+show as valid in PDF readers; a self-signed one shows a warning that looks worse
+than none. The signed record, the stored fingerprint and the public page give
+the same tamper evidence without that cost. Revisit if YDF obtains a document
+signing certificate.
+
+### CID comparison key
+
+Event managers can check whether a CID matches a certificate. The comparison
+value is an HMAC-SHA256 of the CID. Set `CERTIFICATE_CID_HASH_KEY` to a long
+random value to keep it independent of the JWT secret; when unset the JWT
+secret is used. Each certificate records which key it used
+(`cid_hash_key_id`), so setting the key later keeps older certificates
+comparable as long as the JWT secret also stays the same. The CID is never
+shown on certificates or the public page.
+
+## Development integration
 
 Development uses event migration IDs suffixed `_event`, joined at 0094 and
 strengthened with registration identity constraints at 0095. The application
-database is not upgraded by integration tests. Chromium PDF rendering and
-LibreOffice conversion still require their production runtimes.
+database is not upgraded by integration tests. Chromium PDF rendering still
+requires its production runtime. Certificates issued from old Word templates
+are drawn with the Classic design from their signed details.
+

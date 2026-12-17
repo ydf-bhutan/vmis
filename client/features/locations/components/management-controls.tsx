@@ -69,6 +69,10 @@ export function Choice({
   const controlId = id ?? generatedId
   const validation = useFieldValidation(value, error, validate)
   const [open, setOpen] = useState(false)
+  // As in ToolbarFilter, the first "", "all" or "any" choice means unfiltered.
+  const unfiltered = options.find((option) =>
+    ["", "all", "any"].includes(option.value.toLowerCase())
+  )?.value
   return (
     <div
       data-field-name={name}
@@ -105,9 +109,10 @@ export function Choice({
         >
           <SelectValue placeholder={toolbar ? label : placeholder}>
             {toolbar
-              ? !value || value === "all"
+              ? !value || value === unfiltered
                 ? label
-                : `${label}: ${options.find((option) => option.value === value)?.label ?? placeholder}`
+                : (options.find((option) => option.value === value)?.label ??
+                  placeholder)
               : undefined}
           </SelectValue>
         </SelectTrigger>

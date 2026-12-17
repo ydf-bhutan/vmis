@@ -28,10 +28,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.db.session import get_db
-from app.modules.events.services.report_export import (
-    PdfExportUnavailableError,
-    convert_event_report_docx_to_pdf,
-)
 from app.modules.files.routers.dependencies import get_file_service
 from app.modules.files.schemas import DownloadResponse
 from app.modules.files.services import FileService
@@ -776,7 +772,7 @@ async def draft_yvia_overview(
 
 @router.get("/yvia-period/export.{form}")
 async def export_yvia_period(
-    form: Literal["docx", "pdf"],
+    form: Literal["docx"],
     query: Annotated[PeriodReportQuery, Query()],
     actor: WorkflowActor = Depends(require_actor_permission("reports.read")),
     db: AsyncSession = Depends(get_db),
@@ -789,16 +785,6 @@ async def export_yvia_period(
         build_period_docx, key, report, get_settings().frontend_url
     )
     mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-    if form == "pdf":
-        try:
-            content = await asyncio.to_thread(
-                convert_event_report_docx_to_pdf,
-                content,
-                get_settings().libreoffice_path,
-            )
-        except PdfExportUnavailableError as error:
-            raise HTTPException(503, str(error)) from error
-        mime = "application/pdf"
     response = Response(
         content,
         media_type=mime,

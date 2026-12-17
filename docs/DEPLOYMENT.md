@@ -121,7 +121,7 @@ existing chat provider choice is independent.
   Ship logs elsewhere if you need a longer history.
 - Set the stable certificate signing PEM if certificates are enabled and
   verify issuance, download and public verification. The backend image
-  includes Chromium and LibreOffice for PDF output.
+  includes Chromium for certificate PDFs.
 - Schedule `python -m app.scripts.cleanup_files` against the API service in
   Coolify. Back up PostgreSQL and protected key material, and periodically
   verify a restore. Retain the named volumes when redeploying.
@@ -260,9 +260,9 @@ Actual infrastructure access, domains/proxy, provider/IAM configuration, backups
 
 ## Event document exports
 
-After `uv sync --locked`, install the matching browser runtime for certificate PDFs with `uv run playwright install chromium`. On Linux deployment images, use `uv run playwright install --with-deps chromium` during image provisioning. The API and notification reconciliation worker both need the rendering runtime. Keep the worker and its scheduler running so approved event requests and badge entitlements are processed. Supply the signing key and passphrase to the worker through the deployment secret manager. The production Compose backend image installs Chromium and LibreOffice for both processes.
+After `uv sync --locked`, install the matching browser runtime for certificate PDFs with `uv run playwright install chromium`. On Linux deployment images, use `uv run playwright install --with-deps chromium` during image provisioning. The API and notification reconciliation worker both need the rendering runtime. Keep the worker and its scheduler running so approved event requests and badge entitlements are processed. Supply the signing key and passphrase to the worker through the deployment secret manager. The production Compose backend image installs Chromium and the Liberation fonts for both processes.
 
-Event report DOCX exports use the checked-in Y-VIA template. Report PDF exports additionally require LibreOffice on the API host. Set `LIBREOFFICE_PATH` to the `soffice` executable or make `soffice`/`libreoffice` available on PATH. Standard Windows LibreOffice installations are also discovered automatically. A missing converter produces an explicit 503 response; DOCX downloads continue to work. No conversion service is started by migrations or application startup.
+Event and period reports are exported only as DOCX, filled into the checked-in Y-VIA template; open the file in Word or Google Docs to save a PDF. No office suite is needed on the API host. Certificates issued from the old Word certificate templates are drawn with the Classic design from their signed details.
 
 From `server/`, verify the target, take a restorable backup, and run `uv run alembic upgrade head`. Rehearse the upgrade against a restored copy and compare record counts and existing role grants, especially across the role consolidation and catalog removals. Bootstrap an empty installation using the [database seeding instructions](DATABASE.md). Verify event management and certificate-template access for intended roles before enabling issuance.
 

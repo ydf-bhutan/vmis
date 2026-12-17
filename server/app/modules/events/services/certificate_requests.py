@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -459,6 +459,21 @@ async def retry_approved_issuance(
         )
     if request.generation_status == "FAILED":
         request.generation_status = "ISSUING"
+        # Make this request's certificates whose PDF failed to render due again.
+        await db.execute(
+            update(EventCertificate)
+            .where(
+                EventCertificate.status == "ISSUED",
+                EventCertificate.pdf_status == "PENDING",
+                EventCertificate.registration_id.in_(
+                    select(Recipient.registration_id).where(
+                        Recipient.request_id == request.id
+                    )
+                ),
+            )
+            .values(pdf_attempts=0, pdf_retry_at=datetime.now(UTC))
+            .execution_options(synchronize_session=False)
+        )
         audit_certificate_request(db, request, "retry", actor_id)
         await db.commit()
     return await _request_summary(db, request_id)

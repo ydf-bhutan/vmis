@@ -52,6 +52,7 @@ GROUPS = {
         "reports.routing": "Manage programme report routing|reports.configure_routing",
         "certificates.view": "View certificate templates|certificate_templates.read",
         "certificates.review_events": "Review event certificate requests|certificates.review_events",
+        "certificates.revoke": "Revoke issued certificates|certificates.revoke",
         "certificates.manage": "Manage certificate templates|certificate_templates.create certificate_templates.activate certificate_templates.delete",
     },
     "Settings & Catalogs": {

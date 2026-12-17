@@ -37,7 +37,7 @@ Redis/SMTP/storage availability is not established by this diagram. It depicts i
 
 ## Frontend composition
 
-[Root layout](../client/app/layout.tsx) supplies fonts, global CSS, providers and public header composition. [Providers](../client/app/providers.tsx) create a new server QueryClient and a stable browser instance. Dashboard layout composes [AuthGate](../client/features/auth/components/auth-gate.tsx), [DashboardShell](../client/features/dashboard/components/dashboard-shell.tsx) and feature pages. Theme provider currently forces light; dark tokens do not imply a user-selectable dark theme.
+[Root layout](../client/app/layout.tsx) supplies fonts, global CSS, providers and public header composition. [Providers](../client/app/providers.tsx) create a new server QueryClient and a stable browser instance. Dashboard layout composes [AuthGate](../client/features/auth/components/auth-gate.tsx), [DashboardShell](../client/features/dashboard/components/dashboard-shell.tsx) and feature pages. [Appearance](../client/features/appearance/lib/appearance.ts) applies each account's theme, text size and motion choice to dashboard pages only; public and sign-in pages stay light. `GET /auth/me` returns the saved choice, and a browser copy lets an inline head script apply it before first paint.
 
 Routes are thin wrappers over `features/`; installed primitives are in `components/ui/`. Forms use controlled state/native FormData with Zod or domain validation. SWR is a dependency without source consumers in the review; TanStack Query is the active server-state pattern.
 

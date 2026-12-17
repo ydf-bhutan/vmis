@@ -1602,6 +1602,28 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/admin/users/{user_id}/portfolio",
+    "authenticated": true,
+    "all": [
+      "users.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.portfolios.routers.managed_user_portfolio",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/admin/users/{user_id}/portfolio",
+    "authenticated": true,
+    "all": [
+      "users.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.portfolios.routers.update_managed_user_portfolio",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/admin/volunteer-applications",
     "authenticated": true,
     "all": [
@@ -2706,6 +2728,28 @@
     "policy": "permission-and-domain-scope"
   },
   {
+    "method": "POST",
+    "path": "/api/v1/events/certificate-templates/preview",
+    "authenticated": true,
+    "all": [
+      "certificate_templates.create"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.preview_certificate_template",
+    "policy": "permission-declared"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/events/certificate-templates/preview/pdf",
+    "authenticated": true,
+    "all": [
+      "certificate_templates.create"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.preview_certificate_template_pdf",
+    "policy": "permission-declared"
+  },
+  {
     "method": "DELETE",
     "path": "/api/v1/events/certificate-templates/{template_id}",
     "authenticated": true,
@@ -2740,14 +2784,14 @@
   },
   {
     "method": "GET",
-    "path": "/api/v1/events/certificate-templates/{template_id}/preview/pdf",
+    "path": "/api/v1/events/certificates",
     "authenticated": true,
     "all": [
-      "certificate_templates.read"
+      "certificates.revoke"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.preview_docx_certificate_template",
-    "policy": "permission-and-domain-scope"
+    "endpoint": "app.modules.events.routers.events.list_issued_certificates",
+    "policy": "permission-declared"
   },
   {
     "method": "GET",
@@ -2761,24 +2805,31 @@
     "policy": "permission-and-domain-scope"
   },
   {
-    "method": "POST",
-    "path": "/api/v1/events/certificates/{certificate_id}/revoke",
-    "authenticated": true,
-    "all": [
-      "events.update"
-    ],
-    "any": [],
-    "endpoint": "app.modules.events.routers.events.revoke_issued_certificate",
-    "policy": "permission-and-domain-scope"
-  },
-  {
     "method": "GET",
-    "path": "/api/v1/events/certificates/{certificate_id}/verify",
+    "path": "/api/v1/events/certificates/verify/{reference}",
     "authenticated": false,
     "all": [],
     "any": [],
     "endpoint": "app.modules.events.routers.events.verify_public_certificate",
     "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/certificates/verify/{reference}/preview",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.preview_public_certificate",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/events/certificates/{certificate_id}/revoke",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.revoke_issued_certificate",
+    "policy": "authenticated-permission-and-domain-scope"
   },
   {
     "method": "POST",
@@ -3027,6 +3078,15 @@
     "any": [],
     "endpoint": "app.modules.events.routers.events.download_my_event_certificate",
     "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/{event_id}/certificates",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.list_event_certificates",
+    "policy": "authenticated-permission-and-domain-scope"
   },
   {
     "method": "GET",
@@ -3971,6 +4031,15 @@
     "any": [],
     "endpoint": "app.modules.users.routers.account.username_availability",
     "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/me/appearance",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.users.routers.account.set_appearance",
+    "policy": "authenticated-owner-or-role-workflow"
   },
   {
     "method": "DELETE",

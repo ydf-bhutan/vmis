@@ -1,5 +1,6 @@
-"""Own-account view; never accepts a user ID from a client."""
+"""Portfolio views and edits; callers authorize access to other people first."""
 
+import uuid
 from decimal import Decimal
 
 from sqlalchemy import func, select
@@ -23,6 +24,7 @@ from app.modules.organizations.models import (
 from app.modules.portfolio_records.models import AchievementCategory, PortfolioRecord
 from app.modules.portfolio_records.schemas import ApprovedRecord
 from app.modules.portfolios.schemas import (
+    ManagedPortfolioUpdate,
     PortfolioAssignmentRead,
     PortfolioCompleteInput,
     PortfolioRead,
@@ -74,6 +76,32 @@ async def complete_portfolio(
             await apply_programme_update(db, actor, data.participation)
         await db.flush()
         user = found(await db.get(User, actor.user_id), "User")
+        result = await portfolio_view(db, user, actor, settings)
+    return result
+
+
+async def update_managed_portfolio(
+    db: AsyncSession,
+    actor: WorkflowActor,
+    user_id: uuid.UUID,
+    data: ManagedPortfolioUpdate,
+    settings: Settings,
+) -> PortfolioRead:
+    """Save an authorized administrator's edits to one person's profile."""
+    async with mutation(db):
+        if data.personal is not None and data.personal.model_fields_set:
+            await apply_personal_update(
+                db,
+                actor,
+                PersonalProfileUpdate(**data.personal.model_dump(exclude_unset=True)),
+                target_id=user_id,
+            )
+        if data.participation is not None and data.participation.model_fields_set:
+            await apply_programme_update(
+                db, actor, data.participation, target_id=user_id
+            )
+        await db.flush()
+        user = found(await db.get(User, user_id), "User")
         result = await portfolio_view(db, user, actor, settings)
     return result
 

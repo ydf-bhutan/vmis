@@ -15,7 +15,6 @@ import type { CountryCode } from "libphonenumber-js/max"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Textarea } from "@/components/ui/textarea"
 import { RecordPage } from "@/features/management/components/record-page"
 import {
   AlertDialog,
@@ -26,12 +25,9 @@ import {
   AlertDialogDescription,
 } from "@/components/ui/alert-dialog"
 import { Choice } from "@/features/locations/components/management-controls"
-import { CountrySelect } from "@/features/locations/components/selectors/country-select"
-import { LocationCascadeSelect } from "@/features/locations/components/selectors/location-cascade-select"
 import { useCountryOptions } from "@/features/locations/hooks/use-public-locations"
 import { managementError } from "@/features/management/lib/workflow"
 import { useRefreshAccount } from "@/features/account/hooks/use-account"
-import { PhoneInput } from "@/features/registration/components/phone-input"
 import {
   countryForPhone,
   phoneForApi,
@@ -44,6 +40,12 @@ import type { ApiResponse } from "@/lib/api/types"
 import type { Portfolio } from "../types"
 import { completeProfile, updatePortfolioPersonal } from "../api"
 
+import {
+  genderOptions,
+  maritalStatusOptions,
+  ProfileAddressFields,
+  ProfilePhoneField,
+} from "./profile-detail-fields"
 import { ProfileNationalityFields } from "./profile-nationality-fields"
 
 const schema = z.object({
@@ -248,15 +250,6 @@ export function PortfolioPersonalForm({
       </div>
     )
   }
-  const genderOptions = ["MALE", "FEMALE", "OTHER", "PREFER_NOT_TO_SAY"].map(
-    (value) => ({
-      value,
-      label:
-        value === "PREFER_NOT_TO_SAY"
-          ? "Prefer not to say"
-          : value.charAt(0) + value.slice(1).toLowerCase(),
-    })
-  )
   return (
     <>
       <RecordPage
@@ -354,10 +347,7 @@ export function PortfolioPersonalForm({
                   change("gender", value === "none" ? "" : value)
                 }
                 disabled={mutation.isPending}
-                options={[
-                  { value: "none", label: "Not specified" },
-                  ...genderOptions,
-                ]}
+                options={genderOptions}
               />
               {errors.gender && (
                 <p role="alert" className="text-xs text-destructive">
@@ -372,132 +362,39 @@ export function PortfolioPersonalForm({
                     change("marital_status", value === "none" ? "" : value)
                   }
                   disabled={mutation.isPending}
-                  options={[
-                    { value: "none", label: "Not specified" },
-                    ...[
-                      "Single",
-                      "Married",
-                      "Divorced",
-                      "Widowed",
-                      "Separated",
-                      "Other",
-                      "Prefer not to say",
-                    ].map((value) => ({ value, label: value })),
-                  ]}
+                  options={maritalStatusOptions}
                 />
               )}
             </div>
           </section>
           <section className="space-y-4 border-t pt-5">
             <h2 className="font-semibold">Contact information</h2>
-            <div className="space-y-2">
-              <Label htmlFor={`${prefix}-phone`}>
-                Contact number{requireContactDetails ? " *" : ""}
-              </Label>
-              <PhoneInput
-                id={`${prefix}-phone`}
-                label="Contact number"
-                value={draft.phone}
-                required={requireContactDetails}
-                onChange={(value) => {
-                  change("phone", value)
-                  // Clear stale feedback while editing so blur cannot move the
-                  // submit button between pointer-down and pointer-up.
-                  setErrors((current) => ({ ...current, phone: "" }))
-                }}
-                country={phoneCountry}
-                onCountryChange={setPhoneCountry}
-                onBlur={() =>
-                  setErrors((current) => ({
-                    ...current,
-                    phone: draft.phone.trim()
-                      ? (registrationPhoneError(draft.phone, phoneCountry) ??
-                        "")
-                      : "",
-                  }))
-                }
-                maxLength={30}
-                disabled={mutation.isPending}
-                aria-invalid={Boolean(errors.phone)}
-                aria-describedby={`${prefix}-phone-help${errors.phone ? ` ${prefix}-phone-error` : ""}`}
-              />
-              <p
-                id={`${prefix}-phone-help`}
-                className="text-xs text-muted-foreground"
-              >
-                Select the country code, then enter your contact number.
-              </p>
-              {errors.phone && (
-                <p
-                  id={`${prefix}-phone-error`}
-                  role="alert"
-                  className="text-xs text-destructive"
-                >
-                  {errors.phone}
-                </p>
-              )}
-            </div>
+            <ProfilePhoneField
+              value={draft.phone}
+              country={phoneCountry}
+              onChange={(value) => change("phone", value)}
+              onCountryChange={setPhoneCountry}
+              error={errors.phone}
+              onError={(phone) =>
+                setErrors((current) => ({ ...current, phone }))
+              }
+              required={requireContactDetails}
+              disabled={mutation.isPending}
+            />
           </section>
           {!coordinatorApplication && (
             <section className="space-y-4 border-t pt-5">
               <h2 className="font-semibold">Current address</h2>
-              {bhutan ? (
-                <LocationCascadeSelect
-                  countryId={draft.country_id}
-                  includeCountry
-                  layout="grid"
-                  onCountryChange={(id) =>
-                    setDraft((current) => ({
-                      ...current,
-                      country_id: id,
-                      location_id: "",
-                      address_text: "",
-                    }))
-                  }
-                  value={draft.location_id || null}
-                  onValueChange={(id) => change("location_id", id ?? "")}
-                  disabled={mutation.isPending}
-                />
-              ) : (
-                <CountrySelect
-                  value={draft.country_id}
-                  onValueChange={(id) =>
-                    setDraft((current) => ({
-                      ...current,
-                      country_id: id,
-                      location_id: "",
-                      address_text: "",
-                    }))
-                  }
-                  disabled={mutation.isPending}
-                />
-              )}
-              {selectedCountry && !bhutan && (
-                <div className="space-y-2">
-                  <Label htmlFor={`${prefix}-address`}>
-                    Address details (optional)
-                  </Label>
-                  <Textarea
-                    id={`${prefix}-address`}
-                    value={draft.address_text}
-                    onChange={(event) =>
-                      change("address_text", event.target.value)
-                    }
-                    maxLength={2000}
-                    disabled={mutation.isPending}
-                    autoComplete="street-address"
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    Add your town, street or postal address where local location
-                    choices are unavailable.
-                  </p>
-                  {errors.address_text && (
-                    <p role="alert" className="text-xs text-destructive">
-                      {errors.address_text}
-                    </p>
-                  )}
-                </div>
-              )}
+              <ProfileAddressFields
+                value={draft}
+                onChange={(next) =>
+                  setDraft((current) => ({ ...current, ...next }))
+                }
+                bhutan={Boolean(bhutan)}
+                countrySelected={Boolean(selectedCountry)}
+                error={errors.address_text}
+                disabled={mutation.isPending}
+              />
             </section>
           )}
           {mutation.isError && (

@@ -33,7 +33,9 @@ class ManagedUserRead(BaseModel):
 
 
 class ManagedUserDetailRead(ManagedUserRead):
-    pass
+    can_view_volunteer_profile: bool = False
+    can_view_coordinator_profile: bool = False
+    can_manage_profile: bool = False
 
 
 class ManagedAccountIdentity(BaseModel):

@@ -736,7 +736,7 @@ function QuestionTab({
                 >
                   <CardContent className="px-5 sm:px-6">
                     <article>
-                      <p className="text-[15px] leading-7 [overflow-wrap:anywhere] whitespace-pre-wrap text-foreground">
+                      <p className="text-[0.9375rem] leading-7 [overflow-wrap:anywhere] whitespace-pre-wrap text-foreground">
                         {response.response}
                       </p>
                       <p className="mt-3 text-xs text-muted-foreground">
@@ -978,7 +978,7 @@ function IndividualTab({
                           ))}
                         </ul>
                       ) : (
-                        <p className="mt-3 text-[15px] leading-7 [overflow-wrap:anywhere] whitespace-pre-wrap text-foreground">
+                        <p className="mt-3 text-[0.9375rem] leading-7 [overflow-wrap:anywhere] whitespace-pre-wrap text-foreground">
                           {answer.text_value || "Not answered"}
                         </p>
                       )}

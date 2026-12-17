@@ -1,7 +1,7 @@
 """Purpose-specific, plain-language copy, shared by HTML and text email parts."""
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
@@ -20,6 +20,18 @@ MONTHS = (
     "November",
     "December",
 )
+WEEKDAYS = (
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday",
+)
+PREFERENCES_NOTE = (
+    "You can choose which emails you receive on the Notifications page in VMIS."
+)
 
 
 @dataclass(frozen=True)
@@ -30,11 +42,32 @@ class EmailTemplate:
     preheader: str = "An update from VMIS, Bhutan Youth Development Fund."
     action_url: str | None = None
     action_label: str = "View in VMIS"
-    note: str = "Sign in to VMIS to view private details."
+    note: str = (
+        "For your privacy, full details are shown only after you log in to VMIS."
+    )
     code: str | None = None
     code_hint: str | None = None
-    reference: str | None = None
     link_fallback: bool = False
+    first_name: str | None = None
+    facts: tuple[tuple[str, str], ...] = ()
+    steps_title: str = "What to do next"
+    steps: tuple[str, ...] = ()
+
+    @property
+    def greeting(self) -> str:
+        return f"Hello {self.first_name}," if self.first_name else "Hello,"
+
+
+def _time(value: datetime) -> str:
+    return f"{value.hour % 12 or 12}:{value.minute:02d} {'AM' if value.hour < 12 else 'PM'}"
+
+
+def _date(value: datetime) -> str:
+    return f"{value.day} {MONTHS[value.month - 1]} {value.year}"
+
+
+def _long_date(value: datetime) -> str:
+    return f"{WEEKDAYS[value.weekday()]}, {_date(value)}"
 
 
 def readable_expiry(value: datetime) -> str:
@@ -42,9 +75,7 @@ def readable_expiry(value: datetime) -> str:
     if value.tzinfo is None or value.utcoffset() is None:
         raise ValueError("Email expiry must include a timezone")
     local = value.astimezone(ZoneInfo("Asia/Thimphu"))
-    time = f"{local.hour % 12 or 12}:{local.minute:02d} {'AM' if local.hour < 12 else 'PM'}"
-    date = f"{local.day} {MONTHS[local.month - 1]} {local.year}"
-    return f"{time} on {date} (Bhutan time)"
+    return f"{_time(local)} on {_date(local)} (Bhutan time)"
 
 
 def verification_email(code: str, expires_at: datetime) -> EmailTemplate:
@@ -53,32 +84,40 @@ def verification_email(code: str, expires_at: datetime) -> EmailTemplate:
     return EmailTemplate(
         subject="Your VMIS verification code",
         title="Verify your email address",
-        preheader="Enter your verification code in VMIS to finish verifying your email.",
+        preheader="Enter your code in VMIS to finish verifying your email address.",
         paragraphs=(
-            "Enter this code in VMIS to verify your email address. Return to the verification page you already have open.",
+            "Thank you for joining VMIS. To confirm that this email address belongs to you, enter the code below on the verification page you already have open.",
         ),
         code=code,
-        code_hint=f"Use once before {readable_expiry(expires_at)}.",
-        note="Do not share this code. If you did not request it, you can ignore this email.",
+        code_hint=f"This code works once and expires at {readable_expiry(expires_at)}. If it expires, you can request a new one on the verification page.",
+        note="Do not share this code. YDF staff will not ask you for it. If you did not request it, you can ignore this email.",
     )
 
 
 def account_action_email(
     purpose: str, action_url: str, expires_at: datetime
 ) -> EmailTemplate:
+    hint = f"This link works once and expires at {readable_expiry(expires_at)}."
     if purpose == "INVITATION":
         return EmailTemplate(
-            subject="Set up your VMIS account",
+            subject="You're invited to join VMIS",
             title="Welcome to VMIS",
-            preheader="Your account is ready to set up. Choose a password to get started.",
+            preheader="Your account is ready. Choose a password to get started.",
             paragraphs=(
-                "You have been invited to VMIS, the Volunteer Management Information System of Bhutan Youth Development Fund.",
-                "Choose a password to finish setting up your account.",
+                "You have been invited to join VMIS, the Volunteer Management Information System of Bhutan Youth Development Fund (YDF).",
+                "VMIS is where Young Volunteers In Action is organised. You can use it to keep your profile up to date, follow events and receive updates from YDF.",
+                "Your account is ready. Choose a password to finish setting it up.",
             ),
             action_url=action_url,
             action_label="Set up my account",
-            code_hint=f"This link works once and expires at {readable_expiry(expires_at)}.",
-            note="If you were not expecting this invitation, you can ignore this email. Your account will not be activated until setup is complete.",
+            code_hint=hint,
+            steps_title="Getting started",
+            steps=(
+                "Select the button above and choose a password.",
+                "Log in with this email address and your new password.",
+                "Check your profile and add any missing details.",
+            ),
+            note="If you were not expecting this invitation, you can ignore this email. Your account will not be activated until you choose a password.",
             link_fallback=True,
         )
     if purpose != "RECOVERY":
@@ -88,23 +127,25 @@ def account_action_email(
         title="Reset your password",
         preheader="Use this secure link to choose a new password for your VMIS account.",
         paragraphs=(
-            "We received a request to reset your VMIS password. Use the button below to choose a new password.",
+            "We received a request to reset the password for the VMIS account linked to this email address.",
+            "To continue, select the button below and choose a new password. Use one that you do not use on any other website.",
         ),
         action_url=action_url,
         action_label="Reset my password",
-        code_hint=f"This link works once and expires at {readable_expiry(expires_at)}.",
+        code_hint=hint,
         note="If you did not request a password reset, ignore this email. Your password will stay the same.",
         link_fallback=True,
     )
 
 
+PSEA_LABEL = "PSEA certificate"
 WORKFLOW_LABELS = {
     "portfolio_record": "skill or achievement submission",
-    "organization_request": "organization request",
+    "organization_request": "Organization / Institution request",
     "coordinator_application": "coordinator application",
     "volunteer_consent": "consent submission",
     "volunteer_application": "volunteer application",
-    "organization_membership": "organization affiliation",
+    "organization_membership": "Organization / Institution affiliation",
 }
 REVIEW_PATHS = {
     "portfolio_record": "/dashboard/skills-achievements-review",
@@ -130,6 +171,155 @@ def owner_workflow_path(domain: str, reference: str) -> str:
     return OWNER_PATHS.get(domain, "/dashboard/notifications")
 
 
+EVENTS_STEP = "Browse upcoming events and register for the ones that interest you."
+APPROVED_STEPS = {
+    "portfolio_record": (
+        "Open your skills and achievements in VMIS to see the entry.",
+        "Add others whenever you have something new to share.",
+    ),
+    "organization_request": (
+        "Open your request in VMIS to see the decision.",
+        "Approval does not make you a coordinator. If you would like that role, submit a separate coordinator application.",
+    ),
+    "coordinator_application": (
+        "Open your application in VMIS to see the decision and your assignment.",
+        "Check your dashboard for the tools that come with your new role. If you do not see them, log out and log in again.",
+    ),
+    "volunteer_consent": (
+        "Open your participation page to check whether anything else is needed.",
+        EVENTS_STEP,
+    ),
+    "volunteer_application": (
+        "Check your profile for any participation requirements you still need to complete.",
+        EVENTS_STEP,
+        "Follow your registrations and attendance in My participation.",
+    ),
+    "organization_membership": (
+        "Open your affiliations in VMIS to check the details.",
+        "Keep them up to date if you change or leave your Organization / Institution.",
+    ),
+}
+WAITING_STEPS = (
+    "You do not need to do anything while it is being reviewed.",
+    "We will email you when there is a decision or if changes are needed.",
+    "You can check its progress in VMIS at any time.",
+)
+REVISION_STEPS = (
+    "Open your submission in VMIS and read the reviewer feedback.",
+    "Update the details you were asked to change.",
+    "Check everything once more, then resubmit it for review.",
+)
+
+
+@dataclass(frozen=True)
+class Copy:
+    title: str
+    paragraphs: tuple[str, ...]
+    action_label: str
+    steps: tuple[str, ...] = ()
+    steps_title: str = "What to do next"
+
+
+def _owner_copy(domain: str, action: str, label: str) -> Copy:
+    approved = () if label == PSEA_LABEL else APPROVED_STEPS[domain]
+    if domain == "volunteer_application" and action == "APPROVED":
+        return Copy(
+            "Your volunteer application is approved",
+            (
+                "Congratulations! Your application to volunteer with Young Volunteers In Action has been reviewed and approved.",
+                "Thank you for giving your time to support young people and communities in Bhutan. We are glad to have you with us.",
+            ),
+            "View my profile",
+            approved,
+        )
+    match action:
+        case "SUBMITTED":
+            return Copy(
+                f"We received your {label}",
+                (
+                    f"Thank you. Your {label} has reached us and is now waiting for review.",
+                ),
+                "View submission",
+                WAITING_STEPS,
+            )
+        case "RESUBMITTED":
+            return Copy(
+                f"We received your updated {label}",
+                (
+                    f"Thank you for making the changes. Your updated {label} is now waiting to be reviewed again.",
+                ),
+                "View submission",
+                WAITING_STEPS,
+            )
+        case "APPROVED" | "VERIFIED":
+            outcome = action.lower()
+            return Copy(
+                f"Your {label} is {outcome}",
+                (f"Good news! Your {label} has been reviewed and {outcome}.",),
+                "View details",
+                approved,
+            )
+        case "PUBLISHED":
+            return Copy(
+                f"Your {label} is on your profile",
+                (
+                    f"Your {label} was added to your profile.",
+                    "Verification is not required under the current settings, so this entry has not been reviewed.",
+                ),
+                "View my entry",
+            )
+        case "REVISION_REQUESTED":
+            return Copy(
+                f"Your {label} needs changes",
+                (
+                    f"A reviewer has checked your {label} and asked for some changes before it can be approved.",
+                    "It has not been rejected. The reviewer feedback in VMIS explains what to update.",
+                ),
+                "View feedback",
+                REVISION_STEPS,
+            )
+        case "REJECTED":
+            return Copy(
+                f"Your {label} was not approved",
+                (
+                    f"Thank you for the time you put into your {label}. After review, it was not approved.",
+                    "We know this may be disappointing. Open VMIS to read the reviewer feedback and see any next steps that are available to you.",
+                ),
+                "View feedback",
+            )
+        case "CANCELLED":
+            return Copy(
+                f"Your {label} was cancelled",
+                (
+                    f"Your {label} has been cancelled and will not be reviewed any further.",
+                    "If you did not expect this, please contact us.",
+                ),
+                "View details",
+            )
+    return Copy(
+        f"There is an update to your {label}",
+        (f"There is an update to your {label}. Open VMIS to see what has changed.",),
+        "View update",
+    )
+
+
+def _review_copy(label: str) -> Copy:
+    article = "An" if label[0] in "AEIOaeio" else "A"
+    return Copy(
+        f"{article} {label} needs your review",
+        (
+            f"{article} {label} has been submitted and is ready for your review.",
+            "You received this email because it falls within your assigned scope. The person who submitted it will be told about your decision.",
+        ),
+        "Review submission",
+        (
+            "Open the submission and check the details and any attached files.",
+            "Record your decision in VMIS.",
+            "If something is missing, explain clearly what needs to change.",
+        ),
+    )
+
+
 def workflow_email(
     domain: str,
     action: str,
@@ -139,93 +329,54 @@ def workflow_email(
     psea_required: bool = False,
     psea_review: bool = False,
 ) -> EmailTemplate:
+    """`reference` only builds the link; record IDs are never shown to readers."""
     label = WORKFLOW_LABELS[domain]
     if psea_review or action.startswith("PSEA_"):
-        label = "PSEA certificate"
+        label = PSEA_LABEL
         action = action.removeprefix("PSEA_")
     review = action == "REVIEW_REQUIRED"
-    paragraphs: tuple[str, ...]
     if review:
-        title = f"Review a {label}"
-        paragraphs = (
-            f"A {label} is ready for your review.",
-            "Open VMIS to check the submission and record your decision within your assigned scope.",
+        copy = _review_copy(label)
+    elif (
+        label == WORKFLOW_LABELS["coordinator_application"]
+        and action == "APPROVED"
+        and psea_required
+    ):
+        copy = Copy(
+            "Your coordinator application is approved",
+            (
+                "Good news! Your coordinator application has been reviewed and approved.",
+                "There is one more step: please submit your PSEA (protection from sexual exploitation and abuse) certificate.",
+            ),
+            "Submit my certificate",
+            (
+                "Open My coordinator applications in VMIS.",
+                "Submit your PSEA certificate.",
+                "We will email you when it has been reviewed.",
+            ),
         )
     else:
-        statuses = {
-            "SUBMITTED": (
-                "received",
-                "We have received your {label}. It is awaiting review. We will notify you when there is an update.",
-            ),
-            "RESUBMITTED": (
-                "resubmitted",
-                "Your updated {label} has been submitted for review. We will notify you when there is an update.",
-            ),
-            "APPROVED": (
-                "approved",
-                "Your {label} has been approved. Open VMIS to view the details.",
-            ),
-            "PUBLISHED": (
-                "added to your profile",
-                "Your {label} was added to your profile. Verification is not required under the current settings; this entry has not been reviewed.",
-            ),
-            "VERIFIED": (
-                "verified",
-                "Your {label} has been verified. Open VMIS to view your current participation requirements.",
-            ),
-            "REVISION_REQUESTED": (
-                "needs changes",
-                "Changes are needed to your {label}. Read the reviewer feedback in VMIS, update the requested details, and resubmit when you are ready.",
-            ),
-            "REJECTED": (
-                "not approved",
-                "Your {label} was not approved. Open VMIS to read the reviewer feedback and any available next steps.",
-            ),
-            "CANCELLED": (
-                "cancelled",
-                "Your {label} has been cancelled. No further review will take place for this submission.",
-            ),
-        }
-        outcome, body = statuses.get(
-            action,
-            (
-                "updated",
-                "There is an update to your {label}. Open VMIS to view the details.",
-            ),
-        )
-        title = f"{label} {outcome}"
-        title = title[0].upper() + title[1:]
-        paragraphs = (body.format(label=label),)
-        if (
-            domain == "coordinator_application"
-            and action == "APPROVED"
-            and psea_required
-        ):
-            paragraphs = (
-                "Your coordinator application has been approved.",
-                "Open My coordinator applications in VMIS to submit your PSEA certificate.",
-            )
+        copy = _owner_copy(domain, action, label)
+    if review:
+        path = REVIEW_PATHS[domain]
+        if psea_review or domain in {
+            "organization_membership",
+            "volunteer_application",
+        }:
+            path += f"/{quote(reference, safe='')}"
+    elif label == PSEA_LABEL:
+        path = f"/dashboard/my-coordinator-applications/{quote(reference, safe='')}"
+    else:
+        path = owner_workflow_path(domain, reference)
     return EmailTemplate(
-        subject=f"VMIS: {title}",
-        title=title,
-        paragraphs=paragraphs,
-        preheader=paragraphs[0],
-        reference=reference,
-        action_url=frontend_url.rstrip("/")
-        + (
-            f"{REVIEW_PATHS[domain]}/{quote(reference, safe='')}"
-            if review
-            and (
-                domain in {"organization_membership", "volunteer_application"}
-                or psea_review
-            )
-            else REVIEW_PATHS[domain]
-            if review
-            else f"/dashboard/my-coordinator-applications/{quote(reference, safe='')}"
-            if label == "PSEA certificate"
-            else owner_workflow_path(domain, reference)
-        ),
-        action_label="Review submission" if review else "View update",
+        subject=copy.title,
+        title=copy.title,
+        paragraphs=copy.paragraphs,
+        preheader=copy.paragraphs[0],
+        steps=copy.steps,
+        note=f"For your privacy, full details are shown only after you log in. {PREFERENCES_NOTE}",
+        action_url=frontend_url.rstrip("/") + path,
+        action_label=copy.action_label,
     )
 
 
@@ -242,3 +393,177 @@ def notification_email(
         action_url=action_url,
         action_label=action_label,
     )
+
+
+CANCEL_PLACE_STEP = "If you can no longer attend, cancel your registration in VMIS so that someone else can take your place."
+# `paragraphs` follow the saved message, which stays authoritative for its facts.
+NOTIFICATION_COPY = {
+    "EVENT_WAITLISTED": Copy(
+        "You are on the waitlist",
+        (
+            "You do not have a confirmed place yet, so please wait for our email before you make travel plans.",
+        ),
+        "View event details",
+        (
+            "You do not need to do anything. If a place opens for you, we will register you and let you know.",
+            "If your plans change, leave the waitlist in VMIS so that someone else can have the place.",
+        ),
+    ),
+    "EVENT_WAITLIST_PROMOTED": Copy(
+        "A place opened for you",
+        ("Please check the details below and make sure that you can still attend.",),
+        "View event details",
+        ("Add the date to your calendar and plan your travel.", CANCEL_PLACE_STEP),
+    ),
+    "EVENT_ATTENDANCE_SCAN_REMINDER": Copy(
+        "Your event is coming up",
+        (
+            "Please check the details below and plan your travel so that you arrive on time.",
+        ),
+        "View event details",
+        (
+            "Scan the event QR code when you arrive to check in.",
+            "Scan it again before you leave to check out, so that your participation is recorded.",
+            CANCEL_PLACE_STEP,
+        ),
+        "On the day",
+    ),
+    "EVENT_DETAILS_UPDATED": Copy(
+        "Event details have changed",
+        (
+            "You are registered for this event, so please check the latest details below.",
+        ),
+        "View updated event",
+        ("Compare the date, time and place with your plans.", CANCEL_PLACE_STEP),
+    ),
+    "EVENT_CANCELLED": Copy(
+        "An event has been cancelled",
+        (
+            "We are sorry for the change to your plans. Please do not travel for this event.",
+        ),
+        "Browse other events",
+        (
+            "You do not need to cancel your registration.",
+            "Look for another event in VMIS and register if one interests you.",
+        ),
+    ),
+    "EVENT_CHANGE_APPROVAL_REQUESTED": Copy(
+        "Event changes need your review",
+        (
+            "The event is already published. The details below are the current ones, before any changes.",
+        ),
+        "Review changes",
+        (
+            "Open the event and compare the proposed changes with the current details.",
+            "Approve or reject the changes in VMIS.",
+        ),
+    ),
+    "EVENT_APPROVED": Copy(
+        "Your event is approved",
+        ("Thank you for organising this opportunity for volunteers.",),
+        "View event",
+        (
+            "Open the event and check that all the details are correct.",
+            "Follow registrations in VMIS as volunteers sign up.",
+        ),
+    ),
+    "EVENT_REJECTED": Copy(
+        "Your event was not approved",
+        ("You can still update the event and send it for approval again.",),
+        "View event",
+        (
+            "Open the event and read the reviewer comment, if there is one.",
+            "Update the details, then submit the event again.",
+        ),
+    ),
+    "EVENT_CERTIFICATES_APPROVED": Copy(
+        "Your certificate request is approved",
+        ("Each volunteer will be told when their certificate is ready.",),
+        "View event",
+    ),
+    "EVENT_CERTIFICATES_REJECTED": Copy(
+        "Your certificate request was not approved",
+        ("Open the event in VMIS to check the request.",),
+        "View event",
+    ),
+    "CERTIFICATE_READY": Copy(
+        "Your certificate is ready",
+        (
+            "Congratulations, and thank you for your time and effort. Your certificate recognises the part you played.",
+        ),
+        "View my certificate",
+        (
+            "Select the button above and log in if you are asked to.",
+            "Download your certificate and keep a copy for your records.",
+            "Anyone can check it is genuine by scanning its QR code or entering its certificate ID on the verification page.",
+        ),
+    ),
+    "CERTIFICATE_REVOKED": Copy(
+        "Your certificate was revoked",
+        (
+            "A revoked certificate is no longer valid, and the verification page now shows it as revoked.",
+            "If you think this is a mistake, contact the event coordinator or YDF.",
+        ),
+        "View details",
+    ),
+}
+
+
+def with_notification_copy(
+    template: EmailTemplate, kind: str, facts: tuple[tuple[str, str], ...] = ()
+) -> EmailTemplate:
+    """Add guidance to system notices; other types keep exactly their own wording."""
+    copy = NOTIFICATION_COPY.get(kind)
+    if not copy:
+        return template
+    return replace(
+        template,
+        title=copy.title,
+        paragraphs=(*template.paragraphs, *copy.paragraphs),
+        preheader=template.paragraphs[0],
+        facts=facts,
+        steps=copy.steps,
+        steps_title=copy.steps_title,
+        action_label=copy.action_label,
+        note=PREFERENCES_NOTE,
+    )
+
+
+def event_facts(
+    title: str,
+    start_at: datetime | None,
+    end_at: datetime | None,
+    timezone_name: str,
+    participation_format: str,
+    venue_name: str | None,
+    address: str | None,
+) -> tuple[tuple[str, str], ...]:
+    facts = [("Event", title)]
+    if start_at:
+        zone = ZoneInfo(timezone_name)
+        start = start_at.astimezone(zone)
+        end = end_at.astimezone(zone) if end_at else None
+        zone_label = "Bhutan time" if timezone_name == "Asia/Thimphu" else timezone_name
+        if end and end.date() != start.date():
+            facts += [
+                ("Starts", f"{_long_date(start)}, {_time(start)} ({zone_label})"),
+                ("Ends", f"{_long_date(end)}, {_time(end)} ({zone_label})"),
+            ]
+        else:
+            hours = f"{_time(start)} to {_time(end)}" if end else _time(start)
+            facts += [
+                ("Date", _long_date(start)),
+                ("Time", f"{hours} ({zone_label})"),
+            ]
+    place = ", ".join(
+        dict.fromkeys(
+            part.strip() for part in (venue_name, address) if part and part.strip()
+        )
+    )
+    if participation_format == "VIRTUAL":
+        place = "Online"
+    elif participation_format == "HYBRID":
+        place = f"{place}, or online" if place else "In person or online"
+    if place:
+        facts.append(("Place", place))
+    return tuple(facts)

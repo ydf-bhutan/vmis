@@ -18,13 +18,12 @@ export type CompleteProfileInput = {
     gender: string
     phone: string
   }
-  participation?: Partial<
-    Omit<ProgrammeProfile, "qualification">
-  >
+  participation?: Partial<Omit<ProgrammeProfile, "qualification">>
 }
 
 export type Portfolio = {
   has_coordinator_contributions?: boolean
+  can_view_account?: boolean
   volunteer_hours?: {
     verified: string | number
     pending: string | number

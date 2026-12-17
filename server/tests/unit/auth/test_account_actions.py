@@ -1,6 +1,6 @@
 import uuid
 from datetime import UTC, datetime, timedelta
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from fastapi import HTTPException
@@ -53,6 +53,7 @@ async def test_account_invitation_queues_only_reference_and_renders_valid_pendin
     assert raw not in str(queued.model_dump())
     assert action.token_hash != raw
     session.get.side_effect = [user, action, user]
+    session.execute.return_value = Mock(one_or_none=Mock(return_value=None))
     message = await render(
         session, EmailJob(id=uuid.uuid4(), **queued.model_dump()), config
     )

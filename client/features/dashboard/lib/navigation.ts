@@ -475,6 +475,12 @@ export const navigationGroups: NavigationGroup[] = [
         icon: Award,
         permissions: ["certificate_templates.read"],
       },
+      {
+        label: "Issued Certificates",
+        href: "/dashboard/certificates",
+        icon: BadgeCheck,
+        permissions: ["certificates.revoke"],
+      },
     ],
   },
   {
@@ -494,8 +500,15 @@ export const navigationGroups: NavigationGroup[] = [
         href: "/dashboard/onboarding-settings",
         icon: Settings2,
         permissions: ["onboarding.settings.read"],
-        description: "Review routing and guardian consent requirements.",
-        aliases: ["Review policy", "Membership settings", "Consent settings"],
+        description:
+          "Sign-ups, review routing and guardian consent requirements.",
+        aliases: [
+          "Sign-up settings",
+          "Registration settings",
+          "Review policy",
+          "Membership settings",
+          "Consent settings",
+        ],
       },
       {
         label: "Report routing",
@@ -556,7 +569,12 @@ export const personalItems: NavigationItem[] = [
   },
   vimoItem,
   notificationItem,
-  { label: "Account Settings", href: "/dashboard/settings", icon: Settings2 },
+  {
+    label: "Account Settings",
+    href: "/dashboard/settings",
+    icon: Settings2,
+    aliases: ["Appearance", "Theme", "Dark mode", "Text size", "Security"],
+  },
 ]
 
 export function routeMatches(pathname: string, href: string) {

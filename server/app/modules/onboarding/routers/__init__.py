@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
+from app.core.config import get_settings as get_app_settings
 from app.core.rate_limit import admit_identity
 from app.db.session import get_db
 from app.modules.auth.routers.auth import (
@@ -40,6 +41,7 @@ from app.modules.onboarding.services.common import WorkflowActor, get_actor
 from app.modules.onboarding.services.review_policy import (
     get_programme_settings as get_settings,
 )
+from app.modules.onboarding.services.review_policy import read_policy
 from app.modules.users.models import User
 from app.modules.users.schemas import VolunteerRead
 from app.modules.users.services.volunteers import register_applicant
@@ -59,6 +61,7 @@ router = APIRouter(prefix="/api/v1", tags=["onboarding"])
 async def registration_options(settings: Settings = Depends(get_settings)):
     return {
         "data": RegistrationOptions(
+            allow_public_registration=settings.onboarding_allow_public_registration,
             consent_policy=settings.onboarding_consent_policy,
             consent_age_threshold=settings.onboarding_consent_age_threshold,
             allow_independent_volunteers=settings.onboarding_allow_independent_volunteers,
@@ -77,8 +80,22 @@ async def registration_options(settings: Settings = Depends(get_settings)):
     description=operation_description("/api/v1/auth/register", "POST"),
 )
 async def basic_account(
-    data: BasicAccountRegister, request: Request, db: AsyncSession = Depends(get_db)
+    data: BasicAccountRegister,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    app_settings: Settings = Depends(get_app_settings),
 ):
+    # Read here rather than as a dependency, so no database connection is held
+    # during the security check. Nothing about the email is looked up first.
+    policy = await read_policy(db, app_settings)
+    if not policy.allow_public_registration:
+        raise HTTPException(
+            403,
+            {
+                "code": "REGISTRATION_CLOSED",
+                "message": "New sign-ups are currently closed.",
+            },
+        )
     await admit_identity(request, "signup_recipient", str(data.email).lower())
     return {
         "message": "Applicant account registered; coordinator privileges require approval",

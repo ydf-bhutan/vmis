@@ -1,5 +1,6 @@
 from app.modules.events.models.certificate import (
     EventCertificate,
+    EventCertificateDocument,
     EventCertificateRecipient,
     EventCertificateRequest,
 )
@@ -33,6 +34,7 @@ __all__ = [
     "EventApprovalRequest",
     "EventAudienceUser",
     "EventCertificate",
+    "EventCertificateDocument",
     "EventCertificateRecipient",
     "EventCertificateRequest",
     "EventCertificateTemplateAsset",

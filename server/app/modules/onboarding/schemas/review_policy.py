@@ -15,6 +15,7 @@ class ReviewPolicyValues(Input):
 
 class ReviewPolicyUpdate(ReviewPolicyValues):
     allow_manual_coordinator_assignment: bool | None = None
+    allow_public_registration: bool | None = None
     allow_independent_volunteers: bool | None = None
     require_verified_email_for_applications: bool | None = None
     area_can_review_organizations: bool | None = None
@@ -24,6 +25,7 @@ class ReviewPolicyUpdate(ReviewPolicyValues):
 
 class ReviewPolicyRead(ReviewPolicyUpdate):
     allow_manual_coordinator_assignment: bool
+    allow_public_registration: bool
     allow_independent_volunteers: bool
     require_verified_email_for_applications: bool
     area_can_review_organizations: bool

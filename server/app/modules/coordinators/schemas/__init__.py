@@ -123,6 +123,14 @@ class ReplacementAssignment(Input):
     user_id: uuid.UUID
 
 
+class CoordinatorDirectoryAssignment(Input):
+    id: uuid.UUID
+    assignment_type: Literal["ORGANIZATION", "ADMINISTRATIVE_AREA"]
+    target_name: str
+    started_at: datetime
+    ended_at: datetime | None
+
+
 class CoordinatorSummary(Input):
     account_status: str | None = None
     full_name: str | None = None
@@ -133,6 +141,10 @@ class CoordinatorSummary(Input):
     id: uuid.UUID
     email: str
     username: str
+
+
+class CoordinatorDirectoryEntry(CoordinatorSummary):
+    assignments: list[CoordinatorDirectoryAssignment] = Field(default_factory=list)
 
 
 class CoordinatorDetail(Input):

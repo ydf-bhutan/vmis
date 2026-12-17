@@ -760,14 +760,14 @@ function PeriodEditor({
     onError: (error) => toast.error(error.message),
   })
   const download = useMutation({
-    mutationFn: async (form: "docx" | "pdf") => {
+    mutationFn: async () => {
       const blob = await authenticatedApiBlobRequest(
-        `${endpoint}/export.${form}?${params}`
+        `${endpoint}/export.docx?${params}`
       )
       const url = URL.createObjectURL(blob)
       const anchor = document.createElement("a")
       anchor.href = url
-      anchor.download = `yvia-${dateFrom}-${dateTo}-${report.report_id}.${form}`
+      anchor.download = `yvia-${dateFrom}-${dateTo}-${report.report_id}.docx`
       anchor.click()
       setTimeout(() => URL.revokeObjectURL(url), 1000)
     },
@@ -993,18 +993,17 @@ function PeriodEditor({
         </div>
       )}
       <div className="flex flex-wrap gap-2">
-        {report.version > 0 &&
-          (["docx", "pdf"] as const).map((format) => (
-            <Button
-              key={format}
-              size="sm"
-              variant="outline"
-              disabled={download.isPending || !!edited}
-              onClick={() => download.mutate(format)}
-            >
-              Download {format.toUpperCase()}
-            </Button>
-          ))}
+        {report.version > 0 && (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={download.isPending || !!edited}
+            title="Word document in the Y-VIA report template"
+            onClick={() => download.mutate()}
+          >
+            Download report
+          </Button>
+        )}
         {report.actions.map((action) => (
           <Button
             key={action}

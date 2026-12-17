@@ -639,3 +639,88 @@ async def test_admin_account_contract_cannot_edit_programme_data(workflow):
     updated = await flows.call(w, "PUT", f"/users/{target}", identity)
     assert updated["full_name"] == "Updated Identity"
     assert updated["roles"] == account["roles"]
+
+
+async def test_administrator_reads_and_edits_any_profile(workflow):
+    w = workflow
+    db = w["db"]
+    target = w["users"]["applicant"]
+    path = f"/admin/users/{target}/portfolio"
+    own = (await flows.call(w, "GET", "/me/portfolio", as_user="admin"))["profile"]
+    personal = complete_body(w["country"])["personal"]
+    changes = {key: personal[key] for key in ("date_of_birth", "gender", "phone")}
+    saved = await flows.call(
+        w,
+        "PATCH",
+        path,
+        {
+            "personal": {
+                **changes,
+                "nationality_country_id": w["country"],
+                "cid_status": "HAS_CID",
+                "cid": "11223344556",
+            },
+            "participation": {"education_details": "Class 12"},
+        },
+    )
+    assert saved["account"]["id"] == str(target)
+    assert saved["profile"]["cid"] == "11223344556"
+    assert saved["participation"]["education_details"] == "Class 12"
+    reread = await flows.call(w, "GET", path)
+    assert reread["profile"] == saved["profile"]
+    # The administrator's own profile is untouched; the audit names the editor.
+    assert (await flows.call(w, "GET", "/me/portfolio", as_user="admin"))[
+        "profile"
+    ] == own
+    audit = await db.scalar(
+        select(AuditLog).where(
+            AuditLog.entity_type == "user_profile", AuditLog.entity_id == target
+        )
+    )
+    assert audit.actor_user_id == w["users"]["admin"]
+    assert "11223344556" not in str(audit.changes)
+    # A failed section rolls back the whole save.
+    await flows.call(
+        w,
+        "PATCH",
+        path,
+        {
+            "personal": {"marital_status": "Married"},
+            "participation": {"qualification_id": str(uuid.uuid4())},
+        },
+        expected=422,
+    )
+    assert (await flows.call(w, "GET", path))["profile"]["marital_status"] is None
+    detail = await flows.call(w, "GET", f"/users/{target}")
+    assert detail["can_manage_profile"] is True
+
+
+async def test_private_profile_requires_the_administrator_role(workflow):
+    w = workflow
+    db = w["db"]
+    target = w["users"]["applicant"]
+    path = f"/admin/users/{target}/portfolio"
+    await flows.call(w, "GET", path, as_user="volunteer", expected=403)
+    role = Role(code="ACCOUNT_STAFF", name="Account staff")
+    db.add(role)
+    await db.flush()
+    for permission_id in await db.scalars(
+        select(Permission.id).where(
+            Permission.code.in_(("accounts.view", "accounts.manage"))
+        )
+    ):
+        db.add(RolePermission(role_id=role.id, permission_id=permission_id))
+    await assign_account_role(db, w["users"]["volunteer"], role)
+    await db.commit()
+    detail = await flows.call(w, "GET", f"/users/{target}", as_user="volunteer")
+    assert detail["can_manage_profile"] is False
+    await flows.call(w, "GET", path, as_user="volunteer", expected=403)
+    await flows.call(
+        w,
+        "PATCH",
+        path,
+        {"personal": {"marital_status": "Single"}},
+        as_user="volunteer",
+        expected=403,
+    )
+    await flows.call(w, "GET", f"/admin/users/{uuid.uuid4()}/portfolio", expected=404)

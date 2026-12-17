@@ -24,6 +24,9 @@ type CalendarProps = {
   timeValue?: string
   onTimeChange?: (value: string) => void
   timeLabel?: string
+  /** Earliest and latest time (HH:mm) the time box accepts. */
+  timeMin?: string
+  timeMax?: string
   "aria-invalid"?: boolean
   "aria-describedby"?: string
   placeholder?: string
@@ -92,6 +95,8 @@ export function Calendar({
   timeValue,
   onTimeChange,
   timeLabel = "Select time",
+  timeMin,
+  timeMax,
   "aria-invalid": ariaInvalid,
   "aria-describedby": ariaDescribedBy,
   placeholder = "DD/MM/YYYY",
@@ -417,6 +422,8 @@ export function Calendar({
                     required
                     aria-label={timeLabel}
                     value={timeValue ?? ""}
+                    min={timeMin}
+                    max={timeMax}
                     onChange={(event) => onTimeChange?.(event.target.value)}
                     className="bg-card"
                   />

@@ -37,12 +37,21 @@ async def update_personal(
 
 
 async def apply_personal_update(
-    db: AsyncSession, actor: WorkflowActor, data: PersonalProfileUpdate
+    db: AsyncSession,
+    actor: WorkflowActor,
+    data: PersonalProfileUpdate,
+    *,
+    target_id: uuid.UUID | None = None,
 ) -> UserProfile:
-    """Apply an update within the caller-owned transaction; never commit here."""
-    actor.require("profile.update")
-    await lock_users(db, actor.user_id)
-    row = await db.get(UserProfile, actor.user_id)
+    """Apply an update within the caller-owned transaction; never commit here.
+
+    Callers passing another person's target_id must authorize that access first.
+    """
+    if target_id is None:
+        actor.require("profile.update")
+    user_id = target_id or actor.user_id
+    await lock_users(db, user_id)
+    row = await db.get(UserProfile, user_id)
     if row is None:
         if not data.first_name:
             raise HTTPException(
@@ -50,7 +59,7 @@ async def apply_personal_update(
                 "First name is required to create the personal profile",
             )
         row = UserProfile(
-            user_id=actor.user_id,
+            user_id=user_id,
             first_name=data.first_name,
             last_name=data.last_name,
         )
@@ -80,12 +89,12 @@ async def apply_personal_update(
         else:
             values["cid_status"] = "HAS_CID"
     if values.get("cid") and await find_user_by_cid(
-        db, values["cid"], exclude_user_id=actor.user_id
+        db, values["cid"], exclude_user_id=user_id
     ):
         raise HTTPException(409, "This CID is already in use.")
     if "username" in values:
         assert data.username is not None
-        user = found(await db.get(User, actor.user_id), "User")
+        user = found(await db.get(User, user_id), "User")
         await ensure_available(db, user.id, data.username)
         user.username = data.username
         try:
@@ -139,9 +148,9 @@ async def apply_personal_update(
         db,
         actor,
         "user_profile",
-        actor.user_id,
+        user_id,
         "UPDATED",
-        recipient=actor.user_id,
+        recipient=user_id,
         data={"fields": sorted(data.model_fields_set)},
     )
     return row
@@ -155,15 +164,24 @@ async def update_volunteer(
 
 
 async def apply_programme_update(
-    db: AsyncSession, actor: WorkflowActor, data: VolunteerProfileUpdate
+    db: AsyncSession,
+    actor: WorkflowActor,
+    data: VolunteerProfileUpdate,
+    *,
+    target_id: uuid.UUID | None = None,
 ) -> UserProfile:
-    """Apply an update within the caller-owned transaction; never commit here."""
-    actor.require("profile.update")
-    await lock_users(db, actor.user_id)
-    row = await profile_with_programme(db, actor.user_id)
+    """Apply an update within the caller-owned transaction; never commit here.
+
+    Callers passing another person's target_id must authorize that access first.
+    """
+    if target_id is None:
+        actor.require("profile.update")
+    user_id = target_id or actor.user_id
+    await lock_users(db, user_id)
+    row = await profile_with_programme(db, user_id)
     creating_profile = row is None
     if row is None:
-        row = UserProfile(user_id=actor.user_id)
+        row = UserProfile(user_id=user_id)
         db.add(row)
     if "qualification_id" in data.model_fields_set:
         qualification = (
@@ -198,9 +216,9 @@ async def apply_programme_update(
         "volunteer_profile",
         row.programme_id,
         "UPDATED",
-        recipient=actor.user_id,
+        recipient=user_id,
         data={"fields": sorted(data.model_fields_set)},
     )
     if creating_profile:
-        return found(await profile_with_programme(db, actor.user_id), "User profile")
+        return found(await profile_with_programme(db, user_id), "User profile")
     return row

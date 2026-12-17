@@ -121,7 +121,7 @@ it("marks only the signed-in volunteer as You", async () => {
   )
   renderWithProviders(<VolunteersPage />)
   const table = await screen.findByRole("table")
-  expect(within(table).getAllByText("You")).toHaveLength(1)
+  expect(await within(table).findAllByText("You")).toHaveLength(1)
   expect(within(table).getByText("You").closest("tr")).toHaveTextContent("Pema")
 })
 

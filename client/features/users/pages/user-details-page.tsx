@@ -5,7 +5,15 @@ import { toast } from "sonner"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
-import { ArrowLeft, Mail, Pencil, ShieldCheck, UserRound } from "lucide-react"
+import {
+  ArrowLeft,
+  ClipboardList,
+  HeartHandshake,
+  IdCard,
+  Pencil,
+  ShieldCheck,
+  Trash2,
+} from "lucide-react"
 
 import { PageTitle } from "@/components/page-title"
 import { ProfileField, ProfileSection } from "@/components/profile-section"
@@ -16,25 +24,48 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Switch } from "@/components/ui/switch"
 import { Skeleton } from "@/components/ui/skeleton"
 import { UserForm } from "@/features/users/components/user-form"
-import { DeleteUserButton } from "@/features/users/components/delete-user-button"
+import {
+  AccountActions,
+  type AccountAction,
+} from "@/features/users/components/account-actions"
+import {
+  DeleteUserDialog,
+  useUserDeletion,
+} from "@/features/users/components/delete-user-dialog"
+import { formatDay } from "@/features/management/lib/workflow"
+import {
+  ManagedProfileDetails,
+  ManagedProfileSidebar,
+} from "@/features/portfolios/components/managed-profile-details"
+import { useManagedPortfolio } from "@/features/portfolios/hooks"
 import { UserStatusBadge } from "@/features/users/components/user-status-badge"
 import { useManagedUser } from "@/features/users/hooks/use-managed-users"
-import {
-  resendManagedUserAccessLink,
-  updateManagedUserStatus,
-} from "@/features/users/api/users-api"
+import { useAccessLinkAction } from "@/features/users/hooks/use-access-link-action"
+import { updateManagedUserStatus } from "@/features/users/api/users-api"
 import { userQueryKeys } from "@/features/users/api/query-keys"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 
-export function UserDetailsPage() {
-  const [editing, setEditing] = useState(false)
+export function UserDetailsPage({
+  startEditing = false,
+}: {
+  startEditing?: boolean
+}) {
+  const [editRequested, setEditing] = useState(startEditing)
   const access = usePermissions()
   const canEdit = access.can(["users.update", "roles.assign"])
+  const editing = canEdit && editRequested
   const router = useRouter()
   const params = useParams<{ userId: string }>()
   const queryClient = useQueryClient()
   const apiUserQuery = useManagedUser(params.userId)
   const user = apiUserQuery.data
+  const [deleting, setDeleting] = useState(false)
+  const deletion = useUserDeletion(user)
+  const profileQuery = useManagedPortfolio(
+    params.userId,
+    Boolean(user?.canManageProfile)
+  )
+  const profile = user?.canManageProfile ? profileQuery.data : undefined
   const statusMutation = useMutation({
     mutationFn: (active: boolean) =>
       updateManagedUserStatus(params.userId, active),
@@ -47,28 +78,17 @@ export function UserDetailsPage() {
         error instanceof Error ? error.message : "Could not update user status."
       ),
   })
-  const resendMutation = useMutation({
-    mutationFn: () => {
-      if (!user?.apiStatus || user.apiStatus === "DEACTIVATED") {
-        throw new Error("Activate this account before sending an access link.")
-      }
-      return resendManagedUserAccessLink(params.userId, user.apiStatus)
-    },
-    onSuccess: async (result) => {
-      toast.success(
-        result.purpose === "RECOVERY"
-          ? `Recovery link sent to ${result.sent_to}.`
-          : `Invitation sent to ${result.sent_to}.`
-      )
-      await queryClient.invalidateQueries({ queryKey: userQueryKeys.all })
-    },
-    onError: (error) =>
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : "Could not send the account access link."
-      ),
-  })
+  const accessLink = useAccessLinkAction(user)
+  // The form keeps the profile it opens with, so wait until that has loaded.
+  const profilePending = Boolean(
+    user?.canManageProfile && profileQuery.isPending
+  )
+  function stopEditing() {
+    setEditing(false)
+    // Drop ?edit=true so refreshing does not reopen the form.
+    if (startEditing)
+      router.replace(`/dashboard/users/${encodeURIComponent(params.userId)}`)
+  }
 
   if (apiUserQuery.isPending) {
     return (
@@ -145,9 +165,28 @@ export function UserDetailsPage() {
     statusMutation.mutate(active)
   }
 
-  function resendInvitation() {
-    resendMutation.mutate()
-  }
+  const actions: AccountAction[] = []
+  const profilePath = encodeURIComponent(user.id)
+  if (user.canViewVolunteerProfile)
+    actions.push({
+      label: "View volunteer profile",
+      icon: HeartHandshake,
+      href: `/dashboard/volunteers/${profilePath}`,
+    })
+  if (user.canViewCoordinatorProfile)
+    actions.push({
+      label: "View coordinator profile",
+      icon: ClipboardList,
+      href: `/dashboard/coordinators/${profilePath}`,
+    })
+  if (accessLink) actions.push(accessLink)
+  if (deletion.visible && !deletion.disabled)
+    actions.push({
+      label: "Delete account",
+      icon: Trash2,
+      onSelect: () => setDeleting(true),
+      destructive: true,
+    })
 
   const accountStatusControl = (
     <ProfileSection title="Account status" icon={ShieldCheck}>
@@ -207,34 +246,15 @@ export function UserDetailsPage() {
                 )}
               </div>
             </div>
-            {!editing && (
-              <div className="flex flex-wrap items-center gap-2">
-                <DeleteUserButton
-                  user={currentUser}
-                  onDeleted={() => router.replace("/dashboard/users")}
-                />
-                {user.apiStatus !== "DEACTIVATED" &&
-                  access.can(
-                    user.apiStatus === "PENDING"
-                      ? "users.resend_invitation"
-                      : "users.send_recovery_link"
-                  ) && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      loading={resendMutation.isPending}
-                      onClick={resendInvitation}
-                      disabled={resendMutation.isPending}
-                    >
-                      <Mail className="size-4" />
-                      {user.apiStatus === "ACTIVE" ||
-                      user.apiStatus === "SUSPENDED"
-                        ? "Send recovery link"
-                        : "Resend invitation"}
-                    </Button>
-                  )}
+            {!editing && (actions.length > 0 || canEdit) && (
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
+                <AccountActions actions={actions} />
                 {canEdit && (
-                  <Button type="button" onClick={() => setEditing(true)}>
+                  <Button
+                    type="button"
+                    onClick={() => setEditing(true)}
+                    disabled={profilePending}
+                  >
                     <Pencil className="size-4" /> Edit
                   </Button>
                 )}
@@ -244,28 +264,69 @@ export function UserDetailsPage() {
         </Card>
       </div>
 
-      {canEdit && editing ? (
+      {editing && !profilePending ? (
         <UserForm
-          mode="edit"
           user={currentUser}
-          showHeader={false}
+          profile={profile}
           formId="user-detail-form"
           statusControl={accountStatusControl}
-          onCancel={() => setEditing(false)}
-          onSaved={() => setEditing(false)}
+          onCancel={stopEditing}
+          onSaved={stopEditing}
         />
       ) : (
         <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
-          <ProfileSection title="Account details" icon={UserRound}>
-            <dl className="grid gap-5 sm:grid-cols-2">
-              <ProfileField label="First name" value={user.firstName} />
-              <ProfileField label="Last name" value={user.lastName} />
-              <ProfileField label="Username" value={user.username} />
-            </dl>
-          </ProfileSection>
-          {accountStatusControl}
+          <div className="min-w-0 space-y-6">
+            <ProfileSection title="Account details" icon={IdCard}>
+              <dl className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
+                <ProfileField label="First name" value={user.firstName} />
+                <ProfileField label="Last name" value={user.lastName} />
+                <ProfileField label="Username" value={user.username} />
+                <ProfileField
+                  label="Email verified"
+                  value={
+                    user.emailVerifiedAt
+                      ? formatDay(user.emailVerifiedAt)
+                      : "No"
+                  }
+                />
+                <ProfileField label="Last sign-in" value={user.lastLogin} />
+                <ProfileField
+                  label="Account created"
+                  value={formatDay(user.createdAt)}
+                />
+              </dl>
+            </ProfileSection>
+            {profilePending && (
+              <div role="status" aria-label="Loading profile details">
+                <Skeleton className="h-64 w-full rounded-xl" />
+              </div>
+            )}
+            {profileQuery.isError && (
+              <p role="alert" className="text-sm text-destructive">
+                Profile details could not be loaded.{" "}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => void profileQuery.refetch()}
+                >
+                  Try again
+                </Button>
+              </p>
+            )}
+            {profile && <ManagedProfileDetails data={profile} />}
+          </div>
+          <div className="min-w-0 space-y-6">
+            {accountStatusControl}
+            {profile && <ManagedProfileSidebar data={profile} />}
+          </div>
         </div>
       )}
+      <DeleteUserDialog
+        user={currentUser}
+        open={deleting}
+        onOpenChange={setDeleting}
+        onDeleted={() => router.replace("/dashboard/users")}
+      />
     </main>
   )
 }

@@ -617,7 +617,9 @@ function VolunteerEventDetailsContent({
         .trim()
         .replace(/[^\w.-]+/g, "-")
       link.href = objectUrl
-      link.download = `${safeEventTitle}-certificate.pdf`
+      link.download = certificate
+        ? `Certificate-${certificate.certificate_code}.pdf`
+        : `${safeEventTitle}-certificate.pdf`
       document.body.append(link)
       link.click()
       link.remove()
@@ -1416,15 +1418,14 @@ function VolunteerEventDetailsContent({
                       <DialogHeader className="shrink-0 border-b p-4 pr-12">
                         <DialogTitle>Certificate preview</DialogTitle>
                         <DialogDescription>
-                          A4 {certificate.orientation.toLowerCase()} / Your
-                          certificate
+                          Certificate ID {certificate.certificate_code}
                         </DialogDescription>
                       </DialogHeader>
                       <div className="[container-type:size] flex min-h-0 flex-1 items-center justify-center overflow-hidden p-6">
                         <div
                           className="@container/certificate w-full min-w-0"
                           style={{
-                            width: `min(100cqw, calc(100cqh * ${certificate.orientation === "LANDSCAPE" ? "297 / 210" : "210 / 297"}))`,
+                            width: "min(100cqw, calc(100cqh * 297 / 210))",
                           }}
                         >
                           <iframe
@@ -1432,10 +1433,7 @@ function VolunteerEventDetailsContent({
                             src={certificatePreviewUrl}
                             className="block w-full border-0"
                             style={{
-                              aspectRatio:
-                                certificate.orientation === "LANDSCAPE"
-                                  ? "297 / 210"
-                                  : "210 / 297",
+                              aspectRatio: "297 / 210",
                             }}
                           />
                         </div>

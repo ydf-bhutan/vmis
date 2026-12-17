@@ -77,6 +77,21 @@ export function formatDate(value?: string | null) {
         minute: "2-digit",
       }).format(date)
 }
+export function formatDay(value?: string | null) {
+  if (!value) return "—"
+  const date = new Date(value)
+  return Number.isNaN(date.getTime())
+    ? "Unavailable"
+    : new Intl.DateTimeFormat("en-GB", {
+        timeZone: "Asia/Thimphu",
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      }).format(date)
+}
+export function formatHours(value?: string | number | null) {
+  return value == null ? "Unavailable" : `${Number(value).toLocaleString()} h`
+}
 export function managementError(error: unknown) {
   if (error instanceof ApiError && error.status === 403)
     return `You no longer have access to this record or action. ${error.message}`

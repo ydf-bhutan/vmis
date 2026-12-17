@@ -1,4 +1,4 @@
-"""Certificate layout validation and canonical rendering tests."""
+"""Legacy (schema 1) certificate layouts still validate and render."""
 
 import uuid
 from datetime import UTC, datetime
@@ -6,15 +6,12 @@ from datetime import UTC, datetime
 import pytest
 from pydantic import ValidationError
 
-from app.modules.events.models import EventCertificateTemplateVersion
 from app.modules.events.schemas.event import (
     CertificateLayoutElement,
     CertificateVisualLayout,
     EventCertificateRead,
-    EventCertificateTemplateInput,
 )
 from app.modules.events.services.certificate_rendering import render_certificate_html
-from app.modules.events.services.events import _sample_certificate_template
 
 
 def _element(**changes) -> dict:
@@ -28,73 +25,6 @@ def _element(**changes) -> dict:
         "height": 0.1,
         **changes,
     }
-
-
-def _template_input(**changes) -> EventCertificateTemplateInput:
-    values = {
-        "template_name": "Test certificate",
-        "brand_label": "VMIS",
-        "certificate_title": "Certificate of Participation",
-        "intro_text": "This certifies that",
-        "participation_text": "Bearing CID No. volunteer_cid",
-        "accent_color": "#C2410C",
-        "orientation": "LANDSCAPE",
-        "text_color": "#29231F",
-        "font_family": "SERIF",
-        "signature_blocks": [{"image_data": "", "name": "Signer", "title": "Director"}],
-    }
-    values.update(changes)
-    return EventCertificateTemplateInput(**values)
-
-
-def test_active_template_sample_uses_saved_visual_design_without_volunteer_data():
-    template = EventCertificateTemplateVersion(
-        version=1,
-        is_active=True,
-        **_template_input(
-            template_name="Active event design",
-            certificate_title="Certificate of Volunteerism",
-            participation_text="Bearing CID No. {{volunteer_cid}}",
-            show_event_date=False,
-            signature_blocks=[
-                {
-                    "image_data": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO7Z1LsAAAAASUVORK5CYII=",
-                    "name": "Signer",
-                    "title": "Director",
-                }
-            ],
-        ).model_dump(mode="json"),
-    )
-    sample = _sample_certificate_template(template)
-
-    assert sample.template_name == "Active event design"
-    assert sample.certificate_title == "Certificate of Volunteerism"
-    assert sample.event_title == "Event name"
-    assert sample.volunteer_name == "Volunteer name"
-    assert sample.show_event_date is False
-    rendered = render_certificate_html(sample)
-    assert "Certificate of Volunteerism" in rendered
-    assert "123****8901" in rendered
-
-
-def test_participation_phrase_accepts_250_words_and_rejects_251():
-    signature = [
-        {
-            "image_data": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO7Z1LsAAAAASUVORK5CYII=",
-            "name": "Signer",
-            "title": "Director",
-        }
-    ]
-    assert (
-        len(
-            _template_input(
-                participation_text="word " * 250, signature_blocks=signature
-            ).participation_text.split()
-        )
-        == 250
-    )
-    with pytest.raises(ValidationError, match="1 to 250 words"):
-        _template_input(participation_text="word " * 251, signature_blocks=signature)
 
 
 @pytest.mark.parametrize(
@@ -130,17 +60,6 @@ def test_layout_enforces_a4_dimensions_and_prevents_overflow_and_duplicate_ids()
         CertificateVisualLayout(
             orientation="LANDSCAPE",
             elements=[_element(), _element()],
-        )
-
-
-def test_svg_theme_rejects_active_content_and_external_references():
-    with pytest.raises(ValidationError, match="unsupported element"):
-        _template_input(
-            background_svg='<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'
-        )
-    with pytest.raises(ValidationError, match="unsafe attribute"):
-        _template_input(
-            background_svg='<svg xmlns="http://www.w3.org/2000/svg"><rect fill="url(https://example.com/theme.svg#paint)"/></svg>'
         )
 
 

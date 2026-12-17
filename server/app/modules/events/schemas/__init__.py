@@ -5,6 +5,7 @@ from app.modules.events.schemas.event import (
     EVENT_FEEDBACK_SHORT_ANSWER_WORD_LIMIT,
     CertificateCidCheckInput,
     CertificateCidCheckRead,
+    CertificatePreviewRead,
     CertificateRevocationInput,
     EventAttendanceQrCode,
     EventAttendanceQrs,
@@ -55,6 +56,8 @@ from app.modules.events.schemas.event import (
     EventSummary,
     EventVolunteerDetailRead,
     EventWithdrawalInput,
+    IssuedCertificateRead,
+    MyCertificateRead,
     PublicCertificateVerificationRead,
 )
 
@@ -65,6 +68,7 @@ __all__ = [
     "EVENT_FEEDBACK_SHORT_ANSWER_WORD_LIMIT",
     "CertificateCidCheckInput",
     "CertificateCidCheckRead",
+    "CertificatePreviewRead",
     "CertificateRevocationInput",
     "EventAttendanceQrCode",
     "EventAttendanceQrs",
@@ -115,5 +119,7 @@ __all__ = [
     "EventSummary",
     "EventVolunteerDetailRead",
     "EventWithdrawalInput",
+    "IssuedCertificateRead",
+    "MyCertificateRead",
     "PublicCertificateVerificationRead",
 ]

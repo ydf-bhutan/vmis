@@ -1,163 +1,259 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useEffect, useId, useMemo, useState, type ReactNode } from "react"
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query"
 import {
   Award,
-  Eye,
+  CircleCheck,
+  Copy,
+  Download,
+  EllipsisVertical,
+  ImagePlus,
   LoaderCircle,
-  Maximize2,
+  Pencil,
   Plus,
-  Save,
   Trash2,
+  X,
 } from "lucide-react"
-import Image from "next/image"
+import { toast } from "sonner"
 import { EmptyState } from "@/components/empty-state"
 import { PageTitle } from "@/components/page-title"
-import { StatusBadge } from "@/components/ui/status-badge"
+import {
+  AlertDialog,
+  AlertDialogBackdrop,
+  AlertDialogDescription,
+  AlertDialogPopup,
+  AlertDialogPortal,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
-import { Switch } from "@/components/ui/switch"
-import { Textarea } from "@/components/ui/textarea"
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
+import { Separator } from "@/components/ui/separator"
 import { Skeleton } from "@/components/ui/skeleton"
+import { StatusBadge } from "@/components/ui/status-badge"
+import { Switch } from "@/components/ui/switch"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableFrame,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
-import {
-  ResizableHandle,
-  ResizablePanel,
-  ResizablePanelGroup,
-} from "@/components/ui/resizable"
-import { PermissionGate } from "@/features/permissions/components/permission-gate"
-import { usePermissions } from "@/features/permissions/hooks/use-permissions"
-import { useCurrentUser } from "@/features/users/hooks/use-current-user"
+import { Textarea } from "@/components/ui/textarea"
+import { CatalogEditorSection } from "@/features/catalog-management/components/catalog-editor-section"
+import { uploadCertificateImage } from "@/features/events/api/event-upload"
 import {
   activateCertificateTemplate,
   certificateTemplateKeys,
   createCertificateTemplate,
   deleteCertificateTemplate,
   getCertificateTemplates,
-  getDocxCertificateTemplatePreview,
+  previewCertificateTemplate,
+  previewCertificateTemplatePdf,
+  type CertificateDesign,
+  type CertificateKind,
   type CertificateTemplate,
   type CertificateTemplateInput,
 } from "@/features/events/api/certificate-templates-api"
-type FormState = CertificateTemplateInput
-const PARTICIPATION_WORD_LIMIT = 250
-const themes = {
-  classic: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 850"><rect width="1200" height="850" fill="#fffdf9"/><path d="M0 0h1200v28H0zM0 822h1200v28H0z" fill="#f3e7d8"/><path d="M0 0h18v850H0zM1182 0h18v850h-18z" fill="#e8c9a7"/><circle cx="600" cy="425" r="320" fill="none" stroke="#f4eee6" stroke-width="2"/></svg>`,
-  bhutan: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 850"><rect width="1200" height="850" fill="#fffdf8"/><path d="M0 0h1200v34H0z" fill="#c2410c"/><path d="M0 816h1200v34H0z" fill="#d8a64b"/><path d="M0 0l270 0L0 270zM1200 850H930l270-270z" fill="#fff1d9"/><circle cx="600" cy="425" r="310" fill="none" stroke="#f4e6cf" stroke-width="4"/></svg>`,
-  modern: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 850"><rect width="1200" height="850" fill="#ffffff"/><path d="M0 0h20v850H0z" fill="#c2410c"/><path d="M35 35h1130v780H35z" fill="none" stroke="#e7d6c5" stroke-width="3"/><circle cx="1090" cy="110" r="55" fill="#fff3e4"/><path d="M1035 110h110M1090 55v110" stroke="#f0dbc0" stroke-width="2"/></svg>`,
-} as const
+import { CertificateFrame } from "@/features/events/components/certificate-frame"
+import { Choice } from "@/features/locations/components/management-controls"
+import { PermissionGate } from "@/features/permissions/components/permission-gate"
+import { usePermissions } from "@/features/permissions/hooks/use-permissions"
+import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 
-const initial: FormState = {
-  template_name: "VMIS participation",
-  brand_label: "VMIS · VOLUNTEER PARTICIPATION",
-  certificate_title: "Certificate of Participation",
-  intro_text: "This certifies that",
-  participation_text: "participated in",
-  accent_color: "#F58220",
-  orientation: "LANDSCAPE",
-  organization_name: "",
-  organization_logo_data: null,
-  background_svg: themes.classic,
-  text_color: "#29231F",
-  font_family: "SERIF",
-  signature_blocks: [{ image_data: "", name: "", title: "" }],
-  show_event_type: true,
-  show_event_date: true,
-  show_certificate_number: true,
-  layout_json: null,
+const TITLE_PRESETS = [
+  "Certificate of Participation",
+  "Certificate of Volunteer Service",
+  "Certificate of Appreciation",
+  "Certificate of Achievement",
+  "Certificate of Recognition",
+]
+const CUSTOM_TITLE = "__custom__"
+const LIMITS = { name: 120, title: 60, statement: 200, person: 80 }
+
+const DESIGNS: {
+  value: CertificateDesign
+  label: string
+  description: string
+}[] = [
+  {
+    value: "CLASSIC",
+    label: "Classic",
+    description: "Cream paper with a fine engraved border and centred text.",
+  },
+  {
+    value: "MODERN",
+    label: "Modern",
+    description: "An orange patterned panel holding both logos and a motto.",
+  },
+  {
+    value: "FRETWORK",
+    label: "Fretwork",
+    description: "Key-fret corners, logos either side of the title and a seal.",
+  },
+]
+
+const KIND_TEXT: Record<
+  CertificateKind,
+  { tab: string; noun: string; defaults: Omit<Draft, "signatories"> }
+> = {
+  EVENT: {
+    tab: "Event certificates",
+    noun: "event certificate",
+    defaults: {
+      kind: "EVENT",
+      template_name: "Event participation",
+      design: "CLASSIC",
+      title: "Certificate of Participation",
+      statement: "for volunteering with Young Volunteers In Action in",
+      show_event_date: true,
+      show_event_type: true,
+      show_hours: true,
+    },
+  },
+  BADGE: {
+    tab: "Badge certificates",
+    noun: "badge certificate",
+    defaults: {
+      kind: "BADGE",
+      template_name: "Badge recognition",
+      design: "CLASSIC",
+      title: "Certificate of Recognition",
+      statement: "for earning the volunteer badge",
+      show_event_date: false,
+      show_event_type: false,
+      show_hours: true,
+    },
+  },
 }
 
-function dataUrl(file: File, maxBytes: number) {
-  return new Promise<string>((resolve, reject) => {
-    if (file.size > maxBytes)
-      return reject(
-        new Error(
-          `Choose a file smaller than ${Math.round(maxBytes / 1024)} KB.`
-        )
-      )
-    const reader = new FileReader()
-    reader.onerror = () => reject(new Error("Could not read that file."))
-    reader.onload = () =>
-      typeof reader.result === "string"
-        ? resolve(reader.result)
-        : reject(new Error("Could not read that file."))
-    reader.readAsDataURL(file)
-  })
+type DraftSignatory = {
+  key: string
+  name: string
+  title: string
+  file_id: string | null
+  file_label: string | null
+  uploading: boolean
+}
+type Draft = Omit<CertificateTemplateInput, "signatories"> & {
+  signatories: DraftSignatory[]
 }
 
-function svgDataUrl(svg: string) {
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
-}
-
-function certificateBackgroundUrl(background: string) {
-  return background.startsWith("data:image/png;base64,") ||
-    background.startsWith("data:image/jpeg;base64,")
-    ? background
-    : svgDataUrl(background)
-}
-
-async function blueSignatureDataUrl(file: File, maxBytes: number) {
-  if (file.size > maxBytes)
-    throw new Error(
-      `Choose a signature smaller than ${Math.round(maxBytes / 1024)} KB.`
-    )
-  const bitmap = await createImageBitmap(file)
-  try {
-    const scale = Math.min(1, 1000 / bitmap.width, 360 / bitmap.height)
-    const canvas = document.createElement("canvas")
-    canvas.width = Math.max(1, Math.round(bitmap.width * scale))
-    canvas.height = Math.max(1, Math.round(bitmap.height * scale))
-    const context = canvas.getContext("2d", { willReadFrequently: true })
-    if (!context) throw new Error("Could not process the signature image.")
-    context.fillStyle = "#ffffff"
-    context.fillRect(0, 0, canvas.width, canvas.height)
-    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
-    const pixels = context.getImageData(0, 0, canvas.width, canvas.height)
-    for (let i = 0; i < pixels.data.length; i += 4) {
-      const luminance =
-        pixels.data[i] * 0.299 +
-        pixels.data[i + 1] * 0.587 +
-        pixels.data[i + 2] * 0.114
-      pixels.data[i] = 29
-      pixels.data[i + 1] = 78
-      pixels.data[i + 2] = 216
-      pixels.data[i + 3] = Math.round(
-        pixels.data[i + 3] * Math.max(0, Math.min(1, (248 - luminance) / 210))
-      )
-    }
-    context.putImageData(pixels, 0, 0)
-    const result = canvas.toDataURL("image/png")
-    if (Math.ceil((result.length * 3) / 4) > maxBytes)
-      throw new Error(
-        "The processed signature exceeds 180 KB. Use a simpler image."
-      )
-    return result
-  } finally {
-    bitmap.close()
+let signatoryCounter = 0
+function newSignatory(values: Partial<DraftSignatory> = {}): DraftSignatory {
+  signatoryCounter += 1
+  return {
+    key: `signatory-${signatoryCounter}`,
+    name: "",
+    title: "",
+    file_id: null,
+    file_label: null,
+    uploading: false,
+    ...values,
   }
+}
+
+function draftFrom(
+  kind: CertificateKind,
+  template?: CertificateTemplate
+): Draft {
+  if (!template)
+    return { ...KIND_TEXT[kind].defaults, signatories: [newSignatory()] }
+  return {
+    kind,
+    template_name: template.template_name,
+    design: template.design ?? "CLASSIC",
+    title: template.title.slice(0, LIMITS.title),
+    statement: template.statement.slice(0, LIMITS.statement),
+    show_event_date: template.show_event_date,
+    show_event_type: template.show_event_type,
+    show_hours: template.show_hours,
+    signatories: template.signatories.slice(0, 2).map((item) =>
+      newSignatory({
+        name: item.name,
+        title: item.title,
+        // Signature images from older templates were not carried over.
+        file_id: template.is_legacy ? null : item.file_id,
+        file_label:
+          item.file_id && !template.is_legacy ? "Saved signature" : null,
+      })
+    ),
+  }
+}
+
+function toInput(draft: Draft): CertificateTemplateInput {
+  return {
+    ...draft,
+    template_name: draft.template_name.trim(),
+    title: draft.title.trim(),
+    statement: draft.statement.trim(),
+    signatories: draft.signatories.map(({ name, title, file_id }) => ({
+      name: name.trim(),
+      title: title.trim(),
+      file_id,
+    })),
+  }
+}
+
+function problems(draft: Draft) {
+  const errors: Partial<
+    Record<"template_name" | "title" | "statement", string>
+  > &
+    Record<string, string> = {}
+  if (draft.template_name.trim().length < 2)
+    errors.template_name = "Enter a name of at least 2 characters."
+  if (draft.title.trim().length < 3)
+    errors.title = "Enter a title of at least 3 characters."
+  if (draft.statement.trim().length < 3)
+    errors.statement = "Enter a statement of at least 3 characters."
+  draft.signatories.forEach((item) => {
+    if (!item.name.trim()) errors[item.key] = "Enter the signatory's name."
+  })
+  return errors
+}
+
+function useDebounced<T>(value: T, delay = 500) {
+  const [debounced, setDebounced] = useState(value)
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(value), delay)
+    return () => clearTimeout(timer)
+  }, [value, delay])
+  return debounced
+}
+
+function errorText(error: unknown, fallback: string) {
+  return error instanceof Error && error.message ? error.message : fallback
+}
+
+function savedDate(value: string) {
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }).format(new Date(value))
+}
+
+async function openPdf(input: CertificateTemplateInput) {
+  const blob = await previewCertificateTemplatePdf(input)
+  const url = URL.createObjectURL(blob)
+  window.open(url, "_blank", "noopener")
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 
 export function CertificateTemplatesPage() {
@@ -171,1313 +267,874 @@ export function CertificateTemplatesPage() {
 function CertificateTemplatesContent() {
   const user = useCurrentUser()
   const permissions = usePermissions()
-  const queryClient = useQueryClient()
-  const key = certificateTemplateKeys.all(user.data?.id ?? "signed-out")
+  const userId = user.data?.id ?? "signed-out"
   const query = useQuery({
-    queryKey: key,
+    queryKey: certificateTemplateKeys.all(userId),
     queryFn: ({ signal }) => getCertificateTemplates(signal),
-    enabled: Boolean(
-      user.data?.id && permissions.can("certificate_templates.read")
-    ),
+    enabled: Boolean(user.data?.id),
   })
-  const templates = useMemo(() => query.data ?? [], [query.data])
-  const active = useMemo(
-    () => templates.find((row) => row.is_active),
-    [templates]
-  )
-  const [form, setForm] = useState<FormState>(initial)
-  const [editorTab, setEditorTab] = useState("text")
-  const [message, setMessage] = useState("")
-  const [uploadError, setUploadError] = useState("")
-  const [isNarrow, setIsNarrow] = useState(false)
-  const [previewOpen, setPreviewOpen] = useState(false)
-  const [previewForm, setPreviewForm] = useState<FormState | null>(null)
-  const [previewDocx, setPreviewDocx] = useState(false)
-  const [previewTemplateId, setPreviewTemplateId] = useState<string | null>(
-    null
-  )
-  const [docxPreviewUrl, setDocxPreviewUrl] = useState<string | null>(null)
-  const docxPreview = useQuery({
-    queryKey: [
-      "certificate-template-docx-preview",
-      user.data?.id ?? "signed-out",
-      previewTemplateId,
-    ],
-    queryFn: ({ signal }) =>
-      getDocxCertificateTemplatePreview(previewTemplateId!, signal),
-    enabled: Boolean(
-      user.data?.id && previewOpen && previewDocx && previewTemplateId
-    ),
-    retry: false,
-    staleTime: 5 * 60 * 1000,
-    gcTime: 60 * 1000,
-  })
-  const workspaceRef = useRef<HTMLElement>(null)
-  const [templatePendingDelete, setTemplatePendingDelete] =
-    useState<CertificateTemplate | null>(null)
-  useEffect(() => {
-    const workspace = workspaceRef.current
-    if (!workspace) return
-    let frame = 0
-    const observer = new ResizeObserver(([entry]) => {
-      cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(() => {
-        setIsNarrow(entry.contentRect.width < 880)
-      })
-    })
-    observer.observe(workspace)
-    return () => {
-      observer.disconnect()
-      cancelAnimationFrame(frame)
-    }
-  }, [])
-  useEffect(() => {
-    if (!previewOpen || !previewDocx || !docxPreview.data) return
-    const url = URL.createObjectURL(docxPreview.data)
-    // The browser's PDF viewer needs an object URL for the authenticated blob.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setDocxPreviewUrl(url)
-    return () => {
-      URL.revokeObjectURL(url)
-    }
-  }, [docxPreview.data, previewDocx, previewOpen])
-  useEffect(() => {
-    if (active) {
-      // Hydrate the editable draft when the server-selected active version arrives.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setForm((current) => ({
-        ...current,
-        template_name: active.template_name,
-        brand_label: active.brand_label,
-        certificate_title: active.certificate_title,
-        intro_text: active.intro_text,
-        participation_text: active.participation_text.replaceAll(
-          "{{cid}}",
-          "{{volunteer_cid}}"
-        ),
-        accent_color: active.accent_color,
-        orientation: active.orientation,
-        organization_name: active.organization_name ?? "",
-        organization_logo_data: active.organization_logo_data,
-        background_svg: active.background_svg,
-        text_color: active.text_color,
-        font_family: active.font_family,
-        signature_blocks: active.signature_blocks.length
-          ? active.signature_blocks
-          : [{ image_data: "", name: "", title: "" }],
-        show_event_type: active.show_event_type,
-        show_event_date: active.show_event_date,
-        show_certificate_number: active.show_certificate_number,
-        layout_json: null,
-      }))
-    }
-  }, [active])
-  const refresh = async () => queryClient.invalidateQueries({ queryKey: key })
-  const save = useMutation({
-    mutationFn: createCertificateTemplate,
-    onSuccess: async (_savedTemplate, submittedForm) => {
-      setMessage("Saved a new immutable version. Activate it when it is ready.")
-      setPreviewForm(submittedForm)
-      setPreviewDocx(false)
-      setPreviewTemplateId(null)
-      setPreviewOpen(true)
-      await refresh()
-    },
-  })
-  const activate = useMutation({
-    mutationFn: activateCertificateTemplate,
-    onSuccess: async () => {
-      setMessage(
-        "Template activated. Previously issued certificates keep their saved version."
-      )
-      await refresh()
-    },
-  })
-  const removeTemplate = useMutation({
-    mutationFn: deleteCertificateTemplate,
-    onSuccess: async () => {
-      setMessage("Inactive template version deleted.")
-      setTemplatePendingDelete(null)
-      await refresh()
-    },
-  })
-  const canCreate = permissions.can("certificate_templates.create")
-  const canActivate = permissions.can("certificate_templates.activate")
-  const canDelete = permissions.can("certificate_templates.delete")
-  const hasIncompleteSigner = form.signature_blocks.some(
-    (signer) =>
-      !signer.image_data || !signer.name.trim() || !signer.title.trim()
-  )
-  const participationWordCount = form.participation_text.trim()
-    ? form.participation_text.trim().split(/\s+/).length
-    : 0
-  const previewState = previewForm ?? form
-  const previewParticipationText = previewState.participation_text
-    .replaceAll("{{volunteer_cid}}", "123****8901")
-    .replaceAll("{{cid}}", "123****8901")
-    .replace(/\bvolunteer_cid\b/g, "123****8901")
-  const previewParticipationFontSize = Math.min(
-    2.1,
-    Math.max(1, 65 / Math.sqrt(Math.max(previewParticipationText.length, 1)))
-  )
-  const previewSigners = previewState.signature_blocks
-    .filter((signer) => signer.image_data || signer.name || signer.title)
-    .slice(0, 3)
+  const [kind, setKind] = useState<CertificateKind>("EVENT")
+  const [editing, setEditing] = useState<Draft | null>(null)
 
-  function openTemplatePreview(template: CertificateTemplate) {
-    setPreviewForm({
-      template_name: template.template_name,
-      brand_label: template.brand_label,
-      certificate_title: template.certificate_title,
-      intro_text: template.intro_text,
-      participation_text: template.participation_text.replaceAll(
-        "{{cid}}",
-        "{{volunteer_cid}}"
-      ),
-      accent_color: template.accent_color,
-      orientation: template.orientation,
-      organization_name: template.organization_name ?? "",
-      organization_logo_data: template.organization_logo_data,
-      background_svg: template.background_svg,
-      text_color: template.text_color,
-      font_family: template.font_family,
-      signature_blocks: template.signature_blocks.length
-        ? template.signature_blocks
-        : [{ image_data: "", name: "", title: "" }],
-      show_event_type: template.show_event_type,
-      show_event_date: template.show_event_date,
-      show_certificate_number: template.show_certificate_number,
-      layout_json: template.layout_json,
-    })
-    setPreviewDocx(template.document_template_format === "DOCX")
-    setDocxPreviewUrl(null)
-    setPreviewTemplateId(
-      template.document_template_format === "DOCX" ? template.id : null
+  if (editing)
+    return (
+      <main className="p-5 sm:p-7 lg:p-8">
+        <TemplateEditor
+          initial={editing}
+          onClose={() => setEditing(null)}
+          canActivate={permissions.can("certificate_templates.activate")}
+        />
+      </main>
     )
-    setPreviewOpen(true)
-  }
-
-  async function handleLogo(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0]
-    event.target.value = ""
-    if (!file) return
-    setUploadError("")
-    if (!["image/png", "image/jpeg"].includes(file.type))
-      return setUploadError(
-        "Organization / Institution logos must be PNG or JPEG."
-      )
-    try {
-      const image_data = await dataUrl(file, 180 * 1024)
-      setForm((current) => ({ ...current, organization_logo_data: image_data }))
-    } catch (error) {
-      setUploadError(
-        error instanceof Error ? error.message : "Image upload failed."
-      )
-    }
-  }
-
-  async function handleSignature(
-    index: number,
-    event: ChangeEvent<HTMLInputElement>
-  ) {
-    const file = event.target.files?.[0]
-    event.target.value = ""
-    if (!file) return
-    setUploadError("")
-    if (!["image/png", "image/jpeg"].includes(file.type))
-      return setUploadError("E-signatures must be PNG or JPEG.")
-    try {
-      const image_data = await blueSignatureDataUrl(file, 180 * 1024)
-      setForm((current) => ({
-        ...current,
-        signature_blocks: current.signature_blocks.map((block, i) =>
-          i === index ? { ...block, image_data } : block
-        ),
-      }))
-    } catch (error) {
-      setUploadError(
-        error instanceof Error ? error.message : "Image upload failed."
-      )
-    }
-  }
-
-  async function handleBackground(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0]
-    event.target.value = ""
-    if (!file) return
-    setUploadError("")
-    const extension = file.name.split(".").pop()?.toLowerCase()
-    if (extension === "svg" || file.type === "image/svg+xml") {
-      if (file.size > 30_000)
-        return setUploadError("Choose an SVG background no larger than 30 KB.")
-      const svg = await file.text()
-      if (!/<svg\b/i.test(svg))
-        return setUploadError("The selected file is not a valid SVG image.")
-      setForm((current) => ({ ...current, background_svg: svg }))
-      return
-    }
-    if (!["png", "jpg", "jpeg"].includes(extension ?? ""))
-      return setUploadError("Choose a PNG, JPG, JPEG, or SVG background.")
-    const mimeType = extension === "png" ? "image/png" : "image/jpeg"
-    if (file.type && file.type !== mimeType)
-      return setUploadError("The selected image type does not match its file.")
-    try {
-      const image = await dataUrl(file, 2 * 1024 * 1024)
-      const normalizedImage = image.replace(
-        /^data:[^;,]+;base64,/,
-        `data:${mimeType};base64,`
-      )
-      setForm((current) => ({ ...current, background_svg: normalizedImage }))
-    } catch (error) {
-      setUploadError(
-        error instanceof Error ? error.message : "Could not read the image."
-      )
-    }
-  }
-
-  const certificatePreview = (
-    <div
-      className="[container-type:inline-size] relative w-full overflow-hidden"
-      style={{
-        aspectRatio:
-          previewState.orientation === "LANDSCAPE" ? "297 / 210" : "210 / 297",
-      }}
-    >
-      <div
-        className="absolute inset-0 flex flex-col items-center justify-center bg-cover px-[7%] pt-[5%] pb-[15%] text-center leading-[1.4] [overflow-wrap:anywhere]"
-        style={{
-          color: previewState.text_color,
-          fontFamily: {
-            SANS: "Arial, sans-serif",
-            CLASSIC: "Georgia, serif",
-            SERIF: "'Times New Roman', serif",
-          }[previewState.font_family],
-          backgroundColor: "#fffdf9",
-          backgroundImage: previewState.background_svg
-            ? `url("${certificateBackgroundUrl(previewState.background_svg)}")`
-            : undefined,
-        }}
-      >
-        <div
-          className={`mb-[2%] flex w-full items-center gap-[4%] ${previewState.organization_logo_data || previewState.organization_name?.trim() ? "justify-between" : "justify-center"}`}
-        >
-          <Image
-            src="/images/brand/logo.png"
-            alt="VMIS logo"
-            width={100}
-            height={100}
-            className="h-[6cqw] w-auto max-w-[22%] object-contain"
-          />
-          {previewState.organization_logo_data ? (
-            <Image
-              src={previewState.organization_logo_data}
-              alt="Organization / Institution logo"
-              width={100}
-              height={100}
-              unoptimized
-              className="ml-auto h-[6cqw] w-auto max-w-[22%] object-contain"
-            />
-          ) : previewState.organization_name?.trim() ? (
-            <span className="max-w-[28%] text-[1.6cqw] font-semibold">
-              {previewState.organization_name}
-            </span>
-          ) : null}
-        </div>
-        <p
-          className="max-w-full text-[1.8cqw] font-semibold tracking-[0.18em]"
-          style={{ color: previewState.accent_color }}
-        >
-          {previewState.brand_label}
-        </p>
-        <h2 className="mt-[2%] max-w-full text-[4cqw] leading-[1.1] font-bold">
-          {previewState.certificate_title}
-        </h2>
-        <p className="mt-[2%] text-[2.2cqw]">{previewState.intro_text}</p>
-        <p className="mt-[1%] w-[60%] max-w-full border-b border-current/30 pb-[0.5cqw] text-[4.2cqw] font-bold">
-          Volunteer name
-        </p>
-        <p
-          className="mt-[1%] leading-[1.2]"
-          style={{ fontSize: `${previewParticipationFontSize}cqw` }}
-        >
-          {previewParticipationText}
-        </p>
-        <p className="mt-[1%] max-w-full text-[3.2cqw] font-semibold">
-          Event name
-        </p>
-        {(previewState.show_event_type || previewState.show_event_date) && (
-          <p
-            className="mt-[1%] text-[1.9cqw] opacity-80"
-            style={{ color: previewState.accent_color }}
-          >
-            {[
-              previewState.show_event_type && "Event type",
-              previewState.show_event_date && "Event date",
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </p>
-        )}
-        {previewState.show_certificate_number && (
-          <p
-            className="mt-[2%] text-[1.7cqw] opacity-80"
-            style={{ color: previewState.accent_color }}
-          >
-            Certificate no. VMIS-2026-000001
-          </p>
-        )}
-        <div className="absolute right-[7%] bottom-[7%] left-[7%] z-10 flex min-h-[7cqw] items-end justify-center gap-[8%]">
-          {previewSigners.map((signer, index) => (
-            <div
-              key={index}
-              className="flex min-h-[7cqw] min-w-0 flex-1 flex-col items-center text-[1.5cqw]"
-            >
-              {signer.image_data && (
-                <Image
-                  src={signer.image_data}
-                  alt={`${signer.name || "Authorized"} signature`}
-                  width={200}
-                  height={80}
-                  unoptimized
-                  className="mb-[0.5cqw] h-[4cqw] w-auto max-w-full object-contain"
-                  style={{
-                    filter:
-                      "brightness(0) saturate(100%) invert(20%) sepia(86%) saturate(2495%) hue-rotate(212deg) brightness(98%) contrast(97%)",
-                  }}
-                />
-              )}
-              <span
-                aria-hidden="true"
-                className="mb-[0.5cqw] block w-full border-t"
-                style={{
-                  borderColor:
-                    "color-mix(in srgb, currentColor 30%, transparent)",
-                }}
-              />
-              <span className="max-w-full truncate text-[1.7cqw] font-semibold">
-                {signer.name}
-              </span>
-              <span>{signer.title}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  )
-
-  const editorPanel = (
-    <Card className="min-w-0 border border-border ring-0">
-      <CardHeader className="grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 sm:gap-x-4 sm:gap-y-0">
-        <div className="contents sm:block sm:min-w-0 sm:space-y-1">
-          <CardTitle className="col-start-1 row-start-1 text-sm sm:text-base">
-            Create a new version
-          </CardTitle>
-          <CardDescription className="col-span-2 row-start-2 break-words">
-            Edit the certificate, review the preview, then save a new version.
-            Fields marked * are required.
-          </CardDescription>
-        </div>
-        <div className="col-start-2 row-start-1 justify-self-end">
-          <Button
-            type="submit"
-            form="certificate-template-form"
-            aria-label="Save new version"
-            disabled={!canCreate || save.isPending}
-          >
-            {save.isPending ? (
-              <LoaderCircle className="animate-spin" />
-            ) : (
-              <Save />
-            )}
-            <span className="sm:hidden">Save</span>
-            <span className="hidden sm:inline">Save new version</span>
-          </Button>
-        </div>
-      </CardHeader>
-      <CardContent className="@container/editor">
-        <form
-          id="certificate-template-form"
-          className="space-y-6"
-          onSubmit={(event) => {
-            event.preventDefault()
-            setMessage("")
-            setUploadError("")
-            if (
-              !form.template_name.trim() ||
-              !form.brand_label.trim() ||
-              !form.certificate_title.trim() ||
-              !form.intro_text.trim() ||
-              !form.participation_text.trim()
-            ) {
-              setEditorTab("text")
-              setUploadError("Complete the required text fields before saving.")
-              return
-            }
-            if (participationWordCount > PARTICIPATION_WORD_LIMIT) {
-              setEditorTab("text")
-              setUploadError(
-                `Keep the participation phrase to ${PARTICIPATION_WORD_LIMIT} words or fewer.`
-              )
-              return
-            }
-            if (hasIncompleteSigner) {
-              setEditorTab("signatures")
-              setUploadError(
-                "Add each signer's name, title, and signature image."
-              )
-              return
-            }
-            save.mutate({ ...form, layout_json: null })
-          }}
-        >
-          {(uploadError || save.isError) && (
-            <p role="alert" className="text-sm text-destructive">
-              {uploadError ||
-                save.error?.message ||
-                "Could not save the template."}
-            </p>
-          )}
-          {message && (
-            <p role="status" className="text-sm text-muted-foreground">
-              {message}
-            </p>
-          )}
-          <Tabs
-            value={editorTab}
-            onValueChange={(value) => setEditorTab(String(value))}
-          >
-            <TabsList aria-label="Certificate editor sections">
-              <TabsTrigger value="text">Text</TabsTrigger>
-              <TabsTrigger value="branding">Design &amp; logos</TabsTrigger>
-              <TabsTrigger value="signatures">Signatures</TabsTrigger>
-            </TabsList>
-            <TabsContent value="text" className="space-y-6 pt-4">
-              <section className="grid gap-4 @min-[38rem]/editor:grid-cols-2">
-                {(
-                  [
-                    ["template_name", "Template name"],
-                    ["brand_label", "Text above the title"],
-                    ["certificate_title", "Certificate title"],
-                    ["intro_text", "Opening sentence"],
-                  ] as const
-                ).map(([field, label]) => (
-                  <div
-                    key={field}
-                    className={`min-w-0 space-y-2 ${field === "certificate_title" || field === "intro_text" ? "@min-[38rem]/editor:col-span-2" : ""}`}
-                  >
-                    <Label htmlFor={field}>
-                      {label} <span className="text-destructive">*</span>
-                    </Label>
-                    <Input
-                      id={field}
-                      aria-required="true"
-                      value={form[field]}
-                      maxLength={
-                        field === "template_name" || field === "brand_label"
-                          ? 120
-                          : field === "certificate_title"
-                            ? 160
-                            : field === "intro_text"
-                              ? 240
-                              : 160
-                      }
-                      onChange={(event) =>
-                        setForm((current) => ({
-                          ...current,
-                          [field]: event.target.value,
-                        }))
-                      }
-                    />
-                  </div>
-                ))}
-              </section>
-
-              <section className="min-w-0 space-y-2">
-                <Label htmlFor="participation_text">
-                  Participation phrase{" "}
-                  <span className="text-destructive">*</span>
-                </Label>
-                <Textarea
-                  id="participation_text"
-                  aria-required="true"
-                  aria-describedby="participation-text-count participation-text-help"
-                  aria-invalid={
-                    participationWordCount > PARTICIPATION_WORD_LIMIT
-                  }
-                  value={form.participation_text}
-                  rows={5}
-                  onChange={(event) => {
-                    setForm((current) => ({
-                      ...current,
-                      participation_text: event.target.value,
-                    }))
-                    if (
-                      event.target.value.trim().split(/\s+/).length <=
-                      PARTICIPATION_WORD_LIMIT
-                    ) {
-                      setUploadError((current) =>
-                        current.startsWith("Keep the participation phrase")
-                          ? ""
-                          : current
-                      )
-                    }
-                  }}
-                />
-                <p
-                  id="participation-text-count"
-                  className={`text-right text-xs ${participationWordCount > PARTICIPATION_WORD_LIMIT ? "text-destructive" : "text-muted-foreground"}`}
-                >
-                  {participationWordCount}/{PARTICIPATION_WORD_LIMIT} words
-                </p>
-                {participationWordCount > 100 && (
-                  <p className="text-sm text-muted-foreground">
-                    Long phrases appear smaller on the certificate. Check the
-                    preview before saving.
-                  </p>
-                )}
-                <p
-                  id="participation-text-help"
-                  className="text-sm text-muted-foreground"
-                >
-                  Use{" "}
-                  <code className="font-semibold text-foreground">
-                    {"{{volunteer_cid}}"}
-                  </code>{" "}
-                  where the recipient’s masked CID belongs. Do not enter a
-                  person’s CID here; VMIS shows “CID unavailable” when needed.
-                </p>
-              </section>
-            </TabsContent>
-            <TabsContent value="branding" className="space-y-6 pt-4">
-              <section className="space-y-4">
-                <div>
-                  <h3 className="font-medium">
-                    Organization / Institution details
-                  </h3>
-                  <p className="text-sm text-muted-foreground">
-                    VMIS stays on the left. Add the Organization / Institution,
-                    cluster, or institution mark on the right.
-                  </p>
-                </div>
-                <div className="grid gap-3 @min-[38rem]/editor:grid-cols-2">
-                  <div className="min-w-0 space-y-2">
-                    <Label htmlFor="organization_name">
-                      Organization / Institution
-                    </Label>
-                    <Input
-                      id="organization_name"
-                      value={form.organization_name ?? ""}
-                      maxLength={160}
-                      onChange={(event) =>
-                        setForm((current) => ({
-                          ...current,
-                          organization_name: event.target.value,
-                        }))
-                      }
-                    />
-                  </div>
-                  <div className="min-w-0 space-y-2">
-                    <Label htmlFor="organization_logo">
-                      Organization / Institution logo (optional)
-                    </Label>
-                    <Input
-                      id="organization_logo"
-                      type="file"
-                      accept="image/png,image/jpeg"
-                      onChange={(event) => void handleLogo(event)}
-                    />
-                  </div>
-                </div>
-                {form.organization_logo_data && (
-                  <div className="flex items-center gap-3">
-                    <Image
-                      src={form.organization_logo_data}
-                      alt="Organization / Institution logo preview"
-                      width={128}
-                      height={48}
-                      unoptimized
-                      className="h-12 max-w-32 object-contain"
-                    />
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() =>
-                        setForm((current) => ({
-                          ...current,
-                          organization_logo_data: null,
-                        }))
-                      }
-                    >
-                      <Trash2 />
-                      Remove logo
-                    </Button>
-                  </div>
-                )}
-              </section>
-
-              <section className="grid grid-cols-2 gap-4">
-                <div className="min-w-0 space-y-2">
-                  <Label>Page size and orientation</Label>
-                  <Select
-                    value={form.orientation}
-                    onValueChange={(value) =>
-                      value &&
-                      setForm((current) => ({
-                        ...current,
-                        orientation: value as FormState["orientation"],
-                      }))
-                    }
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="LANDSCAPE">A4 landscape</SelectItem>
-                      <SelectItem value="PORTRAIT">A4 portrait</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="min-w-0 space-y-2">
-                  <Label>Font style</Label>
-                  <Select
-                    value={form.font_family}
-                    onValueChange={(value) =>
-                      value &&
-                      setForm((current) => ({
-                        ...current,
-                        font_family: value as FormState["font_family"],
-                      }))
-                    }
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="SERIF">Serif</SelectItem>
-                      <SelectItem value="SANS">Sans serif</SelectItem>
-                      <SelectItem value="CLASSIC">Classic serif</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="min-w-0 space-y-2">
-                  <Label htmlFor="accent_color">
-                    Border and top text color
-                  </Label>
-                  <Input
-                    id="accent_color"
-                    type="color"
-                    className="h-10 w-20 p-1"
-                    value={form.accent_color}
-                    onChange={(event) =>
-                      setForm((current) => ({
-                        ...current,
-                        accent_color: event.target.value,
-                      }))
-                    }
-                  />
-                  <p className="text-sm text-muted-foreground">
-                    Changes the certificate border and the text above its title.
-                  </p>
-                </div>
-                <div className="min-w-0 space-y-2">
-                  <Label htmlFor="text_color">Text color</Label>
-                  <Input
-                    id="text_color"
-                    type="color"
-                    className="h-10 w-20 p-1"
-                    value={form.text_color}
-                    onChange={(event) =>
-                      setForm((current) => ({
-                        ...current,
-                        text_color: event.target.value,
-                      }))
-                    }
-                  />
-                </div>
-              </section>
-
-              <section className="space-y-4">
-                <div>
-                  <h3 className="font-medium">Certificate background</h3>
-                  <p className="text-sm text-muted-foreground">
-                    Choose a ready-made design or upload a background image.
-                  </p>
-                </div>
-                <div className="grid gap-3 @min-[38rem]/editor:grid-cols-2">
-                  <div className="min-w-0 space-y-2">
-                    <Label>Ready-made backgrounds</Label>
-                    <Select
-                      value={
-                        form.background_svg === null
-                          ? "none"
-                          : (Object.entries(themes).find(
-                              ([, svg]) => svg === form.background_svg
-                            )?.[0] ?? "custom")
-                      }
-                      onValueChange={(value) => {
-                        if (value === "none")
-                          setForm((current) => ({
-                            ...current,
-                            background_svg: null,
-                          }))
-                        else if (value && value in themes)
-                          setForm((current) => ({
-                            ...current,
-                            background_svg:
-                              themes[value as keyof typeof themes],
-                          }))
-                      }}
-                    >
-                      <SelectTrigger className="w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="none">No background</SelectItem>
-                        <SelectItem value="classic">Classic paper</SelectItem>
-                        <SelectItem value="bhutan">Bhutan warmth</SelectItem>
-                        <SelectItem value="modern">Modern frame</SelectItem>
-                        {form.background_svg !== null &&
-                          !Object.values(themes).includes(
-                            form.background_svg as never
-                          ) && (
-                            <SelectItem value="custom">
-                              Uploaded background
-                            </SelectItem>
-                          )}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="min-w-0 space-y-2">
-                    <Label htmlFor="background_svg">
-                      Upload custom background
-                    </Label>
-                    <Input
-                      id="background_svg"
-                      type="file"
-                      accept="image/png,image/jpeg,image/svg+xml,.png,.jpg,.jpeg,.svg"
-                      onChange={(event) => void handleBackground(event)}
-                    />
-                    <p className="text-sm text-muted-foreground">
-                      PNG, JPG, or JPEG up to 2 MB. SVG up to 30 KB.
-                    </p>
-                  </div>
-                </div>
-              </section>
-
-              <section className="space-y-4">
-                <h3 className="font-medium">Details to show</h3>
-                {(
-                  [
-                    ["show_event_type", "Event type"],
-                    ["show_event_date", "Event date"],
-                    ["show_certificate_number", "Certificate number"],
-                  ] as const
-                ).map(([field, label]) => (
-                  <div
-                    key={field}
-                    className="flex items-center justify-between gap-4"
-                  >
-                    <Label htmlFor={field}>{label}</Label>
-                    <Switch
-                      id={field}
-                      checked={form[field]}
-                      onCheckedChange={(checked) =>
-                        setForm((current) => ({
-                          ...current,
-                          [field]: checked,
-                        }))
-                      }
-                    />
-                  </div>
-                ))}
-              </section>
-            </TabsContent>
-            <TabsContent value="signatures" className="space-y-6 pt-4">
-              <section className="space-y-4">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <h3 className="font-medium">
-                      Authorized signatures{" "}
-                      <span className="text-destructive">*</span>
-                    </h3>
-                    <p className="text-sm text-muted-foreground">
-                      Add at least one and up to three signature images. Each
-                      signature needs a printed name and title.
-                    </p>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={form.signature_blocks.length >= 3}
-                    onClick={() =>
-                      setForm((current) => ({
-                        ...current,
-                        signature_blocks: [
-                          ...current.signature_blocks,
-                          { image_data: "", name: "", title: "" },
-                        ],
-                      }))
-                    }
-                  >
-                    <Plus />
-                    Add signature
-                  </Button>
-                </div>
-                {form.signature_blocks.map((signer, index) => (
-                  <div
-                    key={index}
-                    className="grid gap-3 rounded-md border p-3 @min-[38rem]/editor:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
-                  >
-                    <div className="min-w-0 space-y-2">
-                      <Label htmlFor={`signer-name-${index}`}>
-                        Signer name <span className="text-destructive">*</span>
-                      </Label>
-                      <Input
-                        id={`signer-name-${index}`}
-                        aria-required="true"
-                        value={signer.name}
-                        maxLength={120}
-                        onChange={(event) =>
-                          setForm((current) => ({
-                            ...current,
-                            signature_blocks: current.signature_blocks.map(
-                              (row, i) =>
-                                i === index
-                                  ? { ...row, name: event.target.value }
-                                  : row
-                            ),
-                          }))
-                        }
-                      />
-                    </div>
-                    <div className="min-w-0 space-y-2">
-                      <Label htmlFor={`signer-title-${index}`}>
-                        Title / position{" "}
-                        <span className="text-destructive">*</span>
-                      </Label>
-                      <Input
-                        id={`signer-title-${index}`}
-                        aria-required="true"
-                        value={signer.title}
-                        maxLength={120}
-                        onChange={(event) =>
-                          setForm((current) => ({
-                            ...current,
-                            signature_blocks: current.signature_blocks.map(
-                              (row, i) =>
-                                i === index
-                                  ? { ...row, title: event.target.value }
-                                  : row
-                            ),
-                          }))
-                        }
-                      />
-                    </div>
-                    <div className="space-y-2 @min-[38rem]/editor:col-span-2 @min-[38rem]/editor:col-start-1">
-                      <Label htmlFor={`signer-image-${index}`}>
-                        Signature image (PNG or JPEG){" "}
-                        <span className="text-destructive">*</span>
-                      </Label>
-                      <Input
-                        id={`signer-image-${index}`}
-                        aria-required="true"
-                        type="file"
-                        accept="image/png,image/jpeg"
-                        onChange={(event) => void handleSignature(index, event)}
-                      />
-                      {signer.image_data && (
-                        <Image
-                          src={signer.image_data}
-                          alt={`${signer.name || "Signer"} signature preview`}
-                          width={192}
-                          height={48}
-                          unoptimized
-                          className="h-12 max-w-48 object-contain"
-                        />
-                      )}
-                    </div>
-                    {form.signature_blocks.length > 1 && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="icon"
-                        aria-label={`Remove signature ${index + 1}`}
-                        className="@min-[38rem]/editor:col-start-3 @min-[38rem]/editor:row-start-1"
-                        onClick={() =>
-                          setForm((current) => ({
-                            ...current,
-                            signature_blocks: current.signature_blocks.filter(
-                              (_, i) => i !== index
-                            ),
-                          }))
-                        }
-                      >
-                        <Trash2 />
-                      </Button>
-                    )}
-                  </div>
-                ))}
-              </section>
-            </TabsContent>
-          </Tabs>
-
-          {!canCreate ? (
-            <p className="text-sm text-muted-foreground">
-              You need certificate template create permission to save a new
-              version.
-            </p>
-          ) : hasIncompleteSigner ? (
-            <p className="text-sm text-muted-foreground">
-              Add each signer’s name, title, and e-signature image before
-              saving.
-            </p>
-          ) : null}
-        </form>
-      </CardContent>
-    </Card>
-  )
-
-  const previewPanel = (
-    <Card className="min-w-0 border border-border ring-0">
-      <CardHeader>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <CardTitle>Live preview</CardTitle>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            aria-label="Enlarge certificate preview"
-            title="Enlarge certificate preview"
-            onClick={() => {
-              setPreviewForm(null)
-              setPreviewDocx(false)
-              setPreviewTemplateId(null)
-              setPreviewOpen(true)
-            }}
-          >
-            <Maximize2 aria-hidden="true" />
-          </Button>
-        </div>
-        <CardDescription>
-          Preview resizes with the divider. Downloaded certificates use the
-          selected A4 orientation.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>{certificatePreview}</CardContent>
-    </Card>
-  )
-
-  const historyPanel = (
-    <Card className="border border-border ring-0">
-      <CardHeader>
-        <CardTitle>Version history</CardTitle>
-        <CardDescription>
-          {templates.length} saved{" "}
-          {templates.length === 1 ? "version" : "versions"}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        {query.isLoading ? (
-          <div
-            aria-busy="true"
-            aria-label="Loading certificate templates"
-            className="space-y-3"
-          >
-            {Array.from({ length: 3 }, (_, index) => (
-              <div
-                key={index}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3"
-              >
-                <div className="space-y-2">
-                  <Skeleton className="h-4 w-44" />
-                  <Skeleton className="h-3 w-32" />
-                </div>
-                <Skeleton className="h-9 w-24" />
-              </div>
-            ))}
-          </div>
-        ) : templates.length === 0 ? (
-          <EmptyState
-            icon={Award}
-            title="No certificate versions yet"
-            description="Create and save a version, then activate it for new certificates."
-            className="border-0 bg-transparent"
-          />
-        ) : (
-          templates.map((template) => (
-            <div
-              key={template.id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3"
-            >
-              <div>
-                <p className="font-medium">
-                  {template.template_name} · v{template.version}
-                </p>
-                <p className="text-sm text-muted-foreground">
-                  {template.certificate_title} · A4{" "}
-                  {template.orientation.toLowerCase()} ·{" "}
-                  {template.document_template_format === "DOCX"
-                    ? "DOCX document"
-                    : "Visual design"}
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => openTemplatePreview(template)}
-                >
-                  <Eye aria-hidden="true" />
-                  Preview
-                </Button>
-                {template.is_active ? (
-                  <StatusBadge>Active</StatusBadge>
-                ) : (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={!canActivate || activate.isPending}
-                    onClick={() => activate.mutate(template.id)}
-                  >
-                    {activate.isPending ? (
-                      <LoaderCircle className="animate-spin" />
-                    ) : null}
-                    Activate
-                  </Button>
-                )}
-                {template.is_in_use ? (
-                  <span className="text-sm text-muted-foreground">
-                    In use by an event
-                  </span>
-                ) : canDelete && !template.is_active ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setTemplatePendingDelete(template)}
-                  >
-                    <Trash2 />
-                    Delete version
-                  </Button>
-                ) : null}
-              </div>
-            </div>
-          ))
-        )}
-        {activate.isError && (
-          <p role="alert" className="text-sm text-destructive">
-            {activate.error.message}
-          </p>
-        )}
-        {removeTemplate.isError && (
-          <p role="alert" className="text-sm text-destructive">
-            {removeTemplate.error.message}
-          </p>
-        )}
-        {!canCreate && (
-          <p className="text-sm text-muted-foreground">
-            You can view versions, but lack permission to create them.
-          </p>
-        )}
-      </CardContent>
-    </Card>
-  )
 
   return (
-    <main ref={workspaceRef} className="min-w-0 space-y-6 p-4 md:p-6">
-      <header className="space-y-1">
+    <main className="mx-auto w-full max-w-[1500px] space-y-6 p-5 sm:p-7 lg:p-8">
+      <div className="space-y-1">
         <PageTitle icon={Award}>Certificate templates</PageTitle>
         <p className="text-sm text-muted-foreground">
-          Build a reusable certificate, preview it at A4 size, then activate a
-          saved version for future certificates.
+          Choose the wording and signatures on certificates. The layout, logos
+          and verification details stay the same, so every certificate looks
+          consistent and can be checked online.
         </p>
-      </header>
-      {active ? (
-        <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 border-b pb-4 sm:flex sm:flex-wrap sm:items-center">
-          <StatusBadge>Active</StatusBadge>
-          <div className="min-w-0 flex-1">
-            <p className="font-medium break-words">
-              {active.template_name} · v{active.version}
-            </p>
-            <p className="text-sm text-muted-foreground">
-              {active.document_template_format === "DOCX"
-                ? "DOCX document"
-                : "Visual design"}{" "}
-              · A4 {active.orientation.toLowerCase()}
-            </p>
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            className="col-span-2 justify-self-end sm:ml-auto"
-            onClick={() => openTemplatePreview(active)}
-          >
-            <Eye aria-hidden="true" />
-            Preview active
-          </Button>
-        </div>
-      ) : query.isLoading ? (
-        <Skeleton className="h-12 w-full" />
-      ) : !query.isError ? (
-        <p className="border-b pb-4 text-sm text-muted-foreground">
-          No active certificate template. Save and activate a version to use it
-          for new certificates.
-        </p>
-      ) : null}
-      {query.isError ? (
-        <Card className="border border-border ring-0">
-          <CardContent className="p-5 text-sm text-destructive">
-            {query.error.message}
-          </CardContent>
-        </Card>
-      ) : isNarrow ? (
-        <div className="grid min-w-0 gap-6">
-          {editorPanel}
-          {previewPanel}
-        </div>
-      ) : (
-        <ResizablePanelGroup orientation="horizontal" className="items-stretch">
-          <ResizablePanel
-            id="certificate-editor"
-            defaultSize="55%"
-            minSize="420px"
-            className="min-w-0"
-          >
-            {editorPanel}
-          </ResizablePanel>
-          <ResizableHandle
-            withHandle
-            className="mx-3"
-            aria-label="Resize certificate editor and preview"
-          />
-          <ResizablePanel
-            id="certificate-preview"
-            defaultSize="45%"
-            minSize="400px"
-            className="min-w-0"
-          >
-            {previewPanel}
-          </ResizablePanel>
-        </ResizablePanelGroup>
-      )}
-      {!query.isError && historyPanel}
-      <Dialog
-        open={previewOpen}
-        onOpenChange={(open) => {
-          setPreviewOpen(open)
-          if (!open) {
-            setPreviewForm(null)
-            setPreviewDocx(false)
-            setPreviewTemplateId(null)
-            setDocxPreviewUrl(null)
-          }
-        }}
+      </div>
+      <Tabs
+        value={kind}
+        onValueChange={(value) => setKind(value as CertificateKind)}
       >
-        <DialogContent className="flex h-[calc(100svh-2rem)] max-h-[1120px] w-[min(96vw,1300px)] max-w-none min-w-0 flex-col gap-0 overflow-hidden p-0 sm:max-w-none">
-          <DialogHeader className="shrink-0 border-b p-4 pr-12">
-            <DialogTitle>Certificate preview</DialogTitle>
-            <DialogDescription>
-              {previewDocx
-                ? "Saved DOCX document with sample recipient and event details."
-                : `A4 ${previewState.orientation.toLowerCase()} / Sample recipient details`}
-            </DialogDescription>
-          </DialogHeader>
-          {previewDocx ? (
-            <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden p-4">
-              {docxPreview.isPending ||
-              (docxPreview.isSuccess && !docxPreviewUrl) ? (
-                <div
-                  className="flex items-center gap-2 text-sm text-muted-foreground"
-                  role="status"
-                >
-                  <LoaderCircle
-                    className="size-4 animate-spin"
-                    aria-hidden="true"
-                  />
-                  Preparing sample PDF...
-                </div>
-              ) : docxPreview.isError ? (
-                <div className="space-y-3 text-center">
-                  <p role="alert" className="text-sm text-destructive">
-                    {docxPreview.error.message}
-                  </p>
+        <TabsList>
+          <TabsTrigger value="EVENT">{KIND_TEXT.EVENT.tab}</TabsTrigger>
+          <TabsTrigger value="BADGE">{KIND_TEXT.BADGE.tab}</TabsTrigger>
+        </TabsList>
+        {(["EVENT", "BADGE"] as const).map((value) => (
+          <TabsContent key={value} value={value} className="mt-6">
+            {query.isPending ? (
+              <div className="space-y-4" aria-label="Loading templates">
+                <Skeleton className="h-64 w-full max-w-xl" />
+                <Skeleton className="h-40 w-full" />
+              </div>
+            ) : query.isError ? (
+              <EmptyState
+                title="Templates could not be loaded"
+                description={errorText(query.error, "Try again in a moment.")}
+                action={
                   <Button
-                    type="button"
                     variant="outline"
-                    onClick={() => void docxPreview.refetch()}
+                    onClick={() => void query.refetch()}
                   >
                     Try again
                   </Button>
-                </div>
-              ) : docxPreviewUrl ? (
-                <iframe
-                  title="Sample DOCX certificate PDF"
-                  src={docxPreviewUrl}
-                  className="h-full w-full border-0"
-                />
-              ) : null}
+                }
+              />
+            ) : (
+              <KindOverview
+                kind={value}
+                templates={query.data.filter((row) => row.kind === value)}
+                onEdit={(draft) => setEditing(draft)}
+              />
+            )}
+          </TabsContent>
+        ))}
+      </Tabs>
+    </main>
+  )
+}
+
+function KindOverview({
+  kind,
+  templates,
+  onEdit,
+}: {
+  kind: CertificateKind
+  templates: CertificateTemplate[]
+  onEdit: (draft: Draft) => void
+}) {
+  const user = useCurrentUser()
+  const permissions = usePermissions()
+  const queryClient = useQueryClient()
+  const userId = user.data?.id ?? "signed-out"
+  const canCreate = permissions.can("certificate_templates.create")
+  const canActivate = permissions.can("certificate_templates.activate")
+  const canDelete = permissions.can("certificate_templates.delete")
+  const active = templates.find((row) => row.is_active)
+  const activeInput = useMemo(
+    () => (active ? toInput(draftFrom(kind, active)) : null),
+    [active, kind]
+  )
+  const preview = useQuery({
+    queryKey: ["certificate-template-preview", userId, activeInput],
+    queryFn: ({ signal }) => previewCertificateTemplate(activeInput!, signal),
+    enabled: Boolean(user.data?.id && canCreate && activeInput),
+    staleTime: 5 * 60 * 1000,
+  })
+  const [deleting, setDeleting] = useState<CertificateTemplate | null>(null)
+  const [pdfPending, setPdfPending] = useState(false)
+  const refresh = () =>
+    queryClient.invalidateQueries({
+      queryKey: certificateTemplateKeys.all(userId),
+    })
+  const activate = useMutation({
+    mutationFn: activateCertificateTemplate,
+    onSuccess: async (row) => {
+      toast.success(
+        `“${row.template_name}” is now used for new ${KIND_TEXT[kind].noun}s.`
+      )
+      await refresh()
+    },
+    onError: (error) =>
+      toast.error(errorText(error, "The template could not be activated.")),
+  })
+  const remove = useMutation({
+    mutationFn: deleteCertificateTemplate,
+    onSuccess: async () => {
+      toast.success("Template version deleted.")
+      setDeleting(null)
+      await refresh()
+    },
+  })
+
+  async function downloadSample() {
+    if (!activeInput) return
+    setPdfPending(true)
+    try {
+      await openPdf(activeInput)
+    } catch (error) {
+      toast.error(errorText(error, "The sample PDF could not be created."))
+    } finally {
+      setPdfPending(false)
+    }
+  }
+
+  return (
+    <div className="space-y-8">
+      {active ? (
+        <section
+          aria-labelledby={`${kind}-active`}
+          className="grid gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:items-start"
+        >
+          {canCreate ? (
+            <CertificateFrame
+              html={preview.data}
+              loading={preview.isFetching}
+              title={`Preview of the active ${KIND_TEXT[kind].noun}`}
+            />
+          ) : null}
+          <div className="min-w-0 space-y-4">
+            <div className="space-y-1">
+              <h2 id={`${kind}-active`} className="text-base font-semibold">
+                In use now
+              </h2>
+              <p className="text-sm text-muted-foreground">
+                New {KIND_TEXT[kind].noun}s use this template. Certificates
+                already issued keep the version they were issued with.
+              </p>
             </div>
-          ) : (
-            <div className="[container-type:size] flex min-h-0 flex-1 items-center justify-center overflow-hidden p-4">
-              <div
-                style={{
-                  width: `min(100cqw, calc(100cqh * ${previewState.orientation === "LANDSCAPE" ? "297 / 210" : "210 / 297"}))`,
-                }}
-              >
-                {certificatePreview}
+            <dl className="grid gap-3 text-sm">
+              <Fact label="Template">{active.template_name}</Fact>
+              <Fact label="Design">
+                {DESIGNS.find((item) => item.value === active.design)?.label}
+              </Fact>
+              <Fact label="Title">{active.title}</Fact>
+              <Fact label="Statement">{active.statement}</Fact>
+              <Fact label="Signed by">
+                {active.signatories.length
+                  ? active.signatories
+                      .map((item) =>
+                        item.title ? `${item.name}, ${item.title}` : item.name
+                      )
+                      .join("; ")
+                  : "No signatures"}
+              </Fact>
+            </dl>
+            {canCreate && (
+              <div className="flex flex-wrap gap-2">
+                <Button onClick={() => onEdit(draftFrom(kind, active))}>
+                  <Pencil />
+                  Edit template
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={pdfPending}
+                  onClick={() => void downloadSample()}
+                >
+                  {pdfPending ? (
+                    <LoaderCircle className="motion-safe:animate-spin" />
+                  ) : (
+                    <Download />
+                  )}
+                  Sample PDF
+                </Button>
               </div>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
-      <Dialog
-        open={Boolean(templatePendingDelete)}
+            )}
+          </div>
+        </section>
+      ) : (
+        <EmptyState
+          icon={Award}
+          title={`No active ${KIND_TEXT[kind].noun} template`}
+          description="Certificates cannot be issued until a template is active."
+          action={
+            canCreate && (
+              <Button onClick={() => onEdit(draftFrom(kind))}>
+                <Plus />
+                Create template
+              </Button>
+            )
+          }
+        />
+      )}
+
+      {templates.length > 0 && (
+        <section aria-labelledby={`${kind}-history`} className="space-y-3">
+          <div className="space-y-1">
+            <h2 id={`${kind}-history`} className="text-base font-semibold">
+              Saved versions
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              Every save is kept. Older versions from the previous editor can be
+              copied but not activated.
+            </p>
+          </div>
+          <TableFrame>
+            <Table responsive className="min-w-[860px] table-fixed text-sm">
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-[24%]">Template</TableHead>
+                  <TableHead className="w-28">Design</TableHead>
+                  <TableHead>Title</TableHead>
+                  <TableHead className="w-32">Status</TableHead>
+                  <TableHead className="w-32">Saved</TableHead>
+                  <TableHead className="w-20">Action</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {templates.map((row) => {
+                  const status = row.is_active
+                    ? "Active"
+                    : row.is_legacy
+                      ? "Older version"
+                      : row.is_in_use
+                        ? "Used before"
+                        : "Saved"
+                  const canRemove =
+                    canDelete && !row.is_active && !row.is_in_use
+                  const canTurnOn =
+                    canActivate && !row.is_active && !row.is_legacy
+                  return (
+                    <TableRow key={row.id}>
+                      <TableCell
+                        mobile="title"
+                        className="truncate font-medium"
+                      >
+                        {row.template_name}
+                      </TableCell>
+                      <TableCell mobileLabel="Design">
+                        {DESIGNS.find((item) => item.value === row.design)
+                          ?.label ?? "Custom"}
+                      </TableCell>
+                      <TableCell mobileLabel="Title" className="truncate">
+                        {row.title}
+                      </TableCell>
+                      <TableCell mobile="status">
+                        <StatusBadge>{status}</StatusBadge>
+                      </TableCell>
+                      <TableCell mobileLabel="Saved">
+                        {savedDate(row.created_at)}
+                      </TableCell>
+                      <TableCell mobile="action">
+                        {canCreate || canTurnOn || canRemove ? (
+                          <DropdownMenu>
+                            <DropdownMenuTrigger
+                              render={
+                                <Button
+                                  variant="ghost"
+                                  size="icon-sm"
+                                  aria-label={`Actions for ${row.template_name}`}
+                                />
+                              }
+                            >
+                              <EllipsisVertical className="size-4" />
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent
+                              align="end"
+                              className="min-w-56"
+                            >
+                              {canTurnOn && (
+                                <DropdownMenuItem
+                                  disabled={activate.isPending}
+                                  onClick={() => activate.mutate(row.id)}
+                                >
+                                  <CircleCheck className="size-4" />
+                                  Use for new certificates
+                                </DropdownMenuItem>
+                              )}
+                              {canCreate && (
+                                <DropdownMenuItem
+                                  onClick={() => onEdit(draftFrom(kind, row))}
+                                >
+                                  <Copy className="size-4" />
+                                  Edit a copy
+                                </DropdownMenuItem>
+                              )}
+                              {canRemove && (
+                                <DropdownMenuItem
+                                  className="text-destructive"
+                                  onClick={() => {
+                                    remove.reset()
+                                    setDeleting(row)
+                                  }}
+                                >
+                                  <Trash2 className="size-4" />
+                                  Delete
+                                </DropdownMenuItem>
+                              )}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
+              </TableBody>
+            </Table>
+          </TableFrame>
+        </section>
+      )}
+
+      <AlertDialog
+        open={Boolean(deleting)}
         onOpenChange={(open) => {
-          if (!open && !removeTemplate.isPending) setTemplatePendingDelete(null)
+          if (!open && !remove.isPending) setDeleting(null)
         }}
       >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Delete inactive template version?</DialogTitle>
-            <DialogDescription>
-              {templatePendingDelete?.template_name} · v
-              {templatePendingDelete?.version} will be permanently removed.
-              Active versions and versions already used by an event cannot be
-              deleted.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
+        <AlertDialogPortal>
+          <AlertDialogBackdrop />
+          <AlertDialogPopup>
+            <AlertDialogTitle>Delete this version?</AlertDialogTitle>
+            <AlertDialogDescription className="wrap-anywhere">
+              Permanently delete “{deleting?.template_name}”? No certificate was
+              issued with it. This cannot be undone.
+            </AlertDialogDescription>
+            {remove.isError && (
+              <p role="alert" className="text-sm text-destructive">
+                {errorText(remove.error, "The version could not be deleted.")}
+              </p>
+            )}
+            <div className="flex justify-end gap-2">
+              <Button
+                variant="outline"
+                disabled={remove.isPending}
+                onClick={() => setDeleting(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="destructive"
+                disabled={remove.isPending}
+                onClick={() => deleting && remove.mutate(deleting.id)}
+              >
+                {remove.isPending ? "Deleting…" : "Delete"}
+              </Button>
+            </div>
+          </AlertDialogPopup>
+        </AlertDialogPortal>
+      </AlertDialog>
+    </div>
+  )
+}
+
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="grid gap-0.5 sm:grid-cols-[7rem_minmax(0,1fr)] sm:gap-3">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="font-medium [overflow-wrap:anywhere]">{children}</dd>
+    </div>
+  )
+}
+
+function TemplateEditor({
+  initial,
+  onClose,
+  canActivate,
+}: {
+  initial: Draft
+  onClose: () => void
+  canActivate: boolean
+}) {
+  const user = useCurrentUser()
+  const queryClient = useQueryClient()
+  const userId = user.data?.id ?? "signed-out"
+  const ids = useId()
+  const [draft, setDraft] = useState(initial)
+  const [activateAfter, setActivateAfter] = useState(canActivate)
+  const [showErrors, setShowErrors] = useState(false)
+  const [pdfPending, setPdfPending] = useState(false)
+  const [customTitle, setCustomTitle] = useState(
+    !TITLE_PRESETS.includes(initial.title)
+  )
+  const text = KIND_TEXT[draft.kind]
+  const errors = problems(draft)
+  const valid = Object.keys(errors).length === 0
+  const uploading = draft.signatories.some((item) => item.uploading)
+  const input = useMemo(() => toInput(draft), [draft])
+  const debounced = useDebounced(valid && !uploading ? input : null)
+  const preview = useQuery({
+    queryKey: ["certificate-template-preview", userId, debounced],
+    queryFn: ({ signal }) => previewCertificateTemplate(debounced!, signal),
+    enabled: Boolean(user.data?.id && debounced),
+    placeholderData: keepPreviousData,
+    staleTime: 5 * 60 * 1000,
+    retry: false,
+  })
+  const save = useMutation({
+    mutationFn: async (data: CertificateTemplateInput) => {
+      const saved = await createCertificateTemplate(data)
+      return activateAfter ? activateCertificateTemplate(saved.id) : saved
+    },
+    onSuccess: async (saved) => {
+      toast.success(
+        saved.is_active
+          ? `Saved. New ${text.noun}s now use “${saved.template_name}”.`
+          : "Saved as a new version. Activate it when it is ready."
+      )
+      await queryClient.invalidateQueries({
+        queryKey: certificateTemplateKeys.all(userId),
+      })
+      onClose()
+    },
+  })
+
+  function update(values: Partial<Draft>) {
+    setDraft((current) => ({ ...current, ...values }))
+  }
+  function updateSignatory(key: string, values: Partial<DraftSignatory>) {
+    setDraft((current) => ({
+      ...current,
+      signatories: current.signatories.map((item) =>
+        item.key === key ? { ...item, ...values } : item
+      ),
+    }))
+  }
+  async function attachSignature(key: string, file: File | undefined) {
+    if (!file) return
+    updateSignatory(key, { uploading: true })
+    try {
+      const fileId = await uploadCertificateImage(file)
+      updateSignatory(key, {
+        file_id: fileId,
+        file_label: file.name,
+        uploading: false,
+      })
+    } catch (error) {
+      updateSignatory(key, { uploading: false })
+      toast.error(errorText(error, "The signature could not be uploaded."))
+    }
+  }
+  async function downloadSample() {
+    setPdfPending(true)
+    try {
+      await openPdf(input)
+    } catch (error) {
+      toast.error(errorText(error, "The sample PDF could not be created."))
+    } finally {
+      setPdfPending(false)
+    }
+  }
+  function submit() {
+    setShowErrors(true)
+    if (!valid || uploading) return
+    save.mutate(input)
+  }
+
+  const fieldError = (key: string) =>
+    showErrors && errors[key] ? (
+      <p className="text-sm text-destructive">{errors[key]}</p>
+    ) : null
+
+  return (
+    <CatalogEditorSection
+      wide
+      icon={Award}
+      title={`Edit ${text.noun}`}
+      description="Saving creates a new version. Certificates already issued are not changed."
+      onClose={onClose}
+      pending={save.isPending}
+    >
+      <form
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault()
+          submit()
+        }}
+        className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:items-start"
+      >
+        <div className="min-w-0 space-y-6">
+          <div className="space-y-2">
+            <Label htmlFor={`${ids}-name`}>Template name</Label>
+            <Input
+              id={`${ids}-name`}
+              value={draft.template_name}
+              maxLength={LIMITS.name}
+              onChange={(event) =>
+                update({ template_name: event.target.value })
+              }
+              aria-invalid={showErrors && Boolean(errors.template_name)}
+            />
+            <p className="text-sm text-muted-foreground">
+              Only staff see this name.
+            </p>
+            {fieldError("template_name")}
+          </div>
+
+          <section className="space-y-3" aria-labelledby={`${ids}-design`}>
+            <h3 id={`${ids}-design`} className="text-sm font-medium">
+              Design
+            </h3>
+            <RadioGroup
+              aria-labelledby={`${ids}-design`}
+              value={draft.design}
+              onValueChange={(value) =>
+                update({ design: value as CertificateDesign })
+              }
+              className="gap-3 sm:grid-cols-3"
+            >
+              {DESIGNS.map((design) => (
+                <Label
+                  key={design.value}
+                  className="flex cursor-pointer items-start gap-3 rounded-lg border p-3 font-normal transition-colors hover:bg-muted/50 has-data-checked:border-primary-text has-data-checked:bg-accent/50"
+                >
+                  <RadioGroupItem value={design.value} className="mt-0.5" />
+                  <span className="space-y-1">
+                    <span className="block text-sm font-medium">
+                      {design.label}
+                    </span>
+                    <span className="block text-sm text-muted-foreground">
+                      {design.description}
+                    </span>
+                  </span>
+                </Label>
+              ))}
+            </RadioGroup>
+          </section>
+
+          <Separator />
+
+          <div className="space-y-2">
+            <Choice
+              label="Certificate title"
+              value={customTitle ? CUSTOM_TITLE : draft.title}
+              onChange={(value) => {
+                if (value === CUSTOM_TITLE) {
+                  setCustomTitle(true)
+                  return
+                }
+                setCustomTitle(false)
+                update({ title: value })
+              }}
+              options={[
+                ...TITLE_PRESETS.map((title) => ({
+                  value: title,
+                  label: title,
+                })),
+                { value: CUSTOM_TITLE, label: "Write my own title" },
+              ]}
+            />
+            {customTitle && (
+              <>
+                <Label htmlFor={`${ids}-title`} className="sr-only">
+                  Your title
+                </Label>
+                <Input
+                  id={`${ids}-title`}
+                  value={draft.title}
+                  maxLength={LIMITS.title}
+                  placeholder="For example, Certificate of Volunteerism"
+                  onChange={(event) => update({ title: event.target.value })}
+                  aria-invalid={showErrors && Boolean(errors.title)}
+                />
+                <p className="text-right text-xs text-muted-foreground">
+                  {draft.title.length}/{LIMITS.title}
+                </p>
+              </>
+            )}
+            {fieldError("title")}
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor={`${ids}-statement`}>Statement</Label>
+            <Textarea
+              id={`${ids}-statement`}
+              value={draft.statement}
+              maxLength={LIMITS.statement}
+              rows={3}
+              onChange={(event) => update({ statement: event.target.value })}
+              aria-invalid={showErrors && Boolean(errors.statement)}
+            />
+            <div className="flex justify-between gap-4 text-sm text-muted-foreground">
+              <span>
+                Appears after the volunteer&apos;s name and before the{" "}
+                {draft.kind === "EVENT" ? "event" : "badge"} name.
+              </span>
+              <span className="shrink-0 text-xs">
+                {draft.statement.length}/{LIMITS.statement}
+              </span>
+            </div>
+            {fieldError("statement")}
+          </div>
+
+          <section className="space-y-3" aria-labelledby={`${ids}-details`}>
+            <h3 id={`${ids}-details`} className="text-sm font-medium">
+              Details to show
+            </h3>
+            {draft.kind === "EVENT" && (
+              <>
+                <ToggleRow
+                  label="Event date"
+                  checked={draft.show_event_date}
+                  onChange={(show_event_date) => update({ show_event_date })}
+                />
+                <ToggleRow
+                  label="Event type"
+                  checked={draft.show_event_type}
+                  onChange={(show_event_type) => update({ show_event_type })}
+                />
+              </>
+            )}
+            <ToggleRow
+              label="Verified volunteer hours"
+              checked={draft.show_hours}
+              onChange={(show_hours) => update({ show_hours })}
+            />
+          </section>
+
+          <Separator />
+
+          <section className="space-y-4" aria-labelledby={`${ids}-signers`}>
+            <div className="space-y-1">
+              <h3 id={`${ids}-signers`} className="text-sm font-medium">
+                Signatures
+              </h3>
+              <p className="text-sm text-muted-foreground">
+                Optional, up to two. The QR code and certificate ID are what
+                make a certificate checkable; a signature shows who stands
+                behind it.
+              </p>
+            </div>
+            {draft.signatories.map((item, index) => (
+              <div key={item.key} className="space-y-3">
+                {index > 0 && <Separator />}
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-sm font-medium">
+                    Signatory {index + 1}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() =>
+                      update({
+                        signatories: draft.signatories.filter(
+                          (other) => other.key !== item.key
+                        ),
+                      })
+                    }
+                  >
+                    <X />
+                    Remove
+                  </Button>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label htmlFor={`${ids}-${item.key}-name`}>Name</Label>
+                    <Input
+                      id={`${ids}-${item.key}-name`}
+                      value={item.name}
+                      maxLength={LIMITS.person}
+                      onChange={(event) =>
+                        updateSignatory(item.key, { name: event.target.value })
+                      }
+                      aria-invalid={showErrors && Boolean(errors[item.key])}
+                    />
+                    {fieldError(item.key)}
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor={`${ids}-${item.key}-title`}>Position</Label>
+                    <Input
+                      id={`${ids}-${item.key}-title`}
+                      value={item.title}
+                      maxLength={LIMITS.person}
+                      placeholder="For example, Programme Lead"
+                      onChange={(event) =>
+                        updateSignatory(item.key, { title: event.target.value })
+                      }
+                    />
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={item.uploading}
+                    render={<label />}
+                    nativeButton={false}
+                  >
+                    {item.uploading ? (
+                      <LoaderCircle className="motion-safe:animate-spin" />
+                    ) : (
+                      <ImagePlus />
+                    )}
+                    {item.file_id ? "Replace signature" : "Add signature image"}
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg"
+                      className="sr-only"
+                      disabled={item.uploading}
+                      onChange={(event) => {
+                        void attachSignature(item.key, event.target.files?.[0])
+                        event.target.value = ""
+                      }}
+                    />
+                  </Button>
+                  {item.file_id && (
+                    <>
+                      <span className="max-w-[16rem] truncate text-sm text-muted-foreground">
+                        {item.file_label ?? "Saved signature"}
+                      </span>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() =>
+                          updateSignatory(item.key, {
+                            file_id: null,
+                            file_label: null,
+                          })
+                        }
+                      >
+                        Remove image
+                      </Button>
+                    </>
+                  )}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  PNG or JPEG. A dark signature on a white or transparent
+                  background works best.
+                </p>
+              </div>
+            ))}
+            {draft.signatories.length < 2 && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() =>
+                  update({
+                    signatories: [...draft.signatories, newSignatory()],
+                  })
+                }
+              >
+                <Plus />
+                Add signatory
+              </Button>
+            )}
+          </section>
+
+          <Separator />
+
+          {canActivate && (
+            <ToggleRow
+              label="Use for new certificates after saving"
+              description={`Otherwise the version is saved and the current ${text.noun} template stays in use.`}
+              checked={activateAfter}
+              onChange={setActivateAfter}
+            />
+          )}
+
+          {save.isError && (
+            <p role="alert" className="text-sm text-destructive">
+              {errorText(save.error, "The template could not be saved.")}
+            </p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" disabled={save.isPending || uploading}>
+              {save.isPending ? "Saving…" : "Save template"}
+            </Button>
             <Button
               type="button"
               variant="outline"
-              disabled={removeTemplate.isPending}
-              onClick={() => setTemplatePendingDelete(null)}
+              disabled={save.isPending}
+              onClick={onClose}
             >
-              Keep version
+              Cancel
             </Button>
+          </div>
+        </div>
+
+        <div className="min-w-0 space-y-3 lg:sticky lg:top-4">
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="text-sm font-medium">Preview</h3>
             <Button
               type="button"
-              variant="destructive"
-              disabled={!templatePendingDelete || removeTemplate.isPending}
-              onClick={() =>
-                templatePendingDelete &&
-                removeTemplate.mutate(templatePendingDelete.id)
-              }
+              variant="outline"
+              size="sm"
+              disabled={!valid || uploading || pdfPending}
+              onClick={() => void downloadSample()}
             >
-              {removeTemplate.isPending ? (
-                <LoaderCircle className="animate-spin" />
+              {pdfPending ? (
+                <LoaderCircle className="motion-safe:animate-spin" />
               ) : (
-                <Trash2 />
+                <Download />
               )}
-              Delete version
+              Sample PDF
             </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </main>
+          </div>
+          <CertificateFrame
+            html={preview.data}
+            loading={preview.isFetching}
+            title={`Preview of the ${text.noun}`}
+          />
+          <p className="text-sm text-muted-foreground" aria-live="polite">
+            {preview.isError
+              ? errorText(preview.error, "The preview could not be updated.")
+              : !valid
+                ? "Complete the highlighted fields to update the preview."
+                : "Shown with a sample volunteer. Each issued certificate gets its own ID and QR code."}
+          </p>
+        </div>
+      </form>
+    </CatalogEditorSection>
+  )
+}
+
+function ToggleRow({
+  label,
+  description,
+  checked,
+  onChange,
+}: {
+  label: string
+  description?: string
+  checked: boolean
+  onChange: (value: boolean) => void
+}) {
+  const id = useId()
+  return (
+    <div className="flex items-center justify-between gap-6">
+      <div className="space-y-0.5">
+        <Label htmlFor={id}>{label}</Label>
+        {description && (
+          <p id={`${id}-description`} className="text-sm text-muted-foreground">
+            {description}
+          </p>
+        )}
+      </div>
+      <Switch
+        id={id}
+        checked={checked}
+        aria-describedby={description ? `${id}-description` : undefined}
+        onCheckedChange={onChange}
+      />
+    </div>
   )
 }

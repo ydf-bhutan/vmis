@@ -379,3 +379,27 @@ describe("Staff portfolio pages", () => {
     ).toBeVisible()
   })
 })
+
+it.each([
+  ["volunteers", <VolunteersPage key="volunteers" />],
+  ["coordinators", <CoordinatorsPage key="coordinators" />],
+])("links %s profiles to the account only when allowed", async (kind, view) => {
+  navigation.pathname = `/dashboard/${kind}/person`
+  let allowed = true
+  server.use(
+    http.get(`${origin}/admin/:kind/:id/portfolio`, () =>
+      HttpResponse.json({ data: { ...portfolio, can_view_account: allowed } })
+    )
+  )
+  const { unmount } = renderWithProviders(view)
+  expect(
+    await screen.findByRole("link", { name: "Manage account" })
+  ).toHaveAttribute("href", "/dashboard/users/person")
+  unmount()
+  allowed = false
+  renderWithProviders(view)
+  await screen.findByRole("heading", { name: "Pema Dorji" })
+  expect(
+    screen.queryByRole("link", { name: "Manage account" })
+  ).not.toBeInTheDocument()
+})

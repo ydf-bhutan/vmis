@@ -1,4 +1,5 @@
 import { getPublicOrganizationOptions } from "@/features/organizations/api/organizations-api"
+import type { MyCertificate } from "@/features/events/api/certificates-api"
 import { getUserOptions } from "@/features/users/api/users-api"
 import {
   authenticatedApiBlobRequest,
@@ -241,38 +242,7 @@ export type EventAttendanceStatus = {
   session_id: string | null
   session_date: string | null
 }
-export type EventCertificate = {
-  certificate_number: string
-  volunteer_name: string
-  volunteer_cid: string | null
-  volunteer_hours: number | string
-  event_id: string
-  event_title: string
-  event_type_name: string
-  event_start_at: string | null
-  event_end_at: string | null
-  timezone_name: string
-  issued_at: string
-  template_name: string
-  brand_label: string
-  certificate_title: string
-  intro_text: string
-  participation_text: string
-  accent_color: string
-  orientation: "LANDSCAPE" | "PORTRAIT"
-  organization_name: string | null
-  organization_logo_data: string | null
-  background_svg: string | null
-  text_color: string
-  font_family: "SERIF" | "SANS" | "CLASSIC"
-  signature_blocks: { image_data: string; name: string; title: string }[]
-  show_event_type: boolean
-  show_event_date: boolean
-  show_certificate_number: boolean
-  document_template_format: "DOCX" | null
-  preview_html: string
-  verification_url: string | null
-}
+export type EventCertificate = MyCertificate
 export type EventOpportunity = {
   id: string
   title: string
@@ -957,12 +927,10 @@ export async function deleteEventReportDraft(id: string) {
     { method: "DELETE" }
   )
 }
-export async function downloadEventReportDocument(
-  id: string,
-  format: "docx" | "pdf" = "docx"
-) {
+/** The saved report in the Y-VIA Word template. */
+export async function downloadEventReportDocument(id: string) {
   return authenticatedApiBlobRequest(
-    `/api/v1/events/${encodeURIComponent(id)}/report/export?format=${format}`
+    `/api/v1/events/${encodeURIComponent(id)}/report/export`
   )
 }
 export async function getVolunteerOpportunities(

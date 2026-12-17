@@ -20,6 +20,7 @@ import {
   submitEventCertificateRequest,
   type CertificateRequest,
 } from "@/features/events/api/certificate-requests-api"
+import { IssuedCertificatesTable } from "@/features/events/components/issued-certificates-table"
 import { ReviewConfirmation } from "@/features/management/components/workflow-ui"
 import { formatDate } from "@/features/management/lib/workflow"
 import { ApiError } from "@/lib/api/http"
@@ -162,6 +163,16 @@ export function EventCertificateRequests({
                     </li>
                   ))}
                 </ul>
+              </AccordionContent>
+            </AccordionItem>
+          </Accordion>
+        )}
+        {data && (
+          <Accordion>
+            <AccordionItem value="issued">
+              <AccordionTrigger>Issued certificates</AccordionTrigger>
+              <AccordionContent className="pt-2">
+                <IssuedCertificatesTable eventId={eventId} />
               </AccordionContent>
             </AccordionItem>
           </Accordion>

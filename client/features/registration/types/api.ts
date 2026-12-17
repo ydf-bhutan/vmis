@@ -13,6 +13,7 @@ export type Organization = DirectoryItem &
     status: string
   }
 export type RegistrationOptions = {
+  allow_public_registration: boolean
   consent_policy: "ALL" | "UNDER_AGE" | "NONE"
   consent_age_threshold: number
   allow_independent_volunteers: boolean

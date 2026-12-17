@@ -1,12 +1,16 @@
 """Account identity/security only; programme data belongs to portfolios."""
 
+import uuid
+
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.coordinators.eligibility import effective_account_roles
-from app.modules.onboarding.services.common import WorkflowActor, now
+from app.modules.onboarding.services.common import WorkflowActor, mutation, now
 from app.modules.roles.models import Role
 from app.modules.users.models import User, UserProfile
 from app.modules.users.schemas.account import AccountSettingsRead
+from app.modules.users.schemas.appearance import Appearance
 from app.modules.users.schemas.management import UserRoleRead
 from app.modules.users.services.identity import current_identity
 
@@ -36,3 +40,15 @@ async def settings_view(
         password_changed_at=user.password_changed_at,
         created_at=user.created_at,
     )
+
+
+async def save_appearance(
+    db: AsyncSession, user_id: uuid.UUID, data: Appearance
+) -> None:
+    async with mutation(db):
+        await db.execute(
+            update(User)
+            .where(User.id == user_id)
+            # A display preference is not an account change, so keep updated_at.
+            .values(appearance=data.model_dump(), updated_at=User.updated_at)
+        )

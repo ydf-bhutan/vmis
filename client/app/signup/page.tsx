@@ -1,4 +1,5 @@
 import { AccountRegistrationForm } from "@/features/registration/components/account-registration-form"
+import { SignupGate } from "@/features/registration/components/signup-gate"
 import { RegistrationFormSkeleton } from "@/features/registration/components/registration-form-skeleton"
 import { GuestGate } from "@/features/auth/components/guest-gate"
 
@@ -24,7 +25,9 @@ export default async function RegistrationPage({
       }
       pendingFallback={<RegistrationFormSkeleton />}
     >
-      <AccountRegistrationForm kind={kind} />
+      <SignupGate kind={kind}>
+        <AccountRegistrationForm kind={kind} />
+      </SignupGate>
     </GuestGate>
   )
 }

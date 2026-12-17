@@ -21,6 +21,7 @@ from app.modules.event_types.models import EventType
 from app.modules.events.models import (
     Event,
     EventCertificate,
+    EventCertificateDocument,
     EventCertificateRecipient,
     EventCertificateRequest,
     EventRegistration,
@@ -348,14 +349,33 @@ async def test_capacity_checkout_awards_and_issuance_serialize(
         )
         assert [result.status for result in decisions] == ["ISSUING", "ISSUING"]
 
-        async def built_pdf(*_args):
-            return b"%PDF-test"
+        async def built_pdfs(documents, *, landscape=True):
+            return [b"%PDF-test" for _ in documents]
 
-        monkeypatch.setattr(certificate_generation, "build_certificate_pdf", built_pdf)
+        monkeypatch.setattr(
+            certificate_generation, "render_certificate_pdfs", built_pdfs
+        )
         issued = await asyncio.gather(issue(), issue())
         assert sorted(issued) == [False, True]
         badge_issued = await asyncio.gather(issue_badge(), issue_badge())
         assert sorted(badge_issued) == [False, True]
+
+        async def render():
+            async with AsyncSession(integration_engine, expire_on_commit=False) as db:
+                return await certificate_generation.render_pending_certificate_pdfs(db)
+
+        # Leases keep two workers from rendering the same certificate.
+        await asyncio.gather(render(), render())
+        async with AsyncSession(integration_engine) as db:
+            documents = await db.scalar(
+                select(func.count(EventCertificateDocument.certificate_id))
+                .join(
+                    EventCertificate,
+                    EventCertificate.id == EventCertificateDocument.certificate_id,
+                )
+                .where(EventCertificate.volunteer_user_id.in_(user_ids))
+            )
+            assert documents == 2
         async with AsyncSession(integration_engine) as db:
             assert (
                 await db.scalar(
@@ -376,6 +396,15 @@ async def test_capacity_checkout_awards_and_issuance_serialize(
             )
     finally:
         async with AsyncSession(integration_engine) as db:
+            await db.execute(
+                delete(EventCertificateDocument).where(
+                    EventCertificateDocument.certificate_id.in_(
+                        select(EventCertificate.id).where(
+                            EventCertificate.volunteer_user_id.in_(user_ids)
+                        )
+                    )
+                )
+            )
             await db.execute(
                 delete(EventCertificate).where(
                     EventCertificate.volunteer_user_id.in_(user_ids)

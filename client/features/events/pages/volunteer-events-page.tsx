@@ -400,7 +400,7 @@ function VolunteerEventsContent() {
                   >
                     <EventBannerBackground imageUrl={bannerUrl} />
                     <div className="absolute top-3 left-3 flex size-11 flex-col items-center justify-center rounded-lg bg-background/90 text-center shadow-sm">
-                      <span className="text-[10px] leading-none font-semibold uppercase">
+                      <span className="text-[0.625rem] leading-none font-semibold uppercase">
                         {
                           eventDateParts(event.start_at, event.timezone_name)
                             .month

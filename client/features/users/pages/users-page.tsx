@@ -15,12 +15,7 @@ import { useMemo, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import Link from "next/link"
-import {
-  EllipsisVertical,
-  Plus,
-  SlidersHorizontal,
-  UserRoundPlus,
-} from "lucide-react"
+import { UserRoundPlus } from "lucide-react"
 
 import { ListEmptyState } from "@/components/empty-state"
 import { ListToolbar } from "@/components/list-toolbar"
@@ -28,13 +23,7 @@ import { PageTitle } from "@/components/page-title"
 import { ReviewAvatar } from "@/features/management/components/review-avatar"
 import { Button } from "@/components/ui/button"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+import { ToolbarFilter } from "@/components/toolbar-filter"
 import {
   DataTableSkeletonFooter,
   DataTableSkeletonRows,
@@ -51,7 +40,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { UserStatusBadge } from "@/features/users/components/user-status-badge"
-import { DeleteUserButton } from "@/features/users/components/delete-user-button"
+import { UserRowActions } from "@/features/users/components/user-row-actions"
 import { useManagedUsers } from "@/features/users/hooks/use-managed-users"
 import { updateManagedUserStatus } from "@/features/users/api/users-api"
 import { userQueryKeys } from "@/features/users/api/query-keys"
@@ -67,6 +56,13 @@ const statusName: Record<ManagedUserStatus, string> = {
   PENDING: "Pending",
 }
 
+const statusOptions = [
+  { value: "ALL", label: "All statuses" },
+  ...Object.entries(statusName).map(([value, label]) => ({ value, label })),
+]
+const ALL_ROLES = "all"
+const NO_ROLE = "__unassigned__"
+
 export function UsersPage() {
   const access = usePermissions()
   const queryClient = useQueryClient()
@@ -78,6 +74,7 @@ export function UsersPage() {
   )
   const [search, setSearch] = useState("")
   const [filter, setFilter] = useState<Filter>("ALL")
+  const [role, setRole] = useState(ALL_ROLES)
   const [page, setPage] = useState(1)
 
   const statusMutation = useMutation({
@@ -92,16 +89,40 @@ export function UsersPage() {
         error instanceof Error ? error.message : "Could not update user status."
       ),
   })
+  const roleOptions = useMemo(() => {
+    const names = new Map(
+      users.flatMap((user) =>
+        (user.roles ?? []).map(({ code, name }) => [code, name] as const)
+      )
+    )
+    return [
+      { value: ALL_ROLES, label: "All roles" },
+      ...[...names]
+        .map(([value, label]) => ({ value, label }))
+        .sort((a, b) => a.label.localeCompare(b.label)),
+      ...(users.some((user) => !user.roles?.length)
+        ? [{ value: NO_ROLE, label: "Unassigned" }]
+        : []),
+    ]
+  }, [users])
+  // A refresh can remove the last person holding the selected role.
+  const activeRole = roleOptions.some((option) => option.value === role)
+    ? role
+    : ALL_ROLES
   const filtered = useMemo(
     () =>
       users.filter((user) => {
         const text = `${user.fullName} ${user.email} ${user.role}`.toLowerCase()
         return (
           text.includes(search.trim().toLowerCase()) &&
-          (filter === "ALL" || user.status === filter)
+          (filter === "ALL" || user.status === filter) &&
+          (activeRole === ALL_ROLES ||
+            (activeRole === NO_ROLE
+              ? !user.roles?.length
+              : user.roles?.some(({ code }) => code === activeRole)))
         )
       }),
-    [filter, search, users]
+    [activeRole, filter, search, users]
   )
   const pageSize = 10
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize))
@@ -111,7 +132,9 @@ export function UsersPage() {
     currentPage * pageSize
   )
 
-  const hasFilters = Boolean(search.trim() || filter !== "ALL")
+  const hasFilters = Boolean(
+    search.trim() || filter !== "ALL" || activeRole !== ALL_ROLES
+  )
   const showEmptyCreate =
     apiUsers.isSuccess && filtered.length === 0 && !hasFilters
 
@@ -191,7 +214,9 @@ export function UsersPage() {
         refreshing={apiUsers.isFetching}
         secondaryActions={canBulk && <CatalogBulkActions />}
         className="mb-4"
-        activeCount={Number(filter !== "ALL")}
+        activeCount={
+          Number(filter !== "ALL") + Number(activeRole !== ALL_ROLES)
+        }
         actions={
           !showEmptyCreate &&
           access.can(["users.create", "roles.assign"]) && (
@@ -200,7 +225,7 @@ export function UsersPage() {
               render={<Link href="/dashboard/users/new" />}
               className="gap-2 bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
             >
-              <Plus className="size-4" /> New User
+              <UserRoundPlus className="size-4" /> Invite user
             </Button>
           )
         }
@@ -216,36 +241,24 @@ export function UsersPage() {
           />
         }
       >
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <Button variant="outline" className="gap-2 bg-card">
-                <SlidersHorizontal className="size-4 text-muted-foreground" />
-                {filter === "ALL" ? "Status" : statusName[filter]}
-              </Button>
-            }
-          />
-          <DropdownMenuContent align="start" className="w-40">
-            <DropdownMenuRadioGroup
-              value={filter}
-              onValueChange={(value) => {
-                setFilter(value as Filter)
-                setPage(1)
-              }}
-            >
-              <DropdownMenuRadioItem value="ALL">All</DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="ACTIVE">
-                Active
-              </DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="INACTIVE">
-                Inactive
-              </DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="PENDING">
-                Pending
-              </DropdownMenuRadioItem>
-            </DropdownMenuRadioGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <ToolbarFilter
+          label="Role"
+          options={roleOptions}
+          value={activeRole}
+          onChange={(value) => {
+            setRole(value)
+            setPage(1)
+          }}
+        />
+        <ToolbarFilter
+          label="Status"
+          options={statusOptions}
+          value={filter}
+          onChange={(value) => {
+            setFilter(value as Filter)
+            setPage(1)
+          }}
+        />
       </ListToolbar>
       {apiUsers.isError && filtered.length === 0 ? null : !apiUsers.isPending &&
         filtered.length === 0 ? (
@@ -253,12 +266,13 @@ export function UsersPage() {
           icon={UserRoundPlus}
           title={"No user accounts yet"}
           description={
-            "User accounts will appear here once they have been created."
+            "User accounts will appear here once people are invited or register."
           }
           filtered={hasFilters}
           onReset={() => {
             setSearch("")
             setFilter("ALL")
+            setRole(ALL_ROLES)
             setPage(1)
           }}
           createAction={
@@ -268,7 +282,7 @@ export function UsersPage() {
                 render={<Link href="/dashboard/users/new" />}
                 className="gap-2 bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
               >
-                <Plus className="size-4" /> New User
+                <UserRoundPlus className="size-4" /> Invite user
               </Button>
             )
           }
@@ -281,12 +295,12 @@ export function UsersPage() {
           >
             <colgroup>
               <BulkSelectionColumn />
-              <col className="w-[21%]" />
+              <col className="w-[22%]" />
+              <col className="w-[23%]" />
+              <col className="w-[17%]" />
               <col className="w-[19%]" />
-              <col className="w-[18%]" />
-              <col className="w-[17%]" />
-              <col className="w-[17%]" />
-              <col className="w-[8%]" />
+              <col className="w-[14%]" />
+              <col className="w-[5%]" />
             </colgroup>
             <TableHeader className="bg-muted/60 text-xs font-medium text-muted-foreground">
               <TableRow>
@@ -331,7 +345,7 @@ export function UsersPage() {
                       {user.email}
                     </TableCell>
                     <TableCell mobileLabel="User Roles" className="px-3 py-2.5">
-                      <span className="inline-block max-w-full truncate rounded-full border border-border bg-background px-2 py-0.5 text-xs">
+                      <span className="inline-block max-w-full truncate rounded-full border border-border bg-background px-2 py-0.5 align-middle text-xs">
                         {user.role}
                       </span>
                     </TableCell>
@@ -360,17 +374,8 @@ export function UsersPage() {
                       </div>
                     </TableCell>
                     <TableCell mobile="action" className="px-2 py-2.5">
-                      <div className="flex items-center gap-1">
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          nativeButton={false}
-                          render={<Link href={`/dashboard/users/${user.id}`} />}
-                          aria-label={`View ${user.fullName}`}
-                        >
-                          <EllipsisVertical className="size-4" />
-                        </Button>
-                        <DeleteUserButton user={user} compact />
+                      <div className="flex justify-end">
+                        <UserRowActions user={user} />
                       </div>
                     </TableCell>
                   </TableRow>
@@ -396,7 +401,7 @@ export function UsersPage() {
   return (
     <CatalogBulkProvider
       records={bulkUsers.map(({ id, fullName }) => ({ id, name: fullName }))}
-      scope={JSON.stringify([search, filter, currentPage])}
+      scope={JSON.stringify([search, filter, activeRole, currentPage])}
       operations={operations}
       disabled={statusMutation.isPending}
       onComplete={() =>

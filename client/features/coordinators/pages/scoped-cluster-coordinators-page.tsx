@@ -14,7 +14,7 @@ import {
   TableCell,
   TableRow,
 } from "@/features/management/components/workflow-ui"
-import { formatDate } from "@/features/management/lib/workflow"
+import { formatDay, formatHours } from "@/features/management/lib/workflow"
 import { useScopedClusterCoordinators } from "../hooks/use-coordinators"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 
@@ -84,10 +84,8 @@ export function ScopedClusterCoordinatorsPage() {
           headers={[
             "Coordinator",
             "Organization / Institution",
-            ...(canHours
-              ? ["Verified volunteer hours", "Verified coordinator hours"]
-              : []),
-            "Appointed",
+            "Since",
+            ...(canHours ? ["Verified coordinator hours"] : []),
           ]}
           footer={
             <ManagementPagination
@@ -102,21 +100,12 @@ export function ScopedClusterCoordinatorsPage() {
             <TableRow key={row.id}>
               <TableCell className="font-medium">{row.full_name}</TableCell>
               <TableCell>{row.organization_name}</TableCell>
+              <TableCell>{formatDay(row.started_at)}</TableCell>
               {canHours && (
-                <>
-                  <TableCell>
-                    {row.verified_volunteer_hours == null
-                      ? "Unavailable"
-                      : `${Number(row.verified_volunteer_hours).toLocaleString()} h`}
-                  </TableCell>
-                  <TableCell>
-                    {row.verified_coordinator_hours == null
-                      ? "Unavailable"
-                      : `${Number(row.verified_coordinator_hours).toLocaleString()} h`}
-                  </TableCell>
-                </>
+                <TableCell>
+                  {formatHours(row.verified_coordinator_hours)}
+                </TableCell>
               )}
-              <TableCell>{formatDate(row.started_at)}</TableCell>
             </TableRow>
           ))}
         </RecordsTable>

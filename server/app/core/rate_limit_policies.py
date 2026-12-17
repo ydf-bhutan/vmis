@@ -10,6 +10,7 @@ PolicyID = Literal[
     "credential_capacity",
     "source",
     "public_search",
+    "certificate_verify",
     "actor",
     "write",
     "export",
@@ -70,6 +71,8 @@ POLICIES: dict[PolicyID, Policy] = {
     # stop floods. Per-account and per-actor budgets do the precise limiting.
     "source": policy(3000, 60, 600, closed=False),
     "public_search": policy(600, 60, 150),
+    # Codes carry about 40 random bits, so this only bounds scraping and floods.
+    "certificate_verify": policy(120, 60, 30),
     "actor": policy(240, 60, 80, closed=False),
     "write": policy(90, 60, 30),
     "export": policy(12, 60, 4),
@@ -137,6 +140,7 @@ VERIFICATION_ACTOR_ROUTES: dict[str, PolicyID] = {
     f"{AUTH}/email-verification/confirm": "verification_check",
     f"{AUTH}/email-verification/resume": "verify_resume",
 }
+CERTIFICATE_VERIFY_PREFIX = "/api/v1/events/certificates/verify/"
 PUBLIC_SEARCH_PATHS = {
     "/api/v1/locations/search",
     "/api/v1/locations/network",

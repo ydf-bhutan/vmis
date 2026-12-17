@@ -84,7 +84,7 @@ function CatalogHub() {
                       aria-describedby={`catalog-description-${item.href.split("/").at(-1)}`}
                       className="group/catalog flex min-h-16 items-center gap-3 px-3 py-3 transition-colors outline-none hover:bg-accent/40 focus-visible:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset motion-reduce:transition-none sm:px-4"
                     >
-                      <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-orange-50 text-primary-text">
+                      <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-orange-50 text-primary-text dark:bg-accent">
                         <item.icon aria-hidden="true" className="size-[18px]" />
                       </span>
                       <div className="min-w-0 flex-1">

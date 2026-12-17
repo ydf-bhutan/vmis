@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react"
+import { screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { http, HttpResponse } from "msw/http"
 import { beforeEach, describe, expect, it, vi } from "vitest"
@@ -283,7 +283,7 @@ describe("directory filters", () => {
     await user.click(
       await screen.findByRole("menuitemradio", { name: "Cluster Coordinator" })
     )
-    await user.click(screen.getByRole("button", { name: /Assignment status/ }))
+    await user.click(screen.getByRole("button", { name: /^Assignment:/ }))
     await user.click(
       await screen.findByRole("menuitemradio", { name: "Ended assignments" })
     )
@@ -547,5 +547,135 @@ describe("directory filters", () => {
         screen.getByRole("combobox", { name: "Country (select Bhutan)" })
       ).toHaveTextContent("Bhutan")
     )
+  })
+})
+
+describe("directory columns", () => {
+  it("shows where volunteers belong and flags only accounts that are not active", async () => {
+    navigation.pathname = "/dashboard/volunteers"
+    permissions.push("hours.read")
+    const volunteer = {
+      username: "pema.a4b519f62c30",
+      last_name: "Dorji",
+      organization_name: "Community School",
+      location_name: "Motithang, Thimphu",
+      verified_volunteer_hours: "12.50",
+      verified_coordinator_hours: "99",
+    }
+    server.use(
+      http.get(`${origin}/coordinator/volunteers`, () =>
+        HttpResponse.json({
+          ...paged,
+          data: [
+            {
+              ...volunteer,
+              user_id: "one",
+              first_name: "Pema",
+              account_status: "ACTIVE",
+            },
+            {
+              ...volunteer,
+              user_id: "two",
+              first_name: "Sonam",
+              account_status: "SUSPENDED",
+            },
+          ],
+        })
+      )
+    )
+    renderWithProviders(<VolunteersPage />)
+    const table = await screen.findByRole("table")
+    const active = (await within(table).findByText("Pema Dorji")).closest("tr")!
+    expect(active).toHaveTextContent("Community School")
+    expect(active).toHaveTextContent("Motithang, Thimphu")
+    expect(active).toHaveTextContent("12.5 h")
+    expect(active).not.toHaveTextContent("Active")
+    expect(
+      within(table).getByText("Sonam Dorji").closest("tr")
+    ).toHaveTextContent("Suspended")
+    expect(table).not.toHaveTextContent("pema.a4b519f62c30")
+    expect(table).not.toHaveTextContent("99 h")
+    expect(
+      within(table)
+        .getAllByRole("columnheader")
+        .map((header) => header.textContent)
+    ).toEqual([
+      "Volunteer",
+      "Organization / Institution",
+      "Location",
+      "Verified hours",
+      "Actions",
+    ])
+  })
+
+  it("shows what each coordinator is responsible for and for how long", async () => {
+    navigation.pathname = "/dashboard/coordinators"
+    server.use(
+      http.get(`${origin}/admin/coordinators`, ({ request }) => {
+        const active =
+          new URL(request.url).searchParams.get("active") === "true"
+        const ended_at = active ? null : "2026-06-30T06:00:00Z"
+        return HttpResponse.json({
+          ...paged,
+          data: [
+            {
+              id: "person",
+              username: "pema",
+              full_name: "Pema Dorji",
+              account_status: "ACTIVE",
+              assignments: [
+                {
+                  id: "new",
+                  assignment_type: "ORGANIZATION",
+                  target_name: "Community School",
+                  started_at: "2026-01-12T06:00:00Z",
+                  ended_at,
+                },
+                {
+                  id: "old",
+                  assignment_type: "ORGANIZATION",
+                  target_name: "Youth Centre",
+                  started_at: "2025-01-12T06:00:00Z",
+                  ended_at,
+                },
+              ],
+            },
+          ],
+        })
+      })
+    )
+    renderWithProviders(<CoordinatorsPage />)
+    const table = await screen.findByRole("table")
+    const row = within(table).getByText("Pema Dorji").closest("tr")!
+    expect(row).toHaveTextContent("Cluster Coordinator")
+    expect(row).toHaveTextContent("Community School")
+    expect(row).toHaveTextContent("and 1 more")
+    expect(row).toHaveTextContent("12 Jan 2026")
+    expect(
+      within(table)
+        .getAllByRole("columnheader")
+        .map((header) => header.textContent)
+    ).toEqual([
+      "Coordinator",
+      "Coordinator type",
+      "Assigned to",
+      "Since",
+      "Actions",
+    ])
+    const user = userEvent.setup()
+    await user.click(screen.getByRole("button", { name: /^Assignment:/ }))
+    await user.click(
+      await screen.findByRole("menuitemradio", { name: "Ended assignments" })
+    )
+    await waitFor(() =>
+      expect(screen.getByRole("table")).toHaveTextContent(
+        "12 Jan 2026 – 30 Jun 2026"
+      )
+    )
+    expect(
+      within(screen.getByRole("table")).getByRole("columnheader", {
+        name: "Period",
+      })
+    ).toBeInTheDocument()
   })
 })

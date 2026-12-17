@@ -9,6 +9,8 @@ export type Volunteer = {
   account_status: string
   verified_volunteer_hours?: string | number | null
   verified_coordinator_hours?: string | number | null
+  organization_name?: string | null
+  location_name?: string | null
 }
 export type VolunteerDetail = Volunteer & {
   profile:

@@ -20,6 +20,7 @@ FIELDS = {
     "consent_policy": "onboarding_consent_policy",
     "consent_age_threshold": "onboarding_consent_age_threshold",
     "allow_manual_coordinator_assignment": "onboarding_allow_manual_coordinator_assignment",
+    "allow_public_registration": "onboarding_allow_public_registration",
     "allow_independent_volunteers": "onboarding_allow_independent_volunteers",
     "require_verified_email_for_applications": "onboarding_require_verified_email_for_applications",
     "area_can_review_organizations": "onboarding_area_can_review_organizations",

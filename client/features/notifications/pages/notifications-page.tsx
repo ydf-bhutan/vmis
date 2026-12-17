@@ -126,7 +126,7 @@ export function NotificationsPage() {
                   className="size-3.5 text-muted-foreground"
                 />
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-44">
+              <DropdownMenuContent align="end" className="min-w-44">
                 <DropdownMenuItem
                   disabled={!count.data || action.isPending}
                   onClick={() => action.mutate({ action: "all" })}
@@ -321,7 +321,7 @@ export function NotificationsPage() {
                       >
                         <EllipsisVertical aria-hidden="true" />
                       </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="w-40">
+                      <DropdownMenuContent align="end" className="min-w-40">
                         <DropdownMenuItem
                           onClick={() =>
                             action.mutate({

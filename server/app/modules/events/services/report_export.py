@@ -3,11 +3,7 @@
 from __future__ import annotations
 
 import io
-import os
 import re
-import shutil
-import subprocess
-import tempfile
 import zipfile
 from copy import deepcopy
 from datetime import datetime
@@ -24,82 +20,6 @@ TEMPLATE_PATH = (
     / "templates"
     / "yvia_event_report_template.docx"
 )
-
-
-class PdfExportUnavailableError(RuntimeError):
-    """Raised when LibreOffice is not installed or cannot convert a report."""
-
-
-def convert_event_report_docx_to_pdf(
-    docx_content: bytes, executable: str | None
-) -> bytes:
-    """Convert the filled Y-VIA Word template to PDF using LibreOffice."""
-    command = executable or shutil.which("soffice") or shutil.which("libreoffice")
-    if not command and os.name == "nt":
-        for variable in ("ProgramFiles", "ProgramFiles(x86)"):
-            directory = os.environ.get(variable)
-            candidate = (
-                Path(directory) / "LibreOffice/program/soffice.exe"
-                if directory
-                else None
-            )
-            if candidate is not None and candidate.is_file():
-                command = str(candidate)
-                break
-    if not command:
-        raise PdfExportUnavailableError(
-            "PDF export requires LibreOffice on the API host. Configure LIBREOFFICE_PATH or install LibreOffice."
-        )
-
-    with tempfile.TemporaryDirectory(prefix="vmis-event-report-") as directory:
-        working_directory = Path(directory)
-        source = working_directory / "event-report.docx"
-        output_directory = working_directory / "output"
-        profile_directory = working_directory / "profile"
-        output_directory.mkdir()
-        profile_directory.mkdir()
-        source.write_bytes(docx_content)
-        profile_uri = profile_directory.as_uri()
-        try:
-            result = subprocess.run(
-                [
-                    command,
-                    "--headless",
-                    "--nologo",
-                    "--nodefault",
-                    "--nofirststartwizard",
-                    "--norestore",
-                    f"-env:UserInstallation={profile_uri}",
-                    "--convert-to",
-                    "pdf",
-                    "--outdir",
-                    str(output_directory),
-                    str(source),
-                ],
-                check=False,
-                capture_output=True,
-                text=True,
-                timeout=45,
-                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
-                if os.name == "nt"
-                else 0,
-            )
-        except (OSError, subprocess.TimeoutExpired) as error:
-            raise PdfExportUnavailableError(
-                "LibreOffice could not convert the event report to PDF."
-            ) from error
-
-        pdf_path = output_directory / "event-report.pdf"
-        if result.returncode != 0 or not pdf_path.is_file():
-            raise PdfExportUnavailableError(
-                "LibreOffice could not convert the event report to PDF."
-            )
-        content = pdf_path.read_bytes()
-        if not content.startswith(b"%PDF-"):
-            raise PdfExportUnavailableError(
-                "LibreOffice returned an invalid PDF for the event report."
-            )
-        return content
 
 
 WORD_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"

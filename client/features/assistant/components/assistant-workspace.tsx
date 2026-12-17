@@ -370,7 +370,7 @@ export function AssistantWorkspace({
               <h2
                 className={cn(
                   "mt-2 font-medium tracking-tight",
-                  compact ? "text-2xl" : "text-[26px] sm:text-[34px]"
+                  compact ? "text-2xl" : "text-[1.625rem] sm:text-[2.125rem]"
                 )}
               >
                 How can I help today?

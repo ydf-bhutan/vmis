@@ -12,6 +12,7 @@ const id = "11111111-1111-4111-8111-111111111111"
 const policy: RegistrationOptions = {
   consent_policy: "UNDER_AGE",
   consent_age_threshold: 18,
+  allow_public_registration: true,
   allow_independent_volunteers: true,
   membership_requires_verification: false,
   coordinator_documents_required: false,

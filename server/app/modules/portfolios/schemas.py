@@ -49,6 +49,7 @@ class PortfolioVolunteerHours(Input):
 class PortfolioRead(Input):
     volunteer_hours: PortfolioVolunteerHours | None = None
     has_coordinator_contributions: bool = False
+    can_view_account: bool = False
     approved_records: list[ApprovedRecord] = Field(default_factory=list)
     profile_records: list[ApprovedRecord] = Field(default_factory=list)
     account: CurrentUserRead
@@ -142,6 +143,13 @@ class PortfolioSetupPersonal(PortfolioPersonalUpdate):
 
 class PortfolioCompleteInput(Input):
     personal: PortfolioSetupPersonal
+    participation: VolunteerProfileUpdate | None = None
+
+
+class ManagedPortfolioUpdate(Input):
+    """Administrator edits to another person's profile; names stay with the account."""
+
+    personal: PortfolioPersonalUpdate | None = None
     participation: VolunteerProfileUpdate | None = None
 
 

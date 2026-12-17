@@ -38,6 +38,7 @@ from app.modules.users.schemas import (
     ManagedUserUpdate,
     UserRoleRead,
 )
+from app.modules.users.services.usernames import generated_username
 from app.shared import PaginationMeta, PaginationParams
 
 COORDINATOR_ROLES = {"CLUSTER_COORDINATOR", "DZONGKHAG_COORDINATOR"}
@@ -209,7 +210,7 @@ async def create_user(
     await require_write(session, assigned_by, role, None)
     user = User(
         email=str(data.email),
-        username=data.username or f"invited_{uuid.uuid4().hex}",
+        username=data.username or generated_username(data.first_name, data.last_name),
         password_hash=await run_in_threadpool(hash_password, secrets.token_urlsafe(48)),
         status=UserStatus.PENDING,
     )

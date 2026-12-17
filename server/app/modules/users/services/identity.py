@@ -2,6 +2,7 @@
 
 from app.modules.auth.schemas.current_user import CurrentUserRead
 from app.modules.users.models import User, UserProfile
+from app.modules.users.schemas.appearance import stored_appearance
 
 
 def current_identity(
@@ -28,4 +29,5 @@ def current_identity(
         or ((profile.full_name or "").strip() if profile else None)
         or user.username,
         avatar_file_id=profile.profile_image_file_id if profile else None,
+        appearance=stored_appearance(user.appearance),
     )

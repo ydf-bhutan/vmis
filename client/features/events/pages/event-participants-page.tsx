@@ -711,7 +711,7 @@ function EventParticipantsContent({
                       Bulk actions{selectedOnPage ? ` (${selectedOnPage})` : ""}
                       <ChevronDown className="size-4" />
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-56">
+                    <DropdownMenuContent align="end" className="min-w-56">
                       <DropdownMenuItem
                         onClick={() => setBulkActionDialog("PRESENT")}
                       >
@@ -776,7 +776,7 @@ function EventParticipantsContent({
                   {exportingFormat ? "Preparing export…" : "Export"}
                   <ChevronDown className="size-4" />
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-48">
+                <DropdownMenuContent align="end" className="min-w-48">
                   <DropdownMenuItem onClick={() => void downloadRoster("xlsx")}>
                     <FileSpreadsheet />
                     Excel workbook (.xlsx)
@@ -1207,7 +1207,7 @@ function EventParticipantsContent({
                         >
                           <EllipsisVertical className="size-4" />
                         </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-56">
+                        <DropdownMenuContent align="end" className="min-w-56">
                           <DropdownMenuItem
                             render={
                               <Link

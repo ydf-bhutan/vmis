@@ -15,6 +15,9 @@ const screenshots = new Set([
   "coordinator-application-revision-requested",
   "coordinator-application-review-required",
   "event-notification",
+  "event-attendance-scan-reminder",
+  "event-cancelled",
+  "certificate-ready",
   "system-notification",
 ])
 
@@ -40,11 +43,18 @@ async function main() {
         const geometry = await page.evaluate(() => ({
           overflow: document.documentElement.scrollWidth > innerWidth,
           badUrls: Array.from(document.querySelectorAll("a")).some(
-            (link) => !["https:", "http:"].includes(link.protocol)
+            (link) =>
+              !["https:", "http:", "mailto:", "tel:"].includes(link.protocol)
           ),
-          active: document.querySelectorAll(
-            "script,form,input,button,iframe,img"
-          ).length,
+          active: document.querySelectorAll("script,form,input,button,iframe")
+            .length,
+          badImages: Array.from(document.images).some(
+            (image) =>
+              !image.src.startsWith("data:image/png") ||
+              !image.alt ||
+              !image.naturalWidth
+          ),
+          recordId: /[0-9a-f]{8}-[0-9a-f]{4}-/.test(document.body.innerText),
           cardWidth: document
             .querySelector("table table")
             .getBoundingClientRect().width,
@@ -55,7 +65,12 @@ async function main() {
           `${item.name} has unsupported/active content`
         )
         assert(
-          geometry.cardWidth <= 562,
+          !geometry.badImages,
+          `${item.name} has a missing, remote or unlabelled image`
+        )
+        assert(!geometry.recordId, `${item.name} shows a record ID`)
+        assert(
+          geometry.cardWidth <= 682,
           `${item.name} is wider than the shared email shell`
         )
         if (item.name === "verification-code") {

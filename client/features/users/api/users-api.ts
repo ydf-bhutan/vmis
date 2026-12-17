@@ -62,6 +62,12 @@ export function mapApiManagedUser(user: ApiManagedUser): ManagedUser {
           : "INACTIVE",
     apiStatus: user.status,
     roleCodes: user.roles.map((role) => role.code),
+    roles: user.roles.map(({ code, name }) => ({ code, name })),
+    canViewVolunteerProfile: user.can_view_volunteer_profile ?? false,
+    canViewCoordinatorProfile: user.can_view_coordinator_profile ?? false,
+    canManageProfile: user.can_manage_profile ?? false,
+    createdAt: user.created_at,
+    emailVerifiedAt: user.email_verified_at,
     activationSent: "Not provided by API",
     lastLogin: formatTimestamp(user.last_login_at),
   }

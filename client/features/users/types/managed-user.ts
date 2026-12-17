@@ -11,6 +11,9 @@ export type ApiManagedUser = {
   full_name: string | null
   avatar_file_id?: string | null
   roles: { id: string; code: string; name: string }[]
+  can_view_volunteer_profile?: boolean
+  can_view_coordinator_profile?: boolean
+  can_manage_profile?: boolean
   permissions: string[]
   invitation_status: "PENDING" | "ACCEPTED" | "NOT_APPLICABLE"
   email_verified_at: string | null
@@ -47,6 +50,12 @@ export type ManagedUser = {
   status: ManagedUserStatus
   apiStatus?: ApiManagedUserStatus
   roleCodes?: string[]
+  roles?: { code: string; name: string }[]
+  canViewVolunteerProfile?: boolean
+  canViewCoordinatorProfile?: boolean
+  canManageProfile?: boolean
+  createdAt?: string
+  emailVerifiedAt?: string | null
   activationSent: string
   lastLogin: string
 }

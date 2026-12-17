@@ -218,6 +218,8 @@ class VolunteerDirectoryEntry(Input):
     account_status: str
     verified_volunteer_hours: Decimal | None = None
     verified_coordinator_hours: Decimal | None = None
+    organization_name: str | None = None
+    location_name: str | None = None
 
 
 class VolunteerDirectoryDetail(VolunteerDirectoryEntry):

@@ -251,3 +251,330 @@ describe("read-only account management", () => {
     ).toBeVisible()
   })
 })
+
+describe("roles and linked profiles", () => {
+  it("filters accounts by any assigned role and clears the filter", async () => {
+    server.use(
+      http.get(`${origin}/api/v1/users`, () =>
+        page(
+          [
+            user,
+            {
+              ...user,
+              id: "user-2",
+              full_name: "Sonam Wangmo",
+              roles: [
+                { id: "role-2", code: "VOLUNTEER", name: "Volunteer" },
+                {
+                  id: "role-3",
+                  code: "CLUSTER_COORDINATOR",
+                  name: "Cluster Coordinator",
+                },
+              ],
+            },
+            { ...user, id: "user-3", full_name: "Karma Lhamo", roles: [] },
+          ],
+          1,
+          false
+        )
+      )
+    )
+    renderWithProviders(<UsersPage />)
+    const actor = userEvent.setup()
+    await screen.findByText("Pema Dorji")
+    async function choose(role: string) {
+      await actor.click(screen.getByRole("button", { name: /^Role/ }))
+      await actor.click(
+        await screen.findByRole("menuitemradio", { name: role })
+      )
+    }
+    await choose("Cluster Coordinator")
+    expect(screen.getByText("Sonam Wangmo")).toBeVisible()
+    expect(screen.queryByText("Pema Dorji")).not.toBeInTheDocument()
+    await choose("Unassigned")
+    expect(screen.getByText("Karma Lhamo")).toBeVisible()
+    expect(screen.queryByText("Sonam Wangmo")).not.toBeInTheDocument()
+    expect(
+      screen.getByRole("button", { name: "Role: Unassigned" })
+    ).toBeVisible()
+    await choose("All roles")
+    expect(screen.getByText("Pema Dorji")).toBeVisible()
+  })
+
+  it("links only to the profiles the API says the viewer can open", async () => {
+    server.use(
+      http.get(`${origin}/api/v1/users/user-1`, () =>
+        HttpResponse.json({
+          data: {
+            ...user,
+            can_view_volunteer_profile: true,
+            can_view_coordinator_profile: false,
+          },
+        })
+      )
+    )
+    renderWithProviders(<UserDetailsPage />)
+    expect(
+      await screen.findByRole("link", { name: "View volunteer profile" })
+    ).toHaveAttribute("href", "/dashboard/volunteers/user-1")
+    expect(
+      screen.queryByRole("link", { name: "View coordinator profile" })
+    ).not.toBeInTheDocument()
+  })
+})
+
+describe("account row menu", () => {
+  it("offers only the actions the viewer can take", async () => {
+    server.use(
+      http.get(`${origin}/api/v1/auth/me`, () =>
+        HttpResponse.json({
+          data: {
+            id: "administrator-1",
+            permissions: [
+              "users.read",
+              "users.update",
+              "roles.assign",
+              "users.delete",
+              "users.send_recovery_link",
+            ],
+          },
+        })
+      ),
+      http.get(`${origin}/api/v1/users`, () =>
+        page(
+          [
+            user,
+            {
+              ...user,
+              id: "user-2",
+              full_name: "Sonam Wangmo",
+              roles: [{ id: "role-2", code: "USER", name: "User" }],
+            },
+          ],
+          1,
+          false
+        )
+      )
+    )
+    renderWithProviders(<UsersPage />)
+    const actor = userEvent.setup()
+    const labels = async (name: string) => {
+      await actor.click(
+        await screen.findByRole("button", { name: `Actions for ${name}` })
+      )
+      return (await screen.findAllByRole("menuitem")).map((item) =>
+        item.textContent?.trim()
+      )
+    }
+    // Administrator accounts are protected from deletion.
+    expect(await labels("Pema Dorji")).toEqual([
+      "View details",
+      "Edit details",
+      "Send recovery link",
+    ])
+    await actor.keyboard("{Escape}")
+    await waitFor(() =>
+      expect(screen.queryByRole("menuitem")).not.toBeInTheDocument()
+    )
+    expect(await labels("Sonam Wangmo")).toEqual([
+      "View details",
+      "Edit details",
+      "Send recovery link",
+      "Delete account",
+    ])
+    expect(
+      screen.getByRole("menuitem", { name: "Edit details" })
+    ).toHaveAttribute("href", "/dashboard/users/user-2?edit=true")
+    await actor.click(screen.getByRole("menuitem", { name: "Delete account" }))
+    expect(
+      await screen.findByRole("heading", { name: "Delete user account?" })
+    ).toBeVisible()
+  })
+})
+
+describe("administrator profile details", () => {
+  const bhutan = {
+    id: "country-bt",
+    name: "Bhutan",
+    code: "BT",
+    is_bhutan: true,
+    is_active: true,
+  }
+  const portfolio = {
+    account: { id: "user-1", email: user.email, permissions: [] },
+    roles: [],
+    approved_records: [],
+    profile_records: [],
+    profile: {
+      first_name: "Pema",
+      last_name: "Dorji",
+      cid: "11223344556",
+      cid_status: "HAS_CID",
+      nationality_country_id: "country-bt",
+      date_of_birth: "2000-01-31",
+      gender: "FEMALE",
+      phone: "+97517234567",
+      marital_status: "Single",
+      country_id: null,
+      location_id: null,
+      address_text: null,
+      bio: "Enjoys mentoring",
+    },
+    participation: {
+      qualification_id: null,
+      qualification: "Bachelor's degree",
+      skills: [],
+      education_details: "Sherubtse College",
+      motivation: null,
+    },
+    country: null,
+    location_path: [],
+    membership: {
+      organization_id: "org-1",
+      organization_name: "Yangchenphug HSS",
+      status: "ACTIVE",
+    },
+    eligibility: {},
+    organization_assignments: [],
+    administrative_area_assignments: [],
+  }
+  function setup(permissions: string[], patchStatus = 200) {
+    const calls: string[] = []
+    const patches: unknown[] = []
+    server.use(
+      http.get(`${origin}/api/v1/auth/me`, () =>
+        HttpResponse.json({ data: { id: "administrator-1", permissions } })
+      ),
+      http.get(`${origin}/api/v1/users/user-1`, () =>
+        HttpResponse.json({
+          data: {
+            ...user,
+            roles: [{ id: "role-2", code: "USER", name: "User" }],
+            can_manage_profile: true,
+            can_view_volunteer_profile: true,
+          },
+        })
+      ),
+      http.get(`${origin}/api/v1/admin/users/user-1/portfolio`, () =>
+        HttpResponse.json({ data: portfolio })
+      ),
+      http.get(`${origin}/api/v1/lookups/roles`, () =>
+        HttpResponse.json({ data: [] })
+      ),
+      http.get(`${origin}/api/v1/public/qualifications`, () =>
+        HttpResponse.json({
+          data: [],
+          meta: { page: 1, page_size: 100, total: 0, has_next: false },
+        })
+      ),
+      http.get(`${origin}/api/v1/locations/countries`, () =>
+        HttpResponse.json({
+          data: [bhutan],
+          meta: { page: 1, page_size: 100, total: 1, has_next: false },
+        })
+      ),
+      http.put(`${origin}/api/v1/users/user-1`, () => {
+        calls.push("account")
+        return HttpResponse.json({ data: user })
+      }),
+      http.patch(
+        `${origin}/api/v1/admin/users/user-1/portfolio`,
+        async ({ request }) => {
+          calls.push("profile")
+          patches.push(await request.json())
+          return patchStatus === 200
+            ? HttpResponse.json({ data: portfolio })
+            : HttpResponse.json(
+                { detail: "This CID is already in use." },
+                { status: patchStatus }
+              )
+        }
+      )
+    )
+    return { calls, patches }
+  }
+
+  it("shows every detail and groups the account actions", async () => {
+    setup(["users.read", "users.delete", "users.send_recovery_link"])
+    renderWithProviders(<UserDetailsPage />)
+    for (const text of [
+      "+97517234567",
+      "31 Jan 2000",
+      "11223344556",
+      "Bachelor's degree",
+      "Sherubtse College",
+      "Enjoys mentoring",
+      "Yangchenphug HSS",
+      "Bhutan",
+    ])
+      expect(await screen.findByText(text)).toBeVisible()
+    const actor = userEvent.setup()
+    await actor.click(screen.getByRole("button", { name: "Other actions" }))
+    expect(
+      await screen.findByRole("menuitem", { name: "View volunteer profile" })
+    ).toHaveAttribute("href", "/dashboard/volunteers/user-1")
+    expect(
+      screen.getByRole("menuitem", { name: "Send recovery link" })
+    ).toBeVisible()
+    await actor.click(screen.getByRole("menuitem", { name: "Delete account" }))
+    expect(
+      await screen.findByRole("heading", { name: "Delete user account?" })
+    ).toBeVisible()
+  })
+
+  it("opens ready to edit from the list and waits for the profile", async () => {
+    setup(["users.read", "users.update", "roles.assign"])
+    renderWithProviders(<UserDetailsPage startEditing />)
+    expect(
+      await screen.findByRole("textbox", { name: "Short introduction" })
+    ).toHaveValue("Enjoys mentoring")
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }))
+    expect(await screen.findByRole("button", { name: "Edit" })).toBeVisible()
+  })
+
+  it("saves only the changed profile details after the account", async () => {
+    const { calls, patches } = setup([
+      "users.read",
+      "users.update",
+      "roles.assign",
+    ])
+    renderWithProviders(<UserDetailsPage />)
+    const actor = userEvent.setup()
+    await screen.findByText("+97517234567")
+    await actor.click(screen.getByRole("button", { name: "Edit" }))
+    const cid = await screen.findByRole("textbox", { name: /CID number/ })
+    await actor.clear(cid)
+    await actor.type(cid, "123")
+    await actor.click(screen.getByRole("button", { name: "Save Changes" }))
+    expect(
+      await screen.findByText("Enter an 11-digit CID number.")
+    ).toBeVisible()
+    expect(calls).toEqual([])
+    await actor.clear(cid)
+    await actor.type(cid, "99887766554")
+    const bio = screen.getByRole("textbox", { name: "Short introduction" })
+    await actor.clear(bio)
+    await actor.click(screen.getByRole("button", { name: "Save Changes" }))
+    await waitFor(() => expect(calls).toEqual(["account", "profile"]))
+    expect(patches).toEqual([{ personal: { cid: "99887766554", bio: null } }])
+    expect(await screen.findByRole("button", { name: "Edit" })).toBeVisible()
+  })
+
+  it("keeps the form open and explains a partly saved change", async () => {
+    setup(["users.read", "users.update", "roles.assign"], 409)
+    renderWithProviders(<UserDetailsPage />)
+    const actor = userEvent.setup()
+    await screen.findByText("+97517234567")
+    await actor.click(screen.getByRole("button", { name: "Edit" }))
+    const cid = await screen.findByRole("textbox", { name: /CID number/ })
+    await actor.clear(cid)
+    await actor.type(cid, "99887766554")
+    await actor.click(screen.getByRole("button", { name: "Save Changes" }))
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The account details were saved, but the profile details were not. This CID is already in use."
+    )
+    expect(screen.getByRole("textbox", { name: /CID number/ })).toHaveValue(
+      "99887766554"
+    )
+  })
+})

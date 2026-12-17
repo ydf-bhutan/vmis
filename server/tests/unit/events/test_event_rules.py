@@ -9,12 +9,14 @@ import pytest
 from fastapi import HTTPException
 from pydantic import ValidationError
 
+from app.modules.events.models import Event
 from app.modules.events.schemas.event import (
     EventAttendanceUpdateInput,
     EventDraftInput,
     EventReportInput,
 )
 from app.modules.events.services.events import (
+    _apply_input,
     _registered_meeting_link,
     _validate_publish_ready,
     require_event_visible,
@@ -32,6 +34,11 @@ START = datetime(2026, 11, 1, 9, tzinfo=UTC)
         {
             "end_at": START + timedelta(hours=1),
             "registration_closes_at": START + timedelta(days=1),
+        },
+        {
+            # Registration must close by the start, not part-way through.
+            "end_at": START + timedelta(hours=2),
+            "registration_closes_at": START + timedelta(minutes=30),
         },
         {"min_age": 20, "max_age": 19},
         {"allowance_amount": "10"},
@@ -254,3 +261,28 @@ def test_report_rejects_invisible_content_and_duplicate_attachments():
 def test_attendance_action_is_allowlisted():
     with pytest.raises(ValidationError):
         EventAttendanceUpdateInput(action="DELETE")
+
+
+@pytest.mark.asyncio
+async def test_a_new_or_changed_deadline_must_be_later_than_now():
+    now = datetime.now(UTC)
+    past = now - timedelta(minutes=5)
+    draft = EventDraftInput(
+        title="Cleanup",
+        event_type_id=EVENT_TYPE_ID,
+        timezone_name="UTC",
+        start_at=now + timedelta(days=2),
+        end_at=now + timedelta(days=2, hours=2),
+        registration_closes_at=past,
+    )
+    db = AsyncMock()
+    db.scalar.return_value = None  # stop at the next check
+    with pytest.raises(HTTPException) as caught:
+        await _apply_input(db, Event(), draft, uuid.uuid4())
+    assert caught.value.status_code == 422
+    assert "later than now" in caught.value.detail
+
+    # An unchanged past deadline does not block editing other details.
+    with pytest.raises(HTTPException) as caught:
+        await _apply_input(db, Event(registration_closes_at=past), draft, uuid.uuid4())
+    assert "event type" in caught.value.detail

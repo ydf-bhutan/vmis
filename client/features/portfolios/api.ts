@@ -111,6 +111,32 @@ export async function getStaffPortfolio(
     )
   ).data
 }
+export async function getManagedPortfolio(
+  userId: string,
+  signal?: AbortSignal
+) {
+  return (
+    await authenticatedApiRequest<ApiResponse<Portfolio>>(
+      `/api/v1/admin/users/${encodeURIComponent(userId)}/portfolio`,
+      { signal }
+    )
+  ).data
+}
+export type ManagedPortfolioInput = {
+  personal?: PersonalProfileInput
+  participation?: Partial<Omit<ProgrammeProfile, "qualification">>
+}
+export async function updateManagedPortfolio(
+  userId: string,
+  input: ManagedPortfolioInput
+) {
+  return (
+    await authenticatedApiRequest<ApiResponse<Portfolio>>(
+      `/api/v1/admin/users/${encodeURIComponent(userId)}/portfolio`,
+      { method: "PATCH", body: JSON.stringify(input) }
+    )
+  ).data
+}
 export function updatePortfolioPersonal(input: PersonalProfileInput) {
   return authenticatedApiRequest<ApiResponse<PersonalProfile>>(
     "/api/v1/me/portfolio/personal",

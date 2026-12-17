@@ -33,18 +33,10 @@ import {
 import { DescriptionEditor } from "@/components/description-editor"
 import { TabsContent } from "@/components/ui/tabs"
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import {
-  ChevronDown,
   ArrowLeft,
   ArrowRight,
   Check,
   Download,
-  FileDown,
   FileImage,
   FileText,
   Send,
@@ -440,39 +432,19 @@ export function EventReportTab({
                     </CardDescription>
                   </div>
                   {reportQuery.data && (
-                    <DropdownMenu>
-                      <DropdownMenuTrigger
-                        render={
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            className="gap-2"
-                            loading={reportExportPending}
-                            disabled={reportExportPending}
-                          />
-                        }
-                      >
-                        Export report
-                        <ChevronDown className="size-4" />
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="w-48">
-                        <DropdownMenuItem
-                          disabled={reportExportPending}
-                          onClick={() => void downloadReportDocument("docx")}
-                        >
-                          <FileText />
-                          Download DOCX
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          disabled={reportExportPending}
-                          onClick={() => void downloadReportDocument("pdf")}
-                        >
-                          <FileDown />
-                          Download PDF
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="gap-2"
+                      loading={reportExportPending}
+                      disabled={reportExportPending}
+                      title="Word document in the Y-VIA report template"
+                      onClick={() => void downloadReportDocument()}
+                    >
+                      <FileText />
+                      Download report
+                    </Button>
                   )}
                 </div>
               </CardHeader>

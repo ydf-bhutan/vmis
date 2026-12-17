@@ -148,7 +148,7 @@ export function PhoneInput({
           >
             <span
               aria-hidden="true"
-              className="rounded border border-border bg-muted/50 px-1 py-0.5 text-[10px] font-semibold tracking-wide text-muted-foreground"
+              className="rounded border border-border bg-muted/50 px-1 py-0.5 text-[0.625rem] font-semibold tracking-wide text-muted-foreground"
             >
               {selected.country}
             </span>
@@ -217,7 +217,7 @@ export function PhoneInput({
             >
               <span
                 aria-hidden="true"
-                className="w-7 shrink-0 rounded border border-border bg-muted/50 py-0.5 text-center text-[10px] font-semibold text-muted-foreground"
+                className="w-7 shrink-0 rounded border border-border bg-muted/50 py-0.5 text-center text-[0.625rem] font-semibold text-muted-foreground"
               >
                 {item.country}
               </span>

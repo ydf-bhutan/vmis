@@ -194,7 +194,7 @@ export function RolesPermissionsPage() {
               </Button>
             }
           />
-          <DropdownMenuContent align="start" className="w-40">
+          <DropdownMenuContent align="start" className="min-w-40">
             <DropdownMenuRadioGroup
               value={status}
               onValueChange={(value) => {

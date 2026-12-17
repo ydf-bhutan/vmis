@@ -26,7 +26,7 @@ Follow [root instructions](../AGENTS.md). Preserve the generated Next.js block a
 - Empty states use shared `EmptyState`/`ListEmptyState`: icon, short title, useful copy and permission-gated action. Hide empty table chrome. When the primary action appears inside an initial empty state, hide its toolbar duplicate; restore it for populated/loading/error states. Filtered empty states offer Clear filters and retain the toolbar primary action.
 - A single non-destructive action executes directly. Use a dropdown for multiple/destructive choices, keeping labels readable. Review surfaces emphasize the usual next step; other choices use a shadcn dropdown labeled "Other actions". Preserve permissions, confirmations and required reasons.
 - Forms use controlled state/native FormData and Zod/domain validation. Preserve keyboard/IME, labels, focus, loading/error/retry and resumable drafts. Use familiar task labels and concise copy; follow root Organization / Institution wording.
-- Preserve `app/globals.css` tokens, responsive behavior and reduced motion; the app currently forces light theme.
+- Preserve `app/globals.css` tokens, responsive behavior and reduced motion. Dashboard pages support light/dark and user text sizes (`features/appearance`): use color tokens and rem sizes, or put `light` on a surface that must stay light. Public and sign-in pages are always light.
 
 ## Data and boundaries
 

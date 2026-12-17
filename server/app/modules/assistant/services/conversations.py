@@ -338,9 +338,7 @@ async def replay_access(
                 if (turn.evidence or {}).get("report_scope") == report_scope
                 for event_id in ((turn.evidence or {}).get("report_events") or [])
             }
-            report_events = await visible_event_ids(
-                db, report_access.actor, event_ids
-            )
+            report_events = await visible_event_ids(db, report_access.actor, event_ids)
     referenced_guides = {
         guide_id
         for turn in turns

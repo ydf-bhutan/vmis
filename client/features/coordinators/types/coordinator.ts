@@ -26,7 +26,15 @@ export type Assignment = RecordMetadata & {
   source_application_id: string | null
   source: string
 }
+export type CoordinatorDirectoryAssignment = {
+  id: string
+  assignment_type: "ORGANIZATION" | "ADMINISTRATIVE_AREA"
+  target_name: string
+  started_at: string
+  ended_at: string | null
+}
 export type Coordinator = {
+  assignments?: CoordinatorDirectoryAssignment[]
   verified_volunteer_hours?: string | number | null
   verified_coordinator_hours?: string | number | null
   account_status?: string | null

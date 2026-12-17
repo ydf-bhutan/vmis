@@ -1,7 +1,7 @@
 ﻿"use client"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
-import { AtSign, Settings2, ShieldCheck } from "lucide-react"
+import { AtSign, Palette, Settings2, ShieldCheck } from "lucide-react"
 import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
 import {
@@ -15,6 +15,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { managementError } from "@/features/management/lib/workflow"
+import { AppearanceSettings } from "@/features/appearance/components/appearance-settings"
 import { useAccountSettings } from "../hooks/use-account"
 import { ProfileEditForm } from "../components/profile-edit-form"
 import { AuthenticatorSettings } from "../components/authenticator-settings"
@@ -24,7 +25,11 @@ export function AccountSettingsPage() {
     pathname = usePathname(),
     query = useAccountSettings()
   const close = () => router.push("/dashboard/settings")
-  const tab = pathname.endsWith("/security") ? "security" : "account"
+  const tab = pathname.endsWith("/security")
+    ? "security"
+    : pathname.endsWith("/appearance")
+      ? "appearance"
+      : "account"
   const data = query.data
   return (
     <main
@@ -35,7 +40,7 @@ export function AccountSettingsPage() {
           <div>
             <PageTitle icon={Settings2}>Account settings</PageTitle>
             <p className="mt-1 text-sm text-muted-foreground">
-              Manage your sign-in details and account security.
+              Manage your sign-in details, security and appearance.
             </p>
           </div>
           {data?.account.permissions.includes("profile.read") && (
@@ -74,9 +79,9 @@ export function AccountSettingsPage() {
                 value={tab}
                 onValueChange={(value) =>
                   router.replace(
-                    value === "security"
-                      ? "/dashboard/settings/security"
-                      : "/dashboard/settings",
+                    value === "account"
+                      ? "/dashboard/settings"
+                      : `/dashboard/settings/${value}`,
                     { scroll: false }
                   )
                 }
@@ -90,6 +95,10 @@ export function AccountSettingsPage() {
                   <TabsTrigger value="security">
                     <ShieldCheck />
                     Security
+                  </TabsTrigger>
+                  <TabsTrigger value="appearance">
+                    <Palette />
+                    Appearance
                   </TabsTrigger>
                 </TabsList>
                 <TabsContent value="account">
@@ -147,6 +156,9 @@ export function AccountSettingsPage() {
                 <TabsContent value="security" className="space-y-6">
                   {tab === "security" && <AuthenticatorSettings />}
                   <SecurityPanel data={data} />
+                </TabsContent>
+                <TabsContent value="appearance">
+                  <AppearanceSettings />
                 </TabsContent>
               </Tabs>
             )}

@@ -14,6 +14,7 @@ from app.modules.permissions.services.authorization import (
 )
 from app.modules.users.models import User
 from app.modules.users.schemas.account import AccountSettingsRead
+from app.modules.users.schemas.appearance import Appearance
 from app.modules.users.schemas.avatar import AvatarRead, AvatarUpdate
 from app.modules.users.schemas.deletion import SelfDelete
 from app.modules.users.schemas.identity import (
@@ -21,7 +22,7 @@ from app.modules.users.schemas.identity import (
     UsernameAvailabilityInput,
     UsernameAvailabilityRead,
 )
-from app.modules.users.services.account import settings_view
+from app.modules.users.services.account import save_appearance, settings_view
 from app.modules.users.services.avatars import avatar_download, update_avatar
 from app.modules.users.services.deletion import delete_own_account
 from app.modules.users.services.usernames import availability
@@ -76,6 +77,23 @@ async def account_settings(
     db: AsyncSession = Depends(get_db),
 ):
     return ApiResponse[AccountSettingsRead](data=await settings_view(db, user, actor))
+
+
+@router.put(
+    "/appearance",
+    response_model=ApiResponse[Appearance],
+    summary="Save my appearance",
+    description="Authenticated own account only. Replaces this account's theme, text size and motion preference. GET /api/v1/auth/me returns the saved value, or null while the account uses the defaults.",
+)
+async def set_appearance(
+    data: Appearance,
+    response: Response,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    await save_appearance(db, user.id, data)
+    response.headers["Cache-Control"] = "no-store"
+    return {"data": data}
 
 
 @router.get(

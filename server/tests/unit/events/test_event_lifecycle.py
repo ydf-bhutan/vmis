@@ -69,24 +69,6 @@ def context(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_unissued_event_certificate_returns_not_found(monkeypatch):
-    event = SimpleNamespace(
-        id=uuid.uuid4(),
-        published_at=datetime.now(UTC),
-        cancelled_at=None,
-    )
-    db = AsyncMock()
-    db.scalar.return_value = None
-    monkeypatch.setattr(service, "get_event", AsyncMock(return_value=event))
-
-    with pytest.raises(HTTPException) as error:
-        await service.my_event_certificate(db, event.id, uuid.uuid4())
-
-    assert error.value.status_code == 404
-    db.scalar.assert_awaited_once()
-
-
-@pytest.mark.asyncio
 @pytest.mark.parametrize(
     "mode,status",
     [("APPROVAL_REQUIRED", "PENDING_APPROVAL"), ("DIRECT_PUBLISH", "OPEN")],

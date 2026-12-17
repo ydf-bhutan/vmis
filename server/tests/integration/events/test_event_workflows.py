@@ -1,6 +1,7 @@
 """Combined event workflows against migrated PostgreSQL and private storage fakes."""
 
 import base64
+import hashlib
 import io
 import uuid
 import zipfile
@@ -25,6 +26,7 @@ from app.modules.event_types.models import EventType
 from app.modules.events.models import (
     Event,
     EventCertificateTemplateAsset,
+    EventCertificateTemplateVersion,
     EventFeedback,
     EventRegistration,
     EventSession,
@@ -1776,19 +1778,27 @@ def configure_certificate_signing(w, monkeypatch):
         .decode()
     )
     from app.modules.events.services import (
+        certificate_generation,
         certificate_issuance,
-        certificate_output,
         certificate_signing,
     )
 
     monkeypatch.setattr(certificate_issuance, "get_settings", lambda: w["settings"])
     monkeypatch.setattr(certificate_signing, "get_settings", lambda: w["settings"])
+    rendered = []
 
-    async def render_pdf(document, *, landscape):
-        assert "Verify certificate" in document
-        return b"%PDF-test"
+    async def render_pdfs(documents, *, landscape=True):
+        # Rendering runs with no transaction open, so no row lock is held.
+        assert not w["db"].in_transaction()
+        assert all("Certificate ID" in document for document in documents)
+        rendered.extend(documents)
+        return [
+            b"%PDF-test\n" + hashlib.sha256(document.encode()).hexdigest().encode()
+            for document in documents
+        ]
 
-    monkeypatch.setattr(certificate_output, "render_certificate_pdf", render_pdf)
+    monkeypatch.setattr(certificate_generation, "render_certificate_pdfs", render_pdfs)
+    return rendered
 
 
 async def add_certificate_request_coordinator(w):
@@ -1826,6 +1836,7 @@ async def test_attendance_feedback_report_and_certificate(events, monkeypatch):
     event = await db.get(Event, uuid.UUID(published["id"]))
     path = f"/events/{event.id}"
     coordinator = await add_certificate_request_coordinator(w)
+    coordinator_id = coordinator.id
     await grant_certificate_request_scope(w, path, coordinator)
     await flows.call(
         w,
@@ -1983,6 +1994,7 @@ async def test_attendance_feedback_report_and_certificate(events, monkeypatch):
     configure_certificate_signing(w, monkeypatch)
     from app.modules.events.services.certificate_generation import (
         generate_next_event_certificate,
+        reconcile_certificates,
     )
 
     request_path = f"{path}/certificate-requests"
@@ -2073,6 +2085,12 @@ async def test_attendance_feedback_report_and_certificate(events, monkeypatch):
         w, "GET", f"{path}/certificate/me", as_user="volunteer", expected=404
     )
     assert await generate_next_event_certificate(db)
+    # Signed but its PDF is not stored yet: hidden from the volunteer and public.
+    assert (await flows.call(w, "GET", review_path))["status"] == "ISSUING"
+    await flows.call(
+        w, "GET", f"{path}/certificate/me", as_user="volunteer", expected=404
+    )
+    await reconcile_certificates(db)
     assert (await flows.call(w, "GET", review_path))["status"] == "ISSUED"
     assert (
         await flows.call(
@@ -2098,7 +2116,7 @@ async def test_attendance_feedback_report_and_certificate(events, monkeypatch):
     ).all()
     assert len(request_audit) == 3
     assert set(request_audit) == {
-        ("request", coordinator.id),
+        ("request", coordinator_id),
         ("approved", w["users"]["admin"]),
         ("issued", None),
     }
@@ -2118,28 +2136,42 @@ async def test_attendance_feedback_report_and_certificate(events, monkeypatch):
         )
     ).all()
     assert set(delivered) == {
-        ("EVENT_CERTIFICATES_REJECTED", coordinator.id),
-        ("EVENT_CERTIFICATES_APPROVED", coordinator.id),
+        ("EVENT_CERTIFICATES_REJECTED", coordinator_id),
+        ("EVENT_CERTIFICATES_APPROVED", coordinator_id),
         ("CERTIFICATE_READY", w["users"]["volunteer"]),
     }
 
     certificate = await flows.call(
         w, "GET", f"/events/{event.id}/certificate/me", as_user="volunteer"
     )
-    assert certificate["event_id"] == str(event.id) and certificate[
-        "certificate_number"
-    ].startswith("VOL-")
+    code = certificate["certificate_code"]
+    assert code.startswith("YVIA-") and "event_id" not in certificate
+    assert certificate["verification_url"].endswith(f"/verify/{code}")
     pdf = await w["client"].get(
         f"/api/v1{path}/certificate/me/pdf", headers=w["headers"]["volunteer"]
     )
     assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF-")
+    again = await w["client"].get(
+        f"/api/v1{path}/certificate/me/pdf", headers=w["headers"]["volunteer"]
+    )
+    assert again.content == pdf.content  # stored once, never re-rendered
     from app.modules.events.models import EventCertificate
 
     issued = await db.scalar(
         select(EventCertificate).where(
-            EventCertificate.registration_id == registration.id
+            EventCertificate.registration_id == uuid.UUID(registered["id"])
         )
     )
+    assert issued.pdf_sha256 == hashlib.sha256(pdf.content).hexdigest()
+    assert issued.snapshot["schema_version"] == 2
+    assert "base64" not in str(issued.snapshot)
+    listed = await flows.call(w, "GET", f"{path}/certificates")
+    assert [row["certificate_code"] for row in listed] == [code]
+    await flows.call(
+        w, "GET", f"{path}/certificates", as_user="volunteer", expected=403
+    )
+    everything = await flows.call(w, "GET", f"/events/certificates?search={code}")
+    assert [row["id"] for row in everything] == [str(issued.id)]
     report_date = (
         issued.issued_at.astimezone(ZoneInfo("Asia/Thimphu")).date().isoformat()
     )
@@ -2203,11 +2235,21 @@ async def test_attendance_feedback_report_and_certificate(events, monkeypatch):
                 .values(volunteer_user_id=w["users"]["other_volunteer"])
             )
     verification = await w["client"].get(
-        f"/api/v1/events/certificates/{issued.id}/verify"
+        f"/api/v1/events/certificates/verify/{code.lower().replace('-', ' ')}"
     )
     assert verification.status_code == 200
-    assert verification.json()["data"]["status"] == "VALID"
-    assert "cid_hash" not in verification.json()["data"]
+    data = verification.json()["data"]
+    assert data["status"] == "VALID" and data["certificate_code"] == code
+    assert data["pdf_sha256"] == issued.pdf_sha256
+    assert "cid_hash" not in data and "volunteer_cid" not in data
+    legacy_link = await w["client"].get(
+        f"/api/v1/events/certificates/verify/{issued.id}"
+    )
+    assert legacy_link.json()["data"]["certificate_code"] == code
+    unknown = await w["client"].get(
+        "/api/v1/events/certificates/verify/YVIA-2026-ZZZZ-ZZZZ"
+    )
+    assert unknown.status_code == 404
     await flows.call(w, "PATCH", attendance_path, {"action": "ABSENT"})
     after_correction = await flows.call(
         w, "GET", "/me/service-hours", as_user="volunteer"
@@ -2216,8 +2258,8 @@ async def test_attendance_feedback_report_and_certificate(events, monkeypatch):
     unchanged = await flows.call(
         w, "GET", f"{path}/certificate/me", as_user="volunteer"
     )
-    assert unchanged["certificate_number"] == certificate["certificate_number"]
-    assert unchanged["volunteer_hours"] == certificate["volunteer_hours"]
+    assert unchanged["certificate_code"] == certificate["certificate_code"]
+    assert unchanged["verified_hours"] == certificate["verified_hours"]
     private_view = await flows.call(
         w, "GET", f"{path}/volunteer-view", as_user="volunteer"
     )
@@ -2225,9 +2267,7 @@ async def test_attendance_feedback_report_and_certificate(events, monkeypatch):
     await flows.call(
         w, "GET", f"{path}/certificate/me", as_user="other_volunteer", expected=404
     )
-    verification = await w["client"].get(
-        f"/api/v1/events/certificates/{issued.id}/verify"
-    )
+    verification = await w["client"].get(f"/api/v1/events/certificates/verify/{code}")
     assert verification.json()["data"]["status"] == "VALID"
     identity = await w["client"].post(
         f"/api/v1/events/certificates/{issued.id}/verify-cid",
@@ -2240,7 +2280,7 @@ async def test_attendance_feedback_report_and_certificate(events, monkeypatch):
         f"/events/certificates/{issued.id}/revoke",
         {"reason": "Correcting the issued certificate"},
         as_user="volunteer",
-        expected=403,
+        expected=404,
     )
     await flows.call(
         w,
@@ -2248,10 +2288,19 @@ async def test_attendance_feedback_report_and_certificate(events, monkeypatch):
         f"/events/certificates/{issued.id}/revoke",
         {"reason": "Correcting the issued certificate"},
     )
-    verification = await w["client"].get(
-        f"/api/v1/events/certificates/{issued.id}/verify"
+    verification = await w["client"].get(f"/api/v1/events/certificates/verify/{code}")
+    data = verification.json()["data"]
+    assert data["status"] == "REVOKED" and data["revoked_at"]
+    assert "Correcting" not in verification.text
+    await flows.call(
+        w, "GET", f"{path}/certificate/me", as_user="volunteer", expected=404
     )
-    assert verification.json()["data"]["status"] == "REVOKED"
+    revoked_notice = await db.scalar(
+        select(NotificationReceipt.user_id)
+        .join(NotificationMessage)
+        .where(NotificationMessage.type == "CERTIFICATE_REVOKED")
+    )
+    assert revoked_notice == w["users"]["volunteer"]
 
 
 async def test_certificate_generation_retries_preserve_approved_recipients_and_badge_awards(
@@ -2351,37 +2400,50 @@ async def test_certificate_generation_retries_preserve_approved_recipients_and_b
         {"recipient_version": review["recipient_version"]},
     )
     assert await certificate_generation.generate_next_event_certificate(db)
+    assert await certificate_generation.generate_next_event_certificate(db)
+    assert not await certificate_generation.generate_next_event_certificate(db)
 
-    async def generation_failure(*_args):
-        raise RuntimeError("Synthetic renderer failure")
+    async def generation_failure(documents, *, landscape=True):
+        return [RuntimeError("Synthetic renderer failure") for _ in documents]
 
     with monkeypatch.context() as broken:
         broken.setattr(
-            certificate_generation, "build_certificate_pdf", generation_failure
+            certificate_generation, "render_certificate_pdfs", generation_failure
         )
-        assert await certificate_generation.generate_next_event_certificate(db)
-        assert await certificate_generation.generate_next_badge_certificate(db)
+        broken.setattr(certificate_generation, "PDF_ATTEMPTS_BEFORE_FAILURE", 1)
+        assert await certificate_generation.render_pending_certificate_pdfs(db) == 2
     failed = await flows.call(w, "GET", review_path)
     assert (
         failed["status"],
         failed["issued_recipient_count"],
         failed["approved_recipient_count"],
-    ) == ("FAILED", 1, 2)
+    ) == ("FAILED", 2, 2)
+    pending = list(
+        await db.scalars(
+            select(EventCertificate).where(EventCertificate.event_id == record.id)
+        )
+    )
+    assert {row.pdf_status for row in pending} == {"PENDING"}
+    assert all(row.pdf_attempts == 1 for row in pending)
     assert await db.scalar(
         select(VolunteerAward.id).where(VolunteerAward.id == uuid.UUID(award))
-    )
-    first_certificate = await db.scalar(
-        select(EventCertificate.id).where(EventCertificate.event_id == record.id)
     )
     await flows.call(
         w, "POST", f"{review_path}/retry", as_user="volunteer", expected=403
     )
     await flows.call(w, "POST", f"{review_path}/retry")
-    assert await certificate_generation.generate_next_event_certificate(db)
-    assert not await certificate_generation.generate_next_event_certificate(db)
+    await certificate_generation.reconcile_certificates(db)
     issued = await flows.call(w, "GET", review_path)
     assert (issued["status"], issued["issued_recipient_count"]) == ("ISSUED", 2)
-    assert await db.get(EventCertificate, first_certificate)
+    stored = list(
+        await db.scalars(
+            select(EventCertificate)
+            .where(EventCertificate.event_id == record.id)
+            .execution_options(populate_existing=True)
+        )
+    )
+    assert {row.pdf_status for row in stored} == {"READY"}
+    assert len({row.certificate_code for row in stored}) == 2
 
     await db.execute(
         update(VolunteerAward)
@@ -2389,19 +2451,22 @@ async def test_certificate_generation_retries_preserve_approved_recipients_and_b
         .values(certificate_retry_at=now)
     )
     await db.commit()
-    assert await certificate_generation.generate_next_badge_certificate(db)
-    assert await certificate_generation.generate_next_badge_certificate(db)
+    await certificate_generation.reconcile_certificates(db)
     assert not await certificate_generation.generate_next_badge_certificate(db)
     badge = await db.scalar(
         select(EventCertificate).where(
             EventCertificate.badge_award_id == uuid.UUID(award)
         )
     )
+    assert badge.snapshot["kind"] == "BADGE"
     assert badge.snapshot["badge_name"] == rule["name"]
-    assert badge.snapshot["participation_text"] == "earned the volunteer badge"
-    assert badge.snapshot["event_id"] is None
+    assert badge.snapshot["statement"] == "for earning the volunteer badge"
+    assert badge.pdf_status == "READY"
     verified = await flows.call(
-        w, "GET", f"/events/certificates/{badge.id}/verify", as_user="anonymous"
+        w,
+        "GET",
+        f"/events/certificates/verify/{badge.certificate_code}",
+        as_user="anonymous",
     )
     assert (verified["status"], verified["badge_name"]) == ("VALID", rule["name"])
     endpoint = f"/api/v1/events/certificates/badges/{award}/pdf"
@@ -2409,6 +2474,24 @@ async def test_certificate_generation_retries_preserve_approved_recipients_and_b
     assert downloaded.status_code == 200 and downloaded.content.startswith(b"%PDF-")
     assert (
         await w["client"].get(endpoint, headers=w["headers"]["other_volunteer"])
+    ).status_code == 404
+    # Event managers cannot revoke badge certificates; certificates.revoke can.
+    await flows.call(
+        w,
+        "POST",
+        f"/events/certificates/{badge.id}/revoke",
+        {"reason": "Badge awarded in error"},
+        as_user="applicant",
+        expected=404,
+    )
+    await flows.call(
+        w,
+        "POST",
+        f"/events/certificates/{badge.id}/revoke",
+        {"reason": "Badge awarded in error"},
+    )
+    assert (
+        await w["client"].get(endpoint, headers=w["headers"]["volunteer"])
     ).status_code == 404
 
 
@@ -2698,45 +2781,57 @@ async def test_certificate_image_references_are_retained_and_authorized(events):
     await flows.call(
         w, "POST", f"/files/uploads/{upload['upload_session_id']}/complete"
     )
-    template = await flows.call(
+    draft = {
+        "kind": "EVENT",
+        "template_name": "Community template",
+        "design": "CLASSIC",
+        "title": "Certificate of Participation",
+        "statement": "for volunteering in",
+        "signatories": [
+            {
+                "name": "Coordinator",
+                "title": "Programme coordinator",
+                "file_id": upload["file_id"],
+            }
+        ],
+    }
+    preview = await flows.call(
+        w, "POST", "/events/certificate-templates/preview", draft
+    )
+    assert "Programme coordinator" in preview["html"]
+    assert base64.b64encode(content).decode("ascii") in preview["html"]
+    await flows.call(
         w,
         "POST",
-        "/events/certificate-templates",
-        {
-            "template_name": "Community template",
-            "brand_label": "VMIS",
-            "certificate_title": "Participation",
-            "intro_text": "This certifies that",
-            "participation_text": "participated in",
-            "accent_color": "#C2410C",
-            "orientation": "LANDSCAPE",
-            "text_color": "#29231F",
-            "font_family": "SERIF",
-            "signature_blocks": [
-                {
-                    "name": "Coordinator",
-                    "title": "Programme coordinator",
-                    "image_data": "data:image/png;base64,"
-                    + base64.b64encode(content).decode("ascii"),
-                }
-            ],
-            "layout_json": {
-                "orientation": "LANDSCAPE",
-                "elements": [
-                    {
-                        "id": "mark",
-                        "type": "image",
-                        "file_id": upload["file_id"],
-                        "x": 0.1,
-                        "y": 0.1,
-                        "width": 0.2,
-                        "height": 0.2,
-                    }
-                ],
-            },
-        },
-        expected=201,
+        "/events/certificate-templates/preview",
+        draft,
+        as_user="volunteer",
+        expected=403,
     )
+    template = await flows.call(
+        w, "POST", "/events/certificate-templates", draft, expected=201
+    )
+    assert template["signatories"][0]["file_id"] == upload["file_id"]
+    assert template["is_legacy"] is False and template["is_active"] is False
+    stored = await w["db"].get(
+        EventCertificateTemplateVersion, uuid.UUID(template["id"])
+    )
+    assert stored.signature_blocks[0]["sha256"] == hashlib.sha256(content).hexdigest()
+    activated = await flows.call(
+        w, "POST", f"/events/certificate-templates/{template['id']}/activate"
+    )
+    assert activated["is_active"] is True
+    listed = await flows.call(w, "GET", "/events/certificate-templates")
+    active = {row["kind"] for row in listed if row["is_active"]}
+    assert active == {"EVENT", "BADGE"}  # activating one type leaves the other
+    legacy = next((row for row in listed if row["is_legacy"]), None)
+    if legacy is not None:
+        await flows.call(
+            w,
+            "POST",
+            f"/events/certificate-templates/{legacy['id']}/activate",
+            expected=422,
+        )
     asset = await w["db"].get(
         EventCertificateTemplateAsset,
         (uuid.UUID(template["id"]), uuid.UUID(upload["file_id"])),

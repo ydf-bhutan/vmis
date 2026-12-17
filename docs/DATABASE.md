@@ -111,6 +111,10 @@ Migration `20261030_0054` replaces `volunteer_profiles` with shared `user_portfo
 
 Revision `20261216_0154` removes `user_profiles.middle_name`. Accounts keep a required first name and an optional last name; existing middle names are merged into the start of the last name (limited to 100 characters), and saved profile and coordinator drafts drop the field. Downgrading restores an empty column. Deploy it with the matching client and server.
 
+Revision `20261217_0155` adds nullable `onboarding_review_policy.allow_public_registration`. NULL uses `ONBOARDING_ALLOW_PUBLIC_REGISTRATION` (default true), so existing deployments stay open. Apply it before starting the matching server.
+
+Revision `20261217_0156` adds nullable `users.appearance`, the account's own theme, text size and motion choice. NULL uses the client defaults. Apply it before starting the matching server, because every account query reads the column.
+
 Revision `20261129_0125` removes ISO 2, ISO 3 and numeric codes from the country catalog. It retains the existing country IDs and identifies the existing Bhutan record with a read-only flag exposed by the API. Restore the pre-migration backup if the removed code values are needed for rollback.
 
 Async SQLAlchemy models define the current mapped schema; Alembic revisions define how it evolves. [Model registry](../server/app/db/models.py), [Base](../server/app/db/base.py), [sessions](../server/app/db/session.py), [migration environment](../server/alembic/env.py). Use the complete registered metadata and a migrated disposable database to verify schema integrity; a source declaration count does not verify a live database.
@@ -136,7 +140,7 @@ The [physical schema reference](DATABASE_SCHEMA_REFERENCE.md) lists every table'
 | Event audiences and catalog links | `event_audience_users`, `event_dzongkhags`, and `event_organizations` target users, districts, and organizations. `event_required_skills`, `event_focus_areas`, `event_sdgs`, and `event_gnh_pillars` connect events to catalogs. |
 | Registration and attendance | `event_registrations` records participation. `event_sessions` defines scheduled days. `event_session_attendance` records attendance for a registration on a day of the same event. `event_session_files` holds attendance evidence. `event_feedback` stores responses from registered volunteers. |
 | Reporting | `event_reports` holds one report per event and `event_report_files` stores attachments. `consolidated_reports` holds district reports. `consolidated_report_sources` joins those reports to approved event reports. `system_reports` stores system report parameters, history, and export snapshots. |
-| Hours, recognition, and certificates | `service_hour_records` and `service_hour_actions` store credited hours and verification history. `recognition_levels`, `recognition_rules`, and `volunteer_awards` store eligibility rules and issued recognition. `event_certificate_template_versions` and `event_certificate_template_assets` version certificate templates and assets. `event_certificates` stores issued, signed certificates and revocation state. |
+| Hours, recognition, and certificates | `service_hour_records` and `service_hour_actions` store credited hours and verification history. `recognition_levels`, `recognition_rules`, and `volunteer_awards` store eligibility rules and issued recognition. `event_certificate_template_versions` and `event_certificate_template_assets` version certificate templates and assets. `event_certificates` stores issued, signed certificates, their readable `certificate_code`, PDF state and revocation. `event_certificate_documents` stores each issued PDF once with its SHA-256. |
 | Feedback | `feedback_form_versions` versions questionnaires. `feedback_questions` defines questions. `feedback_submissions` links the respondent to the answered form version. `feedback_answers` contains one answer per question and submission. |
 | Files and communications | `files` owns object metadata and `file_upload_sessions` tracks verified staging and upload state. `announcements` is targeted through `announcement_roles`, `announcement_locations`, and `announcement_organizations`, with `announcement_attachments` for files. `resources` contains library content with `resource_roles` for targeting and `resource_attachments` for files. |
 | Delivery and audit | `workflow_events` provides the durable outbox. `notification_messages`, `notification_receipts`, and `notification_preferences` hold inbox content, per-user delivery state and channel preferences. `email_jobs` and `email_send_reservations` coordinate mail delivery and quota. `audit_logs` stores canonical audit history. |
@@ -507,3 +511,22 @@ approvals, including when a legacy event only issued some certificates.
 newly earned badges. A unique award foreign key on `event_certificates` prevents
 duplicate badge certificates while preserving the registration identity check.
 Use a pre-migration backup if a deployment must roll back this revision.
+
+Revision `20261217_0157` replaces free-form certificate templates with fixed
+designs. Template versions gain `schema_version`, `kind` (EVENT or BADGE),
+`design` (CLASSIC or MODERN) and `show_hours`; one active version is allowed per
+kind and only schema-2 versions can be active. The migration deactivates every
+existing version and creates one active EVENT and one active BADGE template,
+copying the previous title, wording and signatory names (not signature images,
+which must be uploaded again). Certificates gain a unique `certificate_code`
+(back-filled for existing rows), `cid_hash_key_id`, and `pdf_status`
+(PENDING, READY or LEGACY), `pdf_sha256`, `pdf_attempts` and `pdf_retry_at`.
+`event_certificate_documents` stores one PDF per certificate (RESTRICT, at most
+5 MB). The migration also adds the `certificates.revoke` permission and grants
+it to ADMIN. Downgrade is not supported; restore a backup instead.
+
+Revision `20261217_0158` allows a third design, FRETWORK, in
+`ck_event_certificate_template_design` and removes old merge fields such as
+`bearing CID No. {{volunteer_cid}}` from schema-2 template statements, because
+the fixed designs add the name, event and details themselves. Downgrade refuses
+while any FRETWORK template exists.

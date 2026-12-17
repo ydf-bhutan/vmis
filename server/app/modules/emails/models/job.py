@@ -70,7 +70,17 @@ class EmailJob(IdentityTimestamps, Base):
             postgresql_where=text("status = 'PROCESSING'"),
         ),
         Index("ix_email_jobs_event", "workflow_event_id"),
-        Index("ix_email_jobs_broker_due", text("priority DESC"), "available_at", "id", postgresql_where=text("status='PENDING'")),
-        Index("ix_email_jobs_broker_inflight", "broker_lease_until", postgresql_where=text("broker_lease_until IS NOT NULL")),
+        Index(
+            "ix_email_jobs_broker_due",
+            text("priority DESC"),
+            "available_at",
+            "id",
+            postgresql_where=text("status='PENDING'"),
+        ),
+        Index(
+            "ix_email_jobs_broker_inflight",
+            "broker_lease_until",
+            postgresql_where=text("broker_lease_until IS NOT NULL"),
+        ),
         Index("ix_email_jobs_status_created", "status", "created_at"),
     )

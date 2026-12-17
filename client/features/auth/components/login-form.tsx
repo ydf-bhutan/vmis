@@ -17,6 +17,7 @@ import { ApiError } from "@/lib/api/http"
 import { AuthenticatorLogin } from "./authenticator-login"
 import { useTurnstile } from "./turnstile"
 import type { VerificationSession } from "@/features/auth/api/auth-api"
+import { useRegistrationOptions } from "@/features/registration/hooks/use-registration-options"
 import { EmailVerification } from "@/features/registration/components/email-verification"
 
 const loginSchema = z.object({
@@ -29,6 +30,7 @@ export function LoginForm() {
   const turnstile = useTurnstile("login")
   const login = useLogin(turnstile.getToken)
   const queryClient = useQueryClient()
+  const registration = useRegistrationOptions()
   const [challenge, setChallenge] = useState("")
   const [showPassword, setShowPassword] = useState(false)
   const [validationError, setValidationError] = useState("")
@@ -210,15 +212,17 @@ export function LoginForm() {
         </Button>
       </form>
 
-      <p className="mt-6 text-center text-sm text-muted-foreground">
-        Don&apos;t have an account?{" "}
-        <Link
-          href="/signup"
-          className="text-muted-foreground underline underline-offset-2 transition-colors hover:text-foreground focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-        >
-          Sign up
-        </Link>
-      </p>
+      {registration.data?.allow_public_registration !== false && (
+        <p className="mt-6 text-center text-sm text-muted-foreground">
+          Don&apos;t have an account?{" "}
+          <Link
+            href="/signup"
+            className="text-muted-foreground underline underline-offset-2 transition-colors hover:text-foreground focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          >
+            Sign up
+          </Link>
+        </p>
+      )}
     </div>
   )
 }

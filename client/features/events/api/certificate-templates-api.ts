@@ -4,75 +4,55 @@ import {
 } from "@/lib/api/authenticated-request"
 import type { ApiResponse } from "@/lib/api/types"
 
+export type CertificateKind = "EVENT" | "BADGE"
+export type CertificateDesign = "CLASSIC" | "MODERN" | "FRETWORK"
+
+export type CertificateSignatory = {
+  name: string
+  title: string
+  file_id: string | null
+}
+
+/** A saved template version. Legacy versions are read-only. */
 export type CertificateTemplate = {
   id: string
   version: number
+  kind: CertificateKind
   template_name: string
-  brand_label: string
-  certificate_title: string
-  intro_text: string
-  participation_text: string
-  accent_color: string
-  orientation: "LANDSCAPE" | "PORTRAIT"
-  organization_name: string | null
-  organization_logo_data: string | null
-  background_svg: string | null
-  html_template: string | null
-  document_template_data: string | null
-  document_template_format: "DOCX" | null
-  text_color: string
-  font_family: "SERIF" | "SANS" | "CLASSIC"
-  signature_blocks: { image_data: string; name: string; title: string }[]
-  layout_json: CertificateVisualLayout | null
-  show_event_type: boolean
+  design: CertificateDesign | null
+  title: string
+  statement: string
   show_event_date: boolean
-  show_certificate_number: boolean
+  show_event_type: boolean
+  show_hours: boolean
+  signatories: CertificateSignatory[]
+  is_legacy: boolean
   is_active: boolean
   is_in_use: boolean
   created_at: string
 }
 
-export type CertificateLayoutElement = {
-  id: string
-  type: "dynamic_text" | "static_text" | "image"
-  field: string | null
-  text: string | null
-  file_id: string | null
-  x: number
-  y: number
-  width: number
-  height: number
-  font_family: "SERIF" | "SANS" | "CLASSIC"
-  font_size: number
-  font_weight: "normal" | "bold"
-  color: string
-  alignment: "left" | "center" | "right"
-  rotation: number
-  z_index: number
+export type CertificateTemplateInput = {
+  kind: CertificateKind
+  template_name: string
+  design: CertificateDesign
+  title: string
+  statement: string
+  show_event_date: boolean
+  show_event_type: boolean
+  show_hours: boolean
+  signatories: CertificateSignatory[]
 }
-
-export type CertificateVisualLayout = {
-  orientation: "LANDSCAPE" | "PORTRAIT"
-  canvas_width: 842
-  canvas_height: 595 | 1191
-  elements: CertificateLayoutElement[]
-}
-
-export type CertificateTemplateInput = Omit<
-  CertificateTemplate,
-  | "id"
-  | "version"
-  | "is_active"
-  | "is_in_use"
-  | "created_at"
-  | "html_template"
-  | "document_template_data"
-  | "document_template_format"
->
 
 export const certificateTemplateKeys = {
   all: (userId: string) => ["certificate-templates", userId] as const,
 }
+
+const jsonPost = (input: unknown) => ({
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(input),
+})
 
 export async function getCertificateTemplates(signal?: AbortSignal) {
   const response = await authenticatedApiRequest<
@@ -92,13 +72,31 @@ export async function getCertificateTemplateAsset(
   )
 }
 
-export async function getDocxCertificateTemplatePreview(
-  templateId: string,
+/** Server-rendered HTML of a draft, shown in a sandboxed iframe. */
+export async function previewCertificateTemplate(
+  input: CertificateTemplateInput,
   signal?: AbortSignal
 ) {
+  const response = await authenticatedApiRequest<ApiResponse<{ html: string }>>(
+    "/api/v1/events/certificate-templates/preview",
+    { ...jsonPost(input), signal }
+  )
+  return response.data.html
+}
+
+export async function previewCertificateTemplatePdf(
+  input: CertificateTemplateInput
+) {
   return authenticatedApiBlobRequest(
-    `/api/v1/events/certificate-templates/${encodeURIComponent(templateId)}/preview/pdf`,
-    { signal, headers: { Accept: "application/pdf" } }
+    "/api/v1/events/certificate-templates/preview/pdf",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/pdf",
+      },
+      body: JSON.stringify(input),
+    }
   )
 }
 
@@ -107,11 +105,7 @@ export async function createCertificateTemplate(
 ) {
   const response = await authenticatedApiRequest<
     ApiResponse<CertificateTemplate>
-  >("/api/v1/events/certificate-templates", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
-  })
+  >("/api/v1/events/certificate-templates", jsonPost(input))
   return response.data
 }
 

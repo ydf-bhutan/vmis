@@ -6,15 +6,15 @@ job queue, workers and SMTP transport remain the only delivery pipeline.
 
 ## Template set
 
-| Email                    | Content and action                                                                                                                             |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| Email verification / OTP | A six-digit, selectable code; instructions to use the open verification page; one-use expiry in Bhutan time; no unrelated dashboard button     |
-| Account invitation       | What VMIS is, how to choose a password, one-use expiry, and what to do with an unexpected invitation                                           |
-| Password recovery        | Why the message was sent, a reset button with a copyable fallback link, expiry, and reassurance that ignoring it leaves the password unchanged |
-| Workflow owner update    | Received, resubmitted, approved, verified, changes requested, not approved or cancelled; a clear next step and record reference                |
-| Reviewer request         | A submission awaiting review and a link to the appropriate management screen; no private answers or reviewer notes in the email                |
-| General notification     | Existing system, event, recognition or custom subject/body inside the same escaped layout, with its optional application action                |
-| Transactional message    | Required plain-text content rendered into the shared layout and HTML/text MIME parts                                                           |
+| Email                    | Content and action                                                                                                                                                                                                                     |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Email verification / OTP | A six-digit, selectable code; instructions to use the open verification page; one-use expiry in Bhutan time; no unrelated dashboard button                                                                                             |
+| Account invitation       | What VMIS is, how to choose a password, one-use expiry, and what to do with an unexpected invitation                                                                                                                                   |
+| Password recovery        | Why the message was sent, a reset button with a copyable fallback link, expiry, and reassurance that ignoring it leaves the password unchanged                                                                                         |
+| Workflow owner update    | Received, resubmitted, approved, verified, changes requested, not approved or cancelled; a clear next step                                                                                                                             |
+| Reviewer request         | A submission awaiting review and a link to the appropriate management screen; no private answers or reviewer notes in the email                                                                                                        |
+| General notification     | Existing system, event, recognition or custom subject/body inside the same escaped layout, with its optional application action. Known event and certificate notices also get guidance (`NOTIFICATION_COPY`) and current event details |
+| Transactional message    | Required plain-text content rendered into the shared layout and HTML/text MIME parts                                                                                                                                                   |
 
 `content.py` defines the copy and fixed workflow destinations. `layout.py` owns
 the HTML and plain-text output. `services/templates.py` still validates the
@@ -22,11 +22,21 @@ current recipient, action token/challenge, notification preferences and reviewer
 scope immediately before rendering. Already queued jobs use the new templates
 when they are next rendered; sent messages cannot be changed.
 
-Every message has a VMIS/YDF heading, short title, readable paragraphs, optional
-single primary action, contextual guidance and a quiet automated-message footer.
-The HTML uses presentation tables, inline styles, system fonts, a 560-pixel maximum
-width, Outlook width fallback, and a small mobile media query. It contains no
-scripts, tracking pixels, remote images, embedded forms or external font requests.
+Every message has the YDF logo and Young Volunteers In Action heading, short title,
+greeting, readable paragraphs, optional event details, single primary action and
+numbered next steps, a sign-off, and a footer with YDF's social links, contact
+details and legal links. The greeting uses the recipient's first name from their
+profile and falls back to "Hello,". Contact facts live at the top of `layout.py`;
+keep them aligned with the website footer and `client/features/legal/legal-details.ts`.
+Record IDs are used only inside links and are never shown as text.
+
+The HTML uses presentation tables, inline styles, system fonts, a 680-pixel maximum
+width, Outlook fallbacks, self-wrapping footer columns and a small mobile media
+query. It contains no scripts, tracking pixels, remote images, embedded forms or
+external font requests. The logo and social icons in `templates/assets` are attached
+to each message (`multipart/related`, about 35 KB encoded) and referenced by `cid:`,
+so they show without loading remote content. Event details are read when the email
+is rendered and never include the meeting link.
 HTML is generated from escaped values. Action links accept only absolute HTTP(S)
 URLs without embedded credentials or control characters; built-in actions use
 the configured frontend origin and fixed application paths.
@@ -62,8 +72,8 @@ uv run python -m scripts.preview_emails
 ```
 
 Open `server/tmp/email-previews/index.html` to browse HTML and plain-text examples.
-The gallery covers all four workflow domains and their supported notifications,
-plus account, verification and generic-message examples. No database, dotenv,
+The gallery covers every workflow domain and system notice, plus account,
+verification and generic-message examples. Previews inline the attached images. No database, dotenv,
 SMTP or external service is accessed. All recipients, links and codes are fake.
 
 From `client/`, render the examples in installed Chrome:

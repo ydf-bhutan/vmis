@@ -70,7 +70,7 @@ export type EventDetailsTabsContext = {
   reportDeletePending: boolean
   downloadReportAttachment: (fileId: string) => Promise<void>
   downloadingReportFileId: string | null
-  downloadReportDocument: (format: "docx" | "pdf") => Promise<void>
+  downloadReportDocument: () => Promise<void>
   reportExportPending: boolean
   feedbackAvailable: boolean
   feedbackQuery: ReturnType<typeof useEventFeedback>

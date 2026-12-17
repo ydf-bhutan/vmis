@@ -100,6 +100,7 @@ async def workflow(files_api, monkeypatch):
             "onboarding_require_verified_email_for_applications": True,
             "onboarding_consent_policy": "ALL",
             "organization_membership_requires_verification": True,
+            "onboarding_allow_public_registration": True,
             "onboarding_allow_independent_volunteers": False,
             "onboarding_consent_fallback": "ADMIN",
             "onboarding_area_can_review_organizations": False,

@@ -1,88 +1,99 @@
 "use client"
 import { useState, type ReactNode } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { useRouter } from "next/navigation"
 import { toast } from "sonner"
-import { ShieldCheck, UserRound, UserRoundPlus } from "lucide-react"
+import { IdCard, ShieldCheck } from "lucide-react"
 import { ProfileField, ProfileSection } from "@/components/profile-section"
-import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Choice } from "@/features/locations/components/management-controls"
 import { managementError } from "@/features/management/lib/workflow"
-import { useCurrentUser } from "@/features/users/hooks/use-current-user"
+import { useCountryOptions } from "@/features/locations/hooks/use-public-locations"
 import {
-  createManagedUser,
-  updateManagedUser,
-  getAssignableRoles,
-} from "../api/users-api"
+  updateManagedPortfolio,
+  type ManagedPortfolioInput,
+} from "@/features/portfolios/api"
+import { ManagedProfileFields } from "@/features/portfolios/components/managed-profile-fields"
+import {
+  managedProfileDraft,
+  managedProfileInput,
+} from "@/features/portfolios/lib/managed-profile-draft"
+import type { Portfolio } from "@/features/portfolios/types"
+import { useCurrentUser } from "@/features/users/hooks/use-current-user"
+import { updateManagedUser, getAssignableRoles } from "../api/users-api"
 import { userQueryKeys } from "../api/query-keys"
 import type { ManagedUser, ManagedUserInput } from "../types/managed-user"
 const KEEP_ROLES = "__KEEP_CURRENT_ROLES__"
 type Props = {
-  user?: ManagedUser
-  mode: "create" | "edit"
-  showHeader?: boolean
-  showActions?: boolean
+  user: ManagedUser
+  /** Loaded only for administrators, who may edit the whole profile. */
+  profile?: Portfolio
   formId?: string
   statusControl?: ReactNode
-  onCancel?: () => void
-  onSaved?: () => void
+  onCancel: () => void
+  onSaved: () => void
 }
 export function UserForm({
   user,
-  mode,
-  showHeader = true,
-  showActions = true,
+  profile,
   formId = "account-form",
   statusControl,
   onCancel,
   onSaved,
 }: Props) {
-  const router = useRouter(),
-    client = useQueryClient(),
+  const client = useQueryClient(),
     actor = useCurrentUser()
-  const volunteerAccount =
-    mode === "edit" && user?.roleCodes?.includes("VOLUNTEER")
+  const volunteerAccount = user.roleCodes?.includes("VOLUNTEER")
   const roles = useQuery({
     queryKey: ["assignable-roles", actor.data?.id],
     queryFn: getAssignableRoles,
     enabled: Boolean(actor.data?.id) && !volunteerAccount,
   })
   const [draft, setDraft] = useState<ManagedUserInput>({
-    firstName: user?.firstName ?? "",
-    lastName: user?.lastName ?? "",
-    username: user?.username ?? "",
-    email: user?.email ?? "",
-    role: mode === "edit" ? KEEP_ROLES : "",
+    firstName: user.firstName,
+    lastName: user.lastName,
+    username: user.username,
+    email: user.email,
+    role: KEEP_ROLES,
   })
   const [validation, setValidation] = useState("")
+  // Keep the values the form opened with; a background refresh must not turn
+  // someone else's newer change into one of ours.
+  const [openedProfile] = useState(profile)
+  const [profileDraft, setProfileDraft] = useState(() =>
+    profile ? managedProfileDraft(profile) : null
+  )
+  const [profileErrors, setProfileErrors] = useState<Record<string, string>>({})
+  const countries = useCountryOptions(false, Boolean(openedProfile))
   const mutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (profileInput: ManagedPortfolioInput | null) => {
       const body = {
         email: draft.email.trim(),
         username: draft.username.trim() || null,
         first_name: draft.firstName.trim(),
         last_name: draft.lastName.trim() || null,
       }
-      if (mode === "create")
-        return createManagedUser({ ...body, role_id: draft.role })
-      if (!user) throw new Error("Account unavailable.")
-      return updateManagedUser(user.id, {
+      const saved = await updateManagedUser(user.id, {
         ...body,
         ...(draft.role === KEEP_ROLES ? {} : { role_id: draft.role }),
       })
+      if (profileInput) {
+        try {
+          await updateManagedPortfolio(user.id, profileInput)
+        } catch (error) {
+          throw new Error(
+            `The account details were saved, but the profile details were not. ${managementError(error)}`
+          )
+        }
+      }
+      return saved
     },
+    onError: () => client.invalidateQueries({ queryKey: userQueryKeys.all }),
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: userQueryKeys.all })
-      toast.success(
-        mode === "create"
-          ? "Account created and invitation queued."
-          : "Account updated."
-      )
-      if (mode === "create") router.push("/dashboard/users")
-      else onSaved?.()
+      toast.success("Account updated.")
+      onSaved()
     },
   })
   const accountFields = (
@@ -124,9 +135,7 @@ export function UserForm({
           />
         </div>
         <div className="space-y-2">
-          <Label htmlFor={`${formId}-username`}>
-            Username{mode === "edit" ? " *" : " (optional)"}
-          </Label>
+          <Label htmlFor={`${formId}-username`}>Username *</Label>
           <Input
             id={`${formId}-username`}
             value={draft.username}
@@ -134,21 +143,16 @@ export function UserForm({
             minLength={3}
             maxLength={100}
             pattern="[A-Za-z0-9_.-]+"
-            required={mode === "edit"}
+            required
             disabled={mutation.isPending}
           />
-          {mode === "create" && (
-            <p className="text-xs text-muted-foreground">
-              Generated automatically when left blank.
-            </p>
-          )}
         </div>
       </div>
     </>
   )
   const roleFields = volunteerAccount ? (
     <dl>
-      <ProfileField label="Assigned role" value={user?.role} />
+      <ProfileField label="Assigned role" value={user.role} />
     </dl>
   ) : (
     <>
@@ -157,14 +161,10 @@ export function UserForm({
         value={draft.role}
         onChange={(role) => setDraft({ ...draft, role })}
         options={[
-          ...(mode === "edit"
-            ? [
-                {
-                  value: KEEP_ROLES,
-                  label: `Keep current role (${user?.role ?? ""})`,
-                },
-              ]
-            : []),
+          {
+            value: KEEP_ROLES,
+            label: `Keep current role (${user.role})`,
+          },
           ...(roles.data ?? [])
             .filter((r) => r.is_active)
             .map((r) => ({ value: r.id, label: r.name })),
@@ -183,34 +183,15 @@ export function UserForm({
           </Button>
         </p>
       )}
-      {mode === "edit" && (
-        <p className="text-sm text-muted-foreground">
-          Changing the email address requires verification again and revokes
-          existing sessions. Selecting a new role replaces the account’s current
-          role.
-        </p>
-      )}
+      <p className="text-sm text-muted-foreground">
+        Changing the email address requires verification again and revokes
+        existing sessions. Selecting a new role replaces the account’s current
+        role.
+      </p>
     </>
   )
   return (
-    <div
-      className={
-        mode === "edit"
-          ? "w-full space-y-6"
-          : "mx-auto w-full max-w-[900px] space-y-6"
-      }
-    >
-      {showHeader && (
-        <div>
-          <PageTitle icon={UserRoundPlus}>
-            {mode === "create" ? "Add user account" : "Edit user account"}
-          </PageTitle>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Manage sign-in identity and access. Programme details are managed
-            through portfolios.
-          </p>
-        </div>
-      )}
+    <div className="w-full space-y-6">
       <form
         id={formId}
         className="space-y-5"
@@ -218,70 +199,75 @@ export function UserForm({
           e.preventDefault()
           if (mutation.isPending) return
           setValidation("")
-          if (
-            !draft.firstName.trim() ||
-            !draft.email.trim() ||
-            (mode === "create" && !draft.role)
-          ) {
-            setValidation(
-              "Enter a first name, valid email address and assigned role."
-            )
+          if (!draft.firstName.trim() || !draft.email.trim()) {
+            setValidation("Enter a first name and valid email address.")
             return
           }
-          mutation.mutate()
+          let profileInput: ManagedPortfolioInput | null = null
+          if (openedProfile && profileDraft) {
+            const result = managedProfileInput(
+              openedProfile,
+              profileDraft,
+              Boolean(
+                countries.data?.find(
+                  (country) =>
+                    country.id === profileDraft.personal.nationality_country_id
+                )?.is_bhutan
+              )
+            )
+            setProfileErrors(result.errors)
+            if (Object.keys(result.errors).length) {
+              setValidation("Check the highlighted profile details.")
+              return
+            }
+            profileInput = result.input
+          }
+          mutation.mutate(profileInput)
         }}
       >
-        {mode === "edit" ? (
-          <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
-            <ProfileSection title="Account details" icon={UserRound}>
+        <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
+          <div className="min-w-0 space-y-6">
+            <ProfileSection title="Account details" icon={IdCard}>
               <div className="space-y-5">{accountFields}</div>
             </ProfileSection>
-            <div className="min-w-0 space-y-6">
-              <ProfileSection title="Access" icon={ShieldCheck}>
-                <div className="space-y-4">{roleFields}</div>
-              </ProfileSection>
-              {statusControl}
-            </div>
+            {openedProfile && profileDraft && (
+              <ManagedProfileFields
+                data={openedProfile}
+                draft={profileDraft}
+                onChange={(update) =>
+                  setProfileDraft((current) => current && update(current))
+                }
+                errors={profileErrors}
+                onErrors={setProfileErrors}
+                disabled={mutation.isPending}
+              />
+            )}
           </div>
-        ) : (
-          <>
-            {accountFields}
-            {roleFields}
+          <div className="min-w-0 space-y-6">
+            <ProfileSection title="Access" icon={ShieldCheck}>
+              <div className="space-y-4">{roleFields}</div>
+            </ProfileSection>
             {statusControl}
-          </>
-        )}
+          </div>
+        </div>
         {(validation || mutation.isError) && (
           <p role="alert" className="text-sm text-destructive">
             {validation || managementError(mutation.error)}
           </p>
         )}
-        {showActions && (
-          <div className="flex justify-end gap-3">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() =>
-                onCancel ? onCancel() : router.push("/dashboard/users")
-              }
-              disabled={mutation.isPending}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              disabled={
-                mutation.isPending ||
-                (mode === "create" && (roles.isPending || roles.isError))
-              }
-            >
-              {mutation.isPending
-                ? "Saving…"
-                : mode === "create"
-                  ? "Create account"
-                  : "Save Changes"}
-            </Button>
-          </div>
-        )}
+        <div className="flex justify-end gap-3">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onCancel}
+            disabled={mutation.isPending}
+          >
+            Cancel
+          </Button>
+          <Button type="submit" disabled={mutation.isPending}>
+            {mutation.isPending ? "Saving…" : "Save Changes"}
+          </Button>
+        </div>
       </form>
     </div>
   )

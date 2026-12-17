@@ -89,6 +89,20 @@ async def get_user_by_id(session: AsyncSession, user_id: uuid.UUID) -> User | No
     return await session.get(User, user_id)
 
 
+def display_name():
+    """SQL name shown in directories; requires a UserProfile outer join."""
+    return func.coalesce(
+        func.nullif(
+            func.trim(
+                func.concat_ws(" ", UserProfile.first_name, UserProfile.last_name)
+            ),
+            "",
+        ),
+        func.nullif(func.trim(UserProfile.full_name), ""),
+        User.username,
+    )
+
+
 def managed_user_loads():
     return (
         selectinload(User.profile),

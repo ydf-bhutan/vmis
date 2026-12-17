@@ -14,9 +14,10 @@ from app.modules.coordinators.services.scope import (
     live_assignment,
     role_exists,
 )
+from app.modules.locations.models import Location
 from app.modules.organizations.models import Organization
 from app.modules.users.models import User, UserProfile, UserStatus
-from app.modules.users.repositories.users import undeleted_user_exists
+from app.modules.users.repositories.users import display_name, undeleted_user_exists
 from app.shared import PaginationParams, paginate_statement
 from app.shared.responses import paginate_mappings
 
@@ -29,20 +30,7 @@ async def scoped_cluster_coordinators(
     search: str | None,
 ):
     assignment = OrganizationCoordinatorAssignment
-    name = func.coalesce(
-        func.nullif(
-            func.trim(
-                func.concat_ws(
-                    " ",
-                    UserProfile.first_name,
-                    UserProfile.last_name,
-                )
-            ),
-            "",
-        ),
-        func.nullif(func.trim(UserProfile.full_name), ""),
-        User.username,
-    )
+    name = display_name()
     stmt = (
         select(
             assignment.id,
@@ -72,6 +60,65 @@ async def scoped_cluster_coordinators(
     return await paginate_mappings(
         db, stmt.order_by(name, Organization.name, assignment.id), pagination
     )
+
+
+async def directory_assignments(
+    db: AsyncSession,
+    user_ids: list[uuid.UUID],
+    *,
+    active: bool,
+    assignment_type: str | None = None,
+    organization_id: uuid.UUID | None = None,
+    administrative_area_id: uuid.UUID | None = None,
+) -> dict[uuid.UUID, list[dict[str, Any]]]:
+    """List each person's assignments matching the directory filters, newest first."""
+    if not user_ids:
+        return {}
+    by_organization = bool(assignment_type == "ORGANIZATION" or organization_id)
+    by_area = not by_organization and bool(
+        assignment_type == "ADMINISTRATIVE_AREA" or administrative_area_id
+    )
+    found: dict[uuid.UUID, list[dict[str, Any]]] = {}
+
+    async def collect(kind: str, model, target, target_id, selected_id):
+        stmt = (
+            select(
+                model.user_id,
+                model.id,
+                target.name.label("target_name"),
+                model.started_at,
+                model.ended_at,
+            )
+            .join(target, target.id == target_id)
+            .where(model.user_id.in_(user_ids), model.is_active == active)
+        )
+        if selected_id is not None:
+            stmt = stmt.where(target_id == selected_id)
+        for row in (await db.execute(stmt)).mappings():
+            found.setdefault(row["user_id"], []).append(
+                {
+                    "assignment_type": kind,
+                    **{key: value for key, value in row.items() if key != "user_id"},
+                }
+            )
+
+    if not by_area:
+        model = OrganizationCoordinatorAssignment
+        await collect(
+            "ORGANIZATION", model, Organization, model.organization_id, organization_id
+        )
+    if not by_organization:
+        area = AdministrativeAreaCoordinatorAssignment
+        await collect(
+            "ADMINISTRATIVE_AREA",
+            area,
+            Location,
+            area.administrative_area_id,
+            administrative_area_id,
+        )
+    for rows in found.values():
+        rows.sort(key=lambda row: (row["started_at"], str(row["id"])), reverse=True)
+    return found
 
 
 async def own_application_summaries(

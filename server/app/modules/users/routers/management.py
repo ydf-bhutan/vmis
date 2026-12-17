@@ -18,6 +18,11 @@ from app.modules.onboarding.services.review_policy import (
     get_programme_settings as get_settings,
 )
 from app.modules.permissions.services import require_permission
+from app.modules.portfolios.access import (
+    can_manage_profile,
+    can_view_coordinator_profile,
+    can_view_volunteer_profile,
+)
 from app.modules.users.models import User, UserStatus
 from app.modules.users.schemas import (
     AccessLinkRead,
@@ -100,10 +105,18 @@ async def list_users(
 async def retrieve_user(
     user_id: uuid.UUID,
     current_user: User = Depends(require_permission("users.read")),
+    actor: WorkflowActor = Depends(get_actor),
     session: AsyncSession = Depends(get_db),
 ) -> ApiResponse[ManagedUserDetailRead]:
     await require_target(session, current_user, user_id)
     user = await get_user(session, user_id)
+    user.can_view_volunteer_profile = await can_view_volunteer_profile(
+        session, actor, user_id
+    )
+    user.can_view_coordinator_profile = await can_view_coordinator_profile(
+        session, actor, user_id
+    )
+    user.can_manage_profile = can_manage_profile(actor)
     return ApiResponse[ManagedUserDetailRead](
         message="User retrieved successfully", data=user
     )

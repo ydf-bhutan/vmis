@@ -132,7 +132,7 @@ function NavigationSection({
         render={
           <SidebarMenuButton
             isActive={active}
-            className={`text-[13px] ${activeStyle}`}
+            className={`text-[0.8125rem] ${activeStyle}`}
           />
         }
       >
@@ -151,7 +151,7 @@ function NavigationSection({
                 aria-current={
                   navigationItemActive(pathname, item) ? "page" : undefined
                 }
-                className={`h-auto min-h-7 py-1 text-[13px] [&>span:last-child]:overflow-visible [&>span:last-child]:text-clip [&>span:last-child]:whitespace-normal ${activeStyle}`}
+                className={`h-auto min-h-7 py-1 text-[0.8125rem] [&>span:last-child]:overflow-visible [&>span:last-child]:text-clip [&>span:last-child]:whitespace-normal ${activeStyle}`}
               >
                 <span className="min-w-0 leading-snug break-words">
                   {item.label}
@@ -182,11 +182,11 @@ export function AppSidebar({ ready }: { ready: boolean }) {
               alt=""
               width={40}
               height={40}
-              className="size-9 shrink-0 object-contain group-data-[collapsible=icon]:size-7"
+              className="size-9 shrink-0 object-contain dark:invert group-data-[collapsible=icon]:size-7"
             />
             <span className="min-w-0 leading-tight group-data-[collapsible=icon]:hidden">
               <span className="block text-sm font-semibold">VMIS</span>
-              <span className="block truncate text-[11px] text-muted-foreground">
+              <span className="block truncate text-[0.6875rem] text-muted-foreground">
                 Bhutan Youth Development Fund
               </span>
             </span>
@@ -248,7 +248,7 @@ function WorkspaceNavigationPending() {
         </SidebarMenu>
       </SidebarGroup>
       <SidebarGroup className="px-0 py-2">
-        <SidebarGroupLabel className="px-2 text-[10px] tracking-wider uppercase">
+        <SidebarGroupLabel className="px-2 text-[0.625rem] tracking-wider uppercase">
           Workspace
         </SidebarGroupLabel>
         <SidebarMenu className="gap-1">
@@ -293,7 +293,7 @@ function WorkspaceNavigation() {
                 aria-current={
                   navigationItemActive(pathname, item) ? "page" : undefined
                 }
-                className={`text-[13px] ${activeStyle}`}
+                className={`text-[0.8125rem] ${activeStyle}`}
               >
                 <span className="relative flex size-4 shrink-0 items-center justify-center">
                   <item.icon className="size-4" />
@@ -312,7 +312,7 @@ function WorkspaceNavigation() {
         </SidebarMenu>
       </SidebarGroup>
       <SidebarGroup className="px-0 py-2">
-        <SidebarGroupLabel className="px-2 text-[10px] tracking-wider uppercase">
+        <SidebarGroupLabel className="px-2 text-[0.625rem] tracking-wider uppercase">
           Workspace
         </SidebarGroupLabel>
         <SidebarMenu className="gap-1" aria-label="Workspace navigation">

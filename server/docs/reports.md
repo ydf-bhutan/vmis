@@ -104,8 +104,8 @@ workflows that use the supplied YDF templates.
   Reports under review or approved cannot be deleted.
   Submission snapshots the source activities and counts, then goes to Dzongkhag
   review and Administrator approval. Returning a report reopens it for editing.
-  Draft and reviewed exports use the existing Y-VIA DOCX template. PDF conversion
-  uses the same LibreOffice configuration as event report exports.
+  Draft and reviewed exports use the existing Y-VIA DOCX template and are
+  downloaded as DOCX only (`export.pdf` is rejected with 422).
 - **UPSHIFT** uses one record per Organization / Institution and month for the
   progress DOCX and monthly check-in PPTX. The assigned Cluster Coordinator records
   the monthly indicators and the programme-to-date figures in separate sections.

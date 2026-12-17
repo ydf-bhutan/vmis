@@ -503,14 +503,14 @@ function EventDetailsContent({
     }
   }
 
-  async function downloadReportDocument(format: "docx" | "pdf") {
+  async function downloadReportDocument() {
     setReportExportPending(true)
     try {
-      const blob = await downloadEventReportDocument(eventId, format)
+      const blob = await downloadEventReportDocument(eventId)
       const objectUrl = URL.createObjectURL(blob)
       const link = document.createElement("a")
       link.href = objectUrl
-      link.download = `${event?.title || "event"}-report.${format}`
+      link.download = `${event?.title || "event"}-report.docx`
       document.body.append(link)
       link.click()
       link.remove()
@@ -519,7 +519,7 @@ function EventDetailsContent({
       toast.error(
         error instanceof Error
           ? error.message
-          : `Could not export the event report as ${format.toUpperCase()}.`
+          : "Could not download the event report."
       )
     } finally {
       setReportExportPending(false)

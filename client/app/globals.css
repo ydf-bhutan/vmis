@@ -208,7 +208,8 @@
   }
 }
 
-@custom-variant dark (&:is(.dark *));
+/* `.light` keeps a fixed-color surface, such as a preview, light inside dark. */
+@custom-variant dark (&:is(.dark *):not(.light, .light *));
 
 @theme inline {
   --font-heading: var(--font-sans);
@@ -269,7 +270,8 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-:root {
+:root,
+.light {
   color-scheme: light;
   --background: #fafaf9;
   --foreground: #29231d;
@@ -344,8 +346,8 @@
   --accent-foreground: #ffe6cc;
   --highlight: #ffc078;
   --highlight-foreground: #24150a;
-  --destructive: oklch(0.505 0.213 27.518);
-  --destructive-foreground: oklch(1 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --destructive-foreground: #24100c;
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
   --ring: #ff9a3d;
@@ -372,6 +374,32 @@
   --sidebar-ring: #ff9a3d;
 }
 
+/* Personal appearance settings, applied to <html> on dashboard pages. */
+html[data-text-size="small"] {
+  font-size: 93.75%;
+}
+
+html[data-text-size="large"] {
+  font-size: 112.5%;
+}
+
+html[data-text-size="extra_large"] {
+  font-size: 125%;
+}
+
+html[data-theme-switching] :is(*, ::before, ::after) {
+  transition: none !important;
+}
+
+html[data-reduce-motion] :is(*, ::before, ::after) {
+  scroll-behavior: auto !important;
+  animation-duration: 0.01ms !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  transition-delay: 0s !important;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -379,6 +407,10 @@
   body {
     @apply bg-background text-foreground;
     margin: 0;
+  }
+  .light,
+  .dark {
+    color: var(--foreground);
   }
   button:not(:disabled),
   [role="button"]:not(:disabled) {

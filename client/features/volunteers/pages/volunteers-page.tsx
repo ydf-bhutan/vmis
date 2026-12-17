@@ -45,11 +45,14 @@ import {
   RecordsTable,
   TableRow,
   TableCell,
-  WorkflowStatus,
   ActionMenu,
   Person,
 } from "@/features/management/components/workflow-ui"
-import type { ConsentMode } from "@/features/management/lib/workflow"
+import { AccountStatusNotice } from "@/features/management/components/account-status-notice"
+import {
+  formatHours,
+  type ConsentMode,
+} from "@/features/management/lib/workflow"
 import {
   shortlistListRoute,
   shortlistPermissions,
@@ -529,11 +532,9 @@ function VolunteerDirectory({
             loading={query.isPending || filtersSettling}
             headers={[
               "Volunteer",
-              "Username",
-              ...(canHours
-                ? ["Verified volunteer hours", "Verified coordinator hours"]
-                : []),
-              "Account status",
+              ...(organizationId ? [] : ["Organization / Institution"]),
+              "Location",
+              ...(canHours ? ["Verified hours"] : []),
               "Actions",
             ]}
             footer={
@@ -574,29 +575,27 @@ function VolunteerDirectory({
                     {currentUser.data?.id === row.user_id && (
                       <Badge variant="secondary">You</Badge>
                     )}
+                    <AccountStatusNotice status={row.account_status} />
                   </div>
                 </TableCell>
-                <TableCell>{row.username}</TableCell>
+                {!organizationId && (
+                  <TableCell>{row.organization_name ?? "—"}</TableCell>
+                )}
+                <TableCell>{row.location_name ?? "—"}</TableCell>
                 {canHours && (
-                  <>
-                    <TableCell>
-                      {row.verified_volunteer_hours == null
-                        ? "Unavailable"
-                        : `${Number(row.verified_volunteer_hours).toLocaleString()} h`}
-                    </TableCell>
-                    <TableCell>
-                      {row.verified_coordinator_hours == null
-                        ? "Unavailable"
-                        : `${Number(row.verified_coordinator_hours).toLocaleString()} h`}
-                    </TableCell>
-                  </>
+                  <TableCell>
+                    {formatHours(row.verified_volunteer_hours)}
+                  </TableCell>
                 )}
                 <TableCell>
-                  <WorkflowStatus status={row.account_status} />
-                </TableCell>
-                <TableCell>
                   <ActionMenu
-                    name={row.username}
+                    name={
+                      [row.first_name, row.last_name]
+                        .filter(Boolean)
+                        .join(" ") ||
+                      row.full_name ||
+                      row.username
+                    }
                     actions={[
                       {
                         label: "View Profile",

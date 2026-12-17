@@ -4,25 +4,59 @@ Run from server/: python -m scripts.preview_emails
 """
 
 import argparse
+import base64
 import json
+from dataclasses import replace
 from datetime import UTC, datetime
 from html import escape
 from pathlib import Path
 
 from app.modules.emails.templates import (
     account_action_email,
+    event_facts,
+    inline_images,
     notification_email,
     render_html,
     render_text,
     verification_email,
+    with_notification_copy,
     workflow_email,
 )
-from app.modules.emails.templates.content import WORKFLOW_LABELS, EmailTemplate
+from app.modules.emails.templates.content import (
+    NOTIFICATION_COPY,
+    WORKFLOW_LABELS,
+    EmailTemplate,
+)
+
+FRONTEND = "https://vmis.example.test"
+EVENT_TEXT = {
+    "EVENT_WAITLISTED": 'You joined the waitlist for "Community clean-up day". We will notify you if a place opens.',
+    "EVENT_WAITLIST_PROMOTED": 'You are now registered for "Community clean-up day". Your place was confirmed from the waitlist.',
+    "EVENT_ATTENDANCE_SCAN_REMINDER": "This is a reminder that Community clean-up day starts within the next 24 hours.",
+    "EVENT_DETAILS_UPDATED": "Approved changes were made to Community clean-up day. Review the updated event details.",
+    "EVENT_CANCELLED": 'The event "Community clean-up day" was cancelled. Reason: Heavy rain is forecast.',
+    "EVENT_CHANGE_APPROVAL_REQUESTED": "Proposed changes to Community clean-up day are waiting for approval.",
+    "EVENT_APPROVED": 'YDF approved your event "Community clean-up day". It is now published.',
+    "EVENT_REJECTED": 'YDF rejected your event "Community clean-up day". Reviewer comment: Please add a safety plan.',
+    "EVENT_CERTIFICATES_APPROVED": 'Your certificate request for "Community clean-up day" was approved. Certificate issuance has started.',
+    "EVENT_CERTIFICATES_REJECTED": 'Your certificate request for "Community clean-up day" was rejected. Reason: Attendance is incomplete.',
+    "CERTIFICATE_READY": 'Your certificate for "Community clean-up day" is ready to download.',
+    "CERTIFICATE_REVOKED": 'Your certificate for "Community clean-up day" was revoked. Reason: Attendance was recorded in error.',
+}
+
+
+def preview_html(template: EmailTemplate) -> str:
+    """Inline the attached images, because a browser cannot resolve `cid:` links."""
+    html = render_html(template, FRONTEND)
+    for name, data in inline_images().items():
+        encoded = base64.b64encode(data).decode()
+        html = html.replace(f"cid:{name}@vmis", f"data:image/png;base64,{encoded}")
+    return html
 
 
 def samples() -> dict[str, EmailTemplate]:
     expiry = datetime(2026, 10, 30, 11, 51, tzinfo=UTC)
-    frontend = "https://vmis.example.test"
+    frontend = FRONTEND
     link = (
         frontend + "/set-password?token=synthetic-preview-token-not-a-real-credential"
     )
@@ -51,6 +85,25 @@ def samples() -> dict[str, EmailTemplate]:
             frontend + "/dashboard",
         ),
     }
+    facts = event_facts(
+        "Community clean-up day",
+        datetime(2026, 10, 31, 3, 0, tzinfo=UTC),
+        datetime(2026, 10, 31, 7, 0, tzinfo=UTC),
+        "Asia/Thimphu",
+        "IN_PERSON",
+        "Clock Tower Square",
+        "Thimphu",
+    )
+    for kind in NOTIFICATION_COPY:
+        templates[kind.lower().replace("_", "-")] = with_notification_copy(
+            notification_email(
+                kind.replace("_", " ").capitalize(),
+                EVENT_TEXT[kind],
+                frontend + "/dashboard/volunteer-events",
+            ),
+            kind,
+            facts if kind.startswith("EVENT_") else (),
+        )
     for domain in WORKFLOW_LABELS:
         for action in (
             "SUBMITTED",
@@ -66,7 +119,10 @@ def samples() -> dict[str, EmailTemplate]:
             templates[key] = workflow_email(
                 domain, action, "11111111-2222-4333-8444-555555555555", frontend
             )
-    return templates
+    return {
+        key: value if key == "verification-code" else replace(value, first_name="Tashi")
+        for key, value in templates.items()
+    }
 
 
 def main() -> None:
@@ -77,10 +133,10 @@ def main() -> None:
     manifest = []
     for name, template in samples().items():
         (destination / f"{name}.html").write_text(
-            render_html(template), encoding="utf-8"
+            preview_html(template), encoding="utf-8"
         )
         (destination / f"{name}.txt").write_text(
-            render_text(template), encoding="utf-8"
+            render_text(template, FRONTEND), encoding="utf-8"
         )
         manifest.append(
             {"name": name, "subject": template.subject, "title": template.title}

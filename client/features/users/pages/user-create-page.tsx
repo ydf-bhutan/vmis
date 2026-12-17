@@ -1,5 +1,10 @@
-import { UserForm } from "@/features/users/components/user-form"
+import { PermissionGate } from "@/features/permissions/components/permission-gate"
+import { InviteUserForm } from "@/features/users/components/invite-user-form"
 
 export function UserCreatePage() {
-  return <UserForm mode="create" />
+  return (
+    <PermissionGate permissions={["users.create", "roles.assign"]}>
+      <InviteUserForm />
+    </PermissionGate>
+  )
 }

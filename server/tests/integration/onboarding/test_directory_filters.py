@@ -6,9 +6,14 @@ from datetime import UTC, datetime, timedelta
 import pytest_asyncio
 from sqlalchemy import select
 
-from app.modules.coordinators.models import OrganizationCoordinatorAssignment
+from app.modules.coordinators.models import (
+    AdministrativeAreaCoordinatorAssignment,
+    OrganizationCoordinatorAssignment,
+)
 from app.modules.locations.models import Location
+from app.modules.onboarding.services.common import WorkflowActor
 from app.modules.organizations.models import OrganizationMembership
+from app.modules.portfolios.access import can_view_account
 from app.modules.roles.models import Role
 from app.modules.roles.repositories.roles import assign_account_role
 from app.modules.users.models import User, UserProfile, UserStatus
@@ -125,3 +130,156 @@ async def test_coordinator_status_combines_with_assignment_filters(directory_wor
     assert result[0]["verified_coordinator_hours"] == "0.00"
     assert not await flows.call(w, "GET", path + "&account_status=ACTIVE")
     await flows.call(w, "GET", path + "&account_status=INVALID", expected=422)
+
+
+async def test_volunteer_rows_name_affiliation_and_place(directory_workflow):
+    w = directory_workflow
+    db = w["db"]
+    org = await flows.organization(w)
+    second = await flows.organization(w, "Second school")
+    volunteer = w["users"]["volunteer"]
+    db.add_all(
+        [
+            OrganizationMembership(
+                user_id=volunteer,
+                organization_id=uuid.UUID(org["id"]),
+                status="ACTIVE",
+                is_primary=True,
+            ),
+            OrganizationMembership(
+                user_id=volunteer,
+                organization_id=uuid.UUID(second["id"]),
+                status="ACTIVE",
+                is_primary=False,
+            ),
+            OrganizationMembership(
+                user_id=w["users"]["other_volunteer"],
+                organization_id=uuid.UUID(org["id"]),
+                status="PENDING",
+            ),
+        ]
+    )
+    area = await db.get(Location, uuid.UUID(w["area"]))
+    child = await db.scalar(
+        select(Location).where(Location.parent_id == area.id).limit(1)
+    )
+    profile = await db.get(UserProfile, volunteer)
+    profile.country_id = uuid.UUID(w["country"])
+    profile.location_id = child.id
+    await db.commit()
+
+    async def rows(query=""):
+        result = await flows.call(w, "GET", f"/admin/volunteers{query}")
+        return {row["user_id"]: row for row in result}
+
+    listed = await rows()
+    row = listed[str(volunteer)]
+    assert row["organization_name"] == org["name"]
+    assert row["location_name"] == f"{child.name}, {area.name}"
+    assert listed[str(w["users"]["other_volunteer"])]["organization_name"] is None
+    matched = await rows(f"?organization_id={second['id']}")
+    assert matched[str(volunteer)]["organization_name"] == "Second school"
+
+    profile.location_id = None
+    await db.commit()
+    country = (await rows())[str(volunteer)]["location_name"]
+    assert country == "Bhutan"
+
+
+async def test_coordinator_rows_list_matching_assignments(directory_workflow):
+    w = directory_workflow
+    db = w["db"]
+    org = await flows.organization(w)
+    second = await flows.organization(w, "Second school")
+    await assign_coordinator(w, org["id"])
+    applicant = w["users"]["applicant"]
+    db.add_all(
+        [
+            AdministrativeAreaCoordinatorAssignment(
+                user_id=applicant,
+                administrative_area_id=uuid.UUID(w["area"]),
+                started_at=datetime.now(UTC) - timedelta(days=3),
+                source="ADMIN_MANUAL",
+                assigned_by_user_id=w["users"]["admin"],
+            ),
+            OrganizationCoordinatorAssignment(
+                user_id=applicant,
+                organization_id=uuid.UUID(second["id"]),
+                started_at=datetime.now(UTC) - timedelta(days=9),
+                ended_at=datetime.now(UTC) - timedelta(days=5),
+                is_active=False,
+                source="ADMIN_MANUAL",
+                assigned_by_user_id=w["users"]["admin"],
+            ),
+        ]
+    )
+    await db.commit()
+    area = await db.get(Location, uuid.UUID(w["area"]))
+
+    async def targets(query=""):
+        (row,) = await flows.call(w, "GET", f"/admin/coordinators{query}")
+        return [(a["assignment_type"], a["target_name"]) for a in row["assignments"]]
+
+    cluster = ("ORGANIZATION", org["name"])
+    dzongkhag = ("ADMINISTRATIVE_AREA", area.name)
+    assert await targets() == [cluster, dzongkhag]
+    assert await targets("?assignment_type=ORGANIZATION") == [cluster]
+    assert await targets("?assignment_type=ADMINISTRATIVE_AREA") == [dzongkhag]
+    assert await targets(f"?organization_id={org['id']}") == [cluster]
+    assert await targets("?active=false") == [("ORGANIZATION", "Second school")]
+
+
+async def test_profile_links_follow_the_viewers_access(directory_workflow):
+    w = directory_workflow
+    org = await flows.organization(w)
+    await assign_coordinator(w, org["id"])
+    volunteer, applicant = w["users"]["volunteer"], w["users"]["applicant"]
+    w["db"].add(
+        OrganizationMembership(
+            user_id=volunteer, organization_id=uuid.UUID(org["id"]), status="ACTIVE"
+        )
+    )
+    await w["db"].commit()
+    account = await flows.call(w, "GET", f"/users/{volunteer}")
+    assert account["can_view_volunteer_profile"] is True
+    assert account["can_view_coordinator_profile"] is False
+    account = await flows.call(w, "GET", f"/users/{applicant}")
+    assert account["can_view_coordinator_profile"] is True
+    portfolio = await flows.call(w, "GET", f"/admin/volunteers/{volunteer}/portfolio")
+    assert portfolio["can_view_account"] is True
+    portfolio = await flows.call(w, "GET", f"/admin/coordinators/{applicant}/portfolio")
+    assert portfolio["can_view_account"] is True
+    # A Cluster Coordinator can open the member, but has no account access.
+    portfolio = await flows.call(
+        w, "GET", f"/coordinator/volunteers/{volunteer}/portfolio", as_user="applicant"
+    )
+    assert portfolio["can_view_account"] is False
+
+
+async def test_account_links_respect_dzongkhag_account_scope(directory_workflow):
+    w = directory_workflow
+    db = w["db"]
+    area_id = uuid.UUID(w["area"])
+    viewer, inside = w["users"]["applicant"], w["users"]["volunteer"]
+    outside = w["users"]["other_volunteer"]
+    role = await db.scalar(select(Role).where(Role.code == "DZONGKHAG_COORDINATOR"))
+    await assign_account_role(db, viewer, role)
+    db.add(
+        AdministrativeAreaCoordinatorAssignment(
+            user_id=viewer,
+            administrative_area_id=area_id,
+            started_at=datetime.now(UTC) - timedelta(days=1),
+            source="ADMIN_MANUAL",
+            assigned_by_user_id=w["users"]["admin"],
+        )
+    )
+    (await db.get(UserProfile, inside)).location_id = area_id
+    (await db.get(UserProfile, outside)).location_id = None
+    await db.commit()
+
+    def actor(*permissions):
+        return WorkflowActor(viewer, frozenset(permissions), frozenset(), True)
+
+    assert await can_view_account(db, actor("users.read"), inside)
+    assert not await can_view_account(db, actor("users.read"), outside)
+    assert not await can_view_account(db, actor(), inside)

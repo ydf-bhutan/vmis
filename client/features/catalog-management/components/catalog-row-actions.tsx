@@ -78,7 +78,7 @@ export function CatalogRowActions({
         >
           <EllipsisVertical className="size-4" />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-40">
+        <DropdownMenuContent align="end" className="min-w-40">
           {canEdit && (
             <DropdownMenuItem render={<Link href={editHref} />}>
               <Pencil className="size-4" />

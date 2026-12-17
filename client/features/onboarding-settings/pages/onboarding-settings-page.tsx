@@ -28,6 +28,7 @@ const schema = z.object({
   consent_policy: z.enum(["ALL", "UNDER_AGE", "NONE"]),
   consent_age_threshold: z.number().int().min(1).max(100),
   allow_manual_coordinator_assignment: z.boolean(),
+  allow_public_registration: z.boolean(),
   allow_independent_volunteers: z.boolean(),
   require_verified_email_for_applications: z.boolean(),
   area_can_review_organizations: z.boolean(),
@@ -52,7 +53,7 @@ export function OnboardingSettingsPage() {
       <CatalogEditorSection
         title="Onboarding settings"
         icon={Settings2}
-        description="Manage volunteer requirements, coordinator applications and review routing."
+        description="Manage sign-ups, volunteer requirements, coordinator applications and review routing."
         onClose={() => router.push("/dashboard")}
       >
         <QueryState
@@ -121,6 +122,18 @@ function PolicyEditor({ initial }: { initial: Policy }) {
         className="min-w-0 space-y-8 disabled:opacity-60"
       >
         <section className="space-y-5">
+          <h2 className="text-base font-semibold">Sign-ups</h2>
+          <PolicySwitch
+            id="public-registration"
+            label="Allow new sign-ups"
+            description="Visitors can create their own accounts. When turned off, only invited people can join. Existing users can still log in."
+            checked={values.allow_public_registration}
+            onChange={(checked) =>
+              setValues({ ...values, allow_public_registration: checked })
+            }
+          />
+        </section>
+        <section className="space-y-5 border-t pt-7">
           <h2 className="text-base font-semibold">
             Coordinator applications and assignments
           </h2>

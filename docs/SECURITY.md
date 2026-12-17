@@ -4,7 +4,7 @@ This guide records implemented safeguards and source-visible limitations. It is 
 
 ## Identity and browser/API boundary
 
-Account administration rejects programme fields. Private portfolio reads require owner profile permission or the relevant staff directory permission and current scope; `users.read` alone is insufficient. Owner writes cannot select another user, grant roles or set review status. See [portfolio authorization](PORTFOLIOS.md#administration-and-authorization).
+Account administration rejects programme fields. Private portfolio reads require owner profile permission or the relevant staff directory permission and current scope; `users.read` alone is insufficient. Administrators (ADMIN role) can also read and edit any profile, including CID, through `/api/v1/admin/users/{user_id}/portfolio`; edits are audited by field name. Owner writes cannot select another user, grant roles or set review status. See [portfolio authorization](PORTFOLIOS.md#administration-and-authorization).
 
 Unverified accounts cannot log in, refresh a session or use ordinary bearer APIs.
 Password-proven verification credentials carry a separate JWT type and no private
@@ -84,6 +84,7 @@ See the [permission model and route review](PERMISSIONS.md) for friendly task ch
 - Domain document URLs authorize the exact attached file; broad file visibility does not permit attaching someone else's evidence.
 - User deletion retains history and identity data. It is not privacy erasure or anonymization. Requirements for erasure/retention remain an owner decision.
 - Review state and policy must be rechecked inside the mutation, including concurrent requests. Audit/outbox failure must not leave a partial approval/file promotion.
+- Public certificate verification shows only allowlisted facts and never the CID, internal IDs or revocation reasons. Certificate facts are signed (Ed25519/RSA-PSS) and each issued PDF's SHA-256 is stored, so record or file changes are detectable. The endpoint has its own rate limit and `no-store`/`noindex` headers. See [certificate signing](../server/docs/certificate-signing.md#how-a-certificate-is-made-checkable).
 
 ## File trust and presigned capabilities
 

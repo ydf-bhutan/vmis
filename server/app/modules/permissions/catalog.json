@@ -1982,6 +1982,16 @@
       "risk": "sensitive"
     },
     {
+      "code": "certificates.revoke",
+      "name": "Revoke issued certificates",
+      "description": "Revoke any issued event or badge certificate with a recorded reason.",
+      "module": "certificates",
+      "module_name": "Certificates",
+      "category": "Events & Reports",
+      "active": true,
+      "risk": "sensitive"
+    },
+    {
       "code": "certificate_templates.read",
       "name": "View certificate templates",
       "description": "View saved certificate template versions.",
@@ -3124,6 +3134,15 @@
         "certificates.review_events"
       ],
       "description": "Review completed events and authorize or reject certificate issuance.",
+      "risk": "sensitive"
+    },
+    {
+      "id": "certificates.revoke",
+      "name": "Revoke issued certificates",
+      "codes": [
+        "certificates.revoke"
+      ],
+      "description": "See every issued certificate and revoke one with a recorded reason.",
       "risk": "sensitive"
     },
     {

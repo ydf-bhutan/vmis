@@ -1,4 +1,3 @@
-import asyncio
 import base64
 import csv
 import json
@@ -27,7 +26,7 @@ from sqlalchemy import case, delete, distinct, exists, func, or_, select, true, 
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import load_only, selectinload
 
 from app.core.config import Settings, get_settings
 from app.modules.announcements.services.sanitizer import sanitize_html
@@ -85,7 +84,6 @@ from app.modules.events.schemas import (
     EventAttendanceUpdateInput,
     EventCancelInput,
     EventCatalogItem,
-    EventCertificateRead,
     EventCertificateTemplateInput,
     EventCertificateTemplateRead,
     EventChangeFieldRead,
@@ -117,10 +115,17 @@ from app.modules.events.schemas import (
     EventSubmissionPolicy,
     EventVolunteerDetailRead,
 )
+from app.modules.events.services.certificate_designs import (
+    INTRO as CERTIFICATE_INTRO,
+)
+from app.modules.events.services.certificate_designs import (
+    ISSUER as CERTIFICATE_ISSUER,
+)
+from app.modules.events.services.certificate_designs import (
+    strip_placeholders,
+)
 from app.modules.events.services.report_export import (
-    PdfExportUnavailableError,
     build_event_report_docx,
-    convert_event_report_docx_to_pdf,
 )
 from app.modules.files.constants import GENERAL_PRIVATE_IMAGE, FileStatus
 from app.modules.files.models.file import File
@@ -696,6 +701,7 @@ async def register_for_event(
                 channels=["IN_APP", "EMAIL"],
                 email_subject=f"You joined the waitlist: {event.title}"[:200],
                 email_body=f'You joined the waitlist for "{event.title}". We will notify you if a place opens.',
+                action_path=f"/dashboard/volunteer-events/{event.id}",
                 idempotency_key=f"event-waitlist:{event.id}:{user_id}:{now.isoformat()}",
             ),
             [user_id],
@@ -1601,6 +1607,7 @@ async def send_upcoming_attendance_scan_reminders(
             channels=["IN_APP", "EMAIL"],
             action_path=f"/dashboard/volunteer-events/{event_id}",
             email_subject=f"Reminder: {title} is coming up",
+            email_body=f"This is a reminder that {title} starts within the next 24 hours.",
             idempotency_key=f"event-attendance-scan-reminder-24h:{event_id}",
         )
         async for _ in NotificationService(db).send_many(data, recipients()):
@@ -2274,33 +2281,68 @@ async def _record_attendance_scan(
     return attendance, True
 
 
-async def my_event_certificate(
-    db: AsyncSession, event_id: uuid.UUID, user_id: uuid.UUID
-) -> EventCertificateRead:
-    certificate = await db.scalar(
-        select(EventCertificate).where(
-            EventCertificate.event_id == event_id,
-            EventCertificate.volunteer_user_id == user_id,
-            EventCertificate.status == "ISSUED",
-        )
+_TEMPLATE_LIST_COLUMNS = (
+    EventCertificateTemplateVersion.id,
+    EventCertificateTemplateVersion.version,
+    EventCertificateTemplateVersion.kind,
+    EventCertificateTemplateVersion.template_name,
+    EventCertificateTemplateVersion.design,
+    EventCertificateTemplateVersion.schema_version,
+    EventCertificateTemplateVersion.certificate_title,
+    EventCertificateTemplateVersion.participation_text,
+    EventCertificateTemplateVersion.show_event_date,
+    EventCertificateTemplateVersion.show_event_type,
+    EventCertificateTemplateVersion.show_hours,
+    EventCertificateTemplateVersion.signature_blocks,
+    EventCertificateTemplateVersion.is_active,
+    EventCertificateTemplateVersion.created_at,
+)
+
+
+def _certificate_template_read(
+    template: EventCertificateTemplateVersion, *, in_use: bool = False
+) -> EventCertificateTemplateRead:
+    legacy = template.schema_version != 2
+    # Older templates used merge fields such as {{volunteer_cid}}, which the
+    # fixed designs never fill in; drop them so a copy can be saved as is.
+    statement = strip_placeholders(template.participation_text or "")
+    return EventCertificateTemplateRead.model_validate(
+        {
+            "id": template.id,
+            "version": template.version,
+            "kind": template.kind,
+            "template_name": template.template_name,
+            "design": None if legacy else template.design,
+            "title": template.certificate_title,
+            "statement": statement[:197] + "…" if len(statement) > 200 else statement,
+            "show_event_date": template.show_event_date,
+            "show_event_type": template.show_event_type,
+            "show_hours": template.show_hours,
+            "signatories": [
+                {
+                    "name": block.get("name", "").strip(),
+                    "title": block.get("title", ""),
+                    "file_id": None if legacy else block.get("file_id"),
+                }
+                for block in template.signature_blocks or []
+                if block.get("name", "").strip()
+            ],
+            "is_legacy": legacy,
+            "is_active": template.is_active,
+            "is_in_use": in_use,
+            "created_at": template.created_at,
+        }
     )
-    if certificate is None:
-        raise HTTPException(404, "No certificate has been issued for this event")
-    data = dict(certificate.snapshot)
-    data["issued_at"] = certificate.issued_at
-    data["verification_url"] = (
-        f"{get_settings().frontend_url.rstrip('/')}/verify/{certificate.id}"
-    )
-    return EventCertificateRead.model_validate(data)
 
 
 async def list_certificate_templates(
     db: AsyncSession,
 ) -> list[EventCertificateTemplateRead]:
+    # Summaries only: legacy versions can hold large inline images and documents.
     rows = await db.scalars(
-        select(EventCertificateTemplateVersion).order_by(
-            EventCertificateTemplateVersion.version.desc()
-        )
+        select(EventCertificateTemplateVersion)
+        .options(load_only(*_TEMPLATE_LIST_COLUMNS))
+        .order_by(EventCertificateTemplateVersion.version.desc())
     )
     templates = list(rows)
     referenced_ids = set(
@@ -2316,126 +2358,81 @@ async def list_certificate_templates(
         )
     )
     return [
-        EventCertificateTemplateRead.model_validate(template).model_copy(
-            update={"is_in_use": template.id in referenced_ids}
-        )
+        _certificate_template_read(template, in_use=template.id in referenced_ids)
         for template in templates
     ]
 
 
-def _sample_certificate_template(
-    template: EventCertificateTemplateVersion,
-) -> EventCertificateRead:
-    sample_date = datetime.now(UTC)
-    return EventCertificateRead.model_validate(
-        {
-            "certificate_number": "SAMPLE-000001",
-            "volunteer_name": "Volunteer name",
-            "volunteer_cid": "12345678901",
-            "volunteer_hours": Decimal("4.00"),
-            "event_id": uuid.UUID(int=0),
-            "event_title": "Event name",
-            "event_type_name": "Event type",
-            "event_start_at": sample_date,
-            "event_end_at": sample_date,
-            "timezone_name": "Asia/Thimphu",
-            "issued_at": sample_date,
-            "template_name": template.template_name,
-            "brand_label": template.brand_label,
-            "certificate_title": template.certificate_title,
-            "intro_text": template.intro_text,
-            "participation_text": template.participation_text,
-            "accent_color": template.accent_color,
-            "orientation": template.orientation,
-            "organization_name": template.organization_name,
-            "organization_logo_data": template.organization_logo_data,
-            "background_svg": template.background_svg,
-            "html_template": template.html_template,
-            "text_color": template.text_color,
-            "font_family": template.font_family,
-            "signature_blocks": template.signature_blocks,
-            "document_template_data": template.document_template_data,
-            "document_template_format": template.document_template_format,
-            "show_event_type": template.show_event_type,
-            "show_event_date": template.show_event_date,
-            "show_certificate_number": template.show_certificate_number,
-            "layout_json": template.layout_json,
-        }
-    )
-
-
-async def get_active_certificate_template_preview(
-    db: AsyncSession,
-) -> EventCertificateRead:
+async def get_certificate_template(
+    db: AsyncSession, template_id: uuid.UUID
+) -> EventCertificateTemplateVersion:
     template = await db.scalar(
-        select(EventCertificateTemplateVersion).where(
-            EventCertificateTemplateVersion.is_active.is_(True)
+        select(EventCertificateTemplateVersion)
+        .options(load_only(*_TEMPLATE_LIST_COLUMNS))
+        .where(EventCertificateTemplateVersion.id == template_id)
+    )
+    if template is None:
+        raise HTTPException(404, "Certificate template version not found")
+    return template
+
+
+async def active_template_for_preview(
+    db: AsyncSession, kind: str = "EVENT"
+) -> EventCertificateTemplateVersion:
+    template = await db.scalar(
+        select(EventCertificateTemplateVersion)
+        .options(load_only(*_TEMPLATE_LIST_COLUMNS))
+        .where(
+            EventCertificateTemplateVersion.is_active.is_(True),
+            EventCertificateTemplateVersion.kind == kind,
         )
     )
-    if template is None:
+    if template is None or template.schema_version != 2:
         raise HTTPException(404, "No active certificate template is available")
-    if template.html_template is not None:
-        raise HTTPException(422, "The active HTML certificate template is unsupported")
-    return _sample_certificate_template(template)
-
-
-async def get_docx_certificate_template_preview(
-    db: AsyncSession, template_id: uuid.UUID
-) -> EventCertificateRead:
-    template = await db.get(EventCertificateTemplateVersion, template_id)
-    if template is None:
-        raise HTTPException(404, "Certificate template not found")
-    if (
-        template.document_template_format != "DOCX"
-        or not template.document_template_data
-    ):
-        raise HTTPException(400, "This version has no DOCX document to preview")
-    return _sample_certificate_template(template)
+    return template
 
 
 async def create_certificate_template_version(
-    db: AsyncSession, data: EventCertificateTemplateInput, actor_id: uuid.UUID
+    db: AsyncSession,
+    data: EventCertificateTemplateInput,
+    actor_id: uuid.UUID,
+    image_digests: dict[uuid.UUID, str],
 ) -> EventCertificateTemplateRead:
     await _lock_certificate_templates(db)
     latest = await db.scalar(select(func.max(EventCertificateTemplateVersion.version)))
+    signatories = []
+    for signatory in data.signatories:
+        block = {"name": signatory.name, "title": signatory.title}
+        if signatory.file_id is not None:
+            block["file_id"] = str(signatory.file_id)
+            block["sha256"] = image_digests[signatory.file_id]
+        signatories.append(block)
     template = EventCertificateTemplateVersion(
         version=(latest or 0) + 1,
-        template_name=data.template_name.strip(),
-        brand_label=data.brand_label.strip(),
-        certificate_title=data.certificate_title.strip(),
-        intro_text=data.intro_text.strip(),
-        participation_text=data.participation_text.strip(),
-        accent_color=data.accent_color.upper(),
-        orientation=data.orientation,
-        organization_name=(data.organization_name or "").strip() or None,
-        organization_logo_data=data.organization_logo_data,
-        background_svg=data.background_svg,
-        html_template=None,
-        document_template_data=data.document_template_data,
-        document_template_format=data.document_template_format,
-        text_color=data.text_color.upper(),
-        font_family=data.font_family,
-        signature_blocks=data.signature_blocks,
-        layout_json=(
-            data.layout_json.model_dump(mode="json") if data.layout_json else None
-        ),
-        show_event_type=data.show_event_type,
+        schema_version=2,
+        kind=data.kind,
+        design=data.design,
+        template_name=data.template_name,
+        # Fixed branding columns kept for the schema; the design supplies these.
+        brand_label=CERTIFICATE_ISSUER,
+        intro_text=CERTIFICATE_INTRO,
+        accent_color="#C2410C",
+        text_color="#29231D",
+        font_family="SERIF",
+        orientation="LANDSCAPE",
+        certificate_title=data.title,
+        participation_text=data.statement,
+        signature_blocks=signatories,
         show_event_date=data.show_event_date,
-        show_certificate_number=data.show_certificate_number,
+        show_event_type=data.show_event_type,
+        show_hours=data.show_hours,
+        show_certificate_number=True,
         is_active=False,
         created_by_user_id=actor_id,
         assets=[
             EventCertificateTemplateAsset(file_id=file_id)
-            for file_id in sorted(
-                {
-                    element.file_id
-                    for element in data.layout_json.elements
-                    if element.type == "image" and element.file_id is not None
-                }
-            )
-        ]
-        if data.layout_json
-        else [],
+            for file_id in sorted(image_digests)
+        ],
     )
     db.add(template)
     try:
@@ -2446,7 +2443,7 @@ async def create_certificate_template_version(
             409, "Another template version was saved. Refresh and try again."
         ) from None
     await db.refresh(template)
-    return EventCertificateTemplateRead.model_validate(template)
+    return _certificate_template_read(template)
 
 
 async def activate_certificate_template_version(
@@ -2454,24 +2451,32 @@ async def activate_certificate_template_version(
 ) -> EventCertificateTemplateRead:
     await _lock_certificate_templates(db)
     template = await db.get(
-        EventCertificateTemplateVersion, template_id, with_for_update=True
+        EventCertificateTemplateVersion,
+        template_id,
+        with_for_update=True,
+        options=[load_only(*_TEMPLATE_LIST_COLUMNS)],
     )
     if template is None:
         raise HTTPException(404, "Certificate template version not found")
-    if template.html_template is not None:
+    if template.schema_version != 2:
         raise HTTPException(
             422,
-            "HTML certificate templates are no longer supported. Save and activate a DOCX, PNG, or JPEG template.",
+            "Older template versions are kept for issued certificates only. Save a new version to use it.",
         )
-    active_templates = await db.scalars(
-        select(EventCertificateTemplateVersion)
-        .where(EventCertificateTemplateVersion.is_active.is_(True))
-        .with_for_update()
-    )
-    for active in active_templates:
-        active.is_active = False
-    await db.flush()
-    template.is_active = True
+    if not template.is_active:
+        active_templates = await db.scalars(
+            select(EventCertificateTemplateVersion)
+            .options(load_only(*_TEMPLATE_LIST_COLUMNS))
+            .where(
+                EventCertificateTemplateVersion.is_active.is_(True),
+                EventCertificateTemplateVersion.kind == template.kind,
+            )
+            .with_for_update()
+        )
+        for active in active_templates:
+            active.is_active = False
+        await db.flush()
+        template.is_active = True
     try:
         await db.commit()
     except IntegrityError:
@@ -2480,7 +2485,7 @@ async def activate_certificate_template_version(
             409, "Another template was activated. Refresh and try again."
         ) from None
     await db.refresh(template)
-    return EventCertificateTemplateRead.model_validate(template)
+    return _certificate_template_read(template)
 
 
 async def delete_certificate_template_version(
@@ -2493,16 +2498,25 @@ async def delete_certificate_template_version(
     if template is None:
         raise HTTPException(404, "Certificate template version not found")
     if template.is_active:
-        raise HTTPException(409, "The active certificate template cannot be deleted")
+        raise HTTPException(
+            409, "The template in use for new certificates cannot be deleted"
+        )
     in_use = await db.scalar(
         select(Event.id)
         .where(Event.certificate_template_version_id == template_id)
+        .union(
+            select(EventCertificate.id).where(
+                EventCertificate.template_version_id == template_id
+            ),
+            select(EventCertificateRequest.id).where(
+                EventCertificateRequest.template_version_id == template_id
+            ),
+        )
         .limit(1)
     )
     if in_use is not None:
         raise HTTPException(
-            409,
-            "This version is used by an event certificate and cannot be deleted.",
+            409, "This version is used by issued certificates and cannot be deleted."
         )
     await db.delete(template)
     try:
@@ -3290,21 +3304,6 @@ async def export_event_report(
     )
 
 
-async def export_event_report_pdf(
-    db: AsyncSession, event_id: uuid.UUID, actor_id: uuid.UUID
-) -> tuple[str, bytes]:
-    filename, docx_content = await export_event_report(db, event_id, actor_id)
-    try:
-        pdf_content = await asyncio.to_thread(
-            convert_event_report_docx_to_pdf,
-            docx_content,
-            get_settings().libreoffice_path,
-        )
-    except PdfExportUnavailableError as error:
-        raise HTTPException(status_code=503, detail=str(error)) from error
-    return f"{filename.rsplit('.', 1)[0]}.pdf", pdf_content
-
-
 async def save_event_report(
     db: AsyncSession,
     event_id: uuid.UUID,
@@ -3899,6 +3898,14 @@ async def _apply_input(
     file_owner_id: uuid.UUID | None = None,
 ) -> None:
     uploader_id = file_owner_id or actor_id
+    # A new or changed deadline must be ahead of now; an unchanged past
+    # deadline may stay, so other details of an older event can still be edited.
+    if (
+        data.registration_closes_at is not None
+        and data.registration_closes_at != event.registration_closes_at
+        and data.registration_closes_at <= datetime.now(UTC)
+    ):
+        raise HTTPException(422, "Registration deadline must be later than now")
     event_type = await db.scalar(
         select(EventType).where(
             EventType.id == data.event_type_id, EventType.is_active.is_(True)
@@ -4857,8 +4864,10 @@ def _validate_publish_ready(event: Event) -> None:
         raise HTTPException(422, "Add the event schedule before submitting")
     if not event.registration_closes_at:
         raise HTTPException(422, "Set a registration deadline before submitting")
-    if event.registration_closes_at > event.end_at:
-        raise HTTPException(422, "Registration deadline cannot be after the event ends")
+    if event.registration_closes_at > event.start_at:
+        raise HTTPException(
+            422, "Registration deadline cannot be after the event starts"
+        )
     if event.service_hours is None:
         raise HTTPException(422, "Set the credited service hours before submitting")
     if event.allowance_provided and (
@@ -5036,6 +5045,7 @@ async def cancel_event(
                 channels=["IN_APP", "EMAIL"],
                 email_subject=f"Event cancelled: {event.title}"[:200],
                 email_body=notification_body,
+                action_path="/dashboard/volunteer-events",
                 idempotency_key=f"event-cancelled:{event.id}",
             ),
             recipient_ids,

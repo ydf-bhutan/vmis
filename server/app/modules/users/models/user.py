@@ -35,6 +35,7 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255))
     auth_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     authenticator: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
+    appearance: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     status: Mapped[UserStatus] = mapped_column(
         Enum(UserStatus, name="user_status"), default=UserStatus.ACTIVE
     )

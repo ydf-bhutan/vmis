@@ -181,7 +181,10 @@ export function MembershipDetails({
                               Other actions
                               <ChevronDown />
                             </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="w-44">
+                            <DropdownMenuContent
+                              align="end"
+                              className="min-w-44"
+                            >
                               <DropdownMenuItem
                                 onClick={() =>
                                   setDecision({

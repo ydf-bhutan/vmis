@@ -838,6 +838,18 @@ class EventCertificateTemplateVersion(IdentityTimestamps, Base):
     show_certificate_number: Mapped[bool] = mapped_column(
         Boolean, default=True, server_default=text("true"), nullable=False
     )
+    # Schema 2 templates use a fixed design and only the simple text fields;
+    # schema 1 rows are legacy designs kept so issued certificates still render.
+    schema_version: Mapped[int] = mapped_column(
+        Integer, default=2, server_default="1", nullable=False
+    )
+    kind: Mapped[str] = mapped_column(
+        String(10), default="EVENT", server_default="EVENT", nullable=False
+    )
+    design: Mapped[str | None] = mapped_column(String(20))
+    show_hours: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=text("true"), nullable=False
+    )
     is_active: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=text("false"), nullable=False
     )
@@ -851,9 +863,21 @@ class EventCertificateTemplateVersion(IdentityTimestamps, Base):
     __table_args__ = (
         UniqueConstraint("version", name="uq_event_certificate_template_version"),
         CheckConstraint("version > 0", name="ck_event_certificate_template_version"),
+        CheckConstraint(
+            "kind IN ('EVENT', 'BADGE')", name="ck_event_certificate_template_kind"
+        ),
+        CheckConstraint(
+            "(schema_version = 1 AND design IS NULL) OR "
+            "(schema_version = 2 AND design IN ('CLASSIC', 'MODERN', 'FRETWORK'))",
+            name="ck_event_certificate_template_design",
+        ),
+        CheckConstraint(
+            "schema_version = 2 OR NOT is_active",
+            name="ck_event_certificate_template_active_schema",
+        ),
         Index(
-            "uq_event_certificate_template_active",
-            "is_active",
+            "uq_event_certificate_template_active_kind",
+            "kind",
             unique=True,
             postgresql_where=text("is_active = true"),
             sqlite_where=text("is_active = 1"),

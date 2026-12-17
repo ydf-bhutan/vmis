@@ -366,7 +366,7 @@ function MyParticipationContent() {
         aria-label="Participation summary"
       >
         <div className="rounded-xl border bg-card p-4">
-          <div className="mb-3 flex size-9 items-center justify-center rounded-lg bg-orange-50 text-primary">
+          <div className="mb-3 flex size-9 items-center justify-center rounded-lg bg-orange-50 text-primary dark:bg-accent">
             <CalendarDays className="size-5" />
           </div>
           <p className="text-sm text-muted-foreground">Upcoming events</p>
@@ -378,7 +378,7 @@ function MyParticipationContent() {
           </p>
         </div>
         <div className="rounded-xl border bg-card p-4">
-          <div className="mb-3 flex size-9 items-center justify-center rounded-lg bg-orange-50 text-primary">
+          <div className="mb-3 flex size-9 items-center justify-center rounded-lg bg-orange-50 text-primary dark:bg-accent">
             <UsersRound className="size-5" />
           </div>
           <p className="text-sm text-muted-foreground">
@@ -391,7 +391,7 @@ function MyParticipationContent() {
             Past event days without a final attendance mark
           </p>
         </div>
-        <div className="rounded-xl border bg-gradient-to-br from-orange-50 via-amber-50 to-orange-100 p-4 sm:p-5">
+        <div className="rounded-xl border bg-gradient-to-br from-orange-50 via-amber-50 to-orange-100 p-4 sm:p-5 dark:bg-accent dark:bg-none">
           <h2 className="font-medium">On the day of your event</h2>
           <p className="mt-2 text-sm text-muted-foreground">
             Scan the coordinator&apos;s event QR code to record your check-in or
@@ -520,7 +520,7 @@ function MyParticipationContent() {
                       <EventBannerBackground imageUrl={bannerUrl} />
                     </div>
                     <div className="absolute top-3 left-3 flex size-11 flex-col items-center justify-center rounded-lg bg-background/90 text-center shadow-sm">
-                      <span className="text-[10px] leading-none font-semibold uppercase">
+                      <span className="text-[0.625rem] leading-none font-semibold uppercase">
                         {date.month}
                       </span>
                       <span className="text-lg leading-tight font-semibold">

@@ -19,3 +19,7 @@ Backend contracts and runnable Bruno requests are in [Account settings API](../.
 The username editor checks `POST /api/v1/me/account/username-availability` after a 400 ms typing pause. It validates 3?100 ASCII letters/numbers/dots/underscores/hyphens with Zod, skips invalid/current names and IME composition, cancels obsolete requests, and keeps results keyed by account and normalized username. Availability results are advisory, cached in memory for 10 seconds, and never persisted. Invalid/taken names block saving; a lookup failure offers retry and permits the server to validate on save. A concurrent claim returns `USERNAME_TAKEN` and is displayed beside the field without discarding the input.
 
 Security also offers owner-initiated retained account deletion via `POST /api/v1/me/account/delete`. The current password is verified with shared account lockout; active coordinator assignments end in the same transaction, including for administrator accounts. Access and credentials are revoked, while identity, profile and historical records remain. The client clears private state and returns to sign-in.
+
+## Appearance
+
+`/dashboard/settings/appearance` lets any signed-in account choose a light, dark or device-matched theme, a text size and reduced motion. Each choice applies immediately and saves the full set through `PUT /api/v1/me/appearance`; a failed save returns to the stored choice. Code lives in `features/appearance`.

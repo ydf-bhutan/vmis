@@ -12,10 +12,12 @@ from app.modules.auth.services.account_link_tokens import token_for as account_t
 from app.modules.emails.services.templates import SuppressedEmail, render
 from app.modules.emails.templates import (
     account_action_email,
+    event_facts,
     notification_email,
     render_html,
     render_text,
     verification_email,
+    with_notification_copy,
     workflow_email,
 )
 from app.modules.emails.templates.content import WORKFLOW_LABELS, readable_expiry
@@ -57,10 +59,52 @@ class EmailMarkup(HTMLParser):
     def __init__(self, html):
         super().__init__()
         self.tags = []
+        self.text = ""
         self.feed(html)
 
     def handle_starttag(self, tag, attrs):
         self.tags.append((tag, dict(attrs)))
+
+    def handle_data(self, data):
+        self.text += data
+
+
+FOOTER_LINKS = (
+    "https://www.facebook.com/BHUTAN.YDF/",
+    "https://www.instagram.com/ydfse_bhutan/",
+    "https://www.youtube.com/channel/",
+    "https://www.bhutanyouth.org/",
+    "mailto:info@bhutanyouth.org",
+    "tel:+9752327483",
+)
+
+
+def assert_only_footer_links_and_inline_images(markup):
+    assert all(
+        attrs["href"].startswith(FOOTER_LINKS)
+        for tag, attrs in markup.tags
+        if tag == "a"
+    )
+    images = [attrs for tag, attrs in markup.tags if tag == "img"]
+    assert [image["src"] for image in images] == [
+        "cid:logo@vmis",
+        "cid:facebook@vmis",
+        "cid:instagram@vmis",
+        "cid:youtube@vmis",
+    ]
+    assert all(image["alt"] for image in images)
+
+
+def database(get, *, scalars=None, rows=()):
+    """Session double: `rows` are the first-name row, or event details then name."""
+    db = AsyncMock()
+    db.get.side_effect = get
+    db.scalar.side_effect = scalars
+    results = iter(rows)
+    db.execute.side_effect = lambda *_: SimpleNamespace(
+        one_or_none=lambda: next(results, None)
+    )
+    return db
 
 
 def test_otp_is_one_selectable_code_and_readable_expiry_without_false_copy_button():
@@ -74,9 +118,9 @@ def test_otp_is_one_selectable_code_and_readable_expiry_without_false_copy_butto
     assert ".200520" not in html and "T17:" not in html
     assert "Do not share this code" in plain
     assert not any(
-        tag in {"a", "button", "form", "script", "input", "img"}
-        for tag, _ in markup.tags
+        tag in {"button", "form", "script", "input"} for tag, _ in markup.tags
     )
+    assert_only_footer_links_and_inline_images(markup)
     assert "Copy code" not in html
 
 
@@ -140,7 +184,8 @@ def test_every_workflow_has_matching_html_and_plain_copy_and_appropriate_destina
     template = workflow_email(domain, action, "synthetic-reference", FRONTEND)
     html, plain = render_html(template), render_text(template)
     assert template.title in html and template.title in plain
-    assert "synthetic-reference" in html and "synthetic-reference" in plain
+    assert "Reference" not in html + plain
+    assert "synthetic-reference" not in EmailMarkup(html).text
     assert template.action_url in plain
     assert template.action_label in html
     assert "VMIS" in html and "Bhutan Youth Development Fund" in html
@@ -175,7 +220,7 @@ def test_every_workflow_has_matching_html_and_plain_copy_and_appropriate_destina
 def test_unsafe_action_urls_are_never_rendered_as_links(url):
     template = notification_email("Update", "Plain text", url)
     assert safe_action_url(url) is None
-    assert not any(tag == "a" for tag, _ in EmailMarkup(render_html(template)).tags)
+    assert_only_footer_links_and_inline_images(EmailMarkup(render_html(template)))
     assert url not in render_text(template)
 
 
@@ -193,8 +238,9 @@ def test_dynamic_html_is_escaped_and_line_breaks_preserved_without_active_conten
     )
     assert "<br>Second" in html
     assert not any(
-        tag in {"script", "img", "iframe", "form", "button"} for tag, _ in markup.tags
+        tag in {"script", "iframe", "form", "button"} for tag, _ in markup.tags
     )
+    assert sum(tag == "img" for tag, _ in markup.tags) == 4
     assert all(
         not any(name.startswith("on") for name in attrs) for _, attrs in markup.tags
     )
@@ -246,9 +292,9 @@ async def test_account_jobs_use_shared_templates_and_suppress_used_links(purpose
             account_token_for(identifier, settings).encode()
         ).hexdigest(),
     )
-    db = AsyncMock()
-    db.get.side_effect = lambda model, key: (
-        action if model is AccountActionToken else user
+    db = database(
+        lambda model, key: action if model is AccountActionToken else user,
+        rows=[SimpleNamespace(first_name="Tashi", full_name="Tashi Dorji")],
     )
     job = SimpleNamespace(
         id=uuid.uuid4(),
@@ -262,6 +308,7 @@ async def test_account_jobs_use_shared_templates_and_suppress_used_links(purpose
         "Bhutan Youth Development Fund"
         in message.get_body(preferencelist=("html",)).get_content()
     )
+    assert "Hello Tashi,\n" in message.get_body(preferencelist=("plain",)).get_content()
     assert (
         "set-password?token="
         in message.get_body(preferencelist=("plain",)).get_content()
@@ -285,10 +332,7 @@ async def test_otp_render_uses_current_challenge_and_keeps_plain_code_out_of_job
         expires_at=datetime.now(UTC) + timedelta(minutes=10),
         token_hash=hash_code(identifier, code, settings),
     )
-    db = AsyncMock()
-    db.get.side_effect = lambda model, key: (
-        challenge if model is EmailVerification else user
-    )
+    db = database(lambda model, key: challenge if model is EmailVerification else user)
     job = SimpleNamespace(
         id=uuid.uuid4(),
         recipient_user_id=user.id,
@@ -302,6 +346,7 @@ async def test_otp_render_uses_current_challenge_and_keeps_plain_code_out_of_job
     for subtype in ("plain", "html"):
         content = message.get_body(preferencelist=(subtype,)).get_content()
         assert content.count(code) == 1
+        assert "Hello," in content
     challenge.consumed_at = datetime.now(UTC)
     with pytest.raises(SuppressedEmail, match="CHALLENGE_NOT_CURRENT"):
         await render(db, job, settings)
@@ -316,8 +361,7 @@ async def test_workflow_owner_link_stays_out_of_management_and_rechecks_preferen
         recipient_user_id=user.id,
         payload={"entity_id": str(uuid.uuid4())},
     )
-    db = AsyncMock()
-    db.get.side_effect = lambda model, key: event if model is WorkflowEvent else user
+    db = database(lambda model, key: event if model is WorkflowEvent else user)
     db.scalar.return_value = None
     job = SimpleNamespace(
         id=uuid.uuid4(),
@@ -345,8 +389,7 @@ async def test_reviewer_template_is_suppressed_when_scope_is_lost(monkeypatch):
         recipient_user_id=None,
         payload={"entity_id": str(uuid.uuid4())},
     )
-    db = AsyncMock()
-    db.get.side_effect = lambda model, key: event if model is WorkflowEvent else user
+    db = database(lambda model, key: event if model is WorkflowEvent else user)
     db.scalar.return_value = None
     job = SimpleNamespace(
         id=uuid.uuid4(),
@@ -375,6 +418,8 @@ async def test_notification_jobs_keep_custom_copy_escaped_in_shared_shell():
     settings = config(email_from_address="sender@example.com", frontend_url=FRONTEND)
     user = make_user()
     notification = SimpleNamespace(
+        type="CUSTOM_UPDATE",
+        idempotency_key="custom",
         expires_at=None,
         category="EVENT",
         email_subject="An event update",
@@ -383,11 +428,10 @@ async def test_notification_jobs_keep_custom_copy_escaped_in_shared_shell():
         body="Fallback body",
         action_path="/dashboard/my-participation",
     )
-    db = AsyncMock()
-    db.get.side_effect = lambda model, key: (
-        notification if model is NotificationMessage else user
+    db = database(
+        lambda model, key: notification if model is NotificationMessage else user,
+        scalars=[SimpleNamespace(), None],
     )
-    db.scalar.side_effect = [SimpleNamespace(), None]
     job = SimpleNamespace(
         id=uuid.uuid4(),
         recipient_user_id=user.id,
@@ -403,3 +447,114 @@ async def test_notification_jobs_keep_custom_copy_escaped_in_shared_shell():
     assert "&lt;script&gt;unsafe&lt;/script&gt;" in html and "<script>" not in html
     assert "<script>unsafe</script>" in plain
     assert FRONTEND + "/dashboard/my-participation" in plain
+
+
+@pytest.mark.asyncio
+async def test_logo_and_icons_travel_inside_the_message():
+    job = SimpleNamespace(
+        id=uuid.uuid4(),
+        recipient_user_id=None,
+        recipient_email="recipient@example.com",
+        template_name="TRANSACTIONAL",
+        context={"subject": "Update", "text": "Hello"},
+    )
+    message = await render(
+        database(None),
+        job,
+        config(email_from_address="sender@example.com", frontend_url=FRONTEND),
+    )
+    plain, related = message.get_payload()
+    assert plain.get_content_type() == "text/plain"
+    assert related.get_content_type() == "multipart/related"
+    html, *images = related.get_payload()
+    sources = {
+        attrs["src"]
+        for tag, attrs in EmailMarkup(html.get_content()).tags
+        if tag == "img"
+    }
+    assert sources == {"cid:" + image["Content-ID"].strip("<>") for image in images}
+    assert all(image.get_content_disposition() == "inline" for image in images)
+    assert all(image.get_content().startswith(b"\x89PNG") for image in images)
+    assert len(message.as_bytes()) < 60_000
+    assert f'href="{FRONTEND}/privacy"' in html.get_content()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "kind,path,key",
+    [
+        ("EVENT_WAITLIST_PROMOTED", "/dashboard/volunteer-events/{}", "key"),
+        ("EVENT_APPROVED", "/dashboard/events/{}", "key"),
+        ("EVENT_CANCELLED", "/dashboard/volunteer-events", "event-cancelled:{}"),
+    ],
+)
+async def test_event_notices_add_current_details_and_keep_the_saved_message(
+    kind, path, key
+):
+    event_id, user = uuid.uuid4(), make_user()
+    notification = SimpleNamespace(
+        type=kind,
+        idempotency_key=key.format(event_id),
+        expires_at=None,
+        category="EVENT",
+        email_subject="Clean-up day",
+        title="Title",
+        email_body="Saved message with a reason.",
+        body="Body",
+        action_path=path.format(event_id),
+    )
+    event = (
+        "Clean-up day",
+        datetime(2026, 10, 31, 3, tzinfo=UTC),
+        datetime(2026, 10, 31, 7, tzinfo=UTC),
+        "Asia/Thimphu",
+        "IN_PERSON",
+        "Clock Tower <Square>",
+        None,
+    )
+    db = database(
+        lambda model, key: notification if model is NotificationMessage else user,
+        scalars=[SimpleNamespace(), None],
+        rows=[event, SimpleNamespace(first_name=None, full_name="Pema Lhamo")],
+    )
+    job = SimpleNamespace(
+        id=uuid.uuid4(),
+        recipient_user_id=user.id,
+        recipient_email=user.email,
+        template_name="NOTIFICATION",
+        context={"message_id": str(uuid.uuid4())},
+    )
+    message = await render(db, job, config(email_from_address="sender@example.com"))
+    plain = message.get_body(preferencelist=("plain",)).get_content()
+    html = message.get_body(preferencelist=("html",)).get_content()
+    assert "Hello Pema," in plain and "Saved message with a reason." in plain
+    assert "Date: Saturday, 31 October 2026" in plain
+    assert "Time: 9:00 AM to 1:00 PM (Bhutan time)" in plain
+    assert "Clock Tower &lt;Square&gt;" in html
+    assert str(event_id) not in EmailMarkup(html).text
+
+
+def test_event_details_cover_online_multi_day_and_missing_values():
+    start = datetime(2026, 10, 31, 3, tzinfo=UTC)
+    online = dict(
+        event_facts(
+            "Talk",
+            start,
+            start + timedelta(days=1),
+            "Asia/Thimphu",
+            "VIRTUAL",
+            "",
+            None,
+        )
+    )
+    assert online["Starts"] == "Saturday, 31 October 2026, 9:00 AM (Bhutan time)"
+    assert online["Ends"] == "Sunday, 1 November 2026, 9:00 AM (Bhutan time)"
+    assert online["Place"] == "Online"
+    assert event_facts("Talk", None, None, "Asia/Thimphu", "IN_PERSON", None, None) == (
+        ("Event", "Talk"),
+    )
+
+
+def test_custom_notifications_keep_exactly_their_own_wording():
+    template = notification_email("Custom title", "Custom text")
+    assert with_notification_copy(template, "ANNOUNCEMENT") is template

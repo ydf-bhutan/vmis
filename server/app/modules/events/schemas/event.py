@@ -1,12 +1,7 @@
-import base64
-import binascii
 import re
 import uuid
-import xml.etree.ElementTree as ET
-import zipfile
 from datetime import date, datetime
 from decimal import Decimal
-from io import BytesIO
 from typing import Any, Literal
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -318,10 +313,10 @@ class EventDraftInput(BaseModel):
                 )
         if (
             self.registration_closes_at
-            and self.end_at
-            and self.registration_closes_at > self.end_at
+            and self.start_at
+            and self.registration_closes_at > self.start_at
         ):
-            raise ValueError("Registration deadline cannot be after the event ends")
+            raise ValueError("Registration deadline cannot be after the event starts")
         if (
             self.min_age is not None
             and self.max_age is not None
@@ -1039,21 +1034,128 @@ class EventCertificateRead(BaseModel):
     verification_url: str | None = None
 
 
-class PublicCertificateVerificationRead(BaseModel):
-    certificate_id: uuid.UUID
-    certificate_number: str
-    volunteer_name: str
+class CertificateSignatoryInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    name: str = Field(min_length=1, max_length=80)
+    title: str = Field(default="", max_length=80)
+    # A private PNG/JPEG uploaded for this template; optional.
+    file_id: uuid.UUID | None = None
+
+
+class EventCertificateTemplateInput(BaseModel):
+    """The few choices an administrator makes; layout and branding are fixed."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    kind: Literal["EVENT", "BADGE"]
+    template_name: str = Field(min_length=2, max_length=120)
+    design: Literal["CLASSIC", "MODERN", "FRETWORK"]
+    title: str = Field(min_length=3, max_length=60)
+    statement: str = Field(min_length=3, max_length=200)
+    show_event_date: bool = True
+    show_event_type: bool = True
+    show_hours: bool = True
+    signatories: list[CertificateSignatoryInput] = Field(
+        default_factory=list, max_length=2
+    )
+
+    @field_validator("title", "statement", "template_name")
+    @classmethod
+    def single_line(cls, value: str) -> str:
+        text = " ".join(value.split())
+        if not text:
+            raise ValueError("Enter some text")
+        if "{{" in text or "}}" in text:
+            raise ValueError(
+                "Remove {{ }} placeholders. The volunteer's name, the event and "
+                "the details are added to the certificate automatically."
+            )
+        return text
+
+    @model_validator(mode="after")
+    def distinct_images(self):
+        images = [item.file_id for item in self.signatories if item.file_id]
+        if len(images) != len(set(images)):
+            raise ValueError("Use a different signature image for each signatory")
+        return self
+
+
+class CertificateSignatoryRead(BaseModel):
+    name: str
+    title: str = ""
+    file_id: uuid.UUID | None = None
+
+
+class EventCertificateTemplateRead(BaseModel):
+    """A template version summary. Legacy versions are listed read-only."""
+
+    id: uuid.UUID
+    version: int
+    kind: Literal["EVENT", "BADGE"]
+    template_name: str
+    design: Literal["CLASSIC", "MODERN", "FRETWORK"] | None
+    title: str
+    statement: str
+    show_event_date: bool
+    show_event_type: bool
+    show_hours: bool
+    signatories: list[CertificateSignatoryRead]
+    is_legacy: bool
+    is_active: bool
+    is_in_use: bool = False
+    created_at: datetime
+
+
+class CertificatePreviewRead(BaseModel):
+    html: str
+
+
+class CertificateSignatoryPublic(BaseModel):
+    name: str
+    title: str = ""
+
+
+class CertificateSummaryRead(BaseModel):
+    certificate_code: str
+    kind: Literal["EVENT", "BADGE"]
+    recipient_name: str
+    title: str
     event_title: str | None = None
     badge_name: str | None = None
-    volunteer_hours: Decimal
+    event_start: datetime | None = None
+    event_end: datetime | None = None
+    timezone_name: str = "Asia/Thimphu"
+    verified_hours: Decimal | None = None
+    issuer: str
+    signatories: list[CertificateSignatoryPublic] = Field(default_factory=list)
     issued_at: datetime
+
+
+class MyCertificateRead(CertificateSummaryRead):
+    verification_url: str
+
+
+class PublicCertificateVerificationRead(CertificateSummaryRead):
     status: Literal["VALID", "REVOKED", "INVALID"]
     signature_valid: bool
+    revoked_at: datetime | None = None
+    pdf_sha256: str | None = None
     signature_algorithm: str
-    key_id: str
+    key_fingerprint: str
+    checked_at: datetime
+
+
+class IssuedCertificateRead(CertificateSummaryRead):
+    id: uuid.UUID
+    status: Literal["ISSUED", "REVOKED"]
+    revoked_at: datetime | None = None
+    pdf_ready: bool
 
 
 class CertificateRevocationInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
     reason: str = Field(min_length=3, max_length=2000)
 
 
@@ -1063,302 +1165,3 @@ class CertificateCidCheckInput(BaseModel):
 
 class CertificateCidCheckRead(BaseModel):
     matches: bool
-
-
-class EventCertificateTemplateRead(BaseModel):
-    id: uuid.UUID
-    version: int
-    template_name: str
-    brand_label: str
-    certificate_title: str
-    intro_text: str
-    participation_text: str
-    accent_color: str
-    orientation: Literal["LANDSCAPE", "PORTRAIT"] = "LANDSCAPE"
-    organization_name: str | None = None
-    organization_logo_data: str | None = None
-    background_svg: str | None = None
-    html_template: str | None = None
-    document_template_data: str | None = None
-    document_template_format: Literal["DOCX"] | None = None
-    text_color: str = "#29231F"
-    font_family: Literal["SERIF", "SANS", "CLASSIC"] = "SERIF"
-    signature_blocks: list[dict[str, str]] = Field(default_factory=list)
-    layout_json: CertificateVisualLayout | None = None
-    show_event_type: bool = True
-    show_event_date: bool = True
-    show_certificate_number: bool = True
-    is_active: bool
-    is_in_use: bool = False
-    created_at: datetime
-
-    model_config = ConfigDict(from_attributes=True)
-
-
-class EventCertificateTemplateInput(BaseModel):
-    template_name: str = Field(min_length=2, max_length=120)
-    brand_label: str = Field(min_length=1, max_length=120)
-    certificate_title: str = Field(min_length=1, max_length=160)
-    intro_text: str = Field(min_length=1, max_length=240)
-    participation_text: str = Field(min_length=1)
-    accent_color: str = Field(pattern=r"^#[0-9A-Fa-f]{6}$")
-    orientation: Literal["LANDSCAPE", "PORTRAIT"]
-    organization_name: str | None = Field(default=None, max_length=160)
-    organization_logo_data: str | None = None
-    background_svg: str | None = Field(default=None, max_length=7_000_000)
-    html_template: str | None = Field(default=None, max_length=500_000)
-    document_template_data: str | None = Field(default=None, max_length=7_000_000)
-    document_template_format: Literal["DOCX"] | None = None
-    text_color: str = Field(pattern=r"^#[0-9A-Fa-f]{6}$")
-    font_family: Literal["SERIF", "SANS", "CLASSIC"]
-    signature_blocks: list[dict[str, str]] = Field(min_length=1, max_length=3)
-    layout_json: CertificateVisualLayout | None = None
-    show_event_type: bool = True
-    show_event_date: bool = True
-    show_certificate_number: bool = True
-
-    @field_validator("participation_text")
-    @classmethod
-    def validate_participation_word_limit(cls, value: str) -> str:
-        count = len(value.split())
-        if count == 0 or count > CERTIFICATE_PARTICIPATION_WORD_LIMIT:
-            raise ValueError("Participation phrase must contain 1 to 250 words")
-        return value
-
-    @field_validator("html_template")
-    @classmethod
-    def validate_html_template(cls, value: str | None) -> str | None:
-        if value is None:
-            return None
-        raise ValueError("HTML certificate templates are not supported")
-
-    @field_validator("document_template_data")
-    @classmethod
-    def validate_document_template_data(cls, value: str | None) -> str | None:
-        if value is None:
-            return None
-        if len(value) > 7_000_000:
-            raise ValueError("DOCX certificate templates must be no larger than 5 MB")
-        try:
-            decoded = base64.b64decode(value, validate=True)
-        except (binascii.Error, ValueError) as error:
-            raise ValueError("Invalid DOCX template data") from error
-        if not decoded or len(decoded) > 5 * 1024 * 1024:
-            raise ValueError("DOCX certificate templates must be no larger than 5 MB")
-        if not decoded.startswith(b"PK\x03\x04"):
-            raise ValueError("The uploaded document is not a DOCX file")
-        try:
-            with zipfile.ZipFile(BytesIO(decoded)) as archive:
-                entries = archive.infolist()
-                names = {entry.filename for entry in entries}
-                if (
-                    len(entries) > 500
-                    or sum(entry.file_size for entry in entries) > 30 * 1024 * 1024
-                    or "[Content_Types].xml" not in names
-                    or "word/document.xml" not in names
-                    or any(
-                        entry.filename.lower().endswith("vbaproject.bin")
-                        for entry in entries
-                    )
-                ):
-                    raise ValueError(
-                        "The uploaded document is not a supported DOCX file"
-                    )
-                if any(
-                    entry.filename.endswith(".rels")
-                    and b'TargetMode="External"' in archive.read(entry.filename)
-                    for entry in entries
-                ):
-                    raise ValueError("DOCX templates cannot link to external files")
-                allowed_tokens = {
-                    "participant_name",
-                    "volunteer_cid",
-                    "volunteer_hours",
-                    "event_name",
-                    "event_date",
-                    "event_type",
-                    "certificate_number",
-                    "organization_name",
-                    "signer_name",
-                    "signer_title",
-                    "issue_date",
-                    "verification_url",
-                }
-                word_ns = (
-                    "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
-                )
-                for entry in entries:
-                    if not entry.filename.startswith(
-                        "word/"
-                    ) or not entry.filename.endswith(".xml"):
-                        continue
-                    xml_data = archive.read(entry.filename)
-                    if (
-                        b"<!DOCTYPE" in xml_data.upper()
-                        or b"<!ENTITY" in xml_data.upper()
-                    ):
-                        raise ValueError(
-                            "DOCX templates cannot contain XML declarations"
-                        )
-                    root = ET.fromstring(xml_data)
-                    for paragraph in root.iter(f"{word_ns}p"):
-                        text_nodes = list(paragraph.iter(f"{word_ns}t"))
-                        paragraph_text = "".join(node.text or "" for node in text_nodes)
-                        for match in re.finditer(
-                            r"\{\{\s*([a-z][a-z0-9_]*)\s*\}\}", paragraph_text
-                        ):
-                            token = match.group(1)
-                            if token not in allowed_tokens:
-                                raise ValueError(
-                                    f"Unsupported certificate token: {token}"
-                                )
-                            if not any(
-                                match.group(0) in (node.text or "")
-                                for node in text_nodes
-                            ):
-                                raise ValueError(
-                                    "Keep each DOCX token together in one consistently formatted text span"
-                                )
-        except (ET.ParseError, zipfile.BadZipFile, OSError) as error:
-            raise ValueError(
-                "The uploaded document is not a valid DOCX file"
-            ) from error
-        return value
-
-    @model_validator(mode="after")
-    def validate_template_mode(self):
-        if self.html_template is not None:
-            raise ValueError("HTML certificate templates are not supported")
-        if self.document_template_data and self.layout_json is not None:
-            raise ValueError(
-                "Use either a DOCX certificate or the visual layout editor"
-            )
-        if bool(self.document_template_data) != bool(self.document_template_format):
-            raise ValueError("A DOCX template requires its format to be selected")
-        return self
-
-    @field_validator("organization_logo_data")
-    @classmethod
-    def validate_logo_data(cls, value: str | None) -> str | None:
-        if value is None:
-            return None
-        match = re.fullmatch(r"data:image/(png|jpeg);base64,([A-Za-z0-9+/=]+)", value)
-        if not match:
-            raise ValueError("Logo and signature images must be PNG or JPEG")
-        try:
-            decoded = base64.b64decode(match.group(2), validate=True)
-        except (binascii.Error, ValueError) as error:
-            raise ValueError("Invalid image data") from error
-        if not decoded or len(decoded) > 180 * 1024:
-            raise ValueError("Each uploaded image must be at most 180 KB")
-        if match.group(1) == "png" and not decoded.startswith(b"\x89PNG\r\n\x1a\n"):
-            raise ValueError("Image content does not match PNG format")
-        if match.group(1) == "jpeg" and not decoded.startswith(b"\xff\xd8\xff"):
-            raise ValueError("Image content does not match JPEG format")
-        return value
-
-    @field_validator("background_svg")
-    @classmethod
-    def validate_background_svg(cls, value: str | None) -> str | None:
-        if value is None:
-            return None
-        if value.startswith("data:image/"):
-            match = re.fullmatch(
-                r"data:image/(png|jpeg);base64,([A-Za-z0-9+/=]+)", value
-            )
-            if not match:
-                raise ValueError("Background images must be PNG or JPEG")
-            try:
-                decoded = base64.b64decode(match.group(2), validate=True)
-            except (binascii.Error, ValueError) as error:
-                raise ValueError("Invalid background image data") from error
-            if not decoded or len(decoded) > 5 * 1024 * 1024:
-                raise ValueError("Background images must be at most 5 MB")
-            if match.group(1) == "png" and not decoded.startswith(b"\x89PNG\r\n\x1a\n"):
-                raise ValueError("Image content does not match PNG format")
-            if match.group(1) == "jpeg" and not decoded.startswith(b"\xff\xd8\xff"):
-                raise ValueError("Image content does not match JPEG format")
-            return value
-        if len(value.encode("utf-8")) > 30_000:
-            raise ValueError("SVG backgrounds must be at most 30 KB")
-        if "<!DOCTYPE" in value.upper() or "<!ENTITY" in value.upper():
-            raise ValueError("SVG declarations and entities are not allowed")
-        allowed_tags = {
-            "svg",
-            "g",
-            "rect",
-            "circle",
-            "ellipse",
-            "path",
-            "polygon",
-            "polyline",
-            "line",
-            "defs",
-            "linearGradient",
-            "radialGradient",
-            "stop",
-        }
-        allowed_attributes = {
-            "xmlns",
-            "viewBox",
-            "width",
-            "height",
-            "x",
-            "y",
-            "cx",
-            "cy",
-            "r",
-            "rx",
-            "ry",
-            "d",
-            "points",
-            "x1",
-            "x2",
-            "y1",
-            "y2",
-            "fill",
-            "stroke",
-            "stroke-width",
-            "stroke-linecap",
-            "stroke-linejoin",
-            "opacity",
-            "fill-opacity",
-            "stroke-opacity",
-            "transform",
-            "id",
-            "offset",
-            "stop-color",
-            "stop-opacity",
-            "gradientUnits",
-        }
-        try:
-            root = ET.fromstring(value)
-        except ET.ParseError as error:
-            raise ValueError("Upload a valid SVG theme") from error
-        if root.tag.split("}")[-1] != "svg":
-            raise ValueError("Theme must have an SVG root element")
-        for element in root.iter():
-            if element.tag.split("}")[-1] not in allowed_tags:
-                raise ValueError("SVG theme contains an unsupported element")
-            for key, attr_value in element.attrib.items():
-                if key.split("}")[-1] not in allowed_attributes or re.search(
-                    r"javascript:|https?://|url\((?!#)", attr_value, re.IGNORECASE
-                ):
-                    raise ValueError("SVG theme contains an unsafe attribute")
-        return ET.tostring(root, encoding="unicode")
-
-    @field_validator("signature_blocks")
-    @classmethod
-    def validate_signature_blocks(
-        cls, blocks: list[dict[str, str]]
-    ) -> list[dict[str, str]]:
-        if not 1 <= len(blocks) <= 3:
-            raise ValueError("Add between one and three e-signatures")
-        for block in blocks:
-            if set(block) - {"image_data", "name", "title"}:
-                raise ValueError("Signature contains unsupported fields")
-            image_data = block.get("image_data", "")
-            EventCertificateTemplateInput.validate_logo_data(image_data)
-            if not block.get("name", "").strip() or not block.get("title", "").strip():
-                raise ValueError("Each signature needs a signer name and title")
-        return blocks

@@ -48,7 +48,6 @@ import {
   RecordsTable,
   TableRow,
   TableCell,
-  WorkflowStatus,
   ActionMenu,
   DetailFields,
   RelatedPerson,
@@ -65,8 +64,12 @@ import {
 import {
   accountStatusFilterOptions,
   formatDate,
+  formatDay,
+  formatHours,
   workflowLabel,
 } from "@/features/management/lib/workflow"
+import { AccountStatusNotice } from "@/features/management/components/account-status-notice"
+
 export function CoordinatorsPage({
   showPublicDirectory = false,
   showShortlists = false,
@@ -325,7 +328,7 @@ function CoordinatorList({
           options={accountStatusFilterOptions}
         />
         <Choice
-          label="Assignment status"
+          label="Assignment"
           value={active ? "active" : "ended"}
           onChange={(next) => {
             setActive(next === "active")
@@ -364,11 +367,10 @@ function CoordinatorList({
         <RecordsTable
           headers={[
             "Coordinator",
-            "Username",
-            ...(access.can("hours.read")
-              ? ["Verified volunteer hours", "Verified coordinator hours"]
-              : []),
-            "Account status",
+            "Coordinator type",
+            "Assigned to",
+            active ? "Since" : "Period",
+            ...(access.can("hours.read") ? ["Verified coordinator hours"] : []),
             "Actions",
           ]}
           footer={
@@ -383,39 +385,48 @@ function CoordinatorList({
           {query.data?.data.map((row) => (
             <TableRow key={row.id}>
               <TableCell>
-                <Person
-                  name={row.full_name || row.username}
-                  avatar={
-                    <ReviewAvatar
-                      name={row.full_name || row.username}
-                      fileId={row.avatar_file_id}
-                      path={`/api/v1/admin/coordinators/${encodeURIComponent(row.id)}/avatar-url`}
-                    />
-                  }
-                />
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <Person
+                    name={row.full_name || row.username}
+                    avatar={
+                      <ReviewAvatar
+                        name={row.full_name || row.username}
+                        fileId={row.avatar_file_id}
+                        path={`/api/v1/admin/coordinators/${encodeURIComponent(row.id)}/avatar-url`}
+                      />
+                    }
+                  />
+                  <AccountStatusNotice status={row.account_status} />
+                </div>
               </TableCell>
-              <TableCell>{row.username}</TableCell>
-              {access.can("hours.read") && (
-                <>
-                  <TableCell>
-                    {row.verified_volunteer_hours == null
-                      ? "Unavailable"
-                      : `${Number(row.verified_volunteer_hours).toLocaleString()} h`}
-                  </TableCell>
-                  <TableCell>
-                    {row.verified_coordinator_hours == null
-                      ? "Unavailable"
-                      : `${Number(row.verified_coordinator_hours).toLocaleString()} h`}
-                  </TableCell>
-                </>
-              )}
               <TableCell>
-                {row.account_status ? (
-                  <WorkflowStatus status={row.account_status} />
-                ) : (
-                  "?"
+                {[
+                  ...new Set(
+                    row.assignments?.map((item) =>
+                      workflowLabel(item.assignment_type)
+                    )
+                  ),
+                ].join(", ") || "—"}
+              </TableCell>
+              <TableCell>
+                {row.assignments?.[0]?.target_name ?? "—"}
+                {(row.assignments?.length ?? 0) > 1 && (
+                  <span className="block text-xs text-muted-foreground">
+                    and {row.assignments!.length - 1} more
+                  </span>
                 )}
               </TableCell>
+              <TableCell>
+                {formatDay(row.assignments?.[0]?.started_at)}
+                {!active &&
+                  row.assignments?.[0]?.ended_at &&
+                  ` – ${formatDay(row.assignments[0].ended_at)}`}
+              </TableCell>
+              {access.can("hours.read") && (
+                <TableCell>
+                  {formatHours(row.verified_coordinator_hours)}
+                </TableCell>
+              )}
               <TableCell>
                 <ActionMenu
                   name={row.full_name || row.username}

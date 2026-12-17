@@ -4,15 +4,10 @@ import uuid
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Response
-from sqlalchemy import exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.db.session import get_db
-from app.modules.coordinators.models import (
-    AdministrativeAreaCoordinatorAssignment as ACA,
-)
-from app.modules.coordinators.models import OrganizationCoordinatorAssignment as OCA
 from app.modules.coordinators.services.scope import authorized_volunteers
 from app.modules.files.routers.dependencies import get_file_service
 from app.modules.files.services import FileService
@@ -27,6 +22,11 @@ from app.modules.onboarding.services.review_policy import (
 )
 from app.modules.organizations.services.memberships import declare_profile_affiliation
 from app.modules.portfolios import drafts
+from app.modules.portfolios.access import (
+    can_view_account,
+    coordinator_accounts,
+    managed_profile_user,
+)
 from app.modules.portfolios.draft_schemas import (
     ProfileDraftFinish,
     ProfileDraftRead,
@@ -35,12 +35,17 @@ from app.modules.portfolios.draft_schemas import (
 )
 from app.modules.portfolios.event_experience import EventExperience, list_experience
 from app.modules.portfolios.schemas import (
+    ManagedPortfolioUpdate,
     PortfolioCompleteInput,
     PortfolioPersonalUpdate,
     PortfolioRead,
     ProfileOrganizationInput,
 )
-from app.modules.portfolios.services import complete_portfolio, portfolio_view
+from app.modules.portfolios.services import (
+    complete_portfolio,
+    portfolio_view,
+    update_managed_portfolio,
+)
 from app.modules.users.models import User
 from app.modules.volunteers.schemas import (
     OwnPersonalProfileResponse,
@@ -168,6 +173,37 @@ async def organization(
 
 
 @router.get(
+    "/admin/users/{user_id}/portfolio", response_model=ApiResponse[PortfolioRead]
+)
+async def managed_user_portfolio(
+    user_id: uuid.UUID,
+    response: Response,
+    actor: WorkflowActor = Depends(require_actor_permission("users.read")),
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+):
+    user = await managed_profile_user(db, actor, user_id)
+    response.headers["Cache-Control"] = "no-store"
+    return {"data": await portfolio_view(db, user, actor, settings)}
+
+
+@router.patch(
+    "/admin/users/{user_id}/portfolio", response_model=ApiResponse[PortfolioRead]
+)
+async def update_managed_user_portfolio(
+    user_id: uuid.UUID,
+    data: ManagedPortfolioUpdate,
+    response: Response,
+    actor: WorkflowActor = Depends(require_actor_permission("users.update")),
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+):
+    await managed_profile_user(db, actor, user_id)
+    response.headers["Cache-Control"] = "no-store"
+    return {"data": await update_managed_portfolio(db, actor, user_id, data, settings)}
+
+
+@router.get(
     "/admin/volunteers/{user_id}/portfolio", response_model=ApiResponse[PortfolioRead]
 )
 @router.get(
@@ -186,7 +222,9 @@ async def volunteer_portfolio(
         ),
         "Volunteer",
     )
-    return {"data": await portfolio_view(db, user, actor, settings)}
+    portfolio = await portfolio_view(db, user, actor, settings)
+    portfolio.can_view_account = await can_view_account(db, actor, user_id)
+    return {"data": portfolio}
 
 
 async def authorized_coordinator(
@@ -194,16 +232,7 @@ async def authorized_coordinator(
 ):
     actor.require("coordinators.assignments.read")
     return found(
-        await db.scalar(
-            select(User).where(
-                User.id == user_id,
-                User.deleted_at.is_(None),
-                or_(
-                    exists(select(OCA.id).where(OCA.user_id == User.id)),
-                    exists(select(ACA.id).where(ACA.user_id == User.id)),
-                ),
-            )
-        ),
+        await db.scalar(coordinator_accounts().where(User.id == user_id)),
         "Coordinator",
     )
 
@@ -218,7 +247,9 @@ async def coordinator_portfolio(
     settings: Settings = Depends(get_settings),
 ):
     user = await authorized_coordinator(db, actor, user_id)
-    return {"data": await portfolio_view(db, user, actor, settings)}
+    portfolio = await portfolio_view(db, user, actor, settings)
+    portfolio.can_view_account = await can_view_account(db, actor, user_id)
+    return {"data": portfolio}
 
 
 @router.get(

@@ -1028,23 +1028,28 @@ function EventFormEditor({
         !localTimePart(values.registrationClosesAt, "")
       )
         errors.registrationClosesAt = "Select a registration deadline."
-      else if (values.startAt && values.endAt) {
-        try {
-          if (
-            Date.parse(
-              localDateTimeToIso(
-                values.registrationClosesAt,
-                values.timezoneName
-              )
-            ) >
-            Date.parse(localDateTimeToIso(values.endAt, values.timezoneName))
-          )
-            errors.registrationClosesAt =
-              "Registration deadline cannot be after the event ends."
-        } catch (cause) {
+      else {
+        // Both values are local times in the event's zone, so they compare
+        // as text. An unchanged saved deadline may already have passed.
+        const savedDeadline = initialRecord
+          ? dateTimeInputInZone(
+              initialRecord.registration_closes_at,
+              initialRecord.timezone_name
+            )
+          : ""
+        const now = dateTimeInputInZone(
+          new Date().toISOString(),
+          values.timezoneName
+        )
+        if (
+          values.registrationClosesAt !== savedDeadline &&
+          values.registrationClosesAt <= now
+        )
           errors.registrationClosesAt =
-            cause instanceof Error ? cause.message : "Choose a valid deadline."
-        }
+            "Choose a registration deadline later than now."
+        else if (values.startAt && values.registrationClosesAt > values.startAt)
+          errors.registrationClosesAt =
+            "Registration must close by the time the event starts."
       }
       if (values.ageEnabled && !values.minAge && !values.maxAge) {
         errors.ageEligibility = "Enter a minimum age or a maximum age."

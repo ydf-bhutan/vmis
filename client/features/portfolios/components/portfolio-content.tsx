@@ -24,6 +24,7 @@ import {
 import { userDisplayName } from "@/features/users/lib/user-identity"
 import { ProfileRecords } from "@/features/portfolio-records/components/profile-records"
 import { EventExperience } from "./event-experience"
+import { ManageAccountLink } from "./manage-account-link"
 import { usePortfolio } from "../hooks"
 import type { Portfolio } from "../types"
 import { currentAddress } from "../lib/current-address"
@@ -80,14 +81,14 @@ export function PortfolioContent({
   return (
     <div className="min-w-0 space-y-6">
       <Card>
-        <CardContent className="flex min-w-0 items-start gap-4">
+        <CardContent className="flex min-w-0 flex-wrap items-start gap-4">
           <ReviewAvatar
             name={name}
             fileId={data.account.avatar_file_id}
             path={avatarPath}
             className="size-16"
           />
-          <div className="min-w-0 space-y-2">
+          <div className="min-w-0 flex-1 space-y-2">
             <PageTitle
               ref={heading}
               tabIndex={-1}
@@ -112,6 +113,9 @@ export function PortfolioContent({
               </div>
             )}
           </div>
+          {staffKind && data.can_view_account && (
+            <ManageAccountLink userId={data.account.id} />
+          )}
         </CardContent>
       </Card>
       {data.volunteer_hours && (

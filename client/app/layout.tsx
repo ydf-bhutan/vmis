@@ -5,6 +5,7 @@ import "lenis/dist/lenis.css"
 import "./globals.css"
 import { Providers } from "@/app/providers"
 import { SiteHeader } from "@/components/site-header"
+import { appearanceScript } from "@/features/appearance/lib/appearance"
 import { cn } from "@/lib/utils"
 
 const inter = localFont({
@@ -45,6 +46,9 @@ export default function RootLayout({
         inter.variable
       )}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: appearanceScript }} />
+      </head>
       <body>
         <Providers>
           <SiteHeader />
