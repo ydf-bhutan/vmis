@@ -487,7 +487,7 @@ function DashboardHeader({
         </CatalogNavigation>
       </div>
 
-      <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+      <div className="flex shrink-0 items-center gap-0.5 sm:gap-1.5">
         {ready ? (
           <>
             <NavigationSearch compact />
@@ -502,11 +502,14 @@ function DashboardHeader({
           </>
         ) : (
           <>
-            <Skeleton className="size-7" />
-            {pathname !== "/dashboard/assistant" && (
-              <Skeleton className="h-7 w-7 sm:w-16" />
+            <Skeleton className="size-8 rounded-lg pointer-coarse:size-9" />
+            {canReadServiceHours && (
+              <Skeleton className="size-8 rounded-lg lg:w-20 max-lg:pointer-coarse:size-9" />
             )}
-            <Skeleton className="size-8" />
+            {pathname !== "/dashboard/assistant" && (
+              <Skeleton className="size-8 rounded-lg sm:w-24 max-sm:pointer-coarse:size-9" />
+            )}
+            <Skeleton className="size-8 rounded-lg pointer-coarse:size-9" />
           </>
         )}
       </div>

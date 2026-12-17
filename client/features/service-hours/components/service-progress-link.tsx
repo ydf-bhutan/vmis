@@ -70,18 +70,18 @@ export function ServiceProgressLink({
             className={buttonVariants({
               variant: "ghost",
               className:
-                "group/progress min-w-8 gap-1.5 px-1 lg:pr-2.5 lg:pl-1",
+                "group/progress gap-1.5 pr-2.5 pl-1 max-lg:w-8 max-lg:px-0 max-lg:pointer-coarse:w-9",
             })}
           />
         }
       >
         <ProgressRing
           value={data ? progress : 0}
-          strokeWidth={8}
-          className="size-8"
+          strokeWidth={9}
+          className="size-7"
         >
-          <span className="grid size-5 place-items-center rounded-full bg-primary/10 text-primary-text group-hover/progress:scale-110 motion-safe:transition-transform">
-            <Award className="size-3.5" />
+          <span className="grid size-4.5 place-items-center rounded-full bg-primary/10 text-primary-text group-hover/progress:scale-110 motion-safe:transition-transform">
+            <Award className="size-3" />
           </span>
           {trending && (
             <span className="absolute -right-1 -bottom-1 grid size-4 place-items-center rounded-full bg-background shadow-xs ring-1 ring-border motion-safe:animate-in motion-safe:duration-500 motion-safe:zoom-in-50">

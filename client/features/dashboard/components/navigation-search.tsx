@@ -118,7 +118,7 @@ export function NavigationSearch({ compact = false }: { compact?: boolean }) {
     return (
       <Button
         variant="ghost"
-        size="icon-sm"
+        size="icon"
         aria-label="Go to page"
         title="Go to page"
         onClick={() => openSearch?.()}

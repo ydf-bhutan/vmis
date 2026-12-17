@@ -71,7 +71,7 @@ export function BadgeMedallion({
               <Button
                 type="button"
                 variant="ghost"
-                className="relative size-full cursor-zoom-in rounded-full p-0 hover:bg-transparent"
+                className="relative size-full cursor-zoom-in rounded-full p-0 hover:bg-transparent pointer-coarse:size-full"
                 aria-label={`Enlarge ${previewName}`}
               />
             }

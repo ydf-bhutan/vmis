@@ -59,8 +59,7 @@ export function AssistantLauncher() {
       id={launcherId}
       type="button"
       variant="ghost"
-      size="sm"
-      className="gap-1 px-1.5"
+      className="gap-1.5 pr-2.5 pl-0.5 max-sm:w-8 max-sm:px-0 max-sm:pointer-coarse:w-9"
       aria-label="Ask Vimo"
       aria-expanded={openAssistant}
       aria-controls={dockId}
