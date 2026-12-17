@@ -58,6 +58,7 @@ export function ProfileBadgeHighlights({
           <div className="relative grid place-items-center border-b bg-muted/40 p-4">
             <DotPattern />
             <BadgeMedallion
+              eager
               source={featured.artwork_url}
               previewName={featured.name}
               reveal={

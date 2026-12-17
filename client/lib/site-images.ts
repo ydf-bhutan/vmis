@@ -35,8 +35,8 @@ export const siteImages = {
   backgrounds: {
     pageHeroTopography: image(
       "backgrounds/page-hero-topography.webp",
-      1440,
-      810
+      1600,
+      900
     ),
   },
 } as const

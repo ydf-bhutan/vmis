@@ -654,12 +654,12 @@ export function DashboardShell({ children }: { children: ReactNode }) {
                         Congratulations!
                       </DialogTitle>
                       <DialogDescription className="mx-auto max-w-sm text-base">
-                        Your volunteer hours earned you a new badge. Keep
-                        showing up and see where your journey takes you.
+                        Your service hours earned you a new badge. Keep showing
+                        up and see where your journey takes you.
                       </DialogDescription>
                       <p className="text-sm font-medium text-muted-foreground">
                         {Number(celebration.threshold_hours).toLocaleString()}{" "}
-                        volunteer hours reached
+                        service hours reached
                       </p>
                     </div>
 

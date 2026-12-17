@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Can } from "@/features/permissions/components/can"
 import type { ServiceHoursOverview } from "../api"
-import type { getBadgeJourney } from "../badge-journey"
+import { badgeServiceHours, type getBadgeJourney } from "../badge-journey"
 import { getServiceMomentum, MOMENTUM_WINDOW_DAYS } from "../service-momentum"
 import { BadgeMedallion } from "./badge-medallion"
 import { DotPattern } from "./dot-pattern"
@@ -25,7 +25,7 @@ export function NextMilestoneCard({
   journey: JourneyStep[]
   nextBadge: JourneyStep | undefined
 }) {
-  const verifiedHours = Number(data.verified_hours)
+  const verifiedHours = badgeServiceHours(data)
   const momentum = getServiceMomentum(data.entries)
   const featured = nextBadge ?? journey.at(-1)
   const progress = nextBadge
@@ -35,10 +35,10 @@ export function NextMilestoneCard({
       : 0
   const threshold = Number(nextBadge?.threshold_hours ?? 0)
   const remaining = Math.max(0, Number(nextBadge?.remaining_hours ?? 0))
-  const valueText = `${formatHours(verifiedHours)} of ${formatHours(threshold)} volunteer hours`
+  const valueText = `${formatHours(verifiedHours)} of ${formatHours(threshold)} verified service hours`
 
   let detail: string
-  if (!featured) detail = "No volunteer-hour milestones are configured yet."
+  if (!featured) detail = "No service-hour milestones are configured yet."
   else if (!nextBadge) detail = "You’ve earned every current milestone badge."
   else if (remaining === 0)
     detail =
@@ -51,7 +51,7 @@ export function NextMilestoneCard({
     <ProgressRing
       value={progress}
       strokeWidth={6}
-      className="size-36 rounded-full bg-card"
+      className="size-48 rounded-full bg-card sm:size-40"
     >
       {featured && (
         <BadgeMedallion
@@ -59,7 +59,8 @@ export function NextMilestoneCard({
           source={featured.artwork_url}
           reveal={nextBadge ? 0.15 + 0.85 * (progress / 100) : 1}
           previewName={nextBadge?.name}
-          className="size-26"
+          className="size-[84%]"
+          eager
         />
       )}
     </ProgressRing>

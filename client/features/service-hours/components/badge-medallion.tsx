@@ -15,18 +15,22 @@ import { cn } from "@/lib/utils"
 /**
  * Badge artwork in a round medallion. Size it with rem-based classes
  * (e.g. `size-12`). `reveal` (0–1) desaturates artwork that has not been
- * earned yet, so the next badge "colours in" as progress grows.
+ * earned yet, so the next badge "colours in" as progress grows. Set `eager`
+ * for the main medallion above the fold; presigned artwork URLs are short
+ * lived, so they are loaded eagerly rather than preloaded in the page head.
  */
 export function BadgeMedallion({
   source,
   reveal = 1,
   previewName,
   className,
+  eager = false,
 }: {
   source: string | null
   reveal?: number
   previewName?: string
   className?: string
+  eager?: boolean
 }) {
   const filter =
     reveal >= 1
@@ -40,6 +44,7 @@ export function BadgeMedallion({
       width={128}
       height={128}
       unoptimized
+      loading={eager ? "eager" : "lazy"}
       className={cn(
         "size-full rounded-full object-contain filter-(--badge-filter)",
         canPreview &&

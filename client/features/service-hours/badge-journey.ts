@@ -1,7 +1,15 @@
 import type { ServiceHoursOverview } from "./api"
 
+/**
+ * Hours that count toward badges: verified volunteer participation plus
+ * verified coordinator contributions, with overlapping time counted once.
+ */
+export function badgeServiceHours(data: ServiceHoursOverview) {
+  return Number(data.combined_hours ?? data.verified_hours)
+}
+
 export function getBadgeJourney(data: ServiceHoursOverview) {
-  const verifiedHours = Number(data.verified_hours)
+  const verifiedHours = badgeServiceHours(data)
 
   return (
     data.journey ?? [

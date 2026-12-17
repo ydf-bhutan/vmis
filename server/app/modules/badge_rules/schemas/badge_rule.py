@@ -69,11 +69,10 @@ class BadgeRuleFields(BaseModel):
             and self.eligible_user_type == "VOLUNTEER"
         ):
             raise ValueError("Coordinator service rules must include coordinators")
-        if (
-            self.measurement_type == "VERIFIED_VOLUNTEER_HOURS"
-            and self.eligible_user_type == "COORDINATOR"
-        ):
-            raise ValueError("Volunteer hours rules must include volunteers")
+        if self.measurement_type == "VERIFIED_VOLUNTEER_HOURS":
+            # Verified service hours combine volunteer participation and
+            # coordinator contributions, so these rules apply to everyone.
+            self.eligible_user_type = "BOTH"
         if self.expires_at and self.expires_at <= self.effective_at:
             raise ValueError("Expiry must be after the effective date")
         return self

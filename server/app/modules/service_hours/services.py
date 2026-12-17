@@ -276,6 +276,27 @@ async def _lock_volunteer_credit(
     )
 
 
+async def verified_service_hours(
+    db: AsyncSession, user_id: uuid.UUID
+) -> tuple[Decimal, Decimal, Decimal]:
+    """Verified volunteer, coordinator and combined service hours.
+
+    Badges use the combined total: volunteer participation plus coordinator
+    contributions, with overlapping time counted once.
+    """
+    volunteer = Decimal(
+        await db.scalar(
+            select(func.coalesce(func.sum(ServiceHourRecord.hours), 0)).where(
+                ServiceHourRecord.volunteer_user_id == user_id,
+                ServiceHourRecord.status == "VERIFIED",
+            )
+        )
+        or 0
+    )
+    coordinator, combined = await coordinator_totals(db, user_id, volunteer)
+    return volunteer, coordinator, combined
+
+
 def _unearned_automatic_hour_rules(
     volunteer_user_id: uuid.UUID, verified_hours: Decimal, now: datetime
 ):
@@ -286,7 +307,6 @@ def _unearned_automatic_hour_rules(
             RecognitionRule.is_active.is_(True),
             RecognitionLevel.is_active.is_(True),
             RecognitionRule.measurement_type == "VERIFIED_VOLUNTEER_HOURS",
-            RecognitionRule.eligible_user_type.in_(("VOLUNTEER", "BOTH")),
             RecognitionRule.award_method == "AUTOMATIC",
             RecognitionRule.effective_at <= now,
             (RecognitionRule.expires_at.is_(None)) | (RecognitionRule.expires_at > now),
@@ -301,21 +321,21 @@ def _unearned_automatic_hour_rules(
     )
 
 
+async def award_service_hour_badges(db: AsyncSession, user_id: uuid.UUID) -> None:
+    """Award newly reached hour badges inside the caller's transaction."""
+    await _award_automatic_hour_badges(db, user_id, datetime.now(UTC))
+
+
 async def _award_automatic_hour_badges(
     db: AsyncSession,
     volunteer_user_id: uuid.UUID,
     now: datetime,
 ) -> bool:
     await _lock_volunteer_credit(db, volunteer_user_id)
-    # Recompute after serializing this volunteer's concurrent credits.
-    verified_hours = Decimal(
-        await db.scalar(
-            select(func.coalesce(func.sum(ServiceHourRecord.hours), 0)).where(
-                ServiceHourRecord.volunteer_user_id == volunteer_user_id,
-                ServiceHourRecord.status == "VERIFIED",
-            )
-        )
-        or 0
+    # Recompute after serializing this user's concurrent credits.
+    await db.flush()
+    _volunteer, _coordinator, verified_hours = await verified_service_hours(
+        db, volunteer_user_id
     )
     # Capture the rule and the badge name in the same statement that awards it.
     eligible = _unearned_automatic_hour_rules(
@@ -462,11 +482,15 @@ async def my_service_hours(
         )
     ).one()
     verified_value = Decimal(verified or 0)
+    coordinator_hours, combined_hours = await coordinator_totals(
+        db, volunteer_user_id, verified_value
+    )
     now = datetime.now(UTC)
-    # Reconcile rules added after the credit was earned. Ordinary reads with
-    # no new eligible rule do not lock the volunteer or write any records.
+    # Reconcile rules added after the credit was earned, and coordinator credit
+    # that accrues when an event ends. Ordinary reads with no new eligible rule
+    # do not lock the user or write any records.
     if await db.scalar(
-        _unearned_automatic_hour_rules(volunteer_user_id, verified_value, now)
+        _unearned_automatic_hour_rules(volunteer_user_id, combined_hours, now)
         .exists()
         .select()
     ):
@@ -592,7 +616,6 @@ async def my_service_hours(
                 RecognitionRule.is_active.is_(True),
                 RecognitionLevel.is_active.is_(True),
                 RecognitionRule.measurement_type == "VERIFIED_VOLUNTEER_HOURS",
-                RecognitionRule.eligible_user_type.in_(("VOLUNTEER", "BOTH")),
                 RecognitionRule.effective_at <= now,
                 (RecognitionRule.expires_at.is_(None))
                 | (RecognitionRule.expires_at > now),
@@ -603,10 +626,10 @@ async def my_service_hours(
     journey = []
     for rule, level in rule_rows:
         threshold = Decimal(rule.threshold_value)
-        remaining = max(threshold - verified_value, Decimal(0))
+        remaining = max(threshold - combined_hours, Decimal(0))
         progress = min(
             100,
-            int(verified_value / threshold * Decimal(100)),
+            int(combined_hours / threshold * Decimal(100)),
         )
         journey.append(
             ServiceHourJourneyStepRead(
@@ -622,6 +645,29 @@ async def my_service_hours(
                 is_earned=rule.id in awarded_rules,
             )
         )
+    # A badge stays earned after its rule is deactivated, expires or is
+    # replaced. Keep it on the journey unless an active rule already shows the
+    # same level.
+    shown_levels = {level.id for _rule, level in rule_rows}
+    for award, rule, level, _certificate_id in earned_rows:
+        if level.id in shown_levels:
+            continue
+        shown_levels.add(level.id)
+        journey.append(
+            ServiceHourJourneyStepRead(
+                id=rule.id,
+                name=level.name,
+                description=level.description,
+                display_order=level.display_order,
+                threshold_hours=Decimal(award.threshold_at_award),
+                progress_percent=100,
+                remaining_hours=Decimal(0),
+                award_method=rule.award_method,
+                artwork_url=await _artwork_url(files, file_actor, level),
+                is_earned=True,
+            )
+        )
+    journey.sort(key=lambda step: (step.threshold_hours, step.display_order))
     milestones = [
         ServiceHourMilestoneRead.model_validate(item.model_dump(exclude={"is_earned"}))
         for item in journey
@@ -663,9 +709,6 @@ async def my_service_hours(
         for event, hours, _total in pending_attendance_rows
     )
     entries.sort(key=lambda entry: entry.submitted_at, reverse=True)
-    coordinator_hours, combined_hours = await coordinator_totals(
-        db, volunteer_user_id, verified_value
-    )
     return MyServiceHoursRead(
         verified_hours=verified_value,
         coordinator_hours=coordinator_hours,

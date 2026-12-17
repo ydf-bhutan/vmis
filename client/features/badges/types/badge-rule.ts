@@ -55,7 +55,7 @@ export const badgeLabels = {
   VOLUNTEER: "Volunteer",
   COORDINATOR: "Coordinator",
   BOTH: "Volunteer and coordinator",
-  VERIFIED_VOLUNTEER_HOURS: "Verified Volunteer Hours",
+  VERIFIED_VOLUNTEER_HOURS: "Verified Service Hours",
   COORDINATOR_SERVICE_YEARS: "Coordinator Service",
   VERIFIED_ACHIEVEMENT: "Verified Achievement",
   AUTOMATIC: "Automatic",

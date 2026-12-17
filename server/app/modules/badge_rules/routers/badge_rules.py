@@ -57,7 +57,7 @@ async def options(
             "measurement_types": [
                 {
                     "value": "VERIFIED_VOLUNTEER_HOURS",
-                    "label": "Verified Volunteer Hours",
+                    "label": "Verified Service Hours",
                     "unit": "hours",
                 },
                 {

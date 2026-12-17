@@ -1,4 +1,5 @@
 import uuid
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from itertools import pairwise
@@ -404,7 +405,13 @@ async def change_contribution(
     user_id: uuid.UUID,
     actor_id: uuid.UUID,
     data: ContributionSubmission | ContributionReview,
+    on_verified: Callable[[AsyncSession, uuid.UUID], Awaitable[None]] | None = None,
 ) -> Contribution:
+    """Submit or review a contribution.
+
+    ``on_verified`` runs in the same transaction after a reviewer verifies the
+    hours, so recognition that depends on them is committed atomically.
+    """
     record = await db.scalar(
         select(Contribution)
         .where(
@@ -468,6 +475,9 @@ async def change_contribution(
     )
     record.version += 1
     append_history(db, record, actor_id)
+    if status == "VERIFIED" and on_verified is not None:
+        await db.flush()
+        await on_verified(db, user_id)
     await db.commit()
     return record
 

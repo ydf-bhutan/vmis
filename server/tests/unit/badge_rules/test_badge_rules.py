@@ -28,7 +28,6 @@ from tests.support.badges import payload
         {"measurement_type": "UNKNOWN"},
         {"award_method": "UNKNOWN"},
         {"eligible_user_type": "UNKNOWN"},
-        {"eligible_user_type": "COORDINATOR"},
         {"measurement_type": "COORDINATOR_SERVICE_YEARS"},
         {"measurement_type": "VERIFIED_ACHIEVEMENT"},
         {"effective_at": "2026-10-08T10:00:00"},
@@ -40,6 +39,14 @@ from tests.support.badges import payload
 def test_invalid_rule_contract(changes):
     with pytest.raises(ValidationError):
         BadgeRuleCreate(**payload(**changes))
+
+
+@pytest.mark.parametrize("recipient", ["VOLUNTEER", "COORDINATOR", "BOTH"])
+def test_service_hour_rules_apply_to_everyone(recipient):
+    # Verified service hours include coordinator contributions, so an hours
+    # rule is never limited to volunteers or to coordinators.
+    rule = BadgeRuleCreate(**payload(eligible_user_type=recipient))
+    assert rule.eligible_user_type == "BOTH"
 
 
 def test_normalization_and_valid_combinations():

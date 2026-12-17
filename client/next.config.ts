@@ -24,6 +24,8 @@ const nextConfig: NextConfig = {
     ],
   },
   images: {
+    // AVIF first: noticeably smaller than WebP for photos; WebP is the fallback.
+    formats: ["image/avif", "image/webp"],
     deviceSizes: [480, 640, 750, 828, 1080, 1200, 1280, 1600, 1920, 2048, 3840],
   },
   async headers() {

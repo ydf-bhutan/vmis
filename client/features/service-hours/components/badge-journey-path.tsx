@@ -117,6 +117,7 @@ export function BadgeJourneyPath({
                               reveal={0.15 + 0.85 * (progress / 100)}
                               previewName={step.name}
                               className="size-12 lg:size-15"
+                              eager
                             />
                           </ProgressRing>
                         ) : (
@@ -133,6 +134,7 @@ export function BadgeJourneyPath({
                               reveal={step.is_earned ? 1 : 0}
                               previewName={locked ? step.name : undefined}
                               className="size-12 lg:size-15"
+                              eager
                             />
                           </span>
                         )}

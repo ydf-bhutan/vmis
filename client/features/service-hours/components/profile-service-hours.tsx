@@ -22,7 +22,7 @@ import { NextMilestoneCard } from "./next-milestone-card"
 import { ProfileBadgeHighlights } from "./profile-badge-highlights"
 import { ServiceHoursBreakdown } from "./service-hours-breakdown"
 import { useMyServiceHours } from "../hooks"
-import { getBadgeJourney } from "../badge-journey"
+import { badgeServiceHours, getBadgeJourney } from "../badge-journey"
 import { downloadMyBadgeCertificate } from "../api"
 
 const pageClassName =
@@ -120,7 +120,7 @@ export function ProfileServiceHours({
   const data = query.data
   if (!data) return null
 
-  const verifiedHours = Number(data.verified_hours)
+  const verifiedHours = badgeServiceHours(data)
   const journey = getBadgeJourney(data)
   const nextBadge = journey.find((step) => !step.is_earned)
 

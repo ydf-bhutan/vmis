@@ -319,5 +319,12 @@ async def review_coordinator_contribution(
     if event is None:
         raise HTTPException(404, "Event not found")
     await event_service.require_event_management_access(db, event, actor.id)
-    record = await contributions.change_contribution(db, event, user_id, actor.id, data)
+    record = await contributions.change_contribution(
+        db,
+        event,
+        user_id,
+        actor.id,
+        data,
+        on_verified=services.award_service_hour_badges,
+    )
     return {"data": {"id": record.id, "version": record.version}}

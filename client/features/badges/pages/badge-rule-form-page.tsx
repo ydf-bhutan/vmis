@@ -15,7 +15,7 @@ import { ArrowLeft, Trophy } from "lucide-react"
 import { toast } from "sonner"
 import { z } from "zod"
 import { Button } from "@/components/ui/button"
-import { FieldError } from "@/components/ui/field"
+import { FieldDescription, FieldError } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -100,14 +100,6 @@ const schema = z
         "eligible_user_type",
         "Coordinator service rules must include coordinators."
       )
-    if (
-      values.measurement_type === "VERIFIED_VOLUNTEER_HOURS" &&
-      values.eligible_user_type === "COORDINATOR"
-    )
-      add(
-        "eligible_user_type",
-        "Volunteer hours rules must include volunteers."
-      )
     if (values.expires_at && values.expires_at <= values.effective_at)
       add("expires_at", "Expiry must be after the effective date.")
   })
@@ -125,7 +117,7 @@ function Form({
   const [name, setName] = useState(record?.name ?? "")
   const [description, setDescription] = useState(record?.description ?? "")
   const [recipient, setRecipient] = useState<Recipient>(
-    record?.eligible_user_type ?? "VOLUNTEER"
+    record?.eligible_user_type ?? "BOTH"
   )
   const [measurement, setMeasurement] = useState<Measurement>(
     record?.measurement_type ?? "VERIFIED_VOLUNTEER_HOURS"
@@ -198,7 +190,7 @@ function Form({
     const result = schema.safeParse({
       name,
       description,
-      eligible_user_type: recipient,
+      eligible_user_type: effectiveRecipient,
       measurement_type: measurement,
       threshold: threshold.trim(),
       award_method: method,
@@ -224,9 +216,11 @@ function Form({
     }
     if (next === "COORDINATOR_SERVICE_YEARS" && recipient === "VOLUNTEER")
       setRecipient("COORDINATOR")
-    if (next === "VERIFIED_VOLUNTEER_HOURS" && recipient === "COORDINATOR")
-      setRecipient("VOLUNTEER")
   }
+  // Verified service hours include coordinator contributions, so hour badges
+  // are open to volunteers and coordinators alike.
+  const hoursRule = measurement === "VERIFIED_VOLUNTEER_HOURS"
+  const effectiveRecipient: Recipient = hoursRule ? "BOTH" : recipient
   const error = (key: string) =>
     errors[key] && (
       <FieldError id={`badge-${key}-error`}>{errors[key]}</FieldError>
@@ -317,12 +311,18 @@ function Form({
             <Choice
               id="badge-recipient"
               label="Eligible User Type"
-              value={recipient}
+              value={effectiveRecipient}
               onChange={(value) => setRecipient(value as Recipient)}
               options={options.eligible_user_types}
-              disabled={mutation.isPending}
+              disabled={mutation.isPending || hoursRule}
               required
             />
+            {hoursRule && (
+              <FieldDescription className="mt-2">
+                Verified service hours include volunteer and coordinator hours,
+                so this badge is open to both.
+              </FieldDescription>
+            )}
             {error("eligible_user_type")}
           </div>
           <div>
@@ -369,7 +369,7 @@ function Form({
                   ? "Awarded after an achievement is reviewed."
                   : measurement === "COORDINATOR_SERVICE_YEARS"
                     ? "Years of coordinator service."
-                    : "Verified volunteer hours."}
+                    : "Verified volunteer and coordinator hours combined."}
               </p>
             </div>
           </div>
