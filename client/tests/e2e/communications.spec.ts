@@ -16,13 +16,13 @@ test("staff publish an announcement that an ordinary account can read", async ({
   const title = scenarioName("Programme briefing", info)
   await signIn(page, info, "staff")
   await page.goto("/dashboard/announcements/new")
-  await page.getByRole("textbox", { name: "Announcement Title" }).fill(title)
+  await page.getByRole("textbox", { name: /^Title/ }).fill(title)
   await page
-    .getByRole("textbox", { name: /Announcement Description/ })
+    .getByRole("textbox", { name: /^Description/ })
     .fill("Bring your volunteering log to the session.")
   const [published] = await Promise.all([
     apiResponse(page, "POST", "/announcements"),
-    page.getByRole("button", { name: "Publish Announcement" }).click(),
+    page.getByRole("button", { name: "Publish announcement" }).click(),
   ])
   const record = await dataFrom<{ id: string; status: string }>(published, 201)
   expect(record.status).toBe("PUBLISHED")
@@ -58,11 +58,9 @@ test("staff approval makes a testimonial public without its private fields", asy
   const volunteer = await signIn(page, info, "volunteer")
   await page.goto("/dashboard/testimonials/mine")
   await page.getByRole("button", { name: "Submit testimonial" }).click()
-  await page.getByRole("textbox", { name: "Testimonial Title" }).fill(title)
-  await page
-    .getByRole("textbox", { name: "Experience / Description" })
-    .fill(experience)
-  await page.getByRole("textbox", { name: "Lessons Learned" }).fill(lessons)
+  await page.getByRole("textbox", { name: "Title" }).fill(title)
+  await page.getByRole("textbox", { name: "Your experience" }).fill(experience)
+  await page.getByRole("textbox", { name: "Lessons learned" }).fill(lessons)
   const [submitted] = await Promise.all([
     apiResponse(page, "POST", "/testimonials"),
     page.getByRole("button", { name: "Submit", exact: true }).click(),

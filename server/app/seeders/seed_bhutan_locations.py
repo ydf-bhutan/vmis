@@ -1,4 +1,7 @@
-"""Seed the reviewed Dzongkhag -> Gewog -> Chiwog hierarchy atomically."""
+"""Seed the reviewed Bhutan hierarchy atomically.
+
+Rural: Dzongkhag -> Gewog -> Chiwog. Urban: Dzongkhag -> Thromde -> Demkhong.
+"""
 
 import argparse
 import asyncio
@@ -20,7 +23,7 @@ from app.modules.locations.schemas.location import LocationCreate
 from app.modules.locations.schemas.location_type import LocationTypeCreate
 from app.modules.locations.services import location_service, location_type_service
 from app.modules.locations.services.common import conflict, lock_country, mutation
-from app.seeders.bhutan_dataset import read_dataset
+from app.seeders.bhutan_dataset import read_dataset, read_urban_dataset
 from app.seeders.normalize_bhutan_hierarchy import normalize
 from app.seeders.seed_countries import upsert_countries
 
@@ -46,15 +49,47 @@ TYPE_DEFINITIONS = [
         "level_order": 30,
         "is_required": False,
     },
+    # Urban counterparts share the Gewog/Chiwog levels under a Dzongkhag.
+    {
+        "code": "THROMDE",
+        "name": "Thromde",
+        "category": "ADMINISTRATIVE",
+        "level_order": 20,
+        "is_required": False,
+        "sort_order": 1,
+    },
+    {
+        "code": "DEMKHONG",
+        "name": "Demkhong",
+        "category": "ELECTORAL",
+        "level_order": 30,
+        "is_required": False,
+        "sort_order": 1,
+    },
 ]
-PARENT_RULES = [("DZONGKHAG", "GEWOG"), ("GEWOG", "CHIWOG")]
+PARENT_RULES = [
+    ("DZONGKHAG", "GEWOG"),
+    ("GEWOG", "CHIWOG"),
+    ("DZONGKHAG", "THROMDE"),
+    ("THROMDE", "DEMKHONG"),
+]
+LEVELS = (
+    ("dzongkhags", "DZONGKHAG"),
+    ("gewogs", "GEWOG"),
+    ("chiwogs", "CHIWOG"),
+    ("thromdes", "THROMDE"),
+    ("demkhongs", "DEMKHONG"),
+)
 
 
 def load_data() -> dict:
-    return read_dataset().model_dump() | {
-        "types": TYPE_DEFINITIONS,
-        "parent_rules": PARENT_RULES,
-    }
+    rural = read_dataset()
+    urban = read_urban_dataset(rural)
+    return (
+        rural.model_dump()
+        | urban.model_dump(include={"thromdes", "demkhongs"})
+        | {"types": TYPE_DEFINITIONS, "parent_rules": PARENT_RULES}
+    )
 
 
 def normalized_name(name: str) -> str:
@@ -217,11 +252,7 @@ async def seed(session: AsyncSession, *, apply_reference_names: bool = False) ->
             "rules": rule_counts,
         }
         resolved: dict[str, Location] = {}
-        for key, type_code in (
-            ("dzongkhags", "DZONGKHAG"),
-            ("gewogs", "GEWOG"),
-            ("chiwogs", "CHIWOG"),
-        ):
+        for key, type_code in LEVELS:
             records = data[key]
             counts[key] = await upsert_locations(
                 session,

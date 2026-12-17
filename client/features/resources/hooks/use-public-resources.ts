@@ -10,27 +10,39 @@ import {
   publicResourcePreview,
   type PublicResourceFilters,
 } from "../api/public-resources-api"
+import type { PublicResource } from "../types/resource"
 
 export const publicResourceKeys = { all: ["public-resources"] as const }
 const retry = (count: number, error: Error) =>
   !(error instanceof ApiError && error.status < 500) && count < 2
 
-export function usePublicResources(filters: PublicResourceFilters) {
+export function usePublicResources(
+  filters: PublicResourceFilters,
+  initialResources?: Awaited<ReturnType<typeof listPublicResources>>
+) {
   return useInfiniteQuery({
     queryKey: [...publicResourceKeys.all, "list", filters],
     queryFn: ({ pageParam, signal }) =>
       listPublicResources(filters, pageParam, signal),
     initialPageParam: 1,
+    initialData: initialResources
+      ? { pages: [initialResources], pageParams: [1] }
+      : undefined,
     getNextPageParam: (last) =>
       last.meta.has_next ? last.meta.page + 1 : undefined,
     retry,
   })
 }
 
-export function usePublicResource(id: string, enabled = true) {
+export function usePublicResource(
+  id: string,
+  enabled = true,
+  initialResource?: PublicResource
+) {
   return useQuery({
     queryKey: [...publicResourceKeys.all, "detail", id],
     queryFn: ({ signal }) => getPublicResource(id, signal),
+    initialData: initialResource,
     enabled: Boolean(id) && enabled,
     retry,
   })

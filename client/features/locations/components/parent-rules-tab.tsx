@@ -23,6 +23,14 @@ import {
 } from "@/features/locations/components/record-forms"
 import { parentRuleSchema } from "@/features/locations/schemas/location-schemas"
 import { errorMessage } from "@/features/locations/lib/location-utils"
+
+// Rural Dzongkhag -> Gewog -> Chiwog and urban Dzongkhag -> Thromde -> Demkhong.
+const BHUTAN_PARENT_RULES = new Set([
+  "DZONGKHAG:GEWOG",
+  "GEWOG:CHIWOG",
+  "DZONGKHAG:THROMDE",
+  "THROMDE:DEMKHONG",
+])
 import type {
   Country,
   LocationType,
@@ -154,8 +162,7 @@ export function ParentRulesTab({
         child.level_order > parent.level_order &&
         !existing.has(`${parent.id}:${child.id}`) &&
         (!country.is_bhutan ||
-          (parent.code === "DZONGKHAG" && child.code === "GEWOG") ||
-          (parent.code === "GEWOG" && child.code === "CHIWOG"))
+          BHUTAN_PARENT_RULES.has(`${parent.code}:${child.code}`))
     )
     if (children.length) pairs.set(parent, children)
   }

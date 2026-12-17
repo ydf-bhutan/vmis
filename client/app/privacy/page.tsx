@@ -1,12 +1,11 @@
-import type { Metadata } from "next"
-
 import { PrivacyPolicy } from "@/features/legal/components/privacy-policy"
+import { publicMetadata } from "@/lib/seo/metadata"
 
-export const metadata: Metadata = {
-  title: "Privacy policy | Y-VIA",
-  description:
-    "What personal information VMIS collects, why, who can see it, and the choices you have.",
-}
+export const metadata = publicMetadata(
+  "/privacy",
+  "Privacy Policy | VMIS",
+  "What personal information VMIS collects, why, who can see it, and the choices you have."
+)
 
 export default function PrivacyPage() {
   return <PrivacyPolicy />

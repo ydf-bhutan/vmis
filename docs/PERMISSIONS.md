@@ -40,6 +40,8 @@ Picker lookups support search and bounded pagination. `GET /api/v1/lookups/users
 
 Permission revalidation errors fail closed even when old grants are cached. Role changes invalidate the current identity. Login/logout cancel queries and clear all private query families. Session revision checks prevent delayed refresh responses from restoring an old account or clearing a new identity. Backend checks remain authoritative; frontend gates are presentation controls.
 
+**Issue event certificates directly** (`certificates.issue_events`) is a separate role permission from reviewing event certificate requests. The Administrator system role receives it by default. Direct issuance still requires `events.update` and current access to manage the event. Coordinator requests remain subject to independent review, even if the requester later gains the direct issuance permission.
+
 ## Database rollout
 
 [Revision 20261028_0049](../server/alembic/versions/20261028_0049_review_permission_catalog.py) follows 0048. It backfills friendly metadata and disables the ten retired choices. It preserves permission IDs, role joins and any manual deactivation of implemented permissions. Unknown local codes are untouched. It imports no evolving application registry. Its downgrade deliberately retains backward-compatible metadata and disabled unsupported rights, so a rollback never reactivates retired access.
@@ -139,7 +141,9 @@ Migration data-update behavior is tested against an isolated in-memory SQLite sc
 | Event management | Approve or reject events | Review submitted events and approve or reject them with the required reason. | `events.approve` |
 | Event management | Delete event drafts | Delete eligible unsubmitted drafts within your authorized event scope. Published event history is retained. | `events.delete` |
 | Event management | Manage event drafts | View events, create and edit drafts, and complete published events within your event scope. | `events.read`, `events.create`, `events.update` |
-| Event management | Publish and close events | Submit or publish events, cancel published events, and archive completed or cancelled events. Approval remains separate. | `events.publish`, `events.cancel`, `events.archive` |
+| Event management | Publish and close events | Submit or publish events, cancel published events, and finalize the records of completed events. Approval remains separate. | `events.publish`, `events.cancel`, `events.archive` |
+| Event management | View event settings | View programme-wide event settings, such as automatic record finalization. | `events.settings.read` |
+| Event management | Manage event settings | Change programme-wide event settings, such as when completed events are finalized automatically. | `events.settings.update` |
 | Event participation | Participate in events | Register for eligible events, withdraw when allowed, and submit feedback after participation. | `registrations.create`, `registrations.cancel` |
 | Event participation | View event participants | View event registrations and participant information within the event scope you manage. | `registrations.read` |
 | Consent review | Request changes or reject consent submissions | Request corrections or reject consent submissions within your authorized scope. Approval or verification remains separate. | `volunteers.consents.reject`, `volunteers.consents.request_revision` |

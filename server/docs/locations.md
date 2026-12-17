@@ -14,7 +14,7 @@ Tables: `countries`, `location_types`, `location_type_parent_rules`, `locations`
 
 `GET /api/v1/locations/network` returns current national totals and one summary per
 active Bhutan Dzongkhag. `GET /api/v1/locations/network/{dzongkhag_id}` returns
-the selected Dzongkhag summary plus its active Gewogs and Chiwogs, including the
+the selected Dzongkhag summary plus its active Gewogs/Chiwogs and Thromdes/Demkhongs, including the
 volunteer count at each level. Both endpoints are public, read-only, and use the
 standard `ApiResponse` envelope. Dzongkhags, Gewogs and Chiwogs use their
 location UUIDs in these responses. An unknown Dzongkhag ID returns 404.
@@ -185,11 +185,16 @@ admin password is preserved. Geography seeds commit once per command and roll
 back on invalid records. Source codes are used only inside the checked-in workbook
 to link parents and children; database locations are matched by name within their
 type and parent. Renaming a seeded location can prevent a future seed from matching
-it, so a rerun may fail for manual review. Expected clean counts: 249 countries, 3 Bhutan
-types, 2 rules, 20 Dzongkhags, 205 Gewogs and 1,044 Chiwogs. The rural hierarchy
-is Dzongkhag -> Gewog -> Chiwog, imported from the supplied workbook. No Thromdes
-or villages are imported. The seeder removes unused legacy Village/Thromde nodes, types and unsupported
-parent rules atomically, with system audit entries. If any legacy node is still
+it, so a rerun may fail for manual review. Expected clean counts: 249 countries, 5 Bhutan
+types, 4 rules, 20 Dzongkhags, 205 Gewogs, 1,044 Chiwogs, 4 Thromdes and 25
+Demkhongs. The rural hierarchy is Dzongkhag -> Gewog -> Chiwog, imported from the
+supplied workbook. The urban hierarchy is Dzongkhag -> Thromde -> Demkhong
+(Thromde Tshogpa Demkhong) for Thimphu, Phuentsholing, Gelephu and Samdrup
+Jongkhar, from `bhutan_thromdes.json`. Thromde shares the Gewog level and Demkhong
+the Chiwog level, so a profile's `location_id` may be either branch and rolls up to
+its Dzongkhag. The network detail adds `thromdes`, `thromde_count` and
+`demkhong_count`. No villages are imported. The seeder removes unused legacy Village
+nodes, their type and unsupported parent rules atomically, with system audit entries. If any legacy node is still
 referenced, the entire import fails and rolls back; migrate its references explicitly
 before retrying. Unknown additional Bhutan types require manual review. Use `--dry-run` to validate and roll back before
 applying. Provenance, refresh instructions and conflict behavior are documented

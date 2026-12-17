@@ -15,6 +15,7 @@ from app.modules.onboarding.services.email_verification import token_for
 from app.modules.organizations.models import OrganizationMembership
 from app.modules.roles.models import Role, UserRole
 from app.modules.users.models import User, UserProfile, UserStatus
+from app.modules.users.repositories.users import find_user_by_cid
 from tests.support import onboarding as flows
 from tests.support.deletion import credentials, remove
 
@@ -107,11 +108,7 @@ async def test_deleted_user_registers_again_without_inheriting_history_or_creden
     verification_headers = {
         "Authorization": f"Bearer {verification['verification_token']}"
     }
-    challenge = await w["client"].post(
-        "/api/v1/auth/email-verification/request", headers=verification_headers
-    )
-    assert challenge.status_code == 200
-    challenge_id = challenge.json()["data"]["verification_id"]
+    challenge_id = verification["challenge"]["verification_id"]
     verified = await w["client"].post(
         "/api/v1/auth/email-verification/confirm",
         headers=verification_headers,
@@ -167,6 +164,47 @@ async def test_undeleted_accounts_keep_their_identifiers_reserved(
         as_user="anonymous",
         expected=409,
     )
+
+
+async def test_deleting_an_account_releases_its_cid_for_a_new_registration(deletion):
+    w = deletion
+    db = w["db"]
+    original_id = w["users"]["volunteer"]
+    original = await db.get(User, original_id)
+    email, cid = original.email, "11223344556"
+    profile = await db.get(UserProfile, original_id)
+    if profile is None:
+        profile = UserProfile(user_id=original_id, first_name="Original")
+        db.add(profile)
+    profile.cid, profile.cid_status = cid, "HAS_CID"
+    await db.commit()
+    await remove(w)
+
+    retained = await db.get(UserProfile, original_id, populate_existing=True)
+    assert retained is not None and retained.cid is None
+    assert retained.cid_status is None
+    registered = await flows.call(
+        w,
+        "POST",
+        "/auth/register",
+        {
+            "email": email,
+            "password": "registration-password-123",
+            "first_name": "Returning",
+        },
+        as_user="anonymous",
+        expected=201,
+    )
+    new_id = uuid.UUID(registered["id"])
+    assert await find_user_by_cid(db, cid, exclude_user_id=new_id) is None
+    replacement = await db.get(UserProfile, new_id)
+    replacement.cid, replacement.cid_status = cid, "HAS_CID"
+    await db.commit()
+    # The CID still cannot be held by two profiles at once.
+    with pytest.raises(IntegrityError, match="uq_user_profiles_cid"):
+        async with db.begin_nested():
+            retained.cid, retained.cid_status = cid, "HAS_CID"
+            await db.flush()
 
 
 @pytest.mark.parametrize("field", ["email", "username"])

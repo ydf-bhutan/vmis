@@ -472,13 +472,15 @@ class FileService:
             raise HTTPException(
                 409, "Verified file object has changed; contact an administrator"
             )
-        inline = self.policies.get(file.purpose).download_disposition == "inline"
+        policy = self.policies.get(file.purpose)
+        inline = policy.download_disposition == "inline"
         if preview:
             resource_pdf = (
                 file.purpose == "RESOURCE_ATTACHMENT"
                 and file.detected_mime_type == "application/pdf"
             )
             document_preview = file.purpose in {
+                "ANNOUNCEMENT_ATTACHMENT",
                 "COORDINATOR_PUBLIC_PORTRAIT",
                 "GUARDIAN_CONSENT",
                 "PORTFOLIO_EVIDENCE",
@@ -493,7 +495,7 @@ class FileService:
                 raise HTTPException(422, "This file cannot be previewed")
             inline = True
         inline_types = (
-            {"image/png", "image/svg+xml"}
+            policy.allowed_mime_types
             if file.purpose == "BADGE_ARTWORK"
             else {"image/jpeg", "image/png"}
         )

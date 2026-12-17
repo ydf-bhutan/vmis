@@ -14,16 +14,19 @@ from app.modules.coordinators.models.organization_assignment import (
     OrganizationCoordinatorAssignment,
 )
 from app.modules.events.models.event import Event, EventDzongkhag
+from app.modules.locations.bhutan import BHUTAN_TYPE_CODES
 from app.modules.locations.models.country import Country
 from app.modules.locations.models.location import Location
 from app.modules.locations.models.location_type import LocationType
 from app.modules.locations.schemas.network import (
     ChiwogNetwork,
+    DemkhongNetwork,
     DzongkhagNetwork,
     DzongkhagNetworkDetail,
     GewogNetwork,
     NetworkCounts,
     NetworkOverview,
+    ThromdeNetwork,
 )
 from app.modules.organizations.models.organization import Organization
 from app.modules.organizations.models.organization_type import OrganizationType
@@ -58,7 +61,7 @@ async def overview(
         .where(
             Location.country_id == country_id,
             Location.is_active.is_(True),
-            LocationType.code.in_(("DZONGKHAG", "GEWOG", "CHIWOG")),
+            LocationType.code.in_(tuple(BHUTAN_TYPE_CODES)),
         )
     )
     areas = {row.id: Area(row.id, row.parent_id, row.name, row[3]) for row in area_rows}
@@ -243,6 +246,16 @@ async def overview(
         if area_id in district_counts:
             district_counts[area_id].events = count
 
+    def children(parent_id: uuid.UUID, type_code: str) -> list[Area]:
+        return sorted(
+            (
+                area
+                for area in areas.values()
+                if area.parent_id == parent_id and area.type_code == type_code
+            ),
+            key=lambda area: area.name,
+        )
+
     details: dict[uuid.UUID, DzongkhagNetworkDetail] = {}
     for district in sorted(districts.values(), key=lambda area: area.name):
         gewogs = sorted(
@@ -279,20 +292,43 @@ async def overview(
                     ],
                 )
             )
+        thromde_details = [
+            ThromdeNetwork(
+                id=thromde.id,
+                name=thromde.name,
+                volunteers=volunteers_by_area[thromde.id],
+                demkhong_count=len(demkhongs),
+                demkhongs=[
+                    DemkhongNetwork(
+                        id=demkhong.id,
+                        name=demkhong.name,
+                        volunteers=volunteers_by_area[demkhong.id],
+                    )
+                    for demkhong in demkhongs
+                ],
+            )
+            for thromde in children(district.id, "THROMDE")
+            for demkhongs in [children(thromde.id, "DEMKHONG")]
+        ]
         details[district.id] = DzongkhagNetworkDetail(
             id=district.id,
             name=district.name,
             counts=district_counts[district.id],
             gewog_count=len(gewogs),
             chiwog_count=sum(gewog.chiwog_count for gewog in gewog_details),
+            thromde_count=len(thromde_details),
+            demkhong_count=sum(row.demkhong_count for row in thromde_details),
             gewogs=gewog_details,
+            thromdes=thromde_details,
         )
 
     return (
         NetworkOverview(
             national=national,
             dzongkhags=[
-                DzongkhagNetwork.model_validate(detail.model_dump(exclude={"gewogs"}))
+                DzongkhagNetwork.model_validate(
+                    detail.model_dump(exclude={"gewogs", "thromdes"})
+                )
                 for detail in details.values()
             ],
         ),

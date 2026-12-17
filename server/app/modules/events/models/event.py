@@ -51,6 +51,8 @@ class Event(IdentityTimestamps, Base):
     banner_file_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("files.id", ondelete="RESTRICT"), nullable=True
     )
+    # Built-in banner artwork used when no banner image is uploaded.
+    banner_theme: Mapped[str | None] = mapped_column(String(40), nullable=True)
     certificate_template_version_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("event_certificate_template_versions.id", ondelete="RESTRICT"),
         nullable=True,
@@ -100,6 +102,11 @@ class Event(IdentityTimestamps, Base):
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     cancellation_reason: Mapped[str | None] = mapped_column(Text)
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The deadline in force when registration was closed early; reopening
+    # restores it. Cleared when the deadline is edited.
+    registration_scheduled_closes_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
     attendance_finalized_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True)
     )
@@ -180,6 +187,11 @@ class Event(IdentityTimestamps, Base):
         CheckConstraint(
             "visibility_scope IN ('ALL_VOLUNTEERS','RESTRICTED')",
             name="ck_events_visibility",
+        ),
+        CheckConstraint(
+            "registration_scheduled_closes_at IS NULL OR "
+            "registration_scheduled_closes_at > registration_closes_at",
+            name="ck_events_registration_scheduled_close",
         ),
         CheckConstraint(
             "status IN ('DRAFT','PENDING_APPROVAL','OPEN','REJECTED','COMPLETED','CANCELLED','ARCHIVED')",
@@ -530,6 +542,10 @@ class EventRegistration(IdentityTimestamps, Base):
     attendance_status: Mapped[str] = mapped_column(
         String(20), default="NOT_MARKED", server_default="NOT_MARKED"
     )
+    # Why the place was allowed: an approved volunteer, or staff taking part.
+    participation_basis: Mapped[str] = mapped_column(
+        String(20), default="VOLUNTEER", server_default="VOLUNTEER"
+    )
     attendance_review_required: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=text("false"), nullable=False
     )
@@ -572,6 +588,10 @@ class EventRegistration(IdentityTimestamps, Base):
         CheckConstraint(
             "attendance_status IN ('NOT_MARKED','PRESENT','ABSENT')",
             name="ck_event_registrations_attendance_status",
+        ),
+        CheckConstraint(
+            "participation_basis IN ('VOLUNTEER','STAFF')",
+            name="ck_event_registrations_participation_basis",
         ),
         CheckConstraint(
             "check_out_at IS NULL OR check_in_at IS NOT NULL",

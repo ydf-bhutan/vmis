@@ -30,7 +30,7 @@ export function AboutHero() {
             alt="Y-VIA volunteers gathered outdoors in Bhutan"
             fill
             preload
-            sizes="(max-width: 640px) 100vw, 1280px"
+            sizes="(min-width: 84rem) 80rem, (min-width: 64rem) calc(100vw - 4rem), (min-width: 40rem) calc(100vw - 3rem), calc(100vw - 2rem)"
             className="object-cover object-center"
           />
         </div>

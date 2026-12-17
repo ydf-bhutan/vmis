@@ -79,7 +79,7 @@ describe("OrganizationForm editing", () => {
     await user.type(name, "Updated institution")
     await user.click(screen.getByRole("button", { name: "Registration" }))
     expect(
-      screen.getByRole("button", { name: "Registration" }).closest("li")
+      screen.getByRole("button", { name: "Registration" })
     ).toHaveAttribute("aria-current", "step")
     await user.click(screen.getByRole("button", { name: "Details" }))
     expect(name).toHaveValue("Updated institution")

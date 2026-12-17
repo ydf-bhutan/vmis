@@ -13,6 +13,7 @@ import { ArrowLeft, ArrowRight, CalendarDays, Info, Save } from "lucide-react"
 import { toast } from "sonner"
 import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
+import { StepProgress } from "@/components/step-progress"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { FieldError } from "@/components/ui/field"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -76,6 +77,10 @@ import {
   EventFormFieldError,
 } from "@/features/events/lib/event-form-errors"
 import { getMeetingLinkDetails } from "@/features/events/lib/meeting-link"
+import {
+  isEventBannerTheme,
+  suggestedBannerTheme,
+} from "@/features/events/lib/default-banners"
 const steps = [
   {
     title: "Details & impact",
@@ -117,6 +122,7 @@ const blank: FormValues = {
   sdgIds: [],
   gnhPillarIds: [],
   visibleToAll: true,
+  bannerTheme: null,
   timezoneName: DEFAULT_EVENT_TIME_ZONE,
   feedbackQuestions: [],
   audienceUsers: [],
@@ -178,7 +184,16 @@ function localDateString(date: Date) {
   const day = String(date.getDate()).padStart(2, "0")
   return `${year}-${month}-${day}`
 }
-function firstAllowedEventDate(timeZone: string, daysAhead = 1) {
+// Publishing needs the start at least this far ahead, so volunteers can still
+// see and register for a same-day event. The server enforces the same rule.
+const MINIMUM_START_LEAD_MINUTES = 30
+
+/** The earliest start a new event may have; read when validating, not rendering. */
+function earliestEventStart() {
+  return Date.now() + MINIMUM_START_LEAD_MINUTES * 60_000
+}
+
+function firstAllowedEventDate(timeZone: string, daysAhead = 0) {
   const today = dateTimeInputInZone(new Date().toISOString(), timeZone).slice(
     0,
     10
@@ -258,6 +273,9 @@ function formFromRecord(record: EventRecord): FormValues {
     sdgIds: record.sdgs.map((row) => row.id),
     gnhPillarIds: record.gnh_pillars.map((row) => row.id),
     visibleToAll: record.visibility_scope === "ALL_VOLUNTEERS",
+    bannerTheme: isEventBannerTheme(record.banner_theme)
+      ? record.banner_theme
+      : null,
     audienceUsers: record.audience_users ?? [],
     organizationIds: record.audience_organizations.map((row) => row.id),
     dzongkhagIds: record.audience_dzongkhags.map((row) => row.id),
@@ -364,6 +382,8 @@ function toInput(
     gnh_pillar_ids: values.gnhPillarIds,
     attachment_file_ids: attachmentIds,
     banner_file_id: bannerFileId,
+    // Pin the design on save so renaming the event never changes its banner.
+    banner_theme: values.bannerTheme ?? suggestedBannerTheme(values.title).name,
     timezone_name: values.timezoneName,
     feedback_questions: values.feedbackQuestions,
   }
@@ -529,7 +549,7 @@ function EventFormEditor({
     initialRecord && publishedEventIsEditable(initialRecord)
   )
   const firstScheduleDate = (timeZone: string) =>
-    firstAllowedEventDate(timeZone, liveEdit ? 0 : 1)
+    firstAllowedEventDate(timeZone)
   const countriesQuery = useCountryOptions(true)
   const [questionEditing, setQuestionEditing] = useState(false)
   const [eventId, setEventId] = useState(initialId)
@@ -541,7 +561,7 @@ function EventFormEditor({
     if (initialRecord) return formFromRecord(initialRecord)
     const date =
       initialStartDate ||
-      localDateString(firstAllowedEventDate(blank.timezoneName))
+      localDateString(firstAllowedEventDate(blank.timezoneName, 1))
     return {
       ...blank,
       feedbackQuestions: [
@@ -904,15 +924,11 @@ function EventFormEditor({
       if (!values.startAt || !localTimePart(values.startAt, ""))
         errors.startAt = "Select an event start date and time."
       else if (localDatePart(values.startAt) < firstAllowedDate)
-        errors.startAt = liveEdit
-          ? "Choose today or a future date."
-          : "Choose a start date at least one day from today."
+        errors.startAt = "Choose today or a future date."
       if (!values.endAt || !localTimePart(values.endAt, ""))
         errors.endAt = "Select an event end date and time."
       else if (localDatePart(values.endAt) < firstAllowedDate)
-        errors.endAt = liveEdit
-          ? "Choose today or a future date."
-          : "End date cannot be in the past or today."
+        errors.endAt = "Choose today or a future date."
       let startInstant: number | undefined
       let endInstant: number | undefined
       if (values.startAt) {
@@ -937,6 +953,18 @@ function EventFormEditor({
             cause instanceof Error ? cause.message : "Choose a valid end time."
         }
       }
+      if (
+        !errors.startAt &&
+        startInstant !== undefined &&
+        startInstant < earliestEventStart() &&
+        // An unchanged start of a live event may stay as it is.
+        !(
+          liveEdit &&
+          initialRecord?.start_at &&
+          new Date(initialRecord.start_at).getTime() === startInstant
+        )
+      )
+        errors.startAt = `Choose a start time at least ${MINIMUM_START_LEAD_MINUTES} minutes from now.`
       if (
         startInstant !== undefined &&
         endInstant !== undefined &&
@@ -1453,49 +1481,14 @@ function EventFormEditor({
           </AlertDescription>
         </Alert>
       )}
-      <nav
-        aria-label="Event form progress"
-        className="@container mb-5 rounded-lg border bg-card px-3 py-3 sm:px-6 sm:py-5"
-      >
-        <ol className="grid grid-cols-2 gap-1 @xl:flex @xl:gap-0">
-          {steps.map((item, index) => (
-            <li
-              key={item.title}
-              aria-current={step === index ? "step" : undefined}
-              className="flex min-w-0 items-center @xl:flex-[1_1_auto] @xl:last:flex-none"
-            >
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={
-                  questionEditing || saving || publishMutation.isPending
-                }
-                onClick={() => void navigateToStep(index)}
-                className="h-auto min-w-0 flex-1 justify-start gap-1.5 px-1 py-1 text-left whitespace-normal @xl:flex-none @xl:gap-2.5"
-              >
-                <span
-                  aria-hidden="true"
-                  className={`grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold ${index <= step ? "bg-primary-button text-primary-button-foreground" : "bg-muted text-muted-foreground"}`}
-                >
-                  {index + 1}
-                </span>
-                <span
-                  className={`min-w-0 text-xs leading-tight @xl:text-sm ${index <= step ? "font-semibold text-primary-text" : "font-medium text-muted-foreground"}`}
-                >
-                  <span className="sr-only">Step {index + 1}: </span>
-                  {item.title}
-                </span>
-              </Button>
-              {index < steps.length - 1 && (
-                <span
-                  aria-hidden="true"
-                  className={`mx-4 hidden h-px min-w-0 flex-1 @xl:block @3xl:mx-6 ${index < step ? "bg-primary-button" : "bg-border"}`}
-                />
-              )}
-            </li>
-          ))}
-        </ol>
-      </nav>
+      <StepProgress
+        label="Event form progress"
+        className="mb-5"
+        steps={steps.map((item) => ({ label: item.title }))}
+        current={step}
+        disabled={questionEditing || saving || publishMutation.isPending}
+        onSelect={(index) => void navigateToStep(index)}
+      />
       <section>
         {step === 0 && (
           <div className="space-y-6">

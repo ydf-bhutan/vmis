@@ -15,7 +15,9 @@ import {
   useEventFeedback,
   useEventFeedbackSummary,
 } from "@/features/events/hooks/use-events"
+import { encodeAttendanceQrPayload } from "@/features/events/lib/attendance-qr"
 import { VolunteerEventDetailsPage } from "@/features/events/pages/volunteer-event-details-page"
+import { VolunteerEventFeedbackPage } from "@/features/events/pages/volunteer-event-feedback-page"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { server } from "@/tests/mocks/server"
 import { renderWithProviders } from "@/tests/render"
@@ -394,15 +396,22 @@ it("submits a numeric event rating through the participant form", async () => {
       `${origin}/events/${event.id}/feedback/me`,
       async ({ request }) => {
         submission = await request.json()
-        return HttpResponse.json({ data: submission })
+        return HttpResponse.json({
+          data: {
+            ...(submission as object),
+            submitted_at: "2026-11-10T12:10:00Z",
+          },
+        })
       }
     )
   )
   const user = userEvent.setup()
-  renderWithProviders(<VolunteerEventDetailsPage eventId={event.id} />)
+  renderWithProviders(<VolunteerEventFeedbackPage eventId={event.id} />)
 
   const form = await screen.findByRole("region", { name: "Event feedback" })
-  const rating = within(form).getByRole("radio", { name: "10 out of 10" })
+  const rating = await within(form).findByRole("radio", {
+    name: "10 out of 10",
+  })
   await user.click(rating)
   expect(rating).toBeChecked()
   await user.click(
@@ -411,5 +420,114 @@ it("submits a numeric event rating through the participant form", async () => {
   expect(
     await screen.findByRole("heading", { name: "Your submitted feedback" })
   ).toBeVisible()
+  expect(screen.getByText("10 / 10")).toBeVisible()
   expect(submission).toMatchObject({ custom_answers: { rating: 10 } })
 })
+
+it.each([
+  {
+    action: "CHECK_IN",
+    startOffset: 60,
+    checkedIn: false,
+    message: /Check-in opens on/,
+    canCheckOut: false,
+  },
+  {
+    action: "CHECK_OUT",
+    startOffset: 60,
+    checkedIn: false,
+    message: /The session starts on/,
+    canCheckOut: false,
+  },
+  {
+    action: "CHECK_OUT",
+    startOffset: -30,
+    checkedIn: false,
+    message: /Use the check-in QR code for this session first/,
+    canCheckOut: false,
+  },
+  {
+    action: "CHECK_OUT",
+    startOffset: -30,
+    checkedIn: true,
+    message: /Check-in recorded at/,
+    canCheckOut: true,
+  },
+  {
+    action: "CHECK_OUT",
+    startOffset: -120,
+    checkedIn: true,
+    message: /Ask the event coordinator for help if you missed check-out/,
+    canCheckOut: false,
+  },
+])(
+  "shows $action guidance with session start offset $startOffset and checkedIn $checkedIn",
+  async ({ action, startOffset, checkedIn, message, canCheckOut }) => {
+    authenticate(["activities.read", "registrations.create"])
+    const eventId = "c981459d-2e4c-436e-9d2a-c84eccb37954"
+    const sessionId = "e233b72c-3159-4422-a203-a5ec90ed233c"
+    const startsAt = new Date(Date.now() + startOffset * 60_000).toISOString()
+    const endsAt = new Date(
+      Date.now() + (startOffset + 60) * 60_000
+    ).toISOString()
+    const attendanceToken = encodeAttendanceQrPayload(
+      JSON.stringify({
+        type: "VMIS_EVENT_ATTENDANCE",
+        version: 1,
+        event_id: eventId,
+        session_id: sessionId,
+        action,
+      })
+    )
+
+    server.use(
+      http.get(`${origin}/me/onboarding-status`, () =>
+        HttpResponse.json({ data: null })
+      ),
+      http.get(`${origin}/events/${eventId}/volunteer-view`, () =>
+        HttpResponse.json({
+          data: {
+            ...event,
+            id: eventId,
+            status: "OPEN",
+            end_at: endsAt,
+            current_user_registration_status: "REGISTERED",
+            sessions: [
+              {
+                id: sessionId,
+                session_order: 1,
+                session_date: startsAt.slice(0, 10),
+                start_at: startsAt,
+                end_at: endsAt,
+                service_hours: 1,
+              },
+            ],
+          },
+        })
+      ),
+      http.get(`${origin}/events/${eventId}/attendance/status`, () =>
+        HttpResponse.json({
+          data: {
+            check_in_at: checkedIn ? startsAt : null,
+            check_out_at: null,
+          },
+        })
+      )
+    )
+
+    renderWithProviders(
+      <VolunteerEventDetailsPage
+        eventId={eventId}
+        attendanceToken={attendanceToken}
+      />
+    )
+
+    expect(await screen.findByText(message)).toBeVisible()
+    expect(screen.queryByRole("button", { name: "Check in" })).toBeNull()
+    if (canCheckOut) {
+      expect(screen.getByRole("button", { name: "Check out" })).toBeEnabled()
+    } else {
+      expect(screen.queryByRole("button", { name: "Check out" })).toBeNull()
+    }
+  }
+)

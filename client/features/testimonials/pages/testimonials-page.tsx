@@ -17,6 +17,10 @@ import { toast } from "sonner"
 
 import { ListEmptyState } from "@/components/empty-state"
 import { ListToolbar } from "@/components/list-toolbar"
+import { ToolbarFilter } from "@/components/toolbar-filter"
+import { Badge } from "@/components/ui/badge"
+import { Calendar } from "@/components/ui/calendar"
+import { FieldError } from "@/components/ui/field"
 import { SortableTableHead } from "@/components/ui/table-sort"
 import { nextSortDirection } from "@/lib/table-sort"
 import { PageTitle } from "@/components/page-title"
@@ -61,13 +65,21 @@ function formatDate(value: string | null) {
   }).format(new Date(value))
 }
 
+type SubmittedRange = "any" | "7" | "30" | "90" | "365" | "custom"
+
+/** "YYYY-MM-DD" in Bhutan, `days` before today; filters use Bhutan dates. */
+function bhutanDay(days: number) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Thimphu" }).format(
+    new Date(Date.now() - days * 86_400_000)
+  )
+}
+
 function statusLabel(status: TestimonialStatus) {
   return status.charAt(0) + status.slice(1).toLowerCase()
 }
 
 const emptyForm: TestimonialInput = {
   title: "",
-  related_activity: "",
   experience_description: "",
   lessons_learned: "",
 }
@@ -79,7 +91,6 @@ const defaultFilters: Omit<TestimonialFilters, "search"> = {
   sort_order: "desc",
   submitted_from: "",
   submitted_to: "",
-  related_activity: "",
 }
 
 function SubmitForm({
@@ -114,7 +125,6 @@ function SubmitForm({
     if (mutation.isPending) return
     const payload = {
       title: values.title.trim(),
-      related_activity: values.related_activity?.trim() || null,
       experience_description: values.experience_description.trim(),
       lessons_learned: values.lessons_learned.trim(),
     }
@@ -131,7 +141,7 @@ function SubmitForm({
   return (
     <CatalogEditorSection
       icon={MessageSquareQuote}
-      title="Submit a Testimonial"
+      title="Submit a testimonial"
       description="An administrator will review your submission. If published, your experience, name and role will appear on the landing page."
       onClose={onClose}
       pending={mutation.isPending}
@@ -146,7 +156,7 @@ function SubmitForm({
         <div className="grid gap-5 md:grid-cols-2">
           <div className="space-y-2">
             <Label htmlFor="testimonial-title">
-              Testimonial Title{" "}
+              Title{" "}
               <span className="text-destructive" aria-hidden="true">
                 *
               </span>
@@ -169,28 +179,9 @@ function SubmitForm({
             </p>
             <CatalogCharacterCount value={values.title} maxLength={200} />
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="testimonial-activity">
-              Related Activity (optional)
-            </Label>
-            <Input
-              id="testimonial-activity"
-              value={values.related_activity ?? ""}
-              maxLength={200}
-              className="bg-card"
-              disabled={mutation.isPending}
-              onChange={(event) =>
-                update("related_activity", event.target.value)
-              }
-            />
-            <CatalogCharacterCount
-              value={values.related_activity ?? ""}
-              maxLength={200}
-            />
-          </div>
           <div className="space-y-2 md:col-span-2">
             <Label htmlFor="testimonial-experience">
-              Experience / Description{" "}
+              Your experience{" "}
               <span className="text-destructive" aria-hidden="true">
                 *
               </span>
@@ -222,7 +213,7 @@ function SubmitForm({
           </div>
           <div className="space-y-2 md:col-span-2">
             <Label htmlFor="testimonial-lessons">
-              Lessons Learned{" "}
+              Lessons learned{" "}
               <span className="text-destructive" aria-hidden="true">
                 *
               </span>
@@ -288,8 +279,8 @@ export function TestimonialsPage({ view }: { view?: "own" } = {}) {
   const debounced = useDebouncedSearch(search.trim())
   const [filters, setFilters] = useState(defaultFilters)
   const [submitting, setSubmitting] = useState(false)
-  const activity = filters.related_activity?.trim() ?? ""
-  const debouncedActivity = useDebouncedSearch(activity)
+  const [range, setRange] = useState<SubmittedRange>("any")
+  const canAdd = mode === "admin" && access.can("testimonials.create")
   const hasFilters = Boolean(
     search.trim() ||
     filters.status !== "ALL" ||
@@ -297,16 +288,43 @@ export function TestimonialsPage({ view }: { view?: "own" } = {}) {
     filters.sort_order !== "desc" ||
     filters.submitted_from ||
     filters.submitted_to ||
-    activity
+    range !== "any"
+  )
+  const activeFilters = [
+    filters.status !== "ALL",
+    filters.user_type !== "ALL",
+    range !== "any",
+  ].filter(Boolean).length
+  const rangeError = Boolean(
+    filters.submitted_from &&
+    filters.submitted_to &&
+    filters.submitted_from > filters.submitted_to
   )
   function clearFilters() {
     setSearch("")
+    setRange("any")
     setFilters(defaultFilters)
+  }
+  function chooseRange(next: SubmittedRange) {
+    setRange(next)
+    setFilters((current) => ({
+      ...current,
+      page: 1,
+      // A custom range starts from whatever was showing, preset or not.
+      submitted_from:
+        next === "custom"
+          ? current.submitted_from
+          : next === "any"
+            ? ""
+            : bhutanDay(Number(next) - 1),
+      submitted_to: next === "custom" ? current.submitted_to : "",
+    }))
   }
   const query = useTestimonials(mode, {
     ...filters,
+    // An inverted custom range would be refused; wait until it is corrected.
+    submitted_to: rangeError ? "" : filters.submitted_to,
     search: search.trim() ? debounced : "",
-    related_activity: activity ? debouncedActivity : "",
   })
   const setFilter = <K extends keyof typeof filters>(
     key: K,
@@ -322,10 +340,18 @@ export function TestimonialsPage({ view }: { view?: "own" } = {}) {
     query.data.data.length === 0 &&
     !hasFilters &&
     filters.page === 1
-  const submitAction = canSubmit ? (
+  const primaryAction = canSubmit ? (
     <Button onClick={() => setSubmitting(true)}>
       <Plus aria-hidden="true" />
       Submit testimonial
+    </Button>
+  ) : canAdd ? (
+    <Button
+      nativeButton={false}
+      render={<Link href="/dashboard/testimonials/new" />}
+    >
+      <Plus aria-hidden="true" />
+      Add testimonial
     </Button>
   ) : undefined
   if (submitting && canSubmit) {
@@ -375,11 +401,11 @@ export function TestimonialsPage({ view }: { view?: "own" } = {}) {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <PageTitle icon={MessageSquareQuote}>
-            {mode === "own" ? "My Testimonials" : "Testimonials"}
+            {mode === "own" ? "My testimonials" : "Testimonials"}
           </PageTitle>
           <p className="mt-1 text-sm text-muted-foreground">
             {mode === "admin"
-              ? "Review submissions and publish the stories you want to show on the landing page."
+              ? "Review stories from volunteers and coordinators, add ones you collected, and choose what appears on the landing page."
               : "Share your Y-VIA experience and track your submitted testimonials."}
           </p>
         </div>
@@ -390,7 +416,8 @@ export function TestimonialsPage({ view }: { view?: "own" } = {}) {
         refreshing={query.isFetching}
         secondaryActions={operations.length > 0 && <CatalogBulkActions />}
         className="mt-7 mb-4"
-        actions={!showEmptyCreate ? submitAction : undefined}
+        actions={!showEmptyCreate ? primaryAction : undefined}
+        activeCount={activeFilters}
         primaryControl={
           <SearchField
             label="Search testimonials"
@@ -401,6 +428,34 @@ export function TestimonialsPage({ view }: { view?: "own" } = {}) {
               setFilter("page", 1)
             }}
           />
+        }
+        details={
+          mode === "admin" && range === "custom" ? (
+            <div className="flex flex-wrap items-start gap-3 rounded-lg border bg-card p-3">
+              {(
+                [
+                  ["submitted_from", "Submitted from"],
+                  ["submitted_to", "Submitted to"],
+                ] as const
+              ).map(([key, label]) => (
+                <div key={key} className="grid w-full gap-1.5 sm:w-52">
+                  <Label htmlFor={`testimonial-${key}`}>{label}</Label>
+                  <Calendar
+                    id={`testimonial-${key}`}
+                    value={filters[key] ?? ""}
+                    triggerLabel={`Choose ${label.toLowerCase()} date`}
+                    aria-invalid={key === "submitted_to" && rangeError}
+                    onValueChange={(value) => setFilter(key, value)}
+                  />
+                </div>
+              ))}
+              {rangeError && (
+                <FieldError className="w-full">
+                  The start date must be on or before the end date.
+                </FieldError>
+              )}
+            </div>
+          ) : undefined
         }
       >
         <Choice
@@ -419,75 +474,43 @@ export function TestimonialsPage({ view }: { view?: "own" } = {}) {
             { value: "WITHDRAWN", label: "Withdrawn" },
           ]}
         />
-        <div className="w-full sm:w-48">
-          <Label htmlFor="testimonial-activity-filter" className="sr-only">
-            Related activity
-          </Label>
-          <Input
-            id="testimonial-activity-filter"
-            value={filters.related_activity}
-            maxLength={200}
-            placeholder="Filter by activity..."
-            onChange={(event) =>
-              setFilter("related_activity", event.target.value)
-            }
-          />
-        </div>
         {mode === "admin" && (
           <Choice
             toolbar
-            label="User Type"
+            label="Author"
             value={filters.user_type}
             onChange={(value) =>
               setFilter("user_type", value as TestimonialFilters["user_type"])
             }
             options={[
-              { value: "ALL", label: "All users" },
-              { value: "VOLUNTEER", label: "Volunteer" },
-              { value: "CLUSTER_COORDINATOR", label: "Cluster Coordinator" },
+              { value: "ALL", label: "All authors" },
+              { value: "VOLUNTEER", label: "Volunteers" },
+              { value: "CLUSTER_COORDINATOR", label: "Cluster coordinators" },
               {
                 value: "DZONGKHAG_COORDINATOR",
-                label: "Dzongkhag Coordinator",
+                label: "Dzongkhag coordinators",
               },
+              { value: "ADDED", label: "Added by staff" },
             ]}
           />
         )}
         {mode === "admin" && (
-          <>
-            <div className="flex max-w-full items-center gap-2 @max-3xl/list-toolbar:grid @max-3xl/list-toolbar:gap-1">
-              <Label htmlFor="testimonial-from" className="shrink-0">
-                Submitted from
-              </Label>
-              <Input
-                id="testimonial-from"
-                type="date"
-                className="w-auto @max-3xl/list-toolbar:w-full"
-                value={filters.submitted_from}
-                max={filters.submitted_to || undefined}
-                onChange={(event) =>
-                  setFilter("submitted_from", event.target.value)
-                }
-              />
-            </div>
-            <div className="flex max-w-full items-center gap-2 @max-3xl/list-toolbar:grid @max-3xl/list-toolbar:gap-1">
-              <Label htmlFor="testimonial-to" className="shrink-0">
-                Submitted to
-              </Label>
-              <Input
-                id="testimonial-to"
-                type="date"
-                className="w-auto @max-3xl/list-toolbar:w-full"
-                value={filters.submitted_to}
-                min={filters.submitted_from || undefined}
-                onChange={(event) =>
-                  setFilter("submitted_to", event.target.value)
-                }
-              />
-            </div>
-          </>
+          <ToolbarFilter
+            label="Submitted"
+            value={range}
+            onChange={(value) => chooseRange(value as SubmittedRange)}
+            options={[
+              { value: "any", label: "Any time" },
+              { value: "7", label: "Last 7 days" },
+              { value: "30", label: "Last 30 days" },
+              { value: "90", label: "Last 90 days" },
+              { value: "365", label: "Last 12 months" },
+              { value: "custom", label: "Custom range" },
+            ]}
+          />
         )}
         {hasFilters && !(query.isSuccess && query.data.data.length === 0) && (
-          <Button type="button" variant="outline" onClick={clearFilters}>
+          <Button type="button" variant="ghost" onClick={clearFilters}>
             Clear filters
           </Button>
         )}
@@ -517,11 +540,13 @@ export function TestimonialsPage({ view }: { view?: "own" } = {}) {
           description={
             canSubmit
               ? "Share your Y-VIA experience and submit it for administrator review."
-              : "Submitted testimonials will appear here once they are available."
+              : canAdd
+                ? "Stories volunteers and coordinators submit appear here for review. You can also add one you collected."
+                : "Stories volunteers and coordinators submit appear here for review."
           }
           filtered={hasFilters || filters.page > 1}
           onReset={clearFilters}
-          createAction={submitAction}
+          createAction={primaryAction}
         />
       ) : (
         <TableFrame>
@@ -532,11 +557,9 @@ export function TestimonialsPage({ view }: { view?: "own" } = {}) {
             <TableHeader>
               <TableRow>
                 <BulkSelectionHead />
-                {mode === "admin" && <TableHead>Submitter</TableHead>}
+                {mode === "admin" && <TableHead>Author</TableHead>}
                 <TableHead>Testimonial</TableHead>
-                {mode === "admin" && <TableHead>Related Activity</TableHead>}
                 <TableHead>Status</TableHead>
-                {mode === "own" && <TableHead>Related Activity</TableHead>}
                 <SortableTableHead
                   label="Submitted"
                   direction={filters.sort_order}
@@ -560,8 +583,13 @@ export function TestimonialsPage({ view }: { view?: "own" } = {}) {
                     name={record.title || "Testimonial"}
                   />
                   {mode === "admin" && (
-                    <TableCell mobileLabel="Submitter">
-                      <p className="font-medium">{record.submitter_name}</p>
+                    <TableCell mobileLabel="Author">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <p className="font-medium">{record.submitter_name}</p>
+                        {record.source === "ADDED" && (
+                          <Badge variant="outline">Added by staff</Badge>
+                        )}
+                      </div>
                       <p className="text-xs text-muted-foreground">
                         {record.user_type}
                       </p>
@@ -575,14 +603,6 @@ export function TestimonialsPage({ view }: { view?: "own" } = {}) {
                       {record.title}
                     </Link>
                   </TableCell>
-                  {mode === "admin" && (
-                    <TableCell
-                      mobileLabel="Related Activity"
-                      className="max-w-xs truncate"
-                    >
-                      {record.related_activity || "-"}
-                    </TableCell>
-                  )}
                   <TableCell mobile="status">
                     <StatusBadge>
                       {record.deleted_at
@@ -590,14 +610,6 @@ export function TestimonialsPage({ view }: { view?: "own" } = {}) {
                         : statusLabel(record.status)}
                     </StatusBadge>
                   </TableCell>
-                  {mode === "own" && (
-                    <TableCell
-                      mobileLabel="Related Activity"
-                      className="max-w-xs truncate"
-                    >
-                      {record.related_activity || "-"}
-                    </TableCell>
-                  )}
                   <TableCell mobileLabel="Submitted">
                     {formatDate(record.created_at)}
                   </TableCell>
@@ -636,11 +648,7 @@ export function TestimonialsPage({ view }: { view?: "own" } = {}) {
       }))}
       scope={JSON.stringify([mode, filters, search])}
       operations={operations}
-      disabled={
-        query.isFetching ||
-        search.trim() !== debounced ||
-        activity !== debouncedActivity
-      }
+      disabled={query.isFetching || search.trim() !== debounced}
       onComplete={() =>
         client.invalidateQueries({ queryKey: testimonialKeys.all })
       }

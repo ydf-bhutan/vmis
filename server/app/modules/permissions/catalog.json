@@ -693,13 +693,33 @@
     },
     {
       "code": "events.archive",
-      "name": "Archive events",
-      "description": "Archive completed or cancelled events within your authorized event scope.",
+      "name": "Finalize event records",
+      "description": "Lock attendance and service hours for completed events within your authorized event scope.",
       "module": "events",
       "module_name": "Event management",
       "category": "Events",
       "active": true,
       "risk": "standard"
+    },
+    {
+      "code": "events.settings.read",
+      "name": "View event settings",
+      "description": "View programme-wide event settings, such as automatic record finalization.",
+      "module": "events",
+      "module_name": "Event management",
+      "category": "Events",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "events.settings.update",
+      "name": "Manage event settings",
+      "description": "Change programme-wide event settings, such as when completed events are finalized automatically.",
+      "module": "events",
+      "module_name": "Event management",
+      "category": "Events",
+      "active": true,
+      "risk": "sensitive"
     },
     {
       "code": "events.delete",
@@ -1290,6 +1310,16 @@
       "category": "Communication",
       "active": true,
       "risk": "sensitive"
+    },
+    {
+      "code": "testimonials.create",
+      "name": "Add testimonials",
+      "description": "Add testimonials collected from volunteers, partners and communities.",
+      "module": "testimonials",
+      "module_name": "Testimonials",
+      "category": "Communication",
+      "active": true,
+      "risk": "standard"
     },
     {
       "code": "testimonials.publish",
@@ -1982,6 +2012,16 @@
       "risk": "sensitive"
     },
     {
+      "code": "certificates.issue_events",
+      "name": "Issue event certificates directly",
+      "description": "Issue certificates for eligible participants at completed events you can manage, without a separate request for approval.",
+      "module": "certificates",
+      "module_name": "Certificates",
+      "category": "Events & Reports",
+      "active": true,
+      "risk": "sensitive"
+    },
+    {
       "code": "certificates.revoke",
       "name": "Revoke issued certificates",
       "description": "Revoke any issued event or badge certificate with a recorded reason.",
@@ -2397,7 +2437,25 @@
         "events.cancel",
         "events.archive"
       ],
-      "description": "Submit or publish events, cancel published events, and archive completed or cancelled events. Approval remains separate.",
+      "description": "Submit or publish events, cancel published events, and finalize the records of completed events. Approval remains separate.",
+      "risk": "sensitive"
+    },
+    {
+      "id": "events.settings.read",
+      "name": "View event settings",
+      "codes": [
+        "events.settings.read"
+      ],
+      "description": "View programme-wide event settings, such as automatic record finalization.",
+      "risk": "standard"
+    },
+    {
+      "id": "events.settings.update",
+      "name": "Manage event settings",
+      "codes": [
+        "events.settings.update"
+      ],
+      "description": "Change programme-wide event settings, such as when completed events are finalized automatically.",
       "risk": "sensitive"
     },
     {
@@ -2508,6 +2566,16 @@
       ],
       "description": "View submitted testimonials and publish, reject or unpublish them.",
       "risk": "sensitive"
+    },
+    {
+      "id": "testimonials.add",
+      "name": "Add testimonials",
+      "codes": [
+        "testimonials.read_all",
+        "testimonials.create"
+      ],
+      "description": "Add stories collected from volunteers, partners and communities, with their agreement to public use.",
+      "risk": "standard"
     },
     {
       "id": "files.own",
@@ -3134,6 +3202,15 @@
         "certificates.review_events"
       ],
       "description": "Review completed events and authorize or reject certificate issuance.",
+      "risk": "sensitive"
+    },
+    {
+      "id": "certificates.issue_events",
+      "name": "Issue event certificates directly",
+      "codes": [
+        "certificates.issue_events"
+      ],
+      "description": "Issue certificates directly for eligible participants at completed events you can manage.",
       "risk": "sensitive"
     },
     {

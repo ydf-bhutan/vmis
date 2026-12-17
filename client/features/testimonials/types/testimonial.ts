@@ -3,12 +3,15 @@ export type TestimonialStatus =
 
 export type TestimonialSummary = {
   id: string
-  submitter_user_id: string
+  /** ADDED: staff added it for someone without an account. */
+  source: "SUBMITTED" | "ADDED"
+  submitter_user_id: string | null
+  /** The author's name: from their account, or as staff entered it. */
   submitter_name: string
-  submitter_email: string
+  submitter_email: string | null
+  /** The author's role, e.g. Volunteer or what staff entered. */
   user_type: string
   title: string
-  related_activity: string | null
   status: TestimonialStatus
   created_at: string
   updated_at: string
@@ -27,7 +30,9 @@ export type TestimonialStatusEvent = {
 
 export type Testimonial = TestimonialSummary & {
   experience_description: string
-  lessons_learned: string
+  lessons_learned: string | null
+  added_by_name: string | null
+  consent_confirmed_at: string | null
   status_changed_by_user_id: string | null
   status_changed_by_name: string | null
   status_changed_at: string | null
@@ -36,9 +41,17 @@ export type Testimonial = TestimonialSummary & {
 
 export type TestimonialInput = {
   title: string
-  related_activity?: string | null
   experience_description: string
   lessons_learned: string
+}
+
+export type StaffTestimonialInput = {
+  author_name: string
+  author_role: string
+  title: string
+  quote: string
+  consent_confirmed: true
+  publish: boolean
 }
 
 export type TestimonialFilters = {
@@ -46,11 +59,14 @@ export type TestimonialFilters = {
   search: string
   status: TestimonialStatus | "ALL"
   user_type:
-    "ALL" | "VOLUNTEER" | "CLUSTER_COORDINATOR" | "DZONGKHAG_COORDINATOR"
+    | "ALL"
+    | "VOLUNTEER"
+    | "CLUSTER_COORDINATOR"
+    | "DZONGKHAG_COORDINATOR"
+    | "ADDED"
   sort_order: "asc" | "desc"
   submitted_from?: string
   submitted_to?: string
-  related_activity?: string
 }
 
 export type PublicTestimonial = {

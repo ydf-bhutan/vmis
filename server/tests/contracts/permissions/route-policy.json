@@ -1557,6 +1557,17 @@
     "policy": "permission-and-domain-scope"
   },
   {
+    "method": "POST",
+    "path": "/api/v1/admin/testimonials",
+    "authenticated": true,
+    "all": [
+      "testimonials.create"
+    ],
+    "any": [],
+    "endpoint": "app.modules.testimonials.routers.testimonials.add_testimonial",
+    "policy": "permission-and-domain-scope"
+  },
+  {
     "method": "GET",
     "path": "/api/v1/admin/testimonials/{testimonial_id}",
     "authenticated": true,
@@ -1839,6 +1850,15 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/announcements/feed",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.announcements.routers.announcements.announcement_feed",
+    "policy": "authenticated-domain-authorization"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/announcements/options",
     "authenticated": true,
     "all": [],
@@ -1851,6 +1871,15 @@
     ],
     "endpoint": "app.modules.announcements.routers.announcements.options",
     "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/announcements/read-all",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.announcements.routers.announcements.mark_all_read",
+    "policy": "authenticated-domain-authorization"
   },
   {
     "method": "DELETE",
@@ -1934,6 +1963,26 @@
     ],
     "any": [],
     "endpoint": "app.modules.announcements.routers.announcements.publish_announcement",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/announcements/{announcement_id}/read",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.announcements.routers.announcements.mark_read",
+    "policy": "authenticated-domain-authorization"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/announcements/{announcement_id}/readers",
+    "authenticated": true,
+    "all": [
+      "announcements.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.announcements.routers.announcements.list_readers",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -2806,6 +2855,28 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/events/certificates/me",
+    "authenticated": true,
+    "all": [
+      "profile.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.list_my_certificates",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/certificates/me/{certificate_id}/pdf",
+    "authenticated": true,
+    "all": [
+      "profile.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.download_my_certificate",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/events/certificates/verify/{reference}",
     "authenticated": false,
     "all": [],
@@ -2921,6 +2992,28 @@
     ],
     "any": [],
     "endpoint": "app.modules.events.routers.events.saved_volunteer_events",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/settings",
+    "authenticated": true,
+    "all": [
+      "events.settings.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.get_event_settings",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/events/settings",
+    "authenticated": true,
+    "all": [
+      "events.settings.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.update_event_settings",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3055,6 +3148,18 @@
     ],
     "any": [],
     "endpoint": "app.modules.events.routers.events.submit_event_certificate_request",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/events/{event_id}/certificate-requests/issue",
+    "authenticated": true,
+    "all": [
+      "certificates.issue_events",
+      "events.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.issue_event_certificates_directly",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3354,6 +3459,28 @@
     ],
     "any": [],
     "endpoint": "app.modules.events.routers.events.publish_event",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/events/{event_id}/registration/close",
+    "authenticated": true,
+    "all": [
+      "events.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.close_event_registration",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/events/{event_id}/registration/reopen",
+    "authenticated": true,
+    "all": [
+      "events.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.reopen_event_registration",
     "policy": "permission-and-domain-scope"
   },
   {

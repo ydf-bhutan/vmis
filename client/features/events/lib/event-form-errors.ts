@@ -46,6 +46,7 @@ const apiFieldMap: Record<string, EventField> = {
   dzongkhag_ids: "audience",
   feedback_questions: "feedbackQuestions",
   banner_file_id: "bannerImage",
+  banner_theme: "bannerImage",
   attachment_file_ids: "attachments",
   single_overnight_session: "schedule",
 }

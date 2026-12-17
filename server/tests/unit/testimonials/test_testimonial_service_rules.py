@@ -7,9 +7,11 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 from fastapi import HTTPException
+from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
 
 from app.modules.onboarding.services.common import WorkflowActor
+from app.modules.testimonials.schemas import StaffTestimonialCreate as StaffCreate
 from app.modules.testimonials.schemas import TestimonialCreate as CreateTestimonial
 from app.modules.testimonials.schemas import TestimonialStatus as Status
 from app.modules.testimonials.services import testimonials as service
@@ -242,6 +244,85 @@ def test_public_projection_excludes_private_submission_and_review_fields():
     }
 
 
+def test_added_story_shows_the_entered_author_publicly_and_in_review():
+    stamp = datetime.now(UTC)
+    row = SimpleNamespace(
+        id=uuid.uuid4(),
+        submitter_user_id=None,
+        submitter=None,
+        author_name="Karma Wangmo",
+        author_role="Community partner, Paro",
+        created_by=SimpleNamespace(username="staff", profile=None),
+        consent_confirmed_at=stamp,
+        title="Clean-up day",
+        status="PUBLISHED",
+        deleted_at=None,
+        created_at=stamp,
+        updated_at=stamp,
+        published_at=stamp,
+        experience_description="The river looked new again.",
+        lessons_learned=None,
+        status_changed_by_user_id=None,
+        status_changed_by=None,
+        status_changed_at=stamp,
+        status_events=[],
+    )
+
+    assert service.public_read(row).model_dump(exclude={"id"}) == {
+        "quote": "The river looked new again.",
+        "name": "Karma Wangmo",
+        "role": "Community partner, Paro",
+    }
+    result = service.read(row)
+    assert result.source == "ADDED"
+    assert result.submitter_email is None
+    assert result.added_by_name == "staff"
+    assert result.lessons_learned is None
+
+
+def staff_story(**changes):
+    values = {
+        "author_name": " Karma Wangmo ",
+        "author_role": "Community partner",
+        "title": "Clean-up day",
+        "quote": "The river looked new again.",
+        "consent_confirmed": True,
+    }
+    return {**values, **changes}
+
+
+def test_added_story_requires_consent_and_trims_author():
+    data = StaffCreate(**staff_story())
+    assert data.author_name == "Karma Wangmo"
+    assert data.publish is False
+    for invalid in (
+        staff_story(consent_confirmed=False),
+        staff_story(author_name=" "),
+        staff_story(author_role="x" * 121),
+        staff_story(lessons_learned="Not part of an added story"),
+    ):
+        with pytest.raises(ValidationError):
+            StaffCreate(**invalid)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "grants,publish",
+    [
+        (("testimonials.publish",), False),
+        (("testimonials.create",), True),
+    ],
+)
+async def test_adding_a_story_needs_create_and_publish_to_publish(grants, publish):
+    db = Mock()
+    with pytest.raises(HTTPException) as error:
+        await service.create_on_behalf(
+            db, actor(*grants), StaffCreate(**staff_story(publish=publish))
+        )
+    assert error.value.status_code == 403
+    db.add.assert_not_called()
+
+
 def test_testimonial_read_includes_submitter_and_status_history():
     stamp = datetime.now(UTC)
     submitter = SimpleNamespace(
@@ -265,7 +346,6 @@ def test_testimonial_read_includes_submitter_and_status_history():
         submitter_user_id=submitter.id,
         submitter=submitter,
         title="Service",
-        related_activity=None,
         status="PENDING",
         deleted_at=None,
         created_at=stamp,
@@ -273,6 +353,8 @@ def test_testimonial_read_includes_submitter_and_status_history():
         published_at=None,
         experience_description="I helped",
         lessons_learned="Teamwork",
+        created_by=None,
+        consent_confirmed_at=None,
         status_changed_by_user_id=None,
         status_changed_by=None,
         status_changed_at=None,
@@ -281,6 +363,7 @@ def test_testimonial_read_includes_submitter_and_status_history():
 
     result = service.read(row)
 
+    assert result.source == "SUBMITTED"
     assert result.submitter_name == "sonam"
     assert result.user_type == "Volunteer"
     assert result.status_events[0].to_status is Status.PENDING

@@ -3,6 +3,12 @@ import uuid
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.locations.bhutan import (
+    BHUTAN_PARENT_RULES,
+    BHUTAN_TYPE_CODES,
+    HIERARCHY_MESSAGE,
+    UNSUPPORTED_TYPE_MESSAGE,
+)
 from app.modules.locations.models import Location, LocationType, LocationTypeParentRule
 from app.modules.locations.repositories import location_type_repository as repo
 from app.modules.locations.repositories.location_repository import active_exists
@@ -49,8 +55,8 @@ async def validate_edge(
 async def create(session: AsyncSession, data: LocationTypeCreate) -> LocationType:
     async with mutation(session):
         country = await lock_country(session, data.country_id)
-        if country.is_bhutan and data.code not in {"DZONGKHAG", "GEWOG", "CHIWOG"}:
-            conflict("Bhutan supports only Dzongkhag, Gewog and Chiwog location types")
+        if country.is_bhutan and data.code not in BHUTAN_TYPE_CODES:
+            conflict(UNSUPPORTED_TYPE_MESSAGE)
         if data.is_active and not country.is_active:
             conflict("Cannot create an active type in an inactive country")
         if await repo.get_by_code(session, data.country_id, data.code):
@@ -68,12 +74,8 @@ async def update(
         country_id = (await get(session, type_id)).country_id
         country = await lock_country(session, country_id)
         row = await get(session, type_id)
-        if country.is_bhutan and (data.code or row.code) not in {
-            "DZONGKHAG",
-            "GEWOG",
-            "CHIWOG",
-        }:
-            conflict("Bhutan supports only Dzongkhag, Gewog and Chiwog location types")
+        if country.is_bhutan and (data.code or row.code) not in BHUTAN_TYPE_CODES:
+            conflict(UNSUPPORTED_TYPE_MESSAGE)
         if data.code:
             duplicate = await repo.get_by_code(session, country_id, data.code)
             if duplicate and duplicate.id != row.id:
@@ -121,11 +123,8 @@ async def create_rule(
         child = await get(session, data.child_type_id)
         if not country.is_active or not parent.is_active or not child.is_active:
             conflict("Parent rules require an active country and active location types")
-        if country.is_bhutan and (parent.code, child.code) not in {
-            ("DZONGKHAG", "GEWOG"),
-            ("GEWOG", "CHIWOG"),
-        }:
-            conflict("Bhutan hierarchy must be Dzongkhag -> Gewog -> Chiwog")
+        if country.is_bhutan and (parent.code, child.code) not in BHUTAN_PARENT_RULES:
+            conflict(HIERARCHY_MESSAGE)
         await validate_edge(session, parent, child, configured_rules=set())
         if await session.get(LocationTypeParentRule, (parent.id, child.id)):
             conflict("Parent rule already exists")

@@ -58,8 +58,8 @@ export function AuthImageSlider() {
           alt={position === index ? slide.alt : ""}
           aria-hidden={position !== index}
           fill
-          sizes="50vw"
-          preload={position === 0}
+          sizes="(min-width: 64rem) calc(50vw - 2rem), 1px"
+          fetchPriority={position === 0 ? "high" : "low"}
           className={cn(
             "object-cover transition-[opacity,transform] duration-[700ms,8000ms] ease-linear motion-reduce:scale-100 motion-reduce:transition-none",
             position === index ? "scale-105 opacity-100" : "scale-100 opacity-0"

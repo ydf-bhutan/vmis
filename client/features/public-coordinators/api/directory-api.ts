@@ -43,23 +43,24 @@ export async function saveProfile(content: Content, id?: string) {
     })
   ).data
 }
+export type ProfileAction =
+  "submit" | "hide" | "publish" | "publish-now" | "request-changes" | "reject"
 export async function profileAction(
   id: string | undefined,
   version: number,
-  action: "submit" | "hide" | "publish" | "request-changes" | "reject",
+  action: ProfileAction,
   feedback?: string
 ) {
   const review = ["publish", "request-changes", "reject"].includes(action)
+  // "publish-now" publishes without a coordinator submission (reviewers only).
+  const path = review ? "review" : action === "publish-now" ? "publish" : action
   return (
-    await request<ApiResponse<Profile>>(
-      `${profileBase(id)}/${review ? "review" : action}`,
-      {
-        method: "POST",
-        body: JSON.stringify(
-          review ? { version, action, feedback } : { version }
-        ),
-      }
-    )
+    await request<ApiResponse<Profile>>(`${profileBase(id)}/${path}`, {
+      method: "POST",
+      body: JSON.stringify(
+        review ? { version, action, feedback } : { version }
+      ),
+    })
   ).data
 }
 export function listPublicCoordinators(

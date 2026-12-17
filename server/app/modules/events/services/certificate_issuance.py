@@ -330,28 +330,57 @@ def volunteer_certificate_read(row: EventCertificate) -> dict[str, Any]:
     }
 
 
+def _owned_downloadable_certificates(user_id: uuid.UUID):
+    return select(EventCertificate).where(
+        EventCertificate.volunteer_user_id == user_id,
+        EventCertificate.status == "ISSUED",
+        EventCertificate.pdf_status.in_(VISIBLE_PDF_STATUSES),
+    )
+
+
+async def list_owned_certificates(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    *,
+    offset: int,
+    limit: int,
+) -> tuple[list[dict[str, Any]], int]:
+    query = _owned_downloadable_certificates(user_id)
+    total = await db.scalar(select(func.count()).select_from(query.subquery())) or 0
+    rows = await db.scalars(
+        query.order_by(EventCertificate.issued_at.desc(), EventCertificate.id.desc())
+        .offset(offset)
+        .limit(limit)
+    )
+    return [
+        {**certificate_summary(row), "id": row.id, "issued_at": row.issued_at}
+        for row in rows
+    ], total
+
+
 async def volunteer_certificate(
     db: AsyncSession,
     user_id: uuid.UUID,
     *,
     event_id: uuid.UUID | None = None,
     award_id: uuid.UUID | None = None,
+    certificate_id: uuid.UUID | None = None,
 ) -> EventCertificate:
-    """Return the volunteer's own downloadable certificate or a 404."""
-    query = select(EventCertificate).where(
-        EventCertificate.volunteer_user_id == user_id,
-        EventCertificate.status == "ISSUED",
-        EventCertificate.pdf_status.in_(VISIBLE_PDF_STATUSES),
-    )
-    query = query.where(
-        EventCertificate.event_id == event_id
-        if event_id is not None
-        else EventCertificate.badge_award_id == award_id
-    )
-    row = await db.scalar(query)
+    """Return the owner's downloadable certificate or a 404."""
+    if certificate_id is not None:
+        lookup = EventCertificate.id == certificate_id
+        message = "Certificate not found"
+    elif event_id is not None:
+        lookup = EventCertificate.event_id == event_id
+        message = "No certificate has been issued for this event"
+    elif award_id is not None:
+        lookup = EventCertificate.badge_award_id == award_id
+        message = "No certificate has been issued for this badge"
+    else:
+        raise ValueError("A certificate selector is required")
+    row = await db.scalar(_owned_downloadable_certificates(user_id).where(lookup))
     if row is None:
-        subject = "event" if event_id is not None else "badge"
-        raise HTTPException(404, f"No certificate has been issued for this {subject}")
+        raise HTTPException(404, message)
     return row
 
 

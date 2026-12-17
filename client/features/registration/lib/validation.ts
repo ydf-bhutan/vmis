@@ -94,9 +94,9 @@ export function validateGeography(
   if (draft.countryCode === "BT" && !validId(draft.dzongkhag))
     errors.dzongkhag = "Select an existing Dzongkhag."
   if (draft.gewog && (!validId(draft.gewog) || !draft.dzongkhag))
-    errors.gewog = "Select a Gewog in your Dzongkhag."
+    errors.gewog = "Select a Gewog or Thromde in your Dzongkhag."
   if (draft.chiwog && (!validId(draft.chiwog) || !draft.gewog))
-    errors.chiwog = "Select a chiwog in your Gewog."
+    errors.chiwog = "Select a Chiwog or Demkhong in your Gewog or Thromde."
   return errors
 }
 export function consentRequired(

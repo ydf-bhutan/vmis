@@ -173,6 +173,9 @@ class EventCertificateRequest(Base):
     rationale: Mapped[str] = mapped_column(String(2000))
     requested_recipient_count: Mapped[int] = mapped_column(Integer)
     decision: Mapped[str] = mapped_column(String(12), default="PENDING")
+    issued_directly: Mapped[bool] = mapped_column(
+        default=False, server_default=text("false")
+    )
     decided_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT")
     )
@@ -195,6 +198,11 @@ class EventCertificateRequest(Base):
             "AND rejection_reason IS NULL AND generation_status IS NOT NULL "
             "AND generation_status IN ('ISSUING', 'ISSUED', 'FAILED'))",
             name="ck_certificate_request_decision",
+        ),
+        CheckConstraint(
+            "NOT issued_directly OR "
+            "(decision = 'APPROVED' AND decided_by_user_id = requested_by_user_id)",
+            name="ck_certificate_request_direct",
         ),
         Index(
             "uq_certificate_request_open",

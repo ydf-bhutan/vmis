@@ -69,7 +69,7 @@ export function AboutProgrammesSection() {
                   src={programme.image}
                   alt={programme.alt}
                   fill
-                  sizes="(max-width: 1024px) 100vw, 33vw"
+                  sizes="(min-width: 84rem) 26rem, (min-width: 64rem) calc((100vw - 7rem) / 3), (min-width: 40rem) calc((100vw - 4.5rem) / 2), calc(100vw - 2rem)"
                   className="object-cover"
                 />
               </div>

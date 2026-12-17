@@ -135,7 +135,7 @@ export function NavigationSearch({ compact = false }: { compact?: boolean }) {
     >
       <Search />
       <span>Go to…</span>
-      <span className="ml-auto hidden text-[0.625rem] md:inline group-data-[collapsible=icon]:hidden [@media(pointer:coarse)]:hidden">
+      <span className="ml-auto hidden text-[0.625rem] group-data-[collapsible=icon]:hidden md:inline [@media(pointer:coarse)]:hidden">
         Ctrl / ⌘ K
       </span>
     </SidebarMenuButton>

@@ -15,9 +15,10 @@ export function artworkError(file: File, maxBytes = 10 * 1024 * 1024) {
     return `Choose artwork no larger than ${Math.floor(maxBytes / 1024 / 1024)} MB.`
   if (
     !(file.type === "image/png" && /\.png$/i.test(file.name)) &&
+    !(file.type === "image/webp" && /\.webp$/i.test(file.name)) &&
     !(file.type === "image/svg+xml" && /\.svg$/i.test(file.name))
   )
-    return "Choose a PNG or SVG file."
+    return "Choose a PNG, WebP, or SVG file."
   return null
 }
 export function safeArtworkUrl(value: string) {

@@ -83,12 +83,25 @@ function CascadeLevel({
         .filter(Boolean)
     ),
   ]
+  // Parallel types such as Gewog and Thromde read as "Gewog or Thromde".
   const label =
     typeNames.length === 1
       ? typeNames[0]!
-      : parent
-        ? `Location within ${parent.name}`
-        : "Administrative Area"
+      : typeNames.length === 2
+        ? typeNames.join(" or ")
+        : parent
+          ? `Location within ${parent.name}`
+          : "Administrative Area"
+  const optionLabel = (row: LocationSummary) => {
+    const typeName = types.find(
+      (type) => type.id === row.location_type_id
+    )?.name
+    if (typeNames.length < 2) return row.name
+    if (!typeName) return `${row.name} · Location`
+    return row.name.toLowerCase().includes(typeName.toLowerCase())
+      ? row.name
+      : `${row.name} · ${typeName}`
+  }
   if (!query.isPending && !query.isError && !rows.length && !current) {
     if (parent && page === 1) return null
     return (
@@ -143,10 +156,7 @@ function CascadeLevel({
             : []),
           ...selectedRows.map((row) => ({
             value: row.id,
-            label:
-              typeNames.length > 1
-                ? `${row.name} · ${types.find((type) => type.id === row.location_type_id)?.name ?? "Location"}`
-                : row.name,
+            label: optionLabel(row),
           })),
         ]}
       />

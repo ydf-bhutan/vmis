@@ -13,7 +13,6 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useLogin } from "@/features/auth/hooks/use-login"
-import { ApiError } from "@/lib/api/http"
 import { AuthenticatorLogin } from "./authenticator-login"
 import { useTurnstile } from "./turnstile"
 import type { VerificationSession } from "@/features/auth/api/auth-api"
@@ -100,6 +99,7 @@ export function LoginForm() {
       <EmailVerification
         email={verification.email}
         verificationToken={verification.verification_token}
+        initialChallenge={verification.challenge}
         onVerified={async () => {
           await refreshAccessToken()
           await queryClient.cancelQueries()
@@ -191,13 +191,6 @@ export function LoginForm() {
         {login.isError ? (
           <div role="alert" className="text-sm">
             <p className="text-error-foreground">{login.error.message}</p>
-            {/* Shown for every rejected login so it never reveals a locked account. */}
-            {login.error instanceof ApiError && login.error.status === 401 ? (
-              <p className="mt-1 text-muted-foreground">
-                After several failed attempts, wait a few minutes or reset your
-                password.
-              </p>
-            ) : null}
           </div>
         ) : null}
 

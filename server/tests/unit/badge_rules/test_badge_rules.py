@@ -96,20 +96,38 @@ def test_unsafe_or_unbounded_svg_is_rejected(source):
     assert exc.value.status_code == 422
 
 
-def test_verified_static_svg_and_png():
+@pytest.mark.parametrize(
+    "raster_format,mime", [("PNG", "image/png"), ("WEBP", "image/webp")]
+)
+def test_verified_static_svg_and_raster(raster_format, mime):
     svg = b'<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><defs><linearGradient id="gold"><stop offset="0" stop-color="#fff"/></linearGradient></defs><circle cx="16" cy="16" r="10" fill="url(#gold)"/></svg>'
     assert validate_badge_artwork(svg, "image/svg+xml") == {
         "badge_artwork_validated": True
     }
     out = BytesIO()
-    Image.new("RGB", (32, 24)).save(out, format="PNG")
-    assert validate_badge_artwork(out.getvalue(), "image/png") == {
+    Image.new("RGB", (32, 24)).save(out, format=raster_format)
+    assert validate_badge_artwork(out.getvalue(), mime) == {
         "badge_artwork_validated": True,
         "width": 32,
         "height": 24,
     }
     with pytest.raises(HTTPException):
-        validate_badge_artwork(b"\x89PNG\r\n\x1a\ntruncated", "image/png")
+        validate_badge_artwork(out.getvalue()[:16], mime)
+
+
+def test_animated_webp_is_rejected():
+    out = BytesIO()
+    Image.new("RGB", (32, 24), "red").save(
+        out,
+        format="WEBP",
+        save_all=True,
+        append_images=[Image.new("RGB", (32, 24), "blue")],
+        duration=100,
+    )
+
+    with pytest.raises(HTTPException) as error:
+        validate_badge_artwork(out.getvalue(), "image/webp")
+    assert error.value.status_code == 422
 
 
 @pytest.mark.parametrize(

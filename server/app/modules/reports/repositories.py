@@ -124,8 +124,10 @@ EVENT_STATUS = "(CASE WHEN e.status = 'OPEN' AND e.end_at <= now() THEN 'COMPLET
 EVENT_START_DATE = "(e.start_at AT TIME ZONE 'Asia/Thimphu')::date"
 CERTIFICATE_ISSUED_DATE = "(c.issued_at AT TIME ZONE 'Asia/Thimphu')::date"
 
+# Drafts are private to their creator, so reports never count or list them.
 EVENT_SCOPE = f"""
-  (:date_from IS NULL OR {EVENT_START_DATE} >= :date_from)
+  e.status <> 'DRAFT'
+  AND (:date_from IS NULL OR {EVENT_START_DATE} >= :date_from)
   AND (:date_to IS NULL OR {EVENT_START_DATE} <= :date_to)
   AND (:organization_id IS NULL OR EXISTS (
     SELECT 1 FROM event_organizations eo

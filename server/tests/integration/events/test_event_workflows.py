@@ -1999,7 +1999,7 @@ async def test_attendance_feedback_report_and_certificate(events, monkeypatch):
 
     request_path = f"{path}/certificate-requests"
     rationale = {"rationale": "Recognize verified volunteer service."}
-    await flows.call(w, "POST", request_path, rationale, as_user="admin", expected=404)
+    assert (await flows.call(w, "GET", request_path, as_user="admin"))["can_request"]
     await flows.call(
         w, "POST", request_path, rationale, as_user="volunteer", expected=403
     )
@@ -2027,6 +2027,9 @@ async def test_attendance_feedback_report_and_certificate(events, monkeypatch):
     )
     assert submitted["requested_recipient_count"] == 1
     assert (await flows.call(w, "POST", request_path, rationale, as_user="applicant"))[
+        "id"
+    ] == submitted["id"]
+    assert (await flows.call(w, "POST", request_path, rationale, as_user="admin"))[
         "id"
     ] == submitted["id"]
     review_path = f"/events/certificate-requests/{submitted['id']}"
@@ -2383,22 +2386,38 @@ async def test_certificate_generation_retries_preserve_approved_recipients_and_b
 
     coordinator = await add_certificate_request_coordinator(w)
     await grant_certificate_request_scope(w, path, coordinator)
-    request = await flows.call(
-        w,
-        "POST",
-        f"{path}/certificate-requests",
-        {"rationale": "Recognize the verified service of two volunteers."},
-        as_user="applicant",
-    )
-    review_path = f"/events/certificate-requests/{request['id']}"
-    review = await flows.call(w, "GET", review_path)
-    assert review["eligible_recipient_count"] == 2
+    requests_path = f"{path}/certificate-requests"
+    assert (await flows.call(w, "GET", requests_path, as_user="applicant"))[
+        "direct_issue_recipient_version"
+    ] is None
+    preview = await flows.call(w, "GET", requests_path)
+    assert preview["eligible_recipient_count"] == 2
+    input_data = {
+        "rationale": "Recognize the verified service of two volunteers.",
+        "recipient_version": preview["direct_issue_recipient_version"],
+    }
+    assert input_data["recipient_version"]
     await flows.call(
         w,
         "POST",
-        f"{review_path}/approve",
-        {"recipient_version": review["recipient_version"]},
+        f"{requests_path}/issue",
+        input_data,
+        as_user="applicant",
+        expected=403,
     )
+    await flows.call(
+        w,
+        "POST",
+        f"{requests_path}/issue",
+        {**input_data, "recipient_version": "0" * 64},
+        expected=409,
+    )
+    request = await flows.call(w, "POST", f"{requests_path}/issue", input_data)
+    assert request["issued_directly"] and request["status"] == "ISSUING"
+    assert request["approved_recipient_count"] == 2
+    replay = await flows.call(w, "POST", f"{requests_path}/issue", input_data)
+    assert replay["id"] == request["id"]
+    review_path = f"/events/certificate-requests/{request['id']}"
     assert await certificate_generation.generate_next_event_certificate(db)
     assert await certificate_generation.generate_next_event_certificate(db)
     assert not await certificate_generation.generate_next_event_certificate(db)
@@ -2425,6 +2444,10 @@ async def test_certificate_generation_retries_preserve_approved_recipients_and_b
     )
     assert {row.pdf_status for row in pending} == {"PENDING"}
     assert all(row.pdf_attempts == 1 for row in pending)
+    pending_library = await flows.call(
+        w, "GET", "/events/certificates/me", as_user="volunteer"
+    )
+    assert all(item["kind"] != "EVENT" for item in pending_library)
     assert await db.scalar(
         select(VolunteerAward.id).where(VolunteerAward.id == uuid.UUID(award))
     )
@@ -2475,6 +2498,31 @@ async def test_certificate_generation_retries_preserve_approved_recipients_and_b
     assert (
         await w["client"].get(endpoint, headers=w["headers"]["other_volunteer"])
     ).status_code == 404
+    mine = await flows.call(w, "GET", "/events/certificates/me", as_user="volunteer")
+    assert {item["kind"] for item in mine} == {"EVENT", "BADGE"}
+    own_event = next(item for item in mine if item["kind"] == "EVENT")
+    assert own_event["event_title"] == event["title"]
+    assert (
+        await flows.call(w, "GET", "/events/certificates/me", as_user="admin")
+    ) == []
+    paged = await w["client"].get(
+        "/api/v1/events/certificates/me?page_size=1",
+        headers=w["headers"]["volunteer"],
+    )
+    assert paged.status_code == 200 and len(paged.json()["data"]) == 1
+    assert paged.json()["meta"]["total_items"] == 2
+    for item in mine:
+        owner_pdf_path = f"/api/v1/events/certificates/me/{item['id']}/pdf?inline=true"
+        owner_pdf = await w["client"].get(
+            owner_pdf_path, headers=w["headers"]["volunteer"]
+        )
+        assert owner_pdf.status_code == 200 and owner_pdf.content.startswith(b"%PDF-")
+        assert owner_pdf.headers["content-disposition"].startswith("inline;")
+        assert (
+            await w["client"].get(
+                owner_pdf_path, headers=w["headers"]["other_volunteer"]
+            )
+        ).status_code == 404
     # Event managers cannot revoke badge certificates; certificates.revoke can.
     await flows.call(
         w,
@@ -2493,6 +2541,10 @@ async def test_certificate_generation_retries_preserve_approved_recipients_and_b
     assert (
         await w["client"].get(endpoint, headers=w["headers"]["volunteer"])
     ).status_code == 404
+    after_revocation = await flows.call(
+        w, "GET", "/events/certificates/me", as_user="volunteer"
+    )
+    assert [item["id"] for item in after_revocation] == [own_event["id"]]
 
 
 async def test_daily_attendance_review_correction_and_badge_threshold(

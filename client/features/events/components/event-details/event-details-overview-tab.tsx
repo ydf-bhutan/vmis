@@ -135,13 +135,26 @@ export function EventDetailsOverviewTab({
     ? `${new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: event.timezone_name }).format(new Date(selectedSessionDefinition.start_at))}–${new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: event.timezone_name }).format(new Date(selectedSessionDefinition.end_at))}`
     : ""
   const hasReviewRecord = event.approval_status !== "NOT_SUBMITTED"
+  // One two-column grid for the summary cards: Schedule, Location,
+  // Requirements, optional Impact, Audience, optional Description. A card
+  // that would sit alone in the last row spans it, so no row has a gap.
+  const hasImpact =
+    event.focus_areas.length > 0 ||
+    event.sdgs.length > 0 ||
+    event.gnh_pillars.length > 0
+  const descriptionSpansRow = !hasImpact
+  const audienceSpansRow = hasImpact && !event.description
   return (
     <TabsContent value="details" className="space-y-5">
       <section
         aria-label="Event banner"
         className="relative isolate min-h-44 overflow-hidden rounded-xl border"
       >
-        <EventBannerBackground imageUrl={bannerImageUrl} />
+        <EventBannerBackground
+          imageUrl={bannerImageUrl}
+          theme={event.banner_theme}
+          seed={event.title}
+        />
       </section>
       <div className="grid gap-4 md:grid-cols-2">
         <Card>
@@ -176,6 +189,12 @@ export function EventDetailsOverviewTab({
                 Registration deadline
               </p>
               <p className="mt-1">{formatDate(event.registration_closes_at)}</p>
+              {event.registration_scheduled_closes_at && (
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Closed early. The original deadline was{" "}
+                  {formatDate(event.registration_scheduled_closes_at)}.
+                </p>
+              )}
             </div>
             <div>
               <p className="text-xs text-muted-foreground">Format</p>
@@ -329,27 +348,7 @@ export function EventDetailsOverviewTab({
             </CardContent>
           </Card>
         )}
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        {event.description && (
-          <Card>
-            <CardHeader>
-              <CardTitle>Description</CardTitle>
-            </CardHeader>
-            <CardContent>
-              {event.description ? (
-                <div
-                  className="break-words whitespace-pre-wrap [&_a]:text-primary [&_a]:underline [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5"
-                  dangerouslySetInnerHTML={{ __html: event.description }}
-                />
-              ) : (
-                <p>No description provided.</p>
-              )}
-            </CardContent>
-          </Card>
-        )}
-        <Card>
+        <Card className={audienceSpansRow ? "md:col-span-2" : undefined}>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Clock3 className="size-4" />
@@ -411,6 +410,23 @@ export function EventDetailsOverviewTab({
             )}
           </CardContent>
         </Card>
+        {event.description && (
+          <Card className={descriptionSpansRow ? "md:col-span-2" : undefined}>
+            <CardHeader>
+              <CardTitle>Description</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {event.description ? (
+                <div
+                  className="break-words whitespace-pre-wrap [&_a]:text-primary [&_a]:underline [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5"
+                  dangerouslySetInnerHTML={{ __html: event.description }}
+                />
+              ) : (
+                <p>No description provided.</p>
+              )}
+            </CardContent>
+          </Card>
+        )}
       </div>
       {event.status === "PENDING_APPROVAL" && access.can("events.approve") && (
         <Card>

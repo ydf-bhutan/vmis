@@ -1,6 +1,7 @@
 "use client"
 import { useId, useState, useRef } from "react"
 import { Button } from "@/components/ui/button"
+import { StepProgress } from "@/components/step-progress"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import { RegistrationField } from "@/features/registration/components/registration-field"
 import { DocumentUpload } from "@/features/registration/components/document-upload"
@@ -8,7 +9,6 @@ import { uploadRegistrationCertificate } from "../api/registration-certificates-
 import { OrganizationProfileFields } from "./organization-profile-fields"
 import { CatalogEditorSection } from "@/features/catalog-management/components/catalog-editor-section"
 import { ArrowRight, Building2 } from "lucide-react"
-import { cn } from "@/lib/utils"
 import {
   organizationDetailsDraft,
   organizationDetailsPayload,
@@ -327,63 +327,13 @@ export function OrganizationForm({
         className="space-y-5"
         noValidate
       >
-        <nav
-          aria-label="Organization / Institution form progress"
-          className="@container rounded-lg border bg-card px-4 py-5 sm:px-6"
-        >
-          <ol className="flex">
-            {steps.map((label, index) => (
-              <li
-                key={label}
-                aria-current={step === index ? "step" : undefined}
-                className="flex min-w-0 flex-1 items-start @md:flex-[1_1_auto] @md:items-center @md:last:flex-none"
-              >
-                <Button
-                  type="button"
-                  variant="ghost"
-                  disabled={
-                    mutation.isPending || logoBusy || uploadingCertificate
-                  }
-                  aria-label={label}
-                  onClick={() => selectStep(index)}
-                  className="h-auto min-w-0 flex-1 flex-col gap-2 px-1 py-1 text-center @md:flex-none @md:flex-row @md:gap-2.5 @md:text-left"
-                >
-                  <span
-                    aria-hidden="true"
-                    className={cn(
-                      "grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold",
-                      index <= step
-                        ? "bg-primary-button text-primary-button-foreground"
-                        : "bg-muted text-muted-foreground"
-                    )}
-                  >
-                    {index + 1}
-                  </span>
-                  <span
-                    className={cn(
-                      "text-xs leading-snug @md:text-sm @md:whitespace-nowrap",
-                      index <= step
-                        ? "font-semibold text-primary-text"
-                        : "font-medium text-muted-foreground"
-                    )}
-                  >
-                    <span className="sr-only">Step {index + 1}: </span>
-                    {label}
-                  </span>
-                </Button>
-                {index < steps.length - 1 && (
-                  <span
-                    aria-hidden="true"
-                    className={cn(
-                      "mx-4 hidden h-px min-w-0 flex-1 @md:block @lg:mx-6",
-                      index < step ? "bg-primary-button" : "bg-border"
-                    )}
-                  />
-                )}
-              </li>
-            ))}
-          </ol>
-        </nav>
+        <StepProgress
+          label="Organization / Institution form progress"
+          steps={steps.map((label) => ({ label }))}
+          current={step}
+          disabled={mutation.isPending || logoBusy || uploadingCertificate}
+          onSelect={selectStep}
+        />
         <h2 ref={stepHeading} className="sr-only" tabIndex={-1}>
           {steps[step]}
         </h2>

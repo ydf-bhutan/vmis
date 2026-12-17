@@ -119,7 +119,23 @@ def test_committed_bhutan_snapshot():
     assert (
         next(t for t in data["types"] if t["code"] == "CHIWOG")["is_required"] is False
     )
-    assert data["parent_rules"] == [("DZONGKHAG", "GEWOG"), ("GEWOG", "CHIWOG")]
-    assert {t["code"] for t in data["types"]} == {"DZONGKHAG", "GEWOG", "CHIWOG"}
+    assert data["parent_rules"] == [
+        ("DZONGKHAG", "GEWOG"),
+        ("GEWOG", "CHIWOG"),
+        ("DZONGKHAG", "THROMDE"),
+        ("THROMDE", "DEMKHONG"),
+    ]
+    assert {t["code"] for t in data["types"]} == {
+        "DZONGKHAG",
+        "GEWOG",
+        "CHIWOG",
+        "THROMDE",
+        "DEMKHONG",
+    }
+    levels = {t["code"]: t["level_order"] for t in data["types"]}
+    assert levels["THROMDE"] == levels["GEWOG"]
+    assert levels["DEMKHONG"] == levels["CHIWOG"]
     assert len(data["gewogs"]) == 205
     assert len(data["chiwogs"]) == 1044
+    assert len(data["thromdes"]) == 4
+    assert len(data["demkhongs"]) == 25

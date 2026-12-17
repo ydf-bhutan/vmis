@@ -19,6 +19,7 @@ import {
   Info,
   ListFilter,
   ListChecks,
+  Lock,
   Paperclip,
   Trash2,
   Upload,
@@ -30,6 +31,7 @@ import { toast } from "sonner"
 
 import { ListEmptyState } from "@/components/empty-state"
 import { PageTitle } from "@/components/page-title"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
@@ -166,6 +168,9 @@ function eventDownloadFilename(
   return `${stem || "Event attendance"}.${extension}`
 }
 
+const STAFF_HINT =
+  "Taking part as staff, not counted as a volunteer in programme reports"
+
 export function EventParticipantsPage({
   eventId,
   embedded = false,
@@ -249,8 +254,13 @@ function EventParticipantsContent({
   const access = usePermissions()
   const currentUser = useCurrentUser()
   const event = eventQuery.data
+  // Finalized (stored as ARCHIVED) and cancelled events no longer accept
+  // attendance changes; the server rejects them as well.
+  const recordsFinalized = event?.status === "ARCHIVED"
   const canRecord =
     access.can("checkins.record") &&
+    !recordsFinalized &&
+    event?.status !== "CANCELLED" &&
     Boolean(
       event &&
       (event.can_co_manage ||
@@ -557,16 +567,28 @@ function EventParticipantsContent({
           )}
         </div>
       )}
-      <Alert className="mb-5">
-        <Info />
-        <AlertTitle>Participant and attendance roster</AlertTitle>
-        <AlertDescription>
-          Choose a day to view check-in, check-out, and attendance. Bulk changes
-          apply to the selected day. Withdrawn volunteers remain in the roster;
-          after the event, resolve attendance marked{" "}
-          <strong>Needs review</strong>.
-        </AlertDescription>
-      </Alert>
+      {recordsFinalized ? (
+        <Alert className="mb-5">
+          <Lock />
+          <AlertTitle>Records finalized</AlertTitle>
+          <AlertDescription>
+            Attendance and service hours for this event are locked and can no
+            longer be changed. The event report and certificates are still
+            available.
+          </AlertDescription>
+        </Alert>
+      ) : (
+        <Alert className="mb-5">
+          <Info />
+          <AlertTitle>Participant and attendance roster</AlertTitle>
+          <AlertDescription>
+            Choose a day to view check-in, check-out, and attendance. Bulk
+            changes apply to the selected day. Withdrawn volunteers remain in
+            the roster; after the event, resolve attendance marked{" "}
+            <strong>Needs review</strong>.
+          </AlertDescription>
+        </Alert>
+      )}
       {summaryCards.length > 0 && (
         <>
           <p className="mb-2 text-xs text-muted-foreground">
@@ -1011,11 +1033,18 @@ function EventParticipantsContent({
                           </AvatarFallback>
                         </Avatar>
                         <div className="min-w-0">
-                          <p
-                            className="truncate font-medium"
-                            title={row.volunteer_name}
-                          >
-                            {row.volunteer_name}
+                          <p className="flex min-w-0 items-center gap-2">
+                            <span
+                              className="truncate font-medium"
+                              title={row.volunteer_name}
+                            >
+                              {row.volunteer_name}
+                            </span>
+                            {row.participation_basis === "STAFF" && (
+                              <Badge variant="outline" title={STAFF_HINT}>
+                                Staff
+                              </Badge>
+                            )}
                           </p>
                           <p
                             className="truncate text-xs text-muted-foreground"

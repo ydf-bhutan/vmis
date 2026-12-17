@@ -15,13 +15,21 @@ class Testimonial(Base):
     __tablename__ = "testimonials"
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
-    submitter_user_id: Mapped[uuid.UUID] = mapped_column(
+    # Null for a story staff added on someone's behalf; author_* then name them.
+    submitter_user_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT"), index=True
     )
+    author_name: Mapped[str | None] = mapped_column(String(120))
+    author_role: Mapped[str | None] = mapped_column(String(120))
+    created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    consent_confirmed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
     title: Mapped[str] = mapped_column(String(200))
-    related_activity: Mapped[str | None] = mapped_column(String(200))
     experience_description: Mapped[str] = mapped_column(Text)
-    lessons_learned: Mapped[str] = mapped_column(Text)
+    lessons_learned: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(
         String(20), default="PENDING", server_default="PENDING"
     )
@@ -41,8 +49,11 @@ class Testimonial(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
 
-    submitter: Mapped["User"] = relationship(
+    submitter: Mapped["User | None"] = relationship(
         foreign_keys=[submitter_user_id], lazy="selectin"
+    )
+    created_by: Mapped["User | None"] = relationship(
+        foreign_keys=[created_by_user_id], lazy="selectin"
     )
     status_changed_by: Mapped["User | None"] = relationship(
         foreign_keys=[status_changed_by_user_id], lazy="selectin"
@@ -71,8 +82,19 @@ class Testimonial(Base):
             name="ck_testimonials_lessons",
         ),
         CheckConstraint(
-            "related_activity IS NULL OR length(btrim(related_activity)) BETWEEN 1 AND 200",
-            name="ck_testimonials_related_activity",
+            "submitter_user_id IS NOT NULL OR ("
+            "author_name IS NOT NULL AND author_role IS NOT NULL "
+            "AND consent_confirmed_at IS NOT NULL)",
+            name="ck_testimonials_author",
+        ),
+        CheckConstraint(
+            "(author_name IS NULL OR length(btrim(author_name)) BETWEEN 1 AND 120) "
+            "AND (author_role IS NULL OR length(btrim(author_role)) BETWEEN 1 AND 120)",
+            name="ck_testimonials_author_text",
+        ),
+        CheckConstraint(
+            "submitter_user_id IS NULL OR lessons_learned IS NOT NULL",
+            name="ck_testimonials_submitter_lessons",
         ),
         Index("ix_testimonials_status_created_at", "status", "created_at"),
     )

@@ -27,6 +27,7 @@ from app.modules.events.models.event import (
     EventSessionAttendance,
     EventSessionFile,
 )
+from app.modules.events.models.settings import EventSettings
 
 __all__ = [
     "Event",
@@ -54,4 +55,5 @@ __all__ = [
     "EventSession",
     "EventSessionAttendance",
     "EventSessionFile",
+    "EventSettings",
 ]

@@ -1,9 +1,10 @@
 "use client"
 
 import { useState } from "react"
+import Link from "next/link"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { StatusBadge } from "@/components/ui/status-badge"
@@ -17,6 +18,7 @@ import {
   certificateRequestKeys,
   certificateRequestLabels,
   getEventCertificateRequests,
+  issueEventCertificates,
   submitEventCertificateRequest,
   type CertificateRequest,
 } from "@/features/events/api/certificate-requests-api"
@@ -31,11 +33,13 @@ function RequestOutcome({ request }: { request: CertificateRequest }) {
       <div className="flex flex-wrap items-center gap-2">
         <StatusBadge>{certificateRequestLabels[request.status]}</StatusBadge>
         <span className="text-muted-foreground">
-          Requested {formatDate(request.requested_at)}
+          {request.issued_directly
+            ? `Authorized directly by ${request.requester_name} on ${formatDate(request.requested_at)}`
+            : `Requested ${formatDate(request.requested_at)}`}
         </span>
       </div>
       <p className="wrap-anywhere whitespace-pre-wrap">{request.rationale}</p>
-      {request.decided_at && (
+      {request.decided_at && !request.issued_directly && (
         <p className="text-muted-foreground">
           Reviewed {formatDate(request.decided_at)} by {request.reviewer_name}
         </p>
@@ -60,14 +64,19 @@ function RequestOutcome({ request }: { request: CertificateRequest }) {
   )
 }
 
+type CertificateAction =
+  { type: "request" } | { type: "issue"; version: string; count: number }
+
 export function EventCertificateRequests({
   eventId,
   userId,
+  canReview = false,
 }: {
   eventId: string
   userId: string
+  canReview?: boolean
 }) {
-  const [requestOpen, setRequestOpen] = useState(false)
+  const [action, setAction] = useState<CertificateAction | null>(null)
   const queryClient = useQueryClient()
   const queryKey = [...certificateRequestKeys.actor(userId), "event", eventId]
   const query = useQuery({
@@ -84,30 +93,76 @@ export function EventCertificateRequests({
       attempt < 2,
   })
   const mutation = useMutation({
-    mutationFn: (rationale: string) =>
-      submitEventCertificateRequest(eventId, rationale),
-    onSuccess: async () => {
+    mutationFn: (input: { action: CertificateAction; rationale: string }) =>
+      input.action.type === "issue"
+        ? issueEventCertificates(eventId, input.rationale, input.action.version)
+        : submitEventCertificateRequest(eventId, input.rationale),
+    onSuccess: async (_, { action }) => {
       await queryClient.invalidateQueries({
         queryKey: certificateRequestKeys.actor(userId),
       })
-      toast.success("Certificate request submitted.")
+      toast.success(
+        action.type === "issue"
+          ? "Certificate issuance started."
+          : "Certificate request submitted."
+      )
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 409)
+        void query.refetch()
     },
   })
   if (
     query.error instanceof ApiError &&
     [403, 404].includes(query.error.status)
   ) {
-    return null
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle>Event certificates</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <p className="text-sm text-muted-foreground">
+            An administrator with event management access or an assigned
+            coordinator can request certificates for eligible participants.
+          </p>
+          {canReview && (
+            <Link
+              href="/dashboard/certificate-requests"
+              className={buttonVariants({ variant: "outline" })}
+            >
+              Review certificate requests
+            </Link>
+          )}
+        </CardContent>
+      </Card>
+    )
   }
   const data = query.data
+  const directVersion = data?.direct_issue_recipient_version
+  const directConfirmation = action?.type === "issue" ? action : null
+  const recipientReviewOutdated =
+    directConfirmation !== null && directConfirmation.version !== directVersion
   const [latest, ...previous] = data?.history ?? []
   return (
     <Card>
       <CardHeader className="flex flex-wrap items-center justify-between gap-3">
         <CardTitle>Event certificates</CardTitle>
         {data?.can_request && !query.isError && (
-          <Button onClick={() => setRequestOpen(true)}>
-            Request certificates
+          <Button
+            onClick={() =>
+              setAction(
+                directVersion
+                  ? {
+                      type: "issue",
+                      version: directVersion,
+                      count: data.eligible_recipient_count,
+                    }
+                  : { type: "request" }
+              )
+            }
+          >
+            {directVersion ? "Issue certificates" : "Request certificates"}
           </Button>
         )}
       </CardHeader>
@@ -131,6 +186,14 @@ export function EventCertificateRequests({
           </div>
         )}
         {latest && <RequestOutcome request={latest} />}
+        {latest?.status === "PENDING" && canReview && (
+          <Link
+            href={`/dashboard/certificate-requests/${latest.id}`}
+            className={buttonVariants({ variant: "outline" })}
+          >
+            Review certificate request
+          </Link>
+        )}
         {data?.can_request && (
           <p className="text-sm text-muted-foreground">
             Eligible recipients awaiting a certificate:{" "}
@@ -178,17 +241,63 @@ export function EventCertificateRequests({
           </Accordion>
         )}
       </CardContent>
-      {requestOpen && data && (
+      {action && data && (
         <ReviewConfirmation
-          title="Request certificates"
-          description={`An administrator will review your request for ${data.eligible_recipient_count} eligible recipient(s).`}
-          commentLabel="Why should this event award certificates? *"
-          confirmLabel="Submit request"
+          title={
+            directConfirmation ? "Issue certificates" : "Request certificates"
+          }
+          description={
+            directConfirmation
+              ? `Start generating certificates for ${directConfirmation.count} eligible participants. VMIS will notify them when their certificates are ready.`
+              : `An administrator will review your request for ${data.eligible_recipient_count} eligible participants.`
+          }
+          commentLabel={
+            directConfirmation
+              ? "Reason for issuing *"
+              : "Why should this event award certificates? *"
+          }
+          confirmLabel={
+            directConfirmation ? "Issue certificates" : "Submit request"
+          }
           reasonRequired
           pending={mutation.isPending}
-          onCancel={() => setRequestOpen(false)}
-          onConfirm={(rationale) => mutation.mutateAsync(rationale)}
-        />
+          confirmDisabled={
+            recipientReviewOutdated ||
+            (directConfirmation !== null && query.isError)
+          }
+          onCancel={() => setAction(null)}
+          onConfirm={(rationale) => mutation.mutateAsync({ action, rationale })}
+        >
+          {recipientReviewOutdated && (
+            <div className="space-y-2 text-sm" role="status">
+              {directVersion ? (
+                <>
+                  <p>
+                    Eligibility changed. Review the updated recipient count
+                    before issuing.
+                  </p>
+                  <Button
+                    variant="outline"
+                    onClick={() =>
+                      setAction({
+                        type: "issue",
+                        version: directVersion,
+                        count: data.eligible_recipient_count,
+                      })
+                    }
+                  >
+                    Review updated count
+                  </Button>
+                </>
+              ) : (
+                <p>
+                  Direct issuance is no longer available. Close this dialog to
+                  see the current event status.
+                </p>
+              )}
+            </div>
+          )}
+        </ReviewConfirmation>
       )}
     </Card>
   )

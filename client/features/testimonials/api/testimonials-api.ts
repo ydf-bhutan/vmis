@@ -3,6 +3,7 @@ import { apiRequest } from "@/lib/api/http"
 import type { ApiResponse, PaginatedApiResponse } from "@/lib/api/types"
 import type {
   PublicTestimonial,
+  StaffTestimonialInput,
   Testimonial,
   TestimonialFilters,
   TestimonialInput,
@@ -20,8 +21,6 @@ export function testimonialParams(
     search: filters.search,
   })
   if (filters.status !== "ALL") search.set("status", filters.status)
-  const activity = filters.related_activity?.trim()
-  if (activity) search.set("related_activity", activity)
   if (mode === "admin") {
     search.set("sort_order", filters.sort_order)
     if (filters.user_type !== "ALL") search.set("user_type", filters.user_type)
@@ -70,6 +69,15 @@ export async function getTestimonial(
 export async function createTestimonial(input: TestimonialInput) {
   return (
     await request<ApiResponse<Testimonial>>("/api/v1/testimonials", {
+      method: "POST",
+      body: JSON.stringify(input),
+    })
+  ).data
+}
+
+export async function addTestimonial(input: StaffTestimonialInput) {
+  return (
+    await request<ApiResponse<Testimonial>>("/api/v1/admin/testimonials", {
       method: "POST",
       body: JSON.stringify(input),
     })

@@ -7,7 +7,12 @@ import pytest
 from openpyxl import Workbook, load_workbook
 from pydantic import ValidationError
 
-from app.seeders.bhutan_dataset import BhutanDataset, read_dataset
+from app.seeders.bhutan_dataset import (
+    BhutanDataset,
+    BhutanUrbanDataset,
+    read_dataset,
+    read_urban_dataset,
+)
 from scripts.import_bhutan_workbook import build_snapshot
 
 
@@ -130,6 +135,56 @@ def test_refresh_retains_codes_when_sheet_order_changes(workbook_path):
     new = build_snapshot(workbook_path, old)
     assert {r.code: r for r in new.gewogs} == {r.code: r for r in old.gewogs}
     assert {r.code: r for r in new.chiwogs} == {r.code: r for r in old.chiwogs}
+
+
+def test_urban_snapshot_has_four_thromdes_and_25_demkhongs():
+    rural = read_dataset()
+    urban = read_urban_dataset(rural)
+    districts = {d.code: d.name for d in rural.dzongkhags}
+    assert {t.name: districts[t.parent_code] for t in urban.thromdes} == {
+        "Thimphu Thromde": "Thimphu",
+        "Phuentsholing Thromde": "Chhukha",
+        "Gelephu Thromde": "Sarpang",
+        "Samdrup Jongkhar Thromde": "Samdrup Jongkhar",
+    }
+    counts = Counter(d.parent_code for d in urban.demkhongs)
+    assert len(urban.demkhongs) == 25
+    assert all(counts[t.code] == t.demkhong_count for t in urban.thromdes)
+    gelephu = next(t for t in urban.thromdes if t.name == "Gelephu Thromde")
+    assert gelephu.governance == "LEGACY_GMCA_TRANSITION"
+
+
+@pytest.mark.parametrize(
+    "change",
+    ["missing", "orphan_demkhong", "duplicate_alias", "wrong_count", "rural_code"],
+)
+def test_invalid_urban_snapshot_rejected(change):
+    rural = read_dataset()
+    data = deepcopy(read_urban_dataset(rural).model_dump())
+    match change:
+        case "missing":
+            data["demkhongs"].pop()
+        case "orphan_demkhong":
+            data["demkhongs"][0]["parent_code"] = "missing"
+        case "duplicate_alias":
+            data["demkhongs"][1]["aliases"] = [data["demkhongs"][0]["name"]]
+        case "wrong_count":
+            data["thromdes"][0]["demkhong_count"] += 1
+        case "rural_code":
+            data["thromdes"][0]["code"] = rural.gewogs[0].code
+            for row in data["demkhongs"]:
+                if row["parent_code"] == "BT-T-14":
+                    row["parent_code"] = rural.gewogs[0].code
+    with pytest.raises((ValidationError, ValueError)):
+        BhutanUrbanDataset.model_validate(data).validate_against(rural)
+
+
+def test_urban_thromde_requires_known_dzongkhag():
+    rural = read_dataset()
+    data = read_urban_dataset(rural).model_dump()
+    data["thromdes"][0]["parent_code"] = "missing"
+    with pytest.raises(ValueError, match="Orphan Thromde"):
+        BhutanUrbanDataset.model_validate(data).validate_against(rural)
 
 
 @pytest.mark.parametrize("change", ["formula", "blank", "rename", "summary"])

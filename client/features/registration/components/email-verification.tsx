@@ -23,7 +23,11 @@ export function EmailVerification({
   verificationToken?: string
   initialChallenge?: Verification | null
 }) {
-  const { ready, getToken, widget } = useTurnstile("email_code")
+  // When the first code has already been sent, the security check is only
+  // needed for a resend, so it runs then instead of on arrival.
+  const { ready, getToken, widget } = useTurnstile(
+    initialChallenge ? null : "email_code"
+  )
   const [challenge, setChallenge] = useState<Verification | null>(
     initialChallenge ?? null
   )
@@ -31,7 +35,11 @@ export function EmailVerification({
   const [busy, setBusy] = useState(ready && !initialChallenge)
   const [sending, setSending] = useState(ready && !initialChallenge)
   const [error, setError] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(
+    initialChallenge
+      ? "Check your inbox or spam folder for the latest code."
+      : null
+  )
   const [signInRequired, setSignInRequired] = useState(false)
   const [verified, setVerified] = useState(false)
   const [clock, setClock] = useState(() => Date.now())
@@ -200,14 +208,10 @@ export function EmailVerification({
           <span className="font-medium break-words text-foreground">
             {email}
           </span>
-          .
+          .{/* Kept mounted so screen readers announce each new notice. */}
+          <span role="status">{notice ? ` ${notice}` : ""}</span>
         </p>
       </header>
-      {notice && (
-        <p role="status" className="text-sm text-muted-foreground">
-          {notice}
-        </p>
-      )}
       {error && (
         <Alert variant="destructive" role="alert">
           <AlertDescription id="verification-token-error">

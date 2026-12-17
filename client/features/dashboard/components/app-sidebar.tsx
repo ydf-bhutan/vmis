@@ -182,7 +182,7 @@ export function AppSidebar({ ready }: { ready: boolean }) {
               alt=""
               width={40}
               height={40}
-              className="size-9 shrink-0 object-contain dark:invert group-data-[collapsible=icon]:size-7"
+              className="size-9 shrink-0 object-contain group-data-[collapsible=icon]:size-7 dark:invert"
             />
             <span className="min-w-0 leading-tight group-data-[collapsible=icon]:hidden">
               <span className="block text-sm font-semibold">VMIS</span>

@@ -61,12 +61,12 @@ export function DataTablePagination({
               key={button.label}
               type="button"
               variant="outline"
-              size="icon-sm"
+              size="icon"
               aria-label={button.label}
               title={button.label}
               disabled={button.disabled}
               onClick={() => onPageChange(button.target)}
-              className="bg-background text-muted-foreground max-sm:size-11"
+              className="bg-background text-muted-foreground"
             >
               {button.icon}
             </Button>

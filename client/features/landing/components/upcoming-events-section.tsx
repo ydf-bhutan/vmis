@@ -63,7 +63,12 @@ function UpcomingEventCard({
     <li className="min-w-0">
       <Card className="h-full gap-0 border border-border py-0 shadow-none ring-0">
         <div className="relative h-36 overflow-hidden">
-          <EventBannerBackground imageUrl={eventBannerUrl(event.banner_url)} />
+          <EventBannerBackground
+            imageUrl={eventBannerUrl(event.banner_url)}
+            theme={event.banner_theme}
+            seed={event.title}
+            sizes="(min-width: 84rem) 26rem, (min-width: 64rem) 33vw, (min-width: 40rem) 50vw, 100vw"
+          />
           <div
             aria-hidden="true"
             className="absolute top-3 left-3 flex size-11 flex-col items-center justify-center rounded-lg bg-background/90 text-center shadow-sm"
@@ -143,8 +148,10 @@ function UpcomingEventCard({
 
 export function UpcomingEventsSection({
   directory = false,
+  initialEvents,
 }: {
   directory?: boolean
+  initialEvents?: Awaited<ReturnType<typeof listPublicEvents>>
 }) {
   const currentUser = useCurrentUser()
   const signedIn = Boolean(currentUser.data?.id && !currentUser.isError)
@@ -152,6 +159,9 @@ export function UpcomingEventsSection({
     queryKey: ["public-events", "upcoming"],
     queryFn: ({ pageParam, signal }) => listPublicEvents(pageParam, signal),
     initialPageParam: 1,
+    initialData: initialEvents
+      ? { pages: [initialEvents], pageParams: [1] }
+      : undefined,
     getNextPageParam: (last) =>
       last.meta.has_next ? last.meta.page + 1 : undefined,
     retry: false,

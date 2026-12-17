@@ -110,11 +110,22 @@ async def test_document_preview_presign_keeps_mime_disposition_and_version(sdk, 
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("mime", ["image/svg+xml", "image/webp"])
+async def test_badge_presign_uses_verified_artwork_mime(sdk, mime):
+    backend, _ = sdk
+    url = await backend.generate_presigned_get_url(
+        "vmis-private", "badge", "inline", 300, response_content_type=mime
+    )
+    query = parse_qs(urlsplit(url).query)
+    assert query["response-content-type"] == [mime]
+    assert query["response-content-disposition"] == ["inline"]
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     "mime",
     [
         "text/html",
-        "image/svg+xml",
         "application/javascript",
         "application/pdf\r\nInjected: value",
     ],

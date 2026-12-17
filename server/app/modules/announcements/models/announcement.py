@@ -17,6 +17,13 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
 
+# Readers only ever see announcements with visible description text. Drafts may
+# be saved before the description is written.
+DESCRIPTION_REQUIRED = (
+    "status = 'DRAFT' OR "
+    "regexp_replace(content, '<[^>]*>|&nbsp;|&#160;|\\s|\\u00a0', '', 'g') <> ''"
+)
+
 
 class Announcement(Base):
     __tablename__ = "announcements"
@@ -33,6 +40,9 @@ class Announcement(Base):
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Pinned announcements lead readers' lists until unpinned or pinned_until.
+    is_pinned: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
+    pinned_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     deleted_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL")
@@ -83,6 +93,7 @@ class Announcement(Base):
             name="ck_announcements_publish_method",
         ),
         CheckConstraint("length(title) <= 200", name="ck_announcements_title"),
+        CheckConstraint(DESCRIPTION_REQUIRED, name="ck_announcements_description"),
         CheckConstraint(
             "(status <> 'SCHEDULED' OR scheduled_at IS NOT NULL) AND "
             "(status <> 'PUBLISHED' OR published_at IS NOT NULL) AND "
@@ -92,6 +103,15 @@ class Announcement(Base):
         Index("ix_announcements_status_publish", "status", "published_at"),
         Index("ix_announcements_status_schedule", "status", "scheduled_at"),
         Index("ix_announcements_created", "created_at"),
+        CheckConstraint(
+            "pinned_until IS NULL OR is_pinned", name="ck_announcements_pin_until"
+        ),
+        Index(
+            "ix_announcements_live_pins",
+            "published_at",
+            "id",
+            postgresql_where=text("is_pinned AND deleted_at IS NULL"),
+        ),
     )
 
 
@@ -145,5 +165,27 @@ class AnnouncementAttachment(Base):
         CheckConstraint("file_size > 0", name="ck_announcement_attachments_size"),
         UniqueConstraint(
             "announcement_id", "file_id", name="uq_announcement_attachment"
+        ),
+    )
+
+
+class AnnouncementReceipt(Base):
+    """When a reader first opened an announcement."""
+
+    __tablename__ = "announcement_receipts"
+    announcement_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("announcements.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    read_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    __table_args__ = (
+        Index("ix_announcement_receipts_user", "user_id"),
+        Index(
+            "ix_announcement_receipts_announcement_read", "announcement_id", "read_at"
         ),
     )

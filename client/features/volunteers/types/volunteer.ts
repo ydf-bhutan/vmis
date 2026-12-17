@@ -30,6 +30,7 @@ export type VolunteerDetail = Volunteer & {
     account_active: boolean
     email_verified: boolean
     volunteer_role: boolean
+    participation_basis?: "VOLUNTEER" | "STAFF" | null
     profile_complete: boolean
     age: number | null
     organization_membership_status: string | null

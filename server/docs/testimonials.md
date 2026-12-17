@@ -5,20 +5,19 @@ and Dzongkhag Coordinators about their Y-VIA experiences and lessons learned.
 
 ## Data and status
 
-`testimonials` stores the submitter from the bearer identity, title, optional related
-activity, experience description, lessons learned, current status and moderation
+`testimonials` stores the submitter from the bearer identity, title,
+experience description, lessons learned, current status and moderation
 metadata. New submissions are always `PENDING`.
 
 `testimonial_status_events` retains status changes for review history. Supported
 statuses are `PENDING`, `PUBLISHED`, `REJECTED`, `UNPUBLISHED` and `WITHDRAWN`.
 
 Title (1–200 characters), experience and lessons learned (each 1–10,000
-characters) remain required after trimming. Related activity is optional, up to
-200 characters; blank values become null. No schema migration is needed for
-the landing-page connection.
+characters) remain required after trimming. Related activity was removed in
+migration `20261217_0166`; the request is refused if a client still sends it.
 
 Publishing makes the experience description, current author display name and
-current role label public. Email, user identity, lessons learned, related activity
+current role label public. Email, user identity, lessons learned
 and moderation history are not returned by the public API. The submission form
 explains this before submission. Administrators should check the experience for
 private information before publishing it.
@@ -38,17 +37,14 @@ The participant detail view
 does not show moderation actions. The existing Admin review page remains at
 `/dashboard/testimonials`.
 
-Both personal and admin lists support search, status and a dedicated Related
-activity filter. Activity matching is case-insensitive and only checks the
-related-activity field; `%`, `_` and backslashes match literal characters rather
-than SQL wildcards. Blank activity filters are ignored. Search and activity
-inputs are limited to 200 characters and debounced before querying.
+Both personal and admin lists support search and status. Search input is
+limited to 200 characters and debounced before querying.
 
 The admin list also supports active participant role, inclusive submission dates
 and date ordering. Search includes full author names and literal `%`/`_`.
 Date controls represent Bhutan calendar days (`+06:00`). Invalid/reversed date
 ranges return 422. Filter changes reset pagination. **Clear filters** resets
-search, activity, status, role, dates, sorting and page, and remains available
+search, status, role, dates, sorting and page, and remains available
 through the existing filtered-empty-state action when there are no matches.
 
 Admins can publish pending, rejected or unpublished records; reject pending or
@@ -167,13 +163,12 @@ VMIS recommendations inferred from those patterns and the current workflow:
 | --- | --- | --- |
 | Experience | Public testimonial body after admin publication | Required; the core story must not be empty |
 | Title | Dashboard heading and review/search metadata | Optional short heading |
-| Related activity | Optional context and a dedicated private-list filter | Keep optional; some stories span multiple activities |
 | Lessons learned | Private reflection for the admin, absent from the public feed | Optional reflection unless programme policy requires it |
 
 The submitter's name and role already come from the account, so the form does
 not need duplicate author/contact inputs. Field requirements remain Title,
 Experience and Lessons learned required until the user revises their earlier
-explicit choice. Related activity remains optional. Research recommendations
+explicit choice. Research recommendations
 are not an assertion of a new Y-VIA programme rule.
 
 The sidebar requires `testimonials.read_own`, and submission additionally requires
@@ -212,13 +207,19 @@ Participant endpoints:
   with status `WITHDRAWN`. Non-owners receive 404; missing permission receives
   403; repeated withdrawal receives 409.
 
-Both private list endpoints accept optional `related_activity` (maximum 200
-characters) alongside search/status. Filtering personal submissions always
-retains ownership restrictions. Public testimonials have no activity filter.
+Both private list endpoints accept search and status. Filtering personal
+submissions always retains ownership restrictions.
 
 Admin endpoints:
 
-- `GET /api/v1/admin/testimonials`
+- `GET /api/v1/admin/testimonials` — `user_type=ADDED` lists staff-added stories;
+  search also matches their author name and role.
+- `POST /api/v1/admin/testimonials` — requires `testimonials.create`; adds a
+  story for an author without an account (`author_name`, `author_role`, `title`,
+  `quote`, `consent_confirmed: true`). With
+  `publish: true` it also requires `testimonials.publish` and is published at
+  once. Responses mark these rows `source: "ADDED"`, with no email or lessons
+  learned, and include `added_by_name` and `consent_confirmed_at`.
 - `GET /api/v1/admin/testimonials/{testimonial_id}`
 - `POST /api/v1/admin/testimonials/{testimonial_id}/publish`
 - `POST /api/v1/admin/testimonials/{testimonial_id}/reject`

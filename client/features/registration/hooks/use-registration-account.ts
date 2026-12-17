@@ -116,6 +116,7 @@ export function useRegistrationAccount(getTurnstileToken?: GetTurnstileToken) {
   return {
     account,
     verificationToken: verification?.verification_token,
+    verificationChallenge: verification?.challenge ?? null,
     restore,
     register,
     markVerified: async () => {

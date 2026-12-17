@@ -25,6 +25,32 @@ beforeEach(() => {
 })
 
 describe("numeric email verification", () => {
+  it("opens ready to type when the first code was already sent", async () => {
+    render(
+      <EmailVerification
+        email="volunteer@example.com"
+        verificationToken="limited"
+        initialChallenge={{
+          verification_id: "challenge-0",
+          email_verified: false,
+          delivery_status: "QUEUED",
+          expires_at: new Date(Date.now() + 600_000).toISOString(),
+          resend_available_at: new Date(Date.now() + 60_000).toISOString(),
+        }}
+        onVerified={vi.fn()}
+      />
+    )
+    const input = screen.getByLabelText("Verification code")
+    expect(input).toBeEnabled()
+    expect(
+      screen.getByText("Check your inbox or spam folder for the latest code.")
+    ).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Verify email" })).toBeDisabled()
+    expect(screen.queryByText(/Sending/)).not.toBeInTheDocument()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(request).not.toHaveBeenCalled()
+  })
+
   it("preserves leading zeroes and sends exactly six digits with a verification-only credential", async () => {
     const user = userEvent.setup()
     const verified = vi.fn()

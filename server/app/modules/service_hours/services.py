@@ -7,6 +7,7 @@ from sqlalchemy import case, func, literal, select, union_all
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.integrations.object_storage.exceptions import ObjectStorageError
 from app.modules.badge_rules.models.recognition_level import RecognitionLevel
 from app.modules.badge_rules.models.recognition_rule import RecognitionRule
 from app.modules.events.models.certificate import EventCertificate
@@ -364,6 +365,11 @@ async def review_service_hours(
         raise HTTPException(
             409, "Service hours can only be reviewed for completed events"
         )
+    if event.status == "ARCHIVED":
+        raise HTTPException(
+            409,
+            "This event's records are finalized. Service hours can no longer be changed.",
+        )
     if event.sessions:
         raise HTTPException(
             409, "Correct daily attendance to update this event's hours"
@@ -432,7 +438,8 @@ async def _artwork_url(
                 level.badge_file_id, actor=actor, authorize=authorize
             )
         ).download_url
-    except HTTPException:
+    except (HTTPException, ObjectStorageError, ValueError):
+        # Unavailable artwork falls back to the default badge.
         return None
 
 

@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { useQuery } from "@tanstack/react-query"
-import { CalendarDays, ClipboardList } from "lucide-react"
+import { ArrowRight, ClipboardList, HandHeart } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { StatusBadge } from "@/components/ui/status-badge"
 import { useMyApplicationDrafts } from "@/features/registration/hooks/use-my-onboarding"
@@ -10,11 +10,7 @@ import { getProfileDraft } from "@/features/portfolios/api"
 import { volunteerSetupPath } from "@/features/portfolios/lib/profile-paths"
 import { userQueryKeys } from "@/features/users/api/query-keys"
 import type { Application } from "@/features/registration/types/api"
-import {
-  DashboardData,
-  DashboardLink,
-  DashboardPanel,
-} from "./dashboard-overview"
+import { DashboardData, DashboardPanel } from "./dashboard-overview"
 
 export function VolunteerSetup({
   accountId,
@@ -28,33 +24,66 @@ export function VolunteerSetup({
     queryFn: ({ signal }) => getProfileDraft(signal),
     retry: false,
   })
+  const resuming = Boolean(draft.data)
   return (
-    <DashboardPanel
-      title="Get involved"
-      icon={CalendarDays}
-      action={
-        <DashboardLink href="/dashboard/profile">View my profile</DashboardLink>
-      }
+    <section
+      aria-labelledby="get-involved-heading"
+      className="rounded-xl border bg-card"
     >
-      <p className="mb-3 text-sm text-muted-foreground">
-        Complete your participation setup to register for volunteer activities.
-      </p>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          nativeButton={false}
-          role="link"
-          variant={offerApplication ? "default" : "outline"}
-          render={<Link href={volunteerSetupPath} />}
-        >
-          {draft.data ? "Resume volunteer setup" : "Set up volunteering"}
-        </Button>
-        {offerApplication && (
-          <DashboardLink href="/dashboard/my-coordinator-applications">
-            Apply as a coordinator
-          </DashboardLink>
-        )}
+      <div className="flex flex-col gap-5 p-5 md:flex-row md:items-center md:justify-between">
+        <div className="flex min-w-0 items-start gap-3">
+          <span
+            aria-hidden="true"
+            className="flex size-9 shrink-0 items-center justify-center rounded-lg border bg-muted/50 text-muted-foreground"
+          >
+            <HandHeart className="size-4" />
+          </span>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 id="get-involved-heading" className="text-base font-semibold">
+                Get involved
+              </h2>
+              {resuming && <StatusBadge>Draft saved</StatusBadge>}
+            </div>
+            <p className="mt-1 max-w-prose text-sm text-muted-foreground">
+              {resuming
+                ? "Pick up your participation setup where you left off. Once it is complete, you can register for volunteer activities."
+                : "Complete your participation setup to register for volunteer activities. Your progress is saved as you go."}
+            </p>
+          </div>
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-2 md:justify-end">
+          <Button
+            nativeButton={false}
+            role="link"
+            render={<Link href={volunteerSetupPath} />}
+          >
+            {resuming ? "Resume volunteer setup" : "Set up volunteering"}
+            <ArrowRight aria-hidden="true" />
+          </Button>
+          <Button
+            variant="outline"
+            nativeButton={false}
+            role="link"
+            render={<Link href="/dashboard/profile" />}
+          >
+            View my profile
+          </Button>
+        </div>
       </div>
-    </DashboardPanel>
+      {offerApplication && (
+        <p className="border-t px-5 py-3 text-sm text-muted-foreground">
+          Coordinating volunteers for an Organization / Institution or
+          Dzongkhag?{" "}
+          <Link
+            href="/dashboard/my-coordinator-applications"
+            className="font-medium text-foreground underline-offset-4 hover:underline"
+          >
+            Apply as a coordinator
+          </Link>
+        </p>
+      )}
+    </section>
   )
 }
 

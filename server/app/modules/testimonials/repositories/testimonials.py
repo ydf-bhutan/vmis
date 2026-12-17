@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import Literal
 
-from sqlalchemy import asc, desc, func, or_, select
+from sqlalchemy import and_, asc, desc, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import raiseload, selectinload
 
@@ -14,6 +14,10 @@ from app.modules.users.models.enums import UserStatus
 from app.modules.users.models.user_profile import UserProfile
 from app.shared import PaginationMeta, PaginationParams, paginate_statement
 
+# Staff-added stories have no account; a submitted story counts only while its
+# author's account is live.
+LIVE_AUTHOR = or_(Testimonial.submitter_user_id.is_(None), User.deleted_at.is_(None))
+
 
 async def list_public(
     db: AsyncSession, pagination: PaginationParams
@@ -22,17 +26,23 @@ async def list_public(
     # must bring a republished story back onto the landing page's first page.
     statement = (
         select(Testimonial)
-        .join(User, User.id == Testimonial.submitter_user_id)
+        .outerjoin(User, User.id == Testimonial.submitter_user_id)
         .where(
             Testimonial.status == "PUBLISHED",
             Testimonial.deleted_at.is_(None),
             Testimonial.published_at.is_not(None),
-            User.deleted_at.is_(None),
-            User.status == UserStatus.ACTIVE,
+            or_(
+                Testimonial.submitter_user_id.is_(None),
+                and_(
+                    User.deleted_at.is_(None),
+                    User.status == UserStatus.ACTIVE,
+                ),
+            ),
         )
         .options(
             raiseload(Testimonial.status_events),
             raiseload(Testimonial.status_changed_by),
+            raiseload(Testimonial.created_by),
             selectinload(Testimonial.submitter).selectinload(User.profile),
             selectinload(Testimonial.submitter)
             .selectinload(User.roles)
@@ -55,6 +65,7 @@ def eager(statement):
         .selectinload(User.roles)
         .selectinload(UserRole.role),
         selectinload(Testimonial.status_changed_by).selectinload(User.profile),
+        selectinload(Testimonial.created_by).selectinload(User.profile),
         selectinload(Testimonial.status_events)
         .selectinload(TestimonialStatusEvent.actor)
         .selectinload(User.profile),
@@ -62,7 +73,7 @@ def eager(statement):
 
 
 async def load_submitters(db: AsyncSession, rows: list[Testimonial]) -> None:
-    submitter_ids = {row.submitter_user_id for row in rows}
+    submitter_ids = {row.submitter_user_id for row in rows if row.submitter_user_id}
     if not submitter_ids:
         return
     result = await db.scalars(
@@ -80,8 +91,8 @@ async def load_submitters(db: AsyncSession, rows: list[Testimonial]) -> None:
 async def get(db: AsyncSession, identifier: uuid.UUID, *, lock: bool = False):
     statement = eager(
         select(Testimonial)
-        .join(User, User.id == Testimonial.submitter_user_id)
-        .where(Testimonial.id == identifier, User.deleted_at.is_(None))
+        .outerjoin(User, User.id == Testimonial.submitter_user_id)
+        .where(Testimonial.id == identifier, LIVE_AUTHOR)
     )
     if lock:
         statement = statement.with_for_update(of=Testimonial)
@@ -101,24 +112,18 @@ def apply_filters(
     *,
     search: str | None,
     status: str | None,
-    related_activity: str | None = None,
 ):
     if status:
         statement = statement.where(Testimonial.status == status)
-    if related_activity and related_activity.strip():
-        statement = statement.where(
-            Testimonial.related_activity.ilike(
-                literal_pattern(related_activity.strip()), escape="\\"
-            )
-        )
     if search:
         pattern = literal_pattern(search)
         statement = statement.where(
             or_(
                 Testimonial.title.ilike(pattern, escape="\\"),
-                Testimonial.related_activity.ilike(pattern, escape="\\"),
                 Testimonial.experience_description.ilike(pattern, escape="\\"),
                 Testimonial.lessons_learned.ilike(pattern, escape="\\"),
+                Testimonial.author_name.ilike(pattern, escape="\\"),
+                Testimonial.author_role.ilike(pattern, escape="\\"),
                 User.email.ilike(pattern, escape="\\"),
                 User.username.ilike(pattern, escape="\\"),
                 UserProfile.full_name.ilike(pattern, escape="\\"),
@@ -141,7 +146,6 @@ async def list_own(
     submitter_user_id: uuid.UUID,
     search: str | None,
     status: str | None,
-    related_activity: str | None = None,
 ) -> tuple[list[Testimonial], PaginationMeta]:
     statement = (
         eager(select(Testimonial))
@@ -152,9 +156,7 @@ async def list_own(
             Testimonial.deleted_at.is_(None),
         )
     )
-    statement = apply_filters(
-        statement, search=search, status=status, related_activity=related_activity
-    )
+    statement = apply_filters(statement, search=search, status=status)
     statement = statement.order_by(desc(Testimonial.created_at), desc(Testimonial.id))
     rows, meta = await paginate_statement(db, statement, pagination)
     await load_submitters(db, rows)
@@ -171,22 +173,21 @@ async def list_admin(
     sort_order: Literal["asc", "desc"],
     submitted_from: datetime | None,
     submitted_to: datetime | None,
-    related_activity: str | None = None,
 ) -> tuple[list[Testimonial], PaginationMeta]:
     statement = (
         eager(select(Testimonial))
-        .join(User, User.id == Testimonial.submitter_user_id)
+        .outerjoin(User, User.id == Testimonial.submitter_user_id)
         .outerjoin(UserProfile, UserProfile.user_id == User.id)
-        .where(User.deleted_at.is_(None))
+        .where(LIVE_AUTHOR)
     )
-    statement = apply_filters(
-        statement, search=search, status=status, related_activity=related_activity
-    )
+    statement = apply_filters(statement, search=search, status=status)
     if submitted_from:
         statement = statement.where(Testimonial.created_at >= submitted_from)
     if submitted_to:
         statement = statement.where(Testimonial.created_at <= submitted_to)
-    if user_type == "VOLUNTEER":
+    if user_type == "ADDED":
+        statement = statement.where(Testimonial.submitter_user_id.is_(None))
+    elif user_type == "VOLUNTEER":
         statement = statement.where(User.volunteer_enrolled_at.is_not(None))
     elif user_type:
         from datetime import UTC

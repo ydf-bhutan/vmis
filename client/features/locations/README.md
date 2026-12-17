@@ -90,7 +90,7 @@ Contract differences handled explicitly:
 - Decimal coordinates in detail responses are strings. Form input accepts those strings; validated writes send finite numbers with range checks and at most six decimal places.
 - PATCH rejects `is_active`; lifecycle uses dedicated POST endpoints. A location move sends only `{ parent_id }`. A parent rule sends only its two type IDs and has a composite deletion URL.
 - Admin inactive data requires `locations.read_inactive`; public lookup stays active-only. There is no admin inactive-path endpoint, so inactive selection context is identified as inactive rather than requesting a public path that cannot succeed.
-- The supplied workbook provides 20 Dzongkhags, 205 Gewogs and 1,044 Chiwogs, with Dzongkhag -> Gewog -> Chiwog relationships. The explicit seeder safely removes unused legacy Village/Thromde configuration; referenced legacy nodes stop the transaction.
+- The supplied workbook provides 20 Dzongkhags, 205 Gewogs and 1,044 Chiwogs, with Dzongkhag -> Gewog -> Chiwog relationships. A separate snapshot adds 4 Thromdes and 25 Demkhongs (Dzongkhag -> Thromde -> Demkhong). The explicit seeder safely removes unused legacy Village configuration; referenced legacy nodes stop the transaction.
 
 ## Permissions and states
 
@@ -146,7 +146,7 @@ function AddressFields() {
 
 `LocationCascadeSelect` supports controlled country/value, optional `onCountryChange` and `includeCountry`, required/disabled, `maxDepth` (default 12, bounded to 64), `allowedTypeCodes`, path display, and `onValueChange(id, path)`. When using its included country selector, supply `onCountryChange`. Existing selections resolve through the public path endpoint. External country changes clear mismatched selections. Changing an ancestor clears all descendants. With `allowedTypeCodes`, intermediate nodes remain navigable while the returned value stays null until a supported type is selected.
 
-Each cascade level lazily pages 50 roots/children. Labels use actual child type metadata. Mixed children render a generic parent context with each option's type, so countries with multiple child types remain supported. Bhutan is constrained to Dzongkhag -> Gewog -> Chiwog; other countries retain configured generic hierarchies. No active children displays an informative message while preserving the valid selected parent.
+Each cascade level lazily pages 50 roots/children. Labels use actual child type metadata. Two child types are labelled together (for example "Gewog or Thromde"); more render a generic parent context. Options add their type unless the name already contains it ("Chang · Gewog", "Thimphu Thromde"). Bhutan is constrained to Dzongkhag -> Gewog -> Chiwog and Dzongkhag -> Thromde -> Demkhong; other countries retain configured generic hierarchies. No active children displays an informative message while preserving the valid selected parent.
 
 `LocationSearchSelect` supports a controlled summary value, country, type metadata, allowed type IDs, excluded IDs, label, disabled, and optional clearing. Public mode searches active results with a limit of 20; admin mode pages 20 candidate parents. Duplicate active name/type results fetch cached ancestry only for those ambiguous candidates. It shows an on-demand selected path and clears a selection from a different country.
 

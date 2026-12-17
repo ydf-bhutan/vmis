@@ -12,6 +12,7 @@ export type PublicEventSummary = {
   participation_format: EventParticipationFormat
   registration_closes_at: string
   banner_url?: string | null
+  banner_theme?: string | null
 }
 
 export type PublicEventDetail = PublicEventSummary & {

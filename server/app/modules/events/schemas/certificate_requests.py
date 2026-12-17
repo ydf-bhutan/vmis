@@ -11,6 +11,7 @@ Reason = Annotated[
         strip_whitespace=True, min_length=3, max_length=2000, pattern=r"^[^\x00]*$"
     ),
 ]
+RecipientVersion = Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{64}$")]
 
 
 class CertificateRequestInput(BaseModel):
@@ -20,7 +21,11 @@ class CertificateRequestInput(BaseModel):
 
 class CertificateApprovalInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    recipient_version: Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{64}$")]
+    recipient_version: RecipientVersion
+
+
+class DirectCertificateIssuanceInput(CertificateApprovalInput):
+    rationale: Reason
 
 
 class CertificateRejectionInput(BaseModel):
@@ -39,6 +44,7 @@ class CertificateRequestRead(BaseModel):
     requester_name: str
     requested_at: datetime
     rationale: str
+    issued_directly: bool = False
     requested_recipient_count: int
     status: CertificateRequestStatus
     decided_at: datetime | None
@@ -60,3 +66,4 @@ class EventCertificateRequestsRead(BaseModel):
     eligible_recipient_count: int
     legacy_certificate_count: int
     can_request: bool
+    direct_issue_recipient_version: RecipientVersion | None = None

@@ -28,7 +28,10 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useDebouncedValue } from "@/features/locations/hooks/use-debounced-value"
-import type { PublicResourceFilters } from "../api/public-resources-api"
+import type {
+  listPublicResources,
+  PublicResourceFilters,
+} from "../api/public-resources-api"
 import {
   usePublicResource,
   usePublicResourcePreview,
@@ -245,8 +248,14 @@ function ResourceCard({ resource }: { resource: PublicResourceSummary }) {
   )
 }
 
-export function ResourcesLibrary() {
-  const [search, setSearch] = useState("")
+export function ResourcesLibrary({
+  initialSearch = "",
+  initialResources,
+}: {
+  initialSearch?: string
+  initialResources?: Awaited<ReturnType<typeof listPublicResources>>
+}) {
+  const [search, setSearch] = useState(initialSearch)
   const debouncedSearch = useDebouncedValue(search.trim(), 350)
   const searchTerm = search.trim() ? debouncedSearch : ""
   const [material, setMaterial] =
@@ -254,12 +263,15 @@ export function ResourcesLibrary() {
   const [category, setCategory] = useState("ALL")
   const [categoryName, setCategoryName] = useState("")
   const [sort, setSort] = useState<PublicResourceFilters["sort"]>("newest")
-  const query = usePublicResources({
-    search: searchTerm,
-    material,
-    category,
-    sort,
-  })
+  const query = usePublicResources(
+    { search: searchTerm, material, category, sort },
+    searchTerm === initialSearch.trim() &&
+      material === "ALL" &&
+      category === "ALL" &&
+      sort === "newest"
+      ? initialResources
+      : undefined
+  )
   const sentinel = useRef<HTMLDivElement>(null)
   const { fetchNextPage, hasNextPage, isFetching, isFetchNextPageError } = query
   useEffect(() => {

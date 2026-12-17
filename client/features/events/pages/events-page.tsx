@@ -14,7 +14,6 @@ import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import {
-  Archive,
   EyeOff,
   Send,
   CalendarDays,
@@ -23,9 +22,12 @@ import {
   Check,
   CircleX,
   Clock3,
+  DoorClosed,
+  DoorOpen,
   EllipsisVertical,
   Eye,
   LoaderCircle,
+  Lock,
   Pencil,
   Plus,
   Trash2,
@@ -68,6 +70,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import {
   Select,
@@ -84,12 +87,15 @@ import {
   archiveEvent,
   submitEvent,
   unpublishEvent,
+  closeEventRegistration,
+  reopenEventRegistration,
   cancelEvent,
   deleteEvent,
   eventKeys,
   reviewEvent,
   type EventApprovalStatus,
   type EventFilters,
+  type EventListScope,
   type EventParticipationFormat,
   type EventRecord,
   type EventStatus,
@@ -109,6 +115,8 @@ type DialogAction = {
     | "CANCEL"
     | "PUBLISH"
     | "UNPUBLISH"
+    | "CLOSE_REGISTRATION"
+    | "REOPEN_REGISTRATION"
     | "ARCHIVE"
     | "DELETE"
   event: EventRecord
@@ -154,7 +162,9 @@ function statusLabel(status: EventStatus) {
     ? "Awaiting review"
     : status === "OPEN"
       ? "Open"
-      : status.charAt(0) + status.slice(1).toLowerCase().replaceAll("_", " ")
+      : status === "ARCHIVED"
+        ? "Finalized"
+        : status.charAt(0) + status.slice(1).toLowerCase().replaceAll("_", " ")
 }
 
 function eventDisplayStatus(event: EventRecord) {
@@ -195,6 +205,13 @@ function EventsContent() {
     createEmptyEventListFilters
   )
   const [filterError, setFilterError] = useState("")
+  // People who can see events beyond their own start on the ones they manage.
+  const canSeeOtherEvents = access.can(
+    ["events.manage_all", "events.approve"],
+    "any"
+  )
+  const [scopeChoice, setScopeChoice] = useState<EventListScope>("mine")
+  const scope: EventListScope = canSeeOtherEvents ? scopeChoice : "all"
   const [page, setPage] = useState(1)
   const [action, setAction] = useState<DialogAction>(null)
   const [comment, setComment] = useState("")
@@ -215,9 +232,10 @@ function EventsContent() {
     start_at_to: localDateTimeToIso(appliedFilters.startAtTo),
     sort_by: "created_at" as const,
     sort_order: "desc" as const,
+    scope,
   }
   const eventsQuery = useEvents(filters)
-  const summaryQuery = useEventSummary()
+  const summaryQuery = useEventSummary(scope)
   const mutation = useMutation({
     mutationFn: async ({ kind, event }: Exclude<DialogAction, null>) => {
       if (kind === "APPROVE" || kind === "REJECT")
@@ -228,6 +246,9 @@ function EventsContent() {
       if (kind === "CANCEL") return cancelEvent(event.id, comment.trim())
       if (kind === "PUBLISH") return submitEvent(event.id)
       if (kind === "UNPUBLISH") return unpublishEvent(event.id)
+      if (kind === "CLOSE_REGISTRATION") return closeEventRegistration(event.id)
+      if (kind === "REOPEN_REGISTRATION")
+        return reopenEventRegistration(event.id)
       if (kind === "ARCHIVE") return archiveEvent(event.id)
       await deleteEvent(event.id)
       return event
@@ -245,7 +266,9 @@ function EventsContent() {
             ? "Event submitted for approval."
             : "Event published.",
         UNPUBLISH: "Event moved to drafts.",
-        ARCHIVE: "Event archived.",
+        CLOSE_REGISTRATION: "Registration closed.",
+        REOPEN_REGISTRATION: "Registration reopened.",
+        ARCHIVE: "Event records finalized.",
         DELETE: "Event deleted.",
       }
       toast.success(messages[variables.kind])
@@ -253,12 +276,15 @@ function EventsContent() {
         setPage(page - 1)
       await queryClient.invalidateQueries({ queryKey: eventKeys.all })
     },
-    onError: (error) =>
-      setActionError(
+    onError: (error, variables) => {
+      const message =
         error instanceof Error
           ? error.message
           : "Could not complete the event action."
-      ),
+      // Reopening runs without a dialog, so its error needs a toast.
+      if (variables.kind === "REOPEN_REGISTRATION") toast.error(message)
+      else setActionError(message)
+    },
   })
   const records = eventsQuery.data?.data ?? []
   const totalPages = Math.max(1, eventsQuery.data?.meta.total_pages ?? 1)
@@ -283,6 +309,7 @@ function EventsContent() {
   )
   const showEmptyStateCreateAction =
     eventsQuery.isSuccess && records.length === 0 && !hasActiveFilters
+  const showingOnlyMine = canSeeOtherEvents && scope === "mine"
 
   function openAction(
     kind: NonNullable<DialogAction>["kind"],
@@ -360,10 +387,12 @@ function EventsContent() {
   const canManageEvent = (event: EventRecord) =>
     currentUser.data?.id === event.created_by_user_id ||
     (event.status !== "REJECTED" && access.can("events.manage_all"))
-  const canArchiveEvent = (event: EventRecord) =>
+  // Finalizing (stored as ARCHIVED) locks attendance and service hours. Cancelled
+  // events are already locked, so only completed events offer it.
+  const canFinalizeEvent = (event: EventRecord) =>
     canManageEvent(event) &&
-    (event.status === "CANCELLED" ||
-      (event.status === "COMPLETED" && event.attendance_review_count === 0))
+    event.status === "COMPLETED" &&
+    event.attendance_review_count === 0
   const canUnpublishEvent = (event: EventRecord) =>
     canManageEvent(event) &&
     event.status === "OPEN" &&
@@ -375,6 +404,36 @@ function EventsContent() {
     ) &&
     event.has_protected_history === false &&
     !event.change_request_pending
+  // Closing registration early only narrows access, so it needs no approval.
+  // Reopening restores the deadline that was in force before it closed.
+  const canChangeRegistration = (event: EventRecord) =>
+    (canManageEvent(event) || Boolean(event.can_co_manage)) &&
+    access.can("events.update") &&
+    (event.status === "OPEN" || event.status === "FULL") &&
+    !event.change_request_pending &&
+    Boolean(
+      event.published_at &&
+      event.start_at &&
+      clientNow !== undefined &&
+      Date.parse(event.start_at) > clientNow
+    )
+  const canCloseRegistration = (event: EventRecord) =>
+    canChangeRegistration(event) &&
+    Boolean(
+      event.registration_closes_at &&
+      clientNow !== undefined &&
+      Date.parse(event.registration_closes_at) > clientNow
+    )
+  const canReopenRegistration = (event: EventRecord) =>
+    canChangeRegistration(event) &&
+    Boolean(
+      event.registration_scheduled_closes_at &&
+      event.start_at &&
+      clientNow !== undefined &&
+      Date.parse(event.registration_scheduled_closes_at) > clientNow &&
+      Date.parse(event.registration_scheduled_closes_at) <=
+        Date.parse(event.start_at)
+    )
   const canDeleteEvent = (event: EventRecord) =>
     canManageEvent(event) &&
     event.has_protected_history === false &&
@@ -389,14 +448,14 @@ function EventsContent() {
   const operations: BulkAction[] = []
   if (access.can("events.archive"))
     operations.push({
-      id: "archive",
-      label: "Archive",
-      completed: "archived",
+      id: "finalize",
+      label: "Finalize",
+      completed: "finalized",
       description:
-        "Completed or cancelled events move to Archived and keep their event records.",
-      eligible: eligible(canArchiveEvent),
+        "Attendance and service hours for these completed events will be locked. Reports and certificates stay available.",
+      eligible: eligible(canFinalizeEvent),
       run: archiveEvent,
-      icon: Archive,
+      icon: Lock,
     })
   if (access.can("events.publish"))
     operations.push({
@@ -437,13 +496,30 @@ function EventsContent() {
         </div>
       </div>
 
+      {canSeeOtherEvents && (
+        <Tabs
+          value={scope}
+          onValueChange={(value) => {
+            setScopeChoice(value as EventListScope)
+            setPage(1)
+          }}
+          className="mb-4"
+        >
+          <TabsList aria-label="Events to show">
+            <TabsTrigger value="mine">My events</TabsTrigger>
+            <TabsTrigger value="all">All events</TabsTrigger>
+          </TabsList>
+        </Tabs>
+      )}
+
       <section aria-label="Event counts" className="mb-6">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-7">
           {[
             {
-              label: access.can("events.manage_all")
-                ? "All events"
-                : "My events",
+              label:
+                access.can("events.manage_all") && scope === "all"
+                  ? "All events"
+                  : "My events",
               value: summaryQuery.data?.total,
               icon: CalendarDays,
             },
@@ -624,7 +700,7 @@ function EventsContent() {
                   ["COMPLETED", "Completed"],
                   ["CANCELLED", "Cancelled"],
                   ["REJECTED", "Rejected"],
-                  ["ARCHIVED", "Archived"],
+                  ["ARCHIVED", "Finalized"],
                 ],
               },
               {
@@ -733,21 +809,40 @@ function EventsContent() {
       ) : eventsQuery.data.data.length === 0 ? (
         <ListEmptyState
           icon={CalendarDays}
-          title={"No events yet"}
-          description={"Events will appear here once they have been created."}
+          title={showingOnlyMine ? "No events of yours yet" : "No events yet"}
+          description={
+            showingOnlyMine
+              ? "Events you create or co-manage appear here. Other events are under All events."
+              : "Events will appear here once they have been created."
+          }
           filtered={hasActiveFilters}
           onReset={clearAllFilters}
           createAction={
-            access.can("events.create") &&
-            showEmptyStateCreateAction && (
-              <Button
-                nativeButton={false}
-                render={<Link href="/dashboard/events/new" />}
-                className="gap-2"
-              >
-                <Plus className="size-4" />
-                Add events
-              </Button>
+            showEmptyStateCreateAction &&
+            (access.can("events.create") || showingOnlyMine) && (
+              <div className="flex flex-wrap justify-center gap-2">
+                {access.can("events.create") && (
+                  <Button
+                    nativeButton={false}
+                    render={<Link href="/dashboard/events/new" />}
+                    className="gap-2"
+                  >
+                    <Plus className="size-4" />
+                    Add events
+                  </Button>
+                )}
+                {showingOnlyMine && (
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setScopeChoice("all")
+                      setPage(1)
+                    }}
+                  >
+                    Show all events
+                  </Button>
+                )}
+              </div>
             )
           }
         />
@@ -791,8 +886,8 @@ function EventsContent() {
                   submissionPolicy.isSuccess
                 const canUnpublish =
                   access.can("events.publish") && canUnpublishEvent(event)
-                const canArchive =
-                  access.can("events.archive") && canArchiveEvent(event)
+                const canFinalize =
+                  access.can("events.archive") && canFinalizeEvent(event)
                 const canDelete =
                   access.can("events.delete") && canDeleteEvent(event)
                 const canReview =
@@ -916,12 +1011,39 @@ function EventsContent() {
                               Unpublish event
                             </DropdownMenuItem>
                           )}
-                          {canArchive && (
+                          {canCloseRegistration(event) && (
+                            <DropdownMenuItem
+                              onClick={() =>
+                                openAction("CLOSE_REGISTRATION", event)
+                              }
+                            >
+                              <DoorClosed
+                                className="size-4"
+                                aria-hidden="true"
+                              />
+                              Close registration
+                            </DropdownMenuItem>
+                          )}
+                          {canReopenRegistration(event) && (
+                            <DropdownMenuItem
+                              disabled={mutation.isPending}
+                              onClick={() =>
+                                mutation.mutate({
+                                  kind: "REOPEN_REGISTRATION",
+                                  event,
+                                })
+                              }
+                            >
+                              <DoorOpen className="size-4" aria-hidden="true" />
+                              Reopen registration
+                            </DropdownMenuItem>
+                          )}
+                          {canFinalize && (
                             <DropdownMenuItem
                               onClick={() => openAction("ARCHIVE", event)}
                             >
-                              <Archive className="size-4" aria-hidden="true" />
-                              Archive event
+                              <Lock className="size-4" aria-hidden="true" />
+                              Finalize records
                             </DropdownMenuItem>
                           )}
                           {canReview && (
@@ -1009,11 +1131,13 @@ function EventsContent() {
                     ? "Cancel this event?"
                     : action?.kind === "UNPUBLISH"
                       ? "Unpublish this event?"
-                      : action?.kind === "PUBLISH"
-                        ? `${publishLabel}?`
-                        : action?.kind === "ARCHIVE"
-                          ? "Archive this event?"
-                          : "Delete this event?"}
+                      : action?.kind === "CLOSE_REGISTRATION"
+                        ? "Close registration now?"
+                        : action?.kind === "PUBLISH"
+                          ? `${publishLabel}?`
+                          : action?.kind === "ARCHIVE"
+                            ? "Finalize event records?"
+                            : "Delete this event?"}
             </AlertDialogTitle>
             <AlertDialogDescription>
               {action?.kind === "APPROVE"
@@ -1024,13 +1148,15 @@ function EventsContent() {
                     ? `The published event “${action.event.title}” will be marked cancelled.`
                     : action?.kind === "UNPUBLISH"
                       ? `"${action.event.title}" will move to Draft and disappear from volunteer opportunities until it is published again.`
-                      : action?.kind === "PUBLISH"
-                        ? needsApproval
-                          ? `"${action.event.title}" will become visible to its audience after approval.`
-                          : `"${action.event.title}" will become visible to its selected audience.`
-                        : action?.kind === "ARCHIVE"
-                          ? `"${action.event.title}" will move to Archived and keep its event records.`
-                          : `"${action?.event.title}" will be permanently deleted.`}
+                      : action?.kind === "CLOSE_REGISTRATION"
+                        ? `Volunteers can no longer register for "${action.event.title}". Everyone already registered keeps their place, and the waitlist stays. You can reopen registration until the original deadline.`
+                        : action?.kind === "PUBLISH"
+                          ? needsApproval
+                            ? `"${action.event.title}" will become visible to its audience after approval.`
+                            : `"${action.event.title}" will become visible to its selected audience.`
+                          : action?.kind === "ARCHIVE"
+                            ? `Attendance and service hours for "${action.event.title}" will be locked and can't be changed afterwards. You can still submit the event report and issue certificates.`
+                            : `"${action?.event.title}" will be permanently deleted.`}
             </AlertDialogDescription>
             {(action?.kind === "APPROVE" ||
               action?.kind === "REJECT" ||
@@ -1132,9 +1258,11 @@ function EventsContent() {
                           ? "Cancel event"
                           : action?.kind === "UNPUBLISH"
                             ? "Unpublish event"
-                            : action?.kind === "ARCHIVE"
-                              ? "Archive event"
-                              : publishLabel}
+                            : action?.kind === "CLOSE_REGISTRATION"
+                              ? "Close registration"
+                              : action?.kind === "ARCHIVE"
+                                ? "Finalize records"
+                                : publishLabel}
               </Button>
             </div>
           </AlertDialogPopup>

@@ -4,6 +4,8 @@ from fastapi import HTTPException
 from sqlalchemy import select
 
 from app.modules.files.constants import FileStatus
+from app.modules.notifications.schemas import NotificationSend
+from app.modules.notifications.services.notifications import NotificationService
 from app.modules.onboarding.services.common import WorkflowActor, mutation
 from app.modules.users.models import User
 
@@ -179,13 +181,17 @@ async def save(db, files, actor, user_id, data, *, admin=False):
                     allowed_purposes={"COORDINATOR_PUBLIC_PORTRAIT"},
                 )
         profile.version += 1
+        # A reviewer correcting a submitted profile keeps it awaiting review, so the
+        # coordinator's submission is not silently withdrawn. The coordinator's own
+        # edits always return the profile to a draft that needs a new submission.
+        keep_pending = admin and previous is not None and previous.status == "PENDING"
         revision = Revision(
             user_id=user_id,
             number=profile.version,
             portrait_file_id=data.portrait_file_id,
             introduction=data.introduction,
             quote=data.quote or None,
-            status="DRAFT",
+            status="PENDING" if keep_pending else "DRAFT",
             created_by_user_id=actor.user_id,
         )
         db.add(revision)
@@ -212,7 +218,7 @@ async def portrait_ready(db, revision):
 
 async def act(db, actor, user_id, version, action, *, admin=False, feedback=None):
     authorize(actor, user_id, admin=admin, write=True)
-    if action in {"publish", "request-changes", "reject"}:
+    if action in {"publish", "request-changes", "reject", "publish-direct"}:
         actor.require(MANAGE)
         if not admin:
             raise HTTPException(403, "Admin review is required")
@@ -225,7 +231,31 @@ async def act(db, actor, user_id, version, action, *, admin=False, feedback=None
         )
         if revision is None:
             raise HTTPException(409, "Save a public profile first")
-        if action == "hide":
+        was_published = profile.is_published
+        if action == "publish-direct":
+            # A permitted reviewer publishes the current draft without waiting for
+            # a coordinator submission. The same content rules as review apply.
+            if not display_name(user):
+                raise HTTPException(
+                    422, "A name in the coordinator's profile is required"
+                )
+            if not revision.introduction.strip() or not await portrait_ready(
+                db, revision
+            ):
+                raise HTTPException(
+                    422, "A public portrait and introduction are required"
+                )
+            if (
+                profile.is_published
+                and profile.published_revision_id == revision.id
+                and revision.status == "APPROVED"
+            ):
+                raise HTTPException(409, "This version is already published")
+            revision.status = "APPROVED"
+            revision.feedback = None
+            profile.published_revision_id = revision.id
+            profile.is_published = True
+        elif action == "hide":
             profile.is_published = False
             # Invalidate any outstanding submission so a stale approval cannot undo
             # a hide. A new submission and a fresh admin review are always required.
@@ -276,10 +306,97 @@ async def act(db, actor, user_id, version, action, *, admin=False, feedback=None
             actor,
             profile,
             revision,
-            action.upper(),
+            "DIRECT_PUBLISH" if action == "publish-direct" else action.upper(),
             feedback.strip() if feedback else None,
         )
+        await notify(
+            db,
+            actor,
+            user,
+            profile,
+            action,
+            feedback=revision.feedback,
+            was_published=was_published,
+        )
     return await detail(db, actor, user_id, admin=admin)
+
+
+OWN_PROFILE_PATH = "/dashboard/my-public-coordinator-profile"
+REVIEW_PATH = "/dashboard/coordinators/public-profiles"
+DECISIONS = {
+    "publish": (
+        "Your public profile is live",
+        (
+            "Your coordinator profile was approved and now appears in the public "
+            "directory on the website."
+        ),
+    ),
+    "publish-direct": (
+        "Your public profile is live",
+        (
+            "YDF published your coordinator profile in the public directory on the "
+            "website."
+        ),
+    ),
+    "request-changes": (
+        "Changes requested on your public profile",
+        "Update your coordinator profile and submit it again.",
+    ),
+    "reject": (
+        "Public profile not approved",
+        "Your latest coordinator profile changes were not approved.",
+    ),
+    "hide": (
+        "Your public profile was unpublished",
+        "Your coordinator profile no longer appears in the public directory.",
+    ),
+}
+
+
+async def notify(db, actor, user, profile, action, *, feedback, was_published):
+    """Tell reviewers about submissions and coordinators about decisions."""
+    key = f"public-coordinator:{profile.user_id}:{profile.version}"
+    if action == "submit":
+        recipients = [
+            reviewer
+            for reviewer in await repo.reviewer_ids(db, MANAGE)
+            if reviewer != actor.user_id
+        ]
+        if not recipients:
+            return
+        name = display_name(user) or "A coordinator"
+        await NotificationService(db).send(
+            NotificationSend(
+                type="PUBLIC_COORDINATOR_PROFILE_SUBMITTED",
+                category="WORKFLOW",
+                title="Coordinator profile awaiting review",
+                body=f"{name} submitted a public coordinator profile for review.",
+                recipient_ids=recipients,
+                action_path=f"{REVIEW_PATH}/{profile.user_id}?preview=1",
+                idempotency_key=f"{key}:submitted",
+            )
+        )
+        return
+    # Coordinators are not told about their own actions, or about hiding a
+    # profile that was not public.
+    if action not in DECISIONS or actor.user_id == profile.user_id:
+        return
+    if action == "hide" and not was_published:
+        return
+    title, body = DECISIONS[action]
+    if feedback and action in {"request-changes", "reject"}:
+        body = f"{body} Feedback: {feedback}"
+    await NotificationService(db).send(
+        NotificationSend(
+            type=f"PUBLIC_COORDINATOR_PROFILE_{action.upper().replace('-', '_')}",
+            category="WORKFLOW",
+            title=title,
+            body=body,
+            recipient_ids=[profile.user_id],
+            action_path=OWN_PROFILE_PATH,
+            idempotency_key=f"{key}:{action}",
+        )
+    )
 
 
 def public_read(name: str, profile, revision, assignments):

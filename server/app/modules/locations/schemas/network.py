@@ -20,6 +20,8 @@ class DzongkhagNetwork(BaseModel):
     counts: NetworkCounts
     gewog_count: int
     chiwog_count: int
+    thromde_count: int = 0
+    demkhong_count: int = 0
 
 
 class NetworkOverview(BaseModel):
@@ -41,8 +43,23 @@ class GewogNetwork(BaseModel):
     chiwogs: list[ChiwogNetwork]
 
 
+class DemkhongNetwork(BaseModel):
+    id: uuid.UUID
+    name: str
+    volunteers: int
+
+
+class ThromdeNetwork(BaseModel):
+    id: uuid.UUID
+    name: str
+    volunteers: int
+    demkhong_count: int
+    demkhongs: list[DemkhongNetwork]
+
+
 class DzongkhagNetworkDetail(DzongkhagNetwork):
     gewogs: list[GewogNetwork]
+    thromdes: list[ThromdeNetwork] = []
 
 
 class NetworkSnapshot(BaseModel):

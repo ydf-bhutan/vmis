@@ -27,6 +27,7 @@ import {
   AlertDialogPortal,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
@@ -142,6 +143,9 @@ function safeAvatarUrl(value: string | null) {
   return undefined
 }
 
+const STAFF_HINT =
+  "Taking part as staff, not counted as a volunteer in programme reports"
+
 export function EventParticipantDetailPage({
   eventId,
   registrationId,
@@ -211,7 +215,9 @@ function ParticipantDetailContent({
     currentTime !== null &&
     Boolean(event.start_at && Date.parse(event.start_at) <= currentTime)
   const canCorrectAttendance = event?.status === "COMPLETED"
-  const canVerifyHours = canManageEvent && access.can("hours.verify")
+  // Finalized events (stored as ARCHIVED) have locked service hours.
+  const canVerifyHours =
+    canManageEvent && access.can("hours.verify") && event?.status !== "ARCHIVED"
   const serviceHourRecord = serviceHoursQuery.data
   const eventHasEnded =
     event?.status === "COMPLETED" || event?.status === "ARCHIVED"
@@ -399,8 +405,13 @@ function ParticipantDetailContent({
                       </AvatarFallback>
                     </Avatar>
                     <div className="min-w-0">
-                      <p className="font-medium">
+                      <p className="flex flex-wrap items-center gap-2 font-medium">
                         {participant.volunteer_name}
+                        {participant.participation_basis === "STAFF" && (
+                          <Badge variant="outline" title={STAFF_HINT}>
+                            Staff
+                          </Badge>
+                        )}
                       </p>
                       <p className="text-sm break-all text-muted-foreground">
                         {participant.email}

@@ -78,11 +78,16 @@ def test_draft_requires_a_title_or_visible_content():
     validate_draft("", "<p>Partial content</p>")
 
 
-def test_publish_allows_an_empty_description():
-    validate_publish(
-        cast(
-            Announcement,
-            SimpleNamespace(title="Service update", content="", target_all=True),
-        ),
-        has_audience=False,
-    )
+@pytest.mark.parametrize("content", ["", "<p> </p>", "<p>&nbsp;</p><br>"])
+def test_publish_requires_a_description(content):
+    with pytest.raises(HTTPException) as error:
+        validate_publish(
+            cast(
+                Announcement,
+                SimpleNamespace(
+                    title="Service update", content=content, target_all=True
+                ),
+            ),
+            has_audience=False,
+        )
+    assert error.value.detail == "Add a description before publishing"

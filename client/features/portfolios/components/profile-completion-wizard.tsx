@@ -1,6 +1,7 @@
 "use client"
 
 import { StatusBadge } from "@/components/ui/status-badge"
+import { StepProgress } from "@/components/step-progress"
 import { focusFormError } from "@/lib/api/form-errors"
 import { organizationCertificateErrors } from "@/features/organizations/schemas/organization-details-schema"
 import {
@@ -627,48 +628,13 @@ function SetupEditor({
           }}
           className="space-y-5"
         >
-          <nav
-            aria-label="Profile completion progress"
-            className="@container rounded-lg border bg-card px-4 py-5 sm:px-6"
-          >
-            <ol className="flex">
-              {steps.map((step, index) => (
-                <li
-                  key={step.id}
-                  className="flex min-w-0 flex-1 items-start @md:flex-[1_1_auto] @md:items-center @md:last:flex-none"
-                >
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    disabled={busy}
-                    aria-label={step.label}
-                    aria-current={index === stepIndex ? "step" : undefined}
-                    onClick={() => setTab(step.id)}
-                    className="h-auto min-w-0 flex-1 flex-col gap-2 px-1 py-1 text-center @md:flex-none @md:flex-row @md:gap-2.5 @md:text-left"
-                  >
-                    <span
-                      aria-hidden="true"
-                      className={`grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold ${index <= stepIndex ? "bg-primary-button text-primary-button-foreground" : "bg-muted text-muted-foreground"}`}
-                    >
-                      {index + 1}
-                    </span>
-                    <span
-                      className={`text-xs leading-snug @md:text-sm @md:whitespace-nowrap ${index <= stepIndex ? "font-semibold text-primary-text" : "font-medium text-muted-foreground"}`}
-                    >
-                      <span className="sr-only">Step {index + 1}: </span>
-                      {step.label}
-                    </span>
-                  </Button>
-                  {index < steps.length - 1 && (
-                    <span
-                      aria-hidden="true"
-                      className={`mx-4 hidden h-px min-w-0 flex-1 @md:block @lg:mx-6 ${index < stepIndex ? "bg-primary-button" : "bg-border"}`}
-                    />
-                  )}
-                </li>
-              ))}
-            </ol>
-          </nav>
+          <StepProgress
+            label="Profile completion progress"
+            steps={steps}
+            current={stepIndex}
+            disabled={busy}
+            onSelect={(index) => setTab(steps[index].id)}
+          />
           <div hidden={tab !== "personal"} className="pt-4">
             <SetupPersonalFields
               value={form.personal}

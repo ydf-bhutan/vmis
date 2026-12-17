@@ -9,8 +9,10 @@ export function changeLocation<T extends OrganizationDraft>(
 ): T {
   const next = { ...draft, [name]: value }
   if (name === "country") {
-    next.countryCode =
-      countries.find((country) => country.id === value)?.is_bhutan ? "BT" : ""
+    next.countryCode = countries.find((country) => country.id === value)
+      ?.is_bhutan
+      ? "BT"
+      : ""
     next.dzongkhag =
       next.gewog =
       next.chiwog =

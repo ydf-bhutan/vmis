@@ -1,9 +1,7 @@
 "use client"
 
-import { EventBannerBackground } from "@/features/events/components/event-banner-background"
-
-import { useRef } from "react"
-import { FileText, ImagePlus, Upload, X } from "lucide-react"
+import { EventBannerPicker } from "./event-banner-picker"
+import { FileText, X } from "lucide-react"
 import { DocumentUpload } from "@/features/registration/components/document-upload"
 import { Button } from "@/components/ui/button"
 import { FieldError } from "@/components/ui/field"
@@ -39,7 +37,6 @@ export function EventFormBasicsStep({
     clearBannerImage,
     bannerImageUrl,
   } = context
-  const bannerInputRef = useRef<HTMLInputElement>(null)
   const descriptionWordCount = countWords(
     richTextToPlainText(values.description)
   )
@@ -151,122 +148,17 @@ export function EventFormBasicsStep({
           {EVENT_DESCRIPTION_WORD_LIMIT.toLocaleString()} words
         </p>
       </div>
-      <div className="space-y-3">
-        <div>
-          <Label htmlFor="event-banner">Event banner (optional)</Label>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Choose the VMIS theme or add an image. This preview matches the
-            banner on the event detail page.
-          </p>
-        </div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Button
-            type="button"
-            variant="outline"
-            aria-pressed={!bannerImage}
-            onClick={clearBannerImage}
-            className={`h-auto min-w-0 flex-col items-stretch gap-2 p-2 text-left whitespace-normal hover:border-border hover:ring-0 ${!bannerImage ? "border-primary ring-2 ring-primary/20" : ""}`}
-          >
-            <div
-              className="relative flex h-28 w-full items-end overflow-hidden rounded-md border"
-              role="img"
-              aria-label="Preview of the default VMIS banner theme"
-            >
-              <EventBannerBackground />
-            </div>
-            <span className="flex w-full items-center justify-between gap-2 px-1">
-              <span>
-                <span className="block text-sm font-medium">
-                  VMIS default theme
-                </span>
-              </span>
-            </span>
-          </Button>
-
-          <Button
-            type="button"
-            variant="outline"
-            aria-pressed={Boolean(bannerImage)}
-            disabled={!canUpload}
-            onClick={() => bannerInputRef.current?.click()}
-            className={`h-auto min-w-0 flex-col items-stretch gap-2 p-2 text-left whitespace-normal hover:border-border hover:ring-0 ${bannerImage ? "border-primary ring-2 ring-primary/20" : ""}`}
-          >
-            <div
-              className="relative flex h-28 w-full items-end overflow-hidden rounded-md border"
-              role="img"
-              aria-label={
-                bannerImageUrl
-                  ? "Preview of the uploaded event banner"
-                  : "Upload an image to preview a custom banner"
-              }
-            >
-              <EventBannerBackground imageUrl={bannerImageUrl} />
-              {!bannerImageUrl && (
-                <ImagePlus className="absolute top-2 right-2 size-5 text-muted-foreground" />
-              )}
-            </div>
-            <span className="flex w-full items-center justify-between gap-2 px-1">
-              <span>
-                <span className="block text-sm font-medium">
-                  Use your image
-                </span>
-                <span className="block text-xs font-normal text-muted-foreground">
-                  {bannerImage
-                    ? "Choose another image"
-                    : "PNG or JPEG, up to 5 MB"}
-                </span>
-              </span>
-              <Upload className="size-4 shrink-0 text-muted-foreground" />
-            </span>
-          </Button>
-        </div>
-        <Input
-          id="event-banner"
-          ref={bannerInputRef}
-          type="file"
-          accept="image/png,image/jpeg"
-          disabled={!canUpload}
-          className="sr-only"
-          aria-label="Upload an event banner image"
-          onChange={(event) => {
-            const file = event.target.files?.[0]
-            if (file) selectBannerImage(file)
-            event.currentTarget.value = ""
-          }}
-        />
-        {bannerImage && (
-          <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/20 px-3 py-2 text-sm">
-            <ImagePlus className="size-4 shrink-0 text-muted-foreground" />
-            <span className="min-w-0 flex-1 truncate font-medium">
-              {bannerImage.name}
-            </span>
-            <span className="text-xs text-muted-foreground">
-              {(bannerImage.size / 1024 / 1024).toFixed(2)} MB
-            </span>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={!canUpload}
-              onClick={() => bannerInputRef.current?.click()}
-            >
-              Replace
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={clearBannerImage}
-            >
-              <X className="size-4" />
-              Use default
-            </Button>
-          </div>
-        )}
-        {fieldErrors.bannerImage && (
-          <FieldError>{fieldErrors.bannerImage}</FieldError>
-        )}
-      </div>
+      <EventBannerPicker
+        title={values.title}
+        theme={values.bannerTheme}
+        onThemeChange={(theme) => update("bannerTheme", theme)}
+        bannerImage={bannerImage}
+        bannerImageUrl={bannerImageUrl}
+        selectBannerImage={selectBannerImage}
+        clearBannerImage={clearBannerImage}
+        canUpload={canUpload}
+        error={fieldErrors.bannerImage}
+      />
       <div className="space-y-3">
         {attachments.length <= 1 && (
           <DocumentUpload

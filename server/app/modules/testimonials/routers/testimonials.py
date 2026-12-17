@@ -13,6 +13,7 @@ from app.modules.onboarding.services.common import (
 from app.modules.testimonials import repositories as repo
 from app.modules.testimonials.schemas import (
     PublicTestimonialRead,
+    StaffTestimonialCreate,
     TestimonialCreate,
     TestimonialRead,
     TestimonialStatus,
@@ -61,7 +62,6 @@ async def list_public_testimonials(
 async def list_my_testimonials(
     response: Response,
     search: str | None = Query(default=None, max_length=200),
-    related_activity: str | None = Query(default=None, max_length=200),
     status: TestimonialStatus | None = None,
     actor: WorkflowActor = Depends(require_actor_permission("testimonials.read_own")),
     db: AsyncSession = Depends(get_db),
@@ -74,7 +74,6 @@ async def list_my_testimonials(
         pagination,
         submitter_user_id=actor.user_id,
         search=search,
-        related_activity=related_activity,
         status=status.value if status else None,
     )
     return PaginatedApiResponse(
@@ -146,9 +145,10 @@ async def delete_my_testimonial(
 async def list_admin_testimonials(
     response: Response,
     search: str | None = Query(default=None, max_length=200),
-    related_activity: str | None = Query(default=None, max_length=200),
     status: TestimonialStatus | None = None,
-    user_type: Literal["VOLUNTEER", "CLUSTER_COORDINATOR", "DZONGKHAG_COORDINATOR"]
+    user_type: Literal[
+        "VOLUNTEER", "CLUSTER_COORDINATOR", "DZONGKHAG_COORDINATOR", "ADDED"
+    ]
     | None = None,
     sort_order: Literal["asc", "desc"] = "desc",
     submitted_from: AwareDatetime | None = None,
@@ -165,7 +165,6 @@ async def list_admin_testimonials(
         db,
         pagination,
         search=search,
-        related_activity=related_activity,
         status=status.value if status else None,
         user_type=user_type,
         sort_order=sort_order,
@@ -176,6 +175,23 @@ async def list_admin_testimonials(
         data=[service.summary(row) for row in rows],
         meta=meta,
         message="Testimonials retrieved",
+    )
+
+
+@router.post(
+    "/admin/testimonials", status_code=201, response_model=ApiResponse[TestimonialRead]
+)
+async def add_testimonial(
+    data: StaffTestimonialCreate,
+    response: Response,
+    actor: WorkflowActor = Depends(require_actor_permission("testimonials.create")),
+    db: AsyncSession = Depends(get_db),
+):
+    private(response)
+    row = await service.create_on_behalf(db, actor, data)
+    return ApiResponse(
+        data=service.read(row),
+        message="Testimonial published" if data.publish else "Testimonial added",
     )
 
 

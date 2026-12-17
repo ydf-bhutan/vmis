@@ -26,7 +26,7 @@ async def test_rejects_gewog_outside_selected_dzongkhag(
     )
 
     assert error == (
-        "Gewog does not exist or does not belong to the selected Dzongkhag"
+        "Gewog or Thromde does not exist or does not belong to the selected Dzongkhag"
     )
 
 
@@ -50,4 +50,7 @@ async def test_rejects_chiwog_outside_selected_gewog(
         chiwog="Wrong Chiwog",
     )
 
-    assert error == "Chiwog does not exist or does not belong to the selected Gewog"
+    assert error == (
+        "Chiwog or Demkhong does not exist or does not belong to the selected "
+        "Gewog or Thromde"
+    )

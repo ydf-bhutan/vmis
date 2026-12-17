@@ -61,13 +61,19 @@ async def _event(db: AsyncSession, event_id: uuid.UUID) -> Event:
 
 async def _require_request_scope(
     db: AsyncSession, event: Event, actor_id: uuid.UUID
-) -> None:
+) -> set[str]:
     permissions = await get_user_permission_codes(db, actor_id)
     if "events.update" not in permissions:
         raise HTTPException(403, "You do not have permission to request certificates")
+    if (
+        "events.manage_all" in permissions
+        and event.published_at is not None
+        and event.status != "DRAFT"
+    ):
+        return permissions
     if event.created_by_user_id != actor_id:
         if await repo.co_managed_event_ids(db, actor_id, [event.id]):
-            return
+            return permissions
     else:
         policy = await get_submission_policy(db, actor_id)
         organizations = {link.organization_id for link in event.organization_links}
@@ -75,7 +81,7 @@ async def _require_request_scope(
         if organizations.intersection(item.id for item in policy.organizations) or (
             dzongkhags.intersection(item.id for item in policy.dzongkhags)
         ):
-            return
+            return permissions
     raise HTTPException(404, "Event not found")
 
 
@@ -107,8 +113,8 @@ async def _candidates(
     return [(registration_id, hours) for registration_id, hours in rows]
 
 
-def _version(request_id: uuid.UUID, candidates: list[tuple[uuid.UUID, Decimal]]) -> str:
-    digest = hashlib.sha256(request_id.bytes)
+def _version(scope_id: uuid.UUID, candidates: list[tuple[uuid.UUID, Decimal]]) -> str:
+    digest = hashlib.sha256(scope_id.bytes)
     for registration_id, hours in candidates:
         digest.update(f"{registration_id}:{hours:.2f}\n".encode("ascii"))
     return digest.hexdigest()
@@ -191,6 +197,7 @@ def _summary(row) -> CertificateRequestRead:
             "event_id": request.event_id,
             "requested_at": request.requested_at,
             "rationale": request.rationale,
+            "issued_directly": request.issued_directly,
             "requested_recipient_count": request.requested_recipient_count,
             "status": request.generation_status or request.decision,
             "decided_at": request.decided_at,
@@ -257,7 +264,7 @@ async def event_certificate_requests(
     db: AsyncSession, event_id: uuid.UUID, actor_id: uuid.UUID
 ) -> EventCertificateRequestsRead:
     event = await _event(db, event_id)
-    await _require_request_scope(db, event, actor_id)
+    permissions = await _require_request_scope(db, event, actor_id)
     rows = (
         (
             await db.execute(
@@ -270,7 +277,13 @@ async def event_certificate_requests(
     history = [_summary(row) for row in rows]
     can_request = _completed(event) and (not history or history[0].status == "REJECTED")
     eligible_count = 0
-    if can_request:
+    direct_version = None
+    if can_request and "certificates.issue_events" in permissions:
+        candidates = await _candidates(db, event)
+        eligible_count = len(candidates)
+        if candidates:
+            direct_version = _version(event.id, candidates)
+    elif can_request:
         await _flag_missing_checkouts_for_review(db, event)
         eligible_count = (
             await db.scalar(
@@ -285,6 +298,7 @@ async def event_certificate_requests(
         can_request=can_request and eligible_count > 0,
         eligible_recipient_count=eligible_count,
         legacy_certificate_count=legacy_count,
+        direct_issue_recipient_version=direct_version,
     )
 
 
@@ -325,6 +339,87 @@ async def submit_certificate_request(
     db.add(request)
     await db.flush()
     audit_certificate_request(db, request, "request", actor_id, recipient_count=count)
+    await db.commit()
+    return await _request_summary(db, request.id)
+
+
+def _snapshot_recipients(
+    db: AsyncSession, request: Request, candidates: list[tuple[uuid.UUID, Decimal]]
+) -> None:
+    db.add_all(
+        Recipient(
+            request_id=request.id,
+            event_id=request.event_id,
+            registration_id=registration_id,
+            verified_hours=hours,
+        )
+        for registration_id, hours in candidates
+    )
+
+
+async def issue_event_certificates_directly(
+    db: AsyncSession,
+    event_id: uuid.UUID,
+    actor_id: uuid.UUID,
+    rationale: str,
+    recipient_version: str,
+) -> CertificateRequestRead:
+    event = await _event(db, event_id)
+    permissions = await _require_request_scope(db, event, actor_id)
+    if "certificates.issue_events" not in permissions:
+        raise HTTPException(
+            403, "You do not have permission to issue certificates directly"
+        )
+    if not _completed(event):
+        raise HTTPException(
+            409, "Certificates can only be issued for a completed event"
+        )
+
+    existing = await db.scalar(
+        select(Request).where(
+            Request.event_id == event_id, Request.decision != "REJECTED"
+        )
+    )
+    if existing is not None:
+        if existing.issued_directly:
+            return await _request_summary(db, existing.id)
+        if existing.decision == "PENDING":
+            raise HTTPException(
+                409, "This event already has a pending certificate request"
+            )
+        raise HTTPException(
+            409, "Certificates have already been authorized for this event"
+        )
+
+    candidates = await _candidates(db, event)
+    if recipient_version != _version(event_id, candidates):
+        raise HTTPException(
+            409, "Eligible recipients changed. Reload the event before issuing."
+        )
+    if not candidates:
+        raise HTTPException(
+            409, "This event has no eligible recipients awaiting certificates"
+        )
+
+    now = datetime.now(UTC)
+    request = Request(
+        event_id=event_id,
+        requested_by_user_id=actor_id,
+        requested_at=now,
+        rationale=rationale,
+        requested_recipient_count=len(candidates),
+        decision="APPROVED",
+        issued_directly=True,
+        decided_by_user_id=actor_id,
+        decided_at=now,
+        generation_status="ISSUING",
+    )
+    db.add(request)
+    await db.flush()
+    _snapshot_recipients(db, request, candidates)
+    audit_certificate_request(
+        db, request, "direct_issue", actor_id, recipient_count=len(candidates)
+    )
     await db.commit()
     return await _request_summary(db, request.id)
 
@@ -411,15 +506,7 @@ async def decide_certificate_request(
             raise HTTPException(
                 409, "This event has no eligible recipients awaiting certificates"
             )
-        db.add_all(
-            Recipient(
-                request_id=request.id,
-                event_id=event.id,
-                registration_id=registration_id,
-                verified_hours=hours,
-            )
-            for registration_id, hours in candidates
-        )
+        _snapshot_recipients(db, request, candidates)
         request.generation_status = "ISSUING"
     request.decision = decision
     request.decided_by_user_id = actor_id

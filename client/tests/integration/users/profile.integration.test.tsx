@@ -18,6 +18,11 @@ vi.mock("next/navigation", () => ({
   usePathname: () => navigation.pathname,
 }))
 const origin = "https://api.vmis.test"
+const myCertificatesPath = `${origin}/api/v1/events/certificates/me`
+const emptyCertificatePage = {
+  data: [],
+  meta: { page: 1, page_size: 8, total_items: 0 },
+}
 const identity = {
   id: "profile-owner",
   email: "profile@example.test",
@@ -79,6 +84,7 @@ beforeEach(() => {
     http.get(`${origin}/api/v1/me/portfolio`, () =>
       HttpResponse.json({ data: portfolio })
     ),
+    http.get(myCertificatesPath, () => HttpResponse.json(emptyCertificatePage)),
     http.get(`${origin}/api/v1/me/account`, () =>
       HttpResponse.json({
         data: {
@@ -98,6 +104,73 @@ beforeEach(() => {
 })
 
 describe("combined owner profile and separate settings", () => {
+  it("shows event and badge certificates together and previews an owned PDF", async () => {
+    const details = {
+      title: "Certificate of Volunteerism",
+      issued_at: "2026-12-18T00:00:00Z",
+    }
+    server.use(
+      http.get(myCertificatesPath, () =>
+        HttpResponse.json({
+          data: [
+            {
+              ...details,
+              id: "event-certificate",
+              certificate_code: "YVIA-EVENT",
+              kind: "EVENT",
+              event_title: "Community Cleanup",
+            },
+            {
+              ...details,
+              id: "badge-certificate",
+              certificate_code: "YVIA-BADGE",
+              kind: "BADGE",
+              badge_name: "Community Builder",
+            },
+          ],
+          meta: { ...emptyCertificatePage.meta, total_items: 2 },
+        })
+      ),
+      http.get(`${myCertificatesPath}/badge-certificate/pdf`, ({ request }) => {
+        expect(request.headers.get("Authorization")).toBe(
+          "Bearer synthetic-profile-access"
+        )
+        return new HttpResponse("%PDF-1.7", {
+          headers: { "Content-Type": "application/pdf" },
+        })
+      })
+    )
+    const revoke = vi.fn()
+    vi.stubGlobal(
+      "URL",
+      class extends URL {
+        static createObjectURL = () => "blob:certificate-preview"
+        static revokeObjectURL = revoke
+      }
+    )
+    try {
+      const user = userEvent.setup()
+      renderWithProviders(<ProfilePage />)
+      expect(
+        await screen.findByRole("heading", { name: "My certificates" })
+      ).toBeVisible()
+      expect(await screen.findByText("Community Cleanup")).toBeVisible()
+      expect(screen.getByText("Community Builder")).toBeVisible()
+      await user.click(
+        screen.getByRole("button", {
+          name: "View certificate for Community Builder",
+        })
+      )
+      expect(
+        await screen.findByRole("link", { name: "Download PDF" })
+      ).toHaveAttribute("download", "Certificate-YVIA-BADGE.pdf")
+      await user.keyboard("{Escape}")
+      expect(revoke).toHaveBeenCalledWith("blob:certificate-preview")
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it("combines membership and coordinator appointment and links to applications", async () => {
     server.use(
       http.get(`${origin}/api/v1/me/portfolio`, () =>

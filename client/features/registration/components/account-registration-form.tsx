@@ -118,6 +118,7 @@ export function AccountRegistrationForm({ kind }: { kind?: CoordinatorKind }) {
         <EmailVerification
           email={session.account.email}
           verificationToken={session.verificationToken}
+          initialChallenge={session.verificationChallenge}
           onVerified={async () => {
             await session.markVerified()
             router.replace(registrationDestination(kind))

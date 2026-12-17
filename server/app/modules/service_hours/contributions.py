@@ -371,6 +371,23 @@ async def assign_contributor(
         return existing
     if manages_event is False:
         raise HTTPException(404, "Event coordinator not found.")
+    # Callers hold the event row lock, as registration does, so this cannot race.
+    if await db.scalar(
+        select(
+            select(EventRegistration.id)
+            .where(
+                EventRegistration.event_id == event.id,
+                EventRegistration.volunteer_user_id == user_id,
+                EventRegistration.status.in_(("REGISTERED", "WAITLISTED")),
+            )
+            .exists()
+        )
+    ):
+        raise HTTPException(
+            409,
+            "This coordinator is registered as a participant. "
+            "They need to withdraw before joining the event team.",
+        )
     record = Contribution(
         event_id=event.id, user_id=user_id, manages_event=bool(manages_event)
     )

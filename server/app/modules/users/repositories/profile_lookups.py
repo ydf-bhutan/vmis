@@ -2,6 +2,10 @@ from sqlalchemy import exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
+from app.modules.locations.bhutan import (
+    BHUTAN_JURISDICTION_CODES,
+    BHUTAN_SUBDIVISION_CODES,
+)
 from app.modules.locations.models import Country, Location, LocationType
 from app.modules.organizations.models import Organization
 
@@ -36,7 +40,7 @@ def profile_location_statement(
                 func.lower(Country.name) == country.strip().lower(),
                 Location.is_active.is_(True),
                 LocationType.is_active.is_(True),
-                LocationType.code == "GEWOG",
+                LocationType.code.in_(BHUTAN_JURISDICTION_CODES),
                 func.lower(Location.name) == gewog.strip().lower(),
                 district.is_active.is_(True),
                 district_type.is_active.is_(True),
@@ -61,11 +65,11 @@ def profile_location_statement(
             func.lower(district.name) == dzongkhag.strip().lower(),
             block.is_active.is_(True),
             block_type.is_active.is_(True),
-            block_type.code == "GEWOG",
+            block_type.code.in_(BHUTAN_JURISDICTION_CODES),
             func.lower(block.name) == gewog.strip().lower(),
             Location.is_active.is_(True),
             LocationType.is_active.is_(True),
-            LocationType.code == "CHIWOG",
+            LocationType.code.in_(BHUTAN_SUBDIVISION_CODES),
         )
     )
     if chiwog is not None:
@@ -104,7 +108,7 @@ async def validate_profile_lookups(
                 .where(
                     Location.is_active.is_(True),
                     LocationType.is_active.is_(True),
-                    LocationType.code == "GEWOG",
+                    LocationType.code.in_(BHUTAN_JURISDICTION_CODES),
                     func.lower(Location.name) == gewog.strip().lower(),
                     district.is_active.is_(True),
                     district_type.is_active.is_(True),
@@ -117,9 +121,9 @@ async def validate_profile_lookups(
         )
     )
     if not block_valid:
-        return "Gewog does not exist or does not belong to the selected Dzongkhag"
+        return "Gewog or Thromde does not exist or does not belong to the selected Dzongkhag"
     if chiwog and not await session.scalar(
         select(exists(profile_location_statement(country, dzongkhag, gewog, chiwog)))
     ):
-        return "Chiwog does not exist or does not belong to the selected Gewog"
+        return "Chiwog or Demkhong does not exist or does not belong to the selected Gewog or Thromde"
     return None

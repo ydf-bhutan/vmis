@@ -4,12 +4,13 @@ import { http, HttpResponse } from "msw/http"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { setAccessToken } from "@/features/auth/lib/access-token"
 import { AnnouncementDetailPage } from "@/features/announcements/pages/announcement-detail-page"
+import { AnnouncementEditPage } from "@/features/announcements/pages/announcement-form-page"
 import { AnnouncementsPage } from "@/features/announcements/pages/announcements-page"
 import type { Announcement } from "@/features/announcements/types/announcement"
 import { renderWithProviders } from "@/tests/render"
 import { server } from "@/tests/mocks/server"
 
-const navigation = vi.hoisted(() => ({ replace: vi.fn() }))
+const navigation = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }))
 vi.mock("next/navigation", () => ({ useRouter: () => navigation }))
 const origin = "https://api.vmis.test"
 const base = `${origin}/api/v1/announcements`
@@ -34,6 +35,11 @@ const original: Announcement = {
   edited_at: null,
   excerpt: "Original description",
   attachment_count: 0,
+  is_pinned: false,
+  pinned_until: null,
+  is_unread: false,
+  read_at: null,
+  read_count: 0,
 }
 let record: Announcement
 let permissions: string[]
@@ -45,11 +51,26 @@ beforeEach(() => {
     "announcements.publish",
     "announcements.delete",
   ]
+  navigation.push.mockReset()
   navigation.replace.mockReset()
   setAccessToken("synthetic-access")
   server.use(
     http.get(`${origin}/api/v1/auth/me`, () =>
       HttpResponse.json({ data: { id: "admin-1", permissions } })
+    ),
+    http.get(`${base}/options`, () =>
+      HttpResponse.json({
+        data: {
+          roles: [],
+          locations: [],
+          organizations: [],
+          attachment: {
+            purpose: "ANNOUNCEMENT_ATTACHMENT",
+            max_size_bytes: 10485760,
+            mime_types: ["application/pdf"],
+          },
+        },
+      })
     ),
     http.get(`${base}/announcement-1`, () =>
       HttpResponse.json({ data: record })
@@ -71,7 +92,7 @@ beforeEach(() => {
 })
 
 describe("announcement editing and deletion", () => {
-  it("edits published content, sends the original version and displays Edited", async () => {
+  it("edits published content on the edit page and sends the original version", async () => {
     record.content = "<p><strong>Formatted update</strong></p>"
     let body: Record<string, unknown> | undefined
     server.use(
@@ -92,32 +113,30 @@ describe("announcement editing and deletion", () => {
     )
     const user = userEvent.setup()
     const { unmount, queryClient } = renderWithProviders(
-      <AnnouncementDetailPage announcementId="announcement-1" />
+      <AnnouncementEditPage announcementId="announcement-1" />
     )
-    expect(
-      await screen.findByRole("heading", { name: original.title })
-    ).toBeInTheDocument()
-    expect(
-      screen.queryByText("Edited", { exact: true })
-    ).not.toBeInTheDocument()
-    await user.click(screen.getByRole("button", { name: "Edit" }))
-    expect(
-      screen.getByRole("textbox", { name: "Announcement Description" })
-    ).toHaveTextContent("Formatted update")
-    expect(
-      screen.getByRole("textbox", { name: "Announcement Description" })
-    ).not.toHaveTextContent("<p>")
-    const title = screen.getByRole("textbox", { name: "Announcement Title" })
+    const description = await screen.findByRole("textbox", {
+      name: "Description",
+    })
+    expect(description).toHaveTextContent("Formatted update")
+    expect(description).not.toHaveTextContent("<p>")
+    const title = screen.getByRole("textbox", { name: /^Title/ })
     await user.clear(title)
     await user.type(title, "Corrected community update")
     await user.click(screen.getByRole("button", { name: "Save changes" }))
-    expect(
-      await screen.findByText("Edited", { exact: true })
-    ).toBeInTheDocument()
+    await waitFor(() =>
+      expect(navigation.push).toHaveBeenCalledWith(
+        "/dashboard/announcements/announcement-1"
+      )
+    )
     expect(body).toMatchObject({
       title: "Corrected community update",
       expected_updated_at: original.updated_at,
       target_all: true,
+      is_pinned: false,
+      pinned_until: null,
+      attachment_file_ids: [],
+      remove_attachment_ids: [],
     })
     unmount()
     queryClient.clear()
@@ -140,12 +159,10 @@ describe("announcement editing and deletion", () => {
     )
     const user = userEvent.setup()
     const { unmount, queryClient } = renderWithProviders(
-      <AnnouncementDetailPage announcementId="announcement-1" />
+      <AnnouncementEditPage announcementId="announcement-1" />
     )
-    await screen.findByRole("heading", { name: original.title })
-    await user.click(screen.getByRole("button", { name: "Edit" }))
     await user.type(
-      screen.getByRole("textbox", { name: "Announcement Title" }),
+      await screen.findByRole("textbox", { name: /^Title/ }),
       " corrected"
     )
     record = { ...record, updated_at: "2026-11-03T09:00:00Z" }
@@ -153,13 +170,71 @@ describe("announcement editing and deletion", () => {
       queryKey: ["announcements", "admin-1", "detail", "announcement-1"],
     })
     await user.click(screen.getByRole("button", { name: "Save changes" }))
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "This announcement has changed"
+    await waitFor(() => expect(version).toBe(original.updated_at))
+    expect(screen.getByRole("textbox", { name: /^Title/ })).toHaveValue(
+      original.title + " corrected"
     )
-    expect(version).toBe(original.updated_at)
+    expect(navigation.push).not.toHaveBeenCalled()
+    unmount()
+    queryClient.clear()
+  })
+
+  it("removes an attachment and pins the announcement when editing", async () => {
+    record = {
+      ...record,
+      attachments: [
+        {
+          id: "attachment-1",
+          file_id: "file-1",
+          file_name: "route-map.pdf",
+          file_size: 204800,
+          mime_type: "application/pdf",
+          created_at: "2026-11-01T08:00:00Z",
+        },
+      ],
+      attachment_count: 1,
+    }
+    let body: Record<string, unknown> | undefined
+    server.use(
+      http.patch(`${base}/announcement-1`, async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ data: record })
+      })
+    )
+    const user = userEvent.setup()
+    const { unmount, queryClient } = renderWithProviders(
+      <AnnouncementEditPage announcementId="announcement-1" />
+    )
+    await user.click(
+      await screen.findByRole("button", { name: "Remove route-map.pdf" })
+    )
     expect(
-      screen.getByRole("textbox", { name: "Announcement Title" })
-    ).toHaveValue(original.title + " corrected")
+      screen.getByText("1 attachment will be removed when you save.")
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole("button", { name: "View route-map.pdf" })
+    ).not.toBeInTheDocument()
+    await user.click(screen.getByRole("switch", { name: "Pin to the top" }))
+    await user.click(screen.getByRole("button", { name: "Save changes" }))
+    await waitFor(() => expect(body).toBeDefined())
+    expect(body).toMatchObject({
+      remove_attachment_ids: ["attachment-1"],
+      attachment_file_ids: [],
+      is_pinned: true,
+      pinned_until: null,
+    })
+    unmount()
+    queryClient.clear()
+  })
+
+  it("links managers to the edit page from the details", async () => {
+    const { unmount, queryClient } = renderWithProviders(
+      <AnnouncementDetailPage announcementId="announcement-1" />
+    )
+    expect(await screen.findByRole("button", { name: "Edit" })).toHaveAttribute(
+      "href",
+      "/dashboard/announcements/announcement-1/edit"
+    )
     unmount()
     queryClient.clear()
   })

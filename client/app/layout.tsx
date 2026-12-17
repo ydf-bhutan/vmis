@@ -6,6 +6,8 @@ import "./globals.css"
 import { Providers } from "@/app/providers"
 import { SiteHeader } from "@/components/site-header"
 import { appearanceScript } from "@/features/appearance/lib/appearance"
+import { homeDescription, homeTitle } from "@/lib/seo/metadata"
+import { getIndexableSiteOrigin } from "@/lib/seo/site-origin"
 import { cn } from "@/lib/utils"
 
 const inter = localFont({
@@ -20,10 +22,13 @@ const fontMono = localFont({
   variable: "--font-mono",
 })
 
+const siteOrigin = getIndexableSiteOrigin()
+
 export const metadata: Metadata = {
-  title: "VMIS — Volunteer. Lead. Grow.",
-  description:
-    "Discover Y-VIA volunteering opportunities, track verified service, and build a digital portfolio with Bhutan's Volunteer Management Information System.",
+  title: homeTitle,
+  description: homeDescription,
+  metadataBase: siteOrigin ? new URL(siteOrigin) : undefined,
+  robots: siteOrigin ? undefined : { index: false, follow: false },
 }
 
 export const viewport: Viewport = {

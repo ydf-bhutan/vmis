@@ -61,6 +61,7 @@ export const dashboardPageShapes: Record<string, readonly string[]> = {
   "report-routing": [""],
   "assistant-settings": [""],
   "portfolio-review-settings": [""],
+  "event-settings": [""],
   feedback: ["", "respond", ":id"],
   reports: [
     "",
@@ -89,12 +90,12 @@ export const dashboardPageShapes: Record<string, readonly string[]> = {
     ":id/participants/:id",
   ],
   "event-calendar": [""],
-  "volunteer-events": ["", ":id"],
+  "volunteer-events": ["", ":id", ":id/feedback"],
   "my-participation": [""],
   "volunteer-progress": [""],
-  announcements: ["", "new", ":id"],
+  announcements: ["", "new", ":id", ":id/edit"],
   resources: ["", "new", ":id", ":id/edit"],
-  testimonials: ["", ":id", "mine", "mine/:id"],
+  testimonials: ["", "new", ":id", "mine", "mine/:id"],
   "audit-logs": ["", ":id"],
   "certificate-templates": [""],
   certificates: [""],
@@ -178,6 +179,8 @@ export function dashboardRouteAccess(pathname: string): RouteAccess | null {
       return { all: ["assistant.settings.read"] }
     case "portfolio-review-settings":
       return { all: ["portfolio_records.settings.read"] }
+    case "event-settings":
+      return { all: ["events.settings.read"] }
     case "feedback":
       if (parts[0] === "respond") return { all: ["feedback.submit"] }
       return { self: true }
@@ -293,7 +296,11 @@ export function dashboardRouteAccess(pathname: string): RouteAccess | null {
     case "volunteer-progress":
       return { all: ["hours.read"] }
     case "announcements":
-      return create ? { all: ["announcements.create"] } : { self: true }
+      return create
+        ? { all: ["announcements.create"] }
+        : edit
+          ? { all: ["announcements.read", "announcements.update"] }
+          : { self: true }
     case "resources":
       return create
         ? { all: ["resources.create"] }
@@ -303,7 +310,9 @@ export function dashboardRouteAccess(pathname: string): RouteAccess | null {
     case "testimonials":
       return parts[0] === "mine"
         ? { all: ["testimonials.read_own"] }
-        : { any: ["testimonials.read_all", "testimonials.read_own"] }
+        : create
+          ? { all: ["testimonials.read_all", "testimonials.create"] }
+          : { any: ["testimonials.read_all", "testimonials.read_own"] }
     case "audit-logs":
       return { all: ["audit_logs.read"] }
     case "notifications":

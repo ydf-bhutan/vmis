@@ -1,10 +1,17 @@
 "use client"
 
 import Link from "next/link"
-import { ArrowRight, LayoutDashboard, Link2, Plus } from "lucide-react"
+import {
+  ChevronRight,
+  LayoutDashboard,
+  Link2,
+  Plus,
+  UserRound,
+} from "lucide-react"
 import { PageTitle } from "@/components/page-title"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { AttendanceCheckInCard } from "@/features/events/components/attendance-qr-scanner"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { ParticipationStatus } from "@/features/registration/components/participation-status"
 import { useMyOnboarding } from "@/features/registration/hooks/use-my-onboarding"
@@ -16,8 +23,8 @@ import {
   VolunteerSetup,
 } from "../components/dashboard-next-step"
 import {
-  DashboardLink,
   DashboardPanel,
+  LatestAnnouncements,
   ManagedEvents,
   RecentParticipation,
   ReviewQueues,
@@ -156,20 +163,33 @@ function DashboardContent() {
       {coordinator && managesEvents && <UpcomingManagedEvents />}
     </>
   )
+  const showOpportunities = enrolled
+    ? showSchedule
+    : showSchedule && !role && !onboardingPending
+  // Check-in only helps people who can be registered for events.
+  const showCheckIn = showSchedule && (enrolled || Boolean(role))
+  const showServiceHours = enrolled && access.can("hours.read")
+  const showProfileLink =
+    !enrolled &&
+    profile &&
+    !onboardingPending &&
+    !showSetup &&
+    !showParticipationStatus
+  const showOrganizationsLink =
+    profile && !role && applications.some(({ status }) => status === "APPROVED")
+  const showAccount = showProfileLink || showOrganizationsLink
+  const hasAside =
+    showCheckIn ||
+    showServiceHours ||
+    showParticipationStatus ||
+    showAccount ||
+    shortcuts.length > 0
+
   return (
     <div className="space-y-6">
-      {coordinator && profile && user?.id ? (
-        <DashboardAssignment accountId={user.id} district={district}>
-          {operations}
-        </DashboardAssignment>
-      ) : (
-        operations
-      )}
-
       {profile && onboarding.data && (!role || applications.length > 0) && (
         <CoordinatorNextStep applications={applications} />
       )}
-
       {showSetup && user?.id && (
         <VolunteerSetup
           accountId={user.id}
@@ -177,65 +197,91 @@ function DashboardContent() {
         />
       )}
 
-      {shortcuts.length > 0 && (
-        <DashboardPanel title="Quick links" icon={Link2}>
-          <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-            {shortcuts.map((item) => (
-              <li key={item.href} className="min-w-0">
-                <Button
-                  variant="outline"
-                  nativeButton={false}
-                  role="link"
-                  className="h-auto min-h-9 w-full justify-start text-left whitespace-normal"
-                  render={<Link href={item.href} />}
-                >
-                  <item.icon aria-hidden="true" />
-                  <span className="flex-1">{item.label}</span>
-                  <ArrowRight
-                    className="text-muted-foreground"
-                    aria-hidden="true"
-                  />
-                </Button>
-              </li>
-            ))}
-          </ul>
-        </DashboardPanel>
-      )}
-
-      {enrolled ? (
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-          <div className="grid gap-5 empty:hidden">
-            {showSchedule && <UpcomingParticipation />}
-            {access.can("hours.read") && <ServiceHours />}
-            {showSchedule && <VolunteerOpportunities />}
-            {showSchedule && <RecentParticipation />}
-          </div>
-          {showParticipationStatus && <ParticipationStatus />}
-        </div>
-      ) : (
-        <>
-          {showParticipationStatus && <ParticipationStatus />}
-          {showSchedule && !role && !onboardingPending && (
-            <VolunteerOpportunities />
+      <div
+        className={
+          hasAside
+            ? "grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_24rem]"
+            : "space-y-6"
+        }
+      >
+        <div className="min-w-0 space-y-6">
+          {coordinator && profile && user?.id ? (
+            <DashboardAssignment accountId={user.id} district={district}>
+              {operations}
+            </DashboardAssignment>
+          ) : (
+            operations
           )}
-          {profile &&
-            !onboardingPending &&
-            !showSetup &&
-            !showParticipationStatus && (
-              <DashboardLink href="/dashboard/profile">
-                View my profile
-              </DashboardLink>
-            )}
-        </>
-      )}
+          {enrolled && showSchedule && <UpcomingParticipation />}
+          <LatestAnnouncements />
+          {showOpportunities && <VolunteerOpportunities />}
+          {enrolled && showSchedule && <RecentParticipation />}
+        </div>
 
-      {profile &&
-        !role &&
-        applications.some(({ status }) => status === "APPROVED") && (
-          <DashboardLink href="/dashboard/my-organizations">
-            View my Organizations / Institutions
-          </DashboardLink>
+        {hasAside && (
+          <aside className="min-w-0 space-y-6" aria-label="Your workspace">
+            {showCheckIn && <AttendanceCheckInCard />}
+            {showServiceHours && <ServiceHours />}
+            {showParticipationStatus && <ParticipationStatus />}
+            {showAccount && (
+              <DashboardPanel
+                title="Your profile"
+                icon={UserRound}
+                description="Keep your personal and contact details up to date."
+              >
+                <div className="flex flex-wrap gap-2">
+                  {showProfileLink && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      nativeButton={false}
+                      role="link"
+                      render={<Link href="/dashboard/profile" />}
+                    >
+                      View my profile
+                    </Button>
+                  )}
+                  {showOrganizationsLink && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      nativeButton={false}
+                      role="link"
+                      render={<Link href="/dashboard/my-organizations" />}
+                    >
+                      View my Organizations / Institutions
+                    </Button>
+                  )}
+                </div>
+              </DashboardPanel>
+            )}
+            {shortcuts.length > 0 && (
+              <DashboardPanel title="Quick links" icon={Link2}>
+                <ul className="-mx-5 divide-y border-y">
+                  {shortcuts.map((item) => (
+                    <li key={item.href}>
+                      <Link
+                        href={item.href}
+                        className="group flex min-w-0 items-center gap-3 px-5 py-2.5 text-sm transition-colors hover:bg-muted/40 focus-visible:bg-muted/40"
+                      >
+                        <item.icon
+                          className="size-4 shrink-0 text-muted-foreground"
+                          aria-hidden="true"
+                        />
+                        <span className="min-w-0 flex-1">{item.label}</span>
+                        <ChevronRight
+                          className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5"
+                          aria-hidden="true"
+                        />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </DashboardPanel>
+            )}
+          </aside>
         )}
+      </div>
     </div>
   )
 }

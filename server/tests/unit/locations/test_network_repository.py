@@ -67,6 +67,40 @@ async def test_network_rolls_up_geography_and_deduplicates_coordinators():
 
 
 @pytest.mark.asyncio
+async def test_network_rolls_up_thromde_and_demkhong_volunteers():
+    country_id = uuid.uuid4()
+    district, gewog, thromde, demkhong = (uuid.uuid4() for _ in range(4))
+    AreaRow = namedtuple("AreaRow", "id parent_id name type_code")
+    db = AsyncMock()
+    db.scalar.side_effect = [country_id, 0]
+    db.execute.side_effect = [
+        [
+            AreaRow(district, None, "Thimphu", "DZONGKHAG"),
+            AreaRow(gewog, district, "Chang", "GEWOG"),
+            AreaRow(thromde, district, "Thimphu Thromde", "THROMDE"),
+            AreaRow(demkhong, thromde, "Motithang", "DEMKHONG"),
+        ],
+        [(demkhong, GenderCode.FEMALE, 2), (thromde, GenderCode.MALE, 1)],
+        [],
+        [],
+        [],
+        [],
+        [],
+    ]
+
+    summary, details = await overview(db)
+
+    assert summary.dzongkhags[0].thromde_count == 1
+    assert summary.dzongkhags[0].demkhong_count == 1
+    assert details[district].counts.volunteers == 3
+    assert details[district].gewog_count == 1
+    assert details[district].gewogs[0].volunteers == 0
+    assert details[district].thromdes[0].volunteers == 3
+    assert details[district].thromdes[0].demkhongs[0].name == "Motithang"
+    assert details[district].thromdes[0].demkhongs[0].volunteers == 2
+
+
+@pytest.mark.asyncio
 async def test_network_returns_empty_when_bhutan_is_not_configured():
     db = AsyncMock()
     db.scalar.return_value = None

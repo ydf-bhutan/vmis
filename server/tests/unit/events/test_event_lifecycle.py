@@ -11,6 +11,7 @@ from sqlalchemy.dialects import postgresql
 
 from app.modules.events.schemas.event import EventCancelInput, EventReviewInput
 from app.modules.events.services import events as service
+from app.modules.onboarding.models.audit_log import AuditLog
 
 
 @pytest.mark.asyncio
@@ -190,23 +191,46 @@ async def test_draft_cannot_be_cancelled(context):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("initial", ["COMPLETED", "CANCELLED"])
-async def test_finished_event_can_be_archived(context, initial):
+async def test_completed_event_records_can_be_finalized(context):
     db, event, event_id, actor_id, _, _ = context
-    event.status = initial
+    event.status = "COMPLETED"
+    db.scalar.return_value = False
     await service.archive_event(db, event_id, actor_id)
     assert event.status == "ARCHIVED"
     assert event.archived_at is not None
+    audit = db.add.call_args.args[0]
+    assert isinstance(audit, AuditLog)
+    assert (audit.action, audit.entity_id, audit.actor_user_id) == (
+        "FINALIZED",
+        event_id,
+        actor_id,
+    )
+    assert audit.changes == {"automatic": False}
     db.commit.assert_awaited_once()
 
 
 @pytest.mark.asyncio
-async def test_open_event_cannot_be_archived(context):
+@pytest.mark.parametrize("initial", ["OPEN", "CANCELLED"])
+async def test_only_completed_events_can_be_finalized(context, initial):
     db, event, event_id, actor_id, _, _ = context
-    event.status = "OPEN"
-    with pytest.raises(HTTPException) as error:
+    event.status = initial
+    with pytest.raises(HTTPException, match="Only completed events") as error:
         await service.archive_event(db, event_id, actor_id)
     assert error.value.status_code == 409
+    assert event.status == initial
+    db.commit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_unresolved_attendance_blocks_finalizing(context):
+    db, event, event_id, actor_id, _, _ = context
+    event.status = "COMPLETED"
+    db.scalar.return_value = True
+    with pytest.raises(HTTPException, match="before finalizing") as error:
+        await service.archive_event(db, event_id, actor_id)
+    assert error.value.status_code == 409
+    assert event.status == "COMPLETED"
+    db.commit.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -322,3 +346,36 @@ def test_unlimited_event_is_ready_for_publication(context):
     _, event, _, _, _, _ = context
     event.capacity = None
     service._validate_publish_ready(event)
+
+
+def test_publishing_needs_the_start_at_least_thirty_minutes_ahead():
+    from datetime import UTC, datetime, timedelta
+    from types import SimpleNamespace
+
+    from fastapi import HTTPException
+
+    from app.modules.events.services.events import (
+        MINIMUM_START_LEAD,
+        _validate_publication_window,
+    )
+
+    now = datetime(2026, 12, 17, 9, 0, tzinfo=UTC)
+
+    def event(starts_in):
+        return SimpleNamespace(
+            start_at=now + starts_in,
+            registration_closes_at=now + starts_in - timedelta(minutes=5),
+        )
+
+    # Later the same day is fine, with enough time for volunteers to register.
+    _validate_publication_window(
+        event(timedelta(minutes=30)), now, lead=MINIMUM_START_LEAD
+    )
+    with pytest.raises(HTTPException) as error:
+        _validate_publication_window(
+            event(timedelta(minutes=20)), now, lead=MINIMUM_START_LEAD
+        )
+    assert error.value.status_code == 409
+    assert "at least 30 minutes" in error.value.detail
+    # Approval keeps the plain rule: a start that is still in the future.
+    _validate_publication_window(event(timedelta(minutes=20)), now)

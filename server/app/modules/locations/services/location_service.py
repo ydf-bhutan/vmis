@@ -2,6 +2,12 @@ import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.locations.bhutan import (
+    BHUTAN_PARENT_RULES,
+    BHUTAN_TYPE_CODES,
+    HIERARCHY_MESSAGE,
+    UNSUPPORTED_TYPE_MESSAGE,
+)
 from app.modules.locations.models import Country, Location
 from app.modules.locations.repositories import location_repository as repo
 from app.modules.locations.repositories import location_type_repository as types
@@ -39,8 +45,8 @@ async def validate(
     if location_type.country_id != row.country_id:
         conflict("Location type belongs to another country")
     if country.is_bhutan:
-        if location_type.code not in {"DZONGKHAG", "GEWOG", "CHIWOG"}:
-            conflict("Bhutan supports only Dzongkhag, Gewog and Chiwog locations")
+        if location_type.code not in BHUTAN_TYPE_CODES:
+            conflict(UNSUPPORTED_TYPE_MESSAGE)
         if row.parent_id is None and location_type.code != "DZONGKHAG":
             conflict("Only Dzongkhags can be Bhutan root locations")
     if row.is_active and (not country.is_active or not location_type.is_active):
@@ -66,11 +72,11 @@ async def validate(
         if len(path) + height >= repo.MAX_HIERARCHY_DEPTH:
             conflict("Hierarchy exceeds the maximum of 64 nodes per path")
         parent_type = await location_type_service.get(session, parent.location_type_id)
-        if country.is_bhutan and (parent_type.code, location_type.code) not in {
-            ("DZONGKHAG", "GEWOG"),
-            ("GEWOG", "CHIWOG"),
-        }:
-            conflict("Bhutan hierarchy must be Dzongkhag -> Gewog -> Chiwog")
+        if (
+            country.is_bhutan
+            and (parent_type.code, location_type.code) not in BHUTAN_PARENT_RULES
+        ):
+            conflict(HIERARCHY_MESSAGE)
         await location_type_service.validate_edge(
             session, parent_type, location_type, configured_rules=rules
         )

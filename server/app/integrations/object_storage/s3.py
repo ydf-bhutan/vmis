@@ -238,6 +238,8 @@ class S3ObjectStorageBackend:
             "application/pdf",
             "image/jpeg",
             "image/png",
+            "image/svg+xml",
+            "image/webp",
         }:
             raise ValueError("Unsupported download response type")
         params: dict[str, Any] = {

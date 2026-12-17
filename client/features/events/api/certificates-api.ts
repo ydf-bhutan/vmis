@@ -1,4 +1,7 @@
-import { authenticatedApiRequest } from "@/lib/api/authenticated-request"
+import {
+  authenticatedApiBlobRequest,
+  authenticatedApiRequest,
+} from "@/lib/api/authenticated-request"
 import { apiRequest } from "@/lib/api/http"
 import type { ApiResponse, PaginatedApiResponse } from "@/lib/api/types"
 
@@ -22,6 +25,16 @@ export type CertificateSummary = {
 }
 
 export type MyCertificate = CertificateSummary & { verification_url: string }
+
+export type OwnedCertificate = Pick<
+  CertificateSummary,
+  | "certificate_code"
+  | "kind"
+  | "title"
+  | "event_title"
+  | "badge_name"
+  | "issued_at"
+> & { id: string }
 
 export type CertificateVerification = CertificateSummary & {
   status: "VALID" | "REVOKED" | "INVALID"
@@ -94,6 +107,27 @@ export async function getIssuedCertificates(
   return authenticatedApiRequest<PaginatedApiResponse<IssuedCertificate>>(
     `/api/v1/events/certificates${query(filters)}`,
     { signal }
+  )
+}
+
+export function getMyCertificates(
+  page: number,
+  pageSize: number,
+  signal?: AbortSignal
+) {
+  return authenticatedApiRequest<PaginatedApiResponse<OwnedCertificate>>(
+    `/api/v1/events/certificates/me${query({ page, page_size: pageSize })}`,
+    { signal, cache: "no-store" }
+  )
+}
+
+export function previewOwnedCertificate(
+  certificateId: string,
+  signal: AbortSignal
+) {
+  return authenticatedApiBlobRequest(
+    `/api/v1/events/certificates/me/${encodeURIComponent(certificateId)}/pdf?inline=true`,
+    { signal, cache: "no-store" }
   )
 }
 

@@ -40,11 +40,9 @@ async def pending_account(client, db):
     headers = {
         "Authorization": "Bearer " + session.json()["data"]["verification_token"]
     }
-    challenge = await client.post(
-        "/api/v1/auth/email-verification/request", headers=headers
-    )
-    assert challenge.status_code == 200
-    data = challenge.json()["data"]
+    # Starting the session sends the first code, so the page opens ready.
+    data = session.json()["data"]["challenge"]
+    assert data and data["verification_id"]
     user = await db.get(User, uuid.UUID(account["id"]))
     code = token_for(uuid.UUID(data["verification_id"]), get_settings())
     return user, credentials, headers, data, code
@@ -289,3 +287,39 @@ async def test_username_is_generated_and_verified_owner_can_change_it(workflow):
     ).status_code == 422
     await db.refresh(user)
     assert user.username == desired
+
+
+async def test_a_new_session_reuses_the_live_code_instead_of_sending_another(
+    api_client, db_session
+):
+    user, credentials, _, first, _ = await pending_account(api_client, db_session)
+    again = await api_client.post(
+        "/api/v1/auth/email-verification/session", json=credentials
+    )
+    assert again.status_code == 200
+    challenge = again.json()["data"]["challenge"]
+    assert challenge["verification_id"] == first["verification_id"]
+    sent = await db_session.scalar(
+        select(func.count())
+        .select_from(WorkflowEvent)
+        .where(
+            WorkflowEvent.topic == "email.VERIFICATION_REQUESTED",
+            WorkflowEvent.recipient_user_id == user.id,
+        )
+    )
+    assert sent == 1
+
+    # Once that code has expired, a new session sends a fresh one.
+    record = await db_session.get(
+        EmailVerification, uuid.UUID(first["verification_id"])
+    )
+    record.created_at = now() - timedelta(minutes=11)
+    record.expires_at = now() - timedelta(seconds=1)
+    await db_session.commit()
+    fresh = await api_client.post(
+        "/api/v1/auth/email-verification/session", json=credentials
+    )
+    assert fresh.json()["data"]["challenge"]["verification_id"] not in (
+        None,
+        first["verification_id"],
+    )

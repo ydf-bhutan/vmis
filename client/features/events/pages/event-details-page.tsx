@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation"
 import { useDeferredValue, useEffect, useState, type FormEvent } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
-import { ArrowLeft, CalendarDays, Check, Pencil, Share2, X } from "lucide-react"
+import { ArrowLeft, CalendarDays, Check, Pencil, X } from "lucide-react"
+import { EventShareButton } from "@/features/events/components/event-share-button"
+import { eventSharePath } from "@/features/events/lib/event-share"
 import { PageTitle } from "@/components/page-title"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import {
@@ -76,7 +78,10 @@ function label(value: string) {
   return value.charAt(0) + value.slice(1).toLowerCase().replaceAll("_", " ")
 }
 function eventStatusLabel(status: EventStatus) {
-  return status === "PENDING_APPROVAL" ? "Awaiting approval" : label(status)
+  if (status === "PENDING_APPROVAL") return "Awaiting approval"
+  // Finalizing is stored as ARCHIVED: attendance and service hours are locked.
+  if (status === "ARCHIVED") return "Finalized"
+  return label(status)
 }
 export function EventDetailsPage({
   eventId,
@@ -630,29 +635,6 @@ function EventDetailsContent({
     })
   }
 
-  async function shareEvent() {
-    if (!event) return
-    const url = new URL(
-      `/dashboard/volunteer-events/${event.id}`,
-      window.location.origin
-    ).toString()
-    try {
-      if (navigator.share) {
-        await navigator.share({
-          title: event.title,
-          text: `View ${event.title} on VMIS`,
-          url,
-        })
-      } else {
-        await navigator.clipboard.writeText(url)
-        toast.success("Event link copied.")
-      }
-    } catch (error) {
-      if (error instanceof Error && error.name === "AbortError") return
-      toast.error("Could not share the event link.")
-    }
-  }
-
   if (query.isPending)
     return (
       <main className="mx-auto max-w-5xl space-y-4 p-5 sm:p-8">
@@ -791,15 +773,7 @@ function EventDetailsContent({
             refreshLabel="Refresh event details"
           />
           {event.published_at && (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => void shareEvent()}
-              className="gap-2"
-            >
-              <Share2 className="size-4" />
-              Share event
-            </Button>
+            <EventShareButton path={eventSharePath(event)} title={event.title} />
           )}
           {(canEdit || canEditPublished) && (
             <Button
@@ -887,6 +861,7 @@ function EventDetailsContent({
           <EventCertificateRequests
             eventId={eventId}
             userId={currentUser.data.id}
+            canReview={access.can("certificates.review_events")}
           />
         )}
 

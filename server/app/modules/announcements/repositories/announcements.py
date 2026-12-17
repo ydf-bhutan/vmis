@@ -1,8 +1,9 @@
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Literal
 
-from sqlalchemy import and_, asc, desc, exists, false, func, or_, select
+from sqlalchemy import and_, asc, desc, exists, false, func, literal, or_, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -10,9 +11,35 @@ from app.modules.announcements.models import (
     Announcement,
     AnnouncementLocation,
     AnnouncementOrganization,
+    AnnouncementReceipt,
     AnnouncementRole,
 )
+from app.modules.users.models import User, UserProfile
+from app.modules.users.repositories.users import display_name
 from app.shared import PaginationMeta, PaginationParams, paginate_statement
+from app.shared.responses import paginate_mappings
+
+# Announcements older than this never count as unread, which bounds every
+# reader's unread count. A reader's window also never starts before their
+# account existed: newcomers can read older announcements, but only news
+# published after they joined is marked new. Pins surface what everyone needs.
+UNREAD_WINDOW = timedelta(days=30)
+
+AudienceScope = tuple[set[uuid.UUID], set[uuid.UUID], set[uuid.UUID]]
+
+
+async def unread_since(db: AsyncSession, user_id: uuid.UUID) -> datetime:
+    """The earliest publication time that can still count as unread for this user."""
+    window_start = datetime.now(UTC) - UNREAD_WINDOW
+    joined = await db.scalar(select(User.created_at).where(User.id == user_id))
+    return max(window_start, joined) if joined else window_start
+
+
+def pin_active(at: datetime):
+    return and_(
+        Announcement.is_pinned.is_(True),
+        or_(Announcement.pinned_until.is_(None), Announcement.pinned_until > at),
+    )
 
 
 def eager(statement):
@@ -97,17 +124,24 @@ async def list_rows(
     status: str | None,
     audience: Literal["ALL", "TARGETED"] | None,
     sort_order: Literal["asc", "desc"],
+    unread_for: tuple[uuid.UUID, datetime] | None = None,
 ) -> tuple[list[Announcement], PaginationMeta]:
+    at = datetime.now(UTC)
     statement = eager(select(Announcement).where(Announcement.deleted_at.is_(None)))
+    ordering = []
     if manage:
         if status:
             statement = statement.where(Announcement.status == status)
     else:
         statement = statement.where(
             Announcement.status == "PUBLISHED",
-            Announcement.published_at <= datetime.now(UTC),
+            Announcement.published_at <= at,
             audience_condition(role_ids, location_ids, organization_ids),
         )
+        if unread_for is not None:
+            statement = statement.where(unread(*unread_for))
+        # Readers see live pins first; managers keep a plain date order.
+        ordering.append(desc(pin_active(at)))
     if search:
         escaped = search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         statement = statement.where(
@@ -119,6 +153,7 @@ async def list_rows(
         statement = statement.where(Announcement.target_all.is_(False))
     direction = asc if sort_order == "asc" else desc
     statement = statement.order_by(
+        *ordering,
         direction(
             func.coalesce(
                 Announcement.published_at,
@@ -129,3 +164,136 @@ async def list_rows(
         desc(Announcement.id),
     )
     return await paginate_statement(db, statement, pagination)
+
+
+def receipt_exists(user_id: uuid.UUID):
+    return exists().where(
+        AnnouncementReceipt.announcement_id == Announcement.id,
+        AnnouncementReceipt.user_id == user_id,
+    )
+
+
+def unread(user_id: uuid.UUID, since: datetime):
+    """Published since ``unread_since`` and not yet opened by this reader."""
+    return and_(Announcement.published_at >= since, ~receipt_exists(user_id))
+
+
+def delivered(scope: AudienceScope, at: datetime):
+    """Published announcements whose audience includes this reader."""
+    return and_(
+        Announcement.deleted_at.is_(None),
+        Announcement.status == "PUBLISHED",
+        Announcement.published_at <= at,
+        audience_condition(*scope),
+    )
+
+
+async def receipts(
+    db: AsyncSession, user_id: uuid.UUID, announcement_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, datetime]:
+    if not announcement_ids:
+        return {}
+    rows = await db.execute(
+        select(AnnouncementReceipt.announcement_id, AnnouncementReceipt.read_at).where(
+            AnnouncementReceipt.user_id == user_id,
+            AnnouncementReceipt.announcement_id.in_(announcement_ids),
+        )
+    )
+    return {announcement_id: read_at for announcement_id, read_at in rows.all()}
+
+
+async def feed(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    scope: AudienceScope,
+    *,
+    since: datetime,
+    limit: int,
+) -> tuple[int, Announcement | None, list[Announcement], list[Announcement]]:
+    """Unread count, the unread one to show first, live pins and other news."""
+    at = datetime.now(UTC)
+    visible = delivered(scope, at)
+    pending = and_(visible, unread(user_id, since))
+    pinned = pin_active(at)
+    newest = (desc(Announcement.published_at), desc(Announcement.id))
+    count = await db.scalar(
+        select(func.count()).select_from(Announcement).where(pending)
+    )
+    latest = await db.scalar(
+        eager(
+            select(Announcement).where(pending).order_by(desc(pinned), *newest).limit(1)
+        )
+    )
+    pins = (
+        await db.scalars(
+            eager(
+                select(Announcement)
+                .where(visible, pinned)
+                .order_by(*newest)
+                .limit(limit)
+            )
+        )
+    ).all()
+    recent = (
+        await db.scalars(
+            eager(
+                select(Announcement)
+                .where(visible, ~pinned)
+                .order_by(*newest)
+                .limit(limit)
+            )
+        )
+    ).all()
+    return count or 0, latest, list(pins), list(recent)
+
+
+async def mark_read(
+    db: AsyncSession, announcement_id: uuid.UUID, user_id: uuid.UUID
+) -> None:
+    await db.execute(
+        insert(AnnouncementReceipt)
+        .values(announcement_id=announcement_id, user_id=user_id)
+        .on_conflict_do_nothing(index_elements=["announcement_id", "user_id"])
+    )
+
+
+async def mark_all_read(
+    db: AsyncSession, user_id: uuid.UUID, scope: AudienceScope, *, since: datetime
+) -> int:
+    pending = select(Announcement.id, literal(user_id)).where(
+        delivered(scope, datetime.now(UTC)), unread(user_id, since)
+    )
+    result = await db.execute(
+        insert(AnnouncementReceipt)
+        .from_select(["announcement_id", "user_id"], pending)
+        .on_conflict_do_nothing(index_elements=["announcement_id", "user_id"])
+    )
+    return int(getattr(result, "rowcount", 0) or 0)
+
+
+async def read_count(db: AsyncSession, announcement_id: uuid.UUID) -> int:
+    return (
+        await db.scalar(
+            select(func.count())
+            .select_from(AnnouncementReceipt)
+            .where(AnnouncementReceipt.announcement_id == announcement_id)
+        )
+        or 0
+    )
+
+
+async def readers(
+    db: AsyncSession, announcement_id: uuid.UUID, pagination: PaginationParams
+):
+    statement = (
+        select(
+            AnnouncementReceipt.user_id,
+            display_name().label("name"),
+            AnnouncementReceipt.read_at,
+        )
+        .join(User, User.id == AnnouncementReceipt.user_id)
+        .outerjoin(UserProfile, UserProfile.user_id == User.id)
+        .where(AnnouncementReceipt.announcement_id == announcement_id)
+        .order_by(desc(AnnouncementReceipt.read_at), desc(AnnouncementReceipt.user_id))
+    )
+    return await paginate_mappings(db, statement, pagination)

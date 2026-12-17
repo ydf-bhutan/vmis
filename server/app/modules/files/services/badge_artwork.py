@@ -8,7 +8,7 @@ from defusedxml.common import DefusedXmlException
 from defusedxml.ElementTree import fromstring
 from fastapi import HTTPException
 
-from app.modules.files.services.avatar_images import validate_avatar_image
+from app.modules.files.services.avatar_images import validate_static_raster
 
 SVG_NS = "http://www.w3.org/2000/svg"
 TAGS = {
@@ -77,18 +77,17 @@ ATTRIBUTES = {
     "vector-effect",
 }
 LOCAL_URL = re.compile(r"url\(\s*#[A-Za-z_][A-Za-z0-9_.-]{0,127}\s*\)", re.IGNORECASE)
+RASTER_FORMATS = {"image/png": "PNG", "image/webp": "WEBP"}
 
 
 def validate_badge_artwork(content: bytes, mime: str) -> dict[str, int | bool]:
-    if mime == "image/png":
-        attrs = validate_avatar_image(content, mime)
+    if mime in RASTER_FORMATS:
         return {
             "badge_artwork_validated": True,
-            "width": attrs["width"],
-            "height": attrs["height"],
+            **validate_static_raster(content, mime, RASTER_FORMATS),
         }
     if mime != "image/svg+xml":
-        raise HTTPException(422, "Badge artwork must be PNG or a static SVG")
+        raise HTTPException(422, "Badge artwork must be PNG, WebP, or a static SVG")
     try:
         source = content.decode("utf-8-sig")
         if "\x00" in source:

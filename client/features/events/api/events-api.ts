@@ -1,3 +1,4 @@
+import type { EventBannerTheme } from "@/features/events/lib/default-banners"
 import { getPublicOrganizationOptions } from "@/features/organizations/api/organizations-api"
 import type { MyCertificate } from "@/features/events/api/certificates-api"
 import { getUserOptions } from "@/features/users/api/users-api"
@@ -98,6 +99,8 @@ export type EventRecord = {
   approval_status: EventApprovalStatus
   approval_comment: string | null
   change_request_pending: boolean
+  /** The deadline held back after registration was closed early. */
+  registration_scheduled_closes_at?: string | null
   published_at: string | null
   completed_at: string | null
   cancelled_at: string | null
@@ -111,6 +114,7 @@ export type EventRecord = {
   gnh_pillars: EventCatalogItem[]
   attachments: EventAttachment[]
   banner_image?: EventBannerImage | null
+  banner_theme?: string | null
   timezone_name: string
   feedback_questions?: EventFeedbackQuestion[]
   feedback_questions_locked?: boolean
@@ -171,6 +175,7 @@ export type EventInput = {
   gnh_pillar_ids: string[]
   attachment_file_ids: string[]
   banner_file_id: string | null
+  banner_theme?: EventBannerTheme | null
   timezone_name: string
   feedback_questions: EventFeedbackQuestion[]
 }
@@ -189,7 +194,10 @@ export type EventFilters = {
   start_at_to?: string
   sort_by?: "start_at" | "created_at"
   sort_order?: "asc" | "desc"
+  /** "mine" limits the list to events the user created or co-manages. */
+  scope?: EventListScope
 }
+export type EventListScope = "all" | "mine"
 export type EventSummary = {
   total: number
   open: number
@@ -262,6 +270,7 @@ export type EventOpportunity = {
   status: "OPEN" | "FULL" | "COMPLETED" | "ARCHIVED"
   audience_scope: "ALL_VOLUNTEERS" | "RESTRICTED"
   banner_image?: EventBannerImage | null
+  banner_theme?: string | null
   timezone_name: string
 }
 export type VolunteerEventView = "ALL" | "DESIGNATED" | "SAVED"
@@ -271,6 +280,7 @@ export type VolunteerEventDetail = EventRecord & {
     "REGISTERED" | "WAITLISTED" | "CANCELLED" | null
   current_user_waitlist_position: number | null
   current_user_audience_matches: boolean
+  current_user_on_event_team?: boolean
   current_user_attendance_status: "NOT_MARKED" | "PRESENT" | "ABSENT" | null
   current_user_attendance_review_required: boolean
   current_user_has_certificate: boolean
@@ -289,6 +299,8 @@ export type EventParticipant = {
   avatar_file_id: string | null
   avatar_url: string | null
   status: "REGISTERED" | "CANCELLED"
+  /** STAFF: an administrator, coordinator or staff role taking part. */
+  participation_basis?: "VOLUNTEER" | "STAFF"
   attendance_status: "NOT_MARKED" | "PRESENT" | "ABSENT"
   attendance_review_required: boolean
   registered_at: string
@@ -436,6 +448,7 @@ export type EventMyParticipationRecord = {
   registered_count: number
   event_status: "OPEN" | "FULL" | "COMPLETED" | "ARCHIVED"
   banner_image?: EventBannerImage | null
+  banner_theme?: string | null
   attendance_status: "NOT_MARKED" | "PRESENT" | "ABSENT"
   attendance_review_required: boolean
   check_in_at: string | null
@@ -570,6 +583,7 @@ export const eventKeys = {
   options: [...eventRootKey, "options"] as const,
   submissionPolicy: (userId: string) =>
     [...eventRootKey, "submission-policy", userId] as const,
+  settings: (userId: string) => [...eventRootKey, "settings", userId] as const,
 }
 
 function queryString(filters: EventFilters) {
@@ -592,6 +606,7 @@ function queryString(filters: EventFilters) {
     params.set("participation_format", filters.participation_format)
   if (filters.start_at_from) params.set("start_at_from", filters.start_at_from)
   if (filters.start_at_to) params.set("start_at_to", filters.start_at_to)
+  if (filters.scope === "mine") params.set("scope", "mine")
   return params.toString()
 }
 
@@ -641,10 +656,15 @@ export async function getEvents(filters: EventFilters, signal?: AbortSignal) {
     { signal }
   )
 }
-export async function getEventSummary(signal?: AbortSignal) {
+export async function getEventSummary(
+  signal?: AbortSignal,
+  scope: EventListScope = "all"
+) {
   return (
     await authenticatedApiRequest<ApiResponse<EventSummary>>(
-      "/api/v1/events/summary",
+      scope === "mine"
+        ? "/api/v1/events/summary?scope=mine"
+        : "/api/v1/events/summary",
       { signal }
     )
   ).data
@@ -1329,6 +1349,55 @@ export async function unpublishEvent(id: string) {
     )
   ).data
 }
+/** Stops new registrations now; registered volunteers and the waitlist stay. */
+export async function closeEventRegistration(id: string) {
+  return (
+    await authenticatedApiRequest<ApiResponse<EventRecord>>(
+      `/api/v1/events/${encodeURIComponent(id)}/registration/close`,
+      { method: "POST" }
+    )
+  ).data
+}
+/** Restores the deadline that was in force before registration closed early. */
+export async function reopenEventRegistration(id: string) {
+  return (
+    await authenticatedApiRequest<ApiResponse<EventRecord>>(
+      `/api/v1/events/${encodeURIComponent(id)}/registration/reopen`,
+      { method: "POST" }
+    )
+  ).data
+}
+export type EventSettings = {
+  auto_finalize_enabled: boolean
+  auto_finalize_after_days: number
+  version: number
+  updated_at: string | null
+}
+
+export type EventSettingsUpdate = Pick<
+  EventSettings,
+  "auto_finalize_enabled" | "auto_finalize_after_days" | "version"
+>
+
+export async function getEventSettings(signal?: AbortSignal) {
+  return (
+    await authenticatedApiRequest<ApiResponse<EventSettings>>(
+      "/api/v1/events/settings",
+      { signal }
+    )
+  ).data
+}
+
+export async function saveEventSettings(settings: EventSettingsUpdate) {
+  return (
+    await authenticatedApiRequest<ApiResponse<EventSettings>>(
+      "/api/v1/events/settings",
+      { method: "PUT", body: JSON.stringify(settings) }
+    )
+  ).data
+}
+
+/** Finalizes a completed event's records (the API keeps the `archive` path). */
 export async function archiveEvent(id: string) {
   return (
     await authenticatedApiRequest<ApiResponse<EventRecord>>(

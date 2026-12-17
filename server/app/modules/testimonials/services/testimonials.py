@@ -12,6 +12,7 @@ from app.modules.testimonials import repositories as repo
 from app.modules.testimonials.models import Testimonial, TestimonialStatusEvent
 from app.modules.testimonials.schemas import (
     PublicTestimonialRead,
+    StaffTestimonialCreate,
     TestimonialCreate,
     TestimonialRead,
     TestimonialStatus,
@@ -122,7 +123,6 @@ async def create(db: AsyncSession, actor: WorkflowActor, data: TestimonialCreate
         row = Testimonial(
             submitter_user_id=actor.user_id,
             title=data.title,
-            related_activity=data.related_activity,
             experience_description=data.experience_description,
             lessons_learned=data.lessons_learned,
             status="PENDING",
@@ -135,6 +135,59 @@ async def create(db: AsyncSession, actor: WorkflowActor, data: TestimonialCreate
                 actor_user_id=actor.user_id,
                 from_status=None,
                 to_status="PENDING",
+            )
+        )
+        identifier = row.id
+    return await retrieve(db, identifier)
+
+
+async def create_on_behalf(
+    db: AsyncSession, actor: WorkflowActor, data: StaffTestimonialCreate
+):
+    """Add a story collected from someone, optionally publishing it at once.
+
+    The author has no account behind the story, so the person adding it
+    confirms the author agreed to public use; that confirmation is stored with
+    the row and in the audit log.
+    """
+    require_permission(actor, "testimonials.create")
+    if data.publish:
+        require_permission(actor, "testimonials.publish")
+    status = "PUBLISHED" if data.publish else "PENDING"
+    async with write(db):
+        stamp = datetime.now(UTC)
+        row = Testimonial(
+            submitter_user_id=None,
+            author_name=data.author_name,
+            author_role=data.author_role,
+            created_by_user_id=actor.user_id,
+            consent_confirmed_at=stamp,
+            title=data.title,
+            experience_description=data.quote,
+            lessons_learned=None,
+            status=status,
+        )
+        if data.publish:
+            row.status_changed_by_user_id = actor.user_id
+            row.status_changed_at = stamp
+            row.published_at = stamp
+        db.add(row)
+        await db.flush()
+        db.add(
+            TestimonialStatusEvent(
+                testimonial_id=row.id,
+                actor_user_id=actor.user_id,
+                from_status=None,
+                to_status=status,
+            )
+        )
+        db.add(
+            AuditLog(
+                actor_user_id=actor.user_id,
+                action="testimonial_added",
+                entity_type="testimonial",
+                entity_id=row.id,
+                changes={"status": status, "consent_confirmed": True},
             )
         )
         identifier = row.id
@@ -240,15 +293,23 @@ def event_read(event: TestimonialStatusEvent) -> TestimonialStatusEventRead:
     )
 
 
+def author(row: Testimonial) -> tuple[str, str]:
+    """The name and role shown for a story, from its account or as entered."""
+    if row.submitter is None:
+        return row.author_name or "Y-VIA volunteer", row.author_role or "Volunteer"
+    return display_name(row.submitter) or "Unknown user", user_type(row.submitter)
+
+
 def summary(row: Testimonial) -> TestimonialSummary:
+    name, role = author(row)
     return TestimonialSummary(
         id=row.id,
+        source="SUBMITTED" if row.submitter_user_id else "ADDED",
         submitter_user_id=row.submitter_user_id,
-        submitter_name=display_name(row.submitter) or "Unknown user",
-        submitter_email=row.submitter.email,
-        user_type=user_type(row.submitter),
+        submitter_name=name,
+        submitter_email=row.submitter.email if row.submitter else None,
+        user_type=role,
         title=row.title,
-        related_activity=row.related_activity,
         status=TestimonialStatus(row.status),
         created_at=row.created_at,
         updated_at=row.updated_at,
@@ -258,11 +319,11 @@ def summary(row: Testimonial) -> TestimonialSummary:
 
 
 def public_read(row: Testimonial) -> PublicTestimonialRead:
+    name, role = author(row)
+    if row.submitter is not None and not display_name(row.submitter):
+        name = "Y-VIA volunteer"
     return PublicTestimonialRead(
-        id=row.id,
-        quote=row.experience_description,
-        name=display_name(row.submitter) or "Y-VIA volunteer",
-        role=user_type(row.submitter),
+        id=row.id, quote=row.experience_description, name=name, role=role
     )
 
 
@@ -272,6 +333,8 @@ def read(row: Testimonial) -> TestimonialRead:
         **base,
         experience_description=row.experience_description,
         lessons_learned=row.lessons_learned,
+        added_by_name=display_name(row.created_by),
+        consent_confirmed_at=row.consent_confirmed_at,
         status_changed_by_user_id=row.status_changed_by_user_id,
         status_changed_by_name=display_name(row.status_changed_by),
         status_changed_at=row.status_changed_at,

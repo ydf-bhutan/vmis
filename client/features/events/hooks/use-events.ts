@@ -29,6 +29,7 @@ import {
   getVolunteerEventDetail,
   getVolunteerOpportunities,
   type EventFilters,
+  type EventListScope,
   type EventFeedbackFilters,
   type EventCalendarRange,
   type EventParticipationPeriod,
@@ -107,11 +108,11 @@ export function useMyEventParticipationSummary() {
     refetchInterval: 60_000,
   })
 }
-export function useEventSummary() {
+export function useEventSummary(scope: EventListScope = "all") {
   const { data: user } = useCurrentUser()
   return useQuery({
-    queryKey: [...eventKeys.summary, user?.id ?? "signed-out"],
-    queryFn: ({ signal }) => getEventSummary(signal),
+    queryKey: [...eventKeys.summary, user?.id ?? "signed-out", scope],
+    queryFn: ({ signal }) => getEventSummary(signal, scope),
     enabled: Boolean(user?.id),
   })
 }

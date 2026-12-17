@@ -1,4 +1,4 @@
-"""Validate the entire reviewed rural hierarchy before database writes."""
+"""Validate the reviewed rural and urban hierarchies before database writes."""
 
 from collections import Counter
 from pathlib import Path
@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from app.modules.locations.schemas.common import Name200
 
 DATA_PATH = Path(__file__).parent / "data" / "bhutan.json"
+URBAN_DATA_PATH = Path(__file__).parent / "data" / "bhutan_thromdes.json"
 
 
 class SeedRecord(BaseModel):
@@ -109,3 +110,81 @@ class BhutanDataset(BaseModel):
 
 def read_dataset(path: Path = DATA_PATH) -> BhutanDataset:
     return BhutanDataset.model_validate_json(path.read_text(encoding="utf-8"))
+
+
+class Thromde(SeedRecord):
+    parent_code: str
+    # Gelephu's municipal functions moved to GMCA in May 2026; its Demkhongs are
+    # retained as legacy address geography, not current elected wards.
+    governance: Literal["MUNICIPALITY", "LEGACY_GMCA_TRANSITION"]
+    demkhong_count: int = Field(gt=0)
+
+
+class Demkhong(SeedRecord):
+    parent_code: str
+
+
+class UrbanSource(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    document: str
+    prepared_on: str
+    reference_urls: list[str]
+
+
+class BhutanUrbanDataset(BaseModel):
+    """The four historically self-governing Thromdes and their 25 Demkhongs."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    schema_version: Literal[1]
+    country_iso2: Literal["BT"]
+    source: UrbanSource
+    thromdes: list[Thromde] = Field(min_length=4, max_length=4)
+    demkhongs: list[Demkhong] = Field(min_length=25, max_length=25)
+
+    @model_validator(mode="after")
+    def validate_hierarchy(self) -> Self:
+        codes = [r.code for r in [*self.thromdes, *self.demkhongs]]
+        if len(set(codes)) != len(codes):
+            raise ValueError("Urban seed codes must be unique")
+        for label, records in (
+            ("Thromde", self.thromdes),
+            ("Demkhong", self.demkhongs),
+        ):
+            names: set[tuple[str, str]] = set()
+            for row in records:
+                for name in [row.name, *row.aliases]:
+                    key = (row.parent_code, name.strip().casefold())
+                    if key in names:
+                        raise ValueError(
+                            f"Duplicate {label} sibling name or alias: {name}"
+                        )
+                    names.add(key)
+        thromdes = {t.code for t in self.thromdes}
+        if any(d.parent_code not in thromdes for d in self.demkhongs):
+            raise ValueError("Orphan Demkhong: unknown Thromde code")
+        counts = Counter(d.parent_code for d in self.demkhongs)
+        for thromde in self.thromdes:
+            if counts[thromde.code] != thromde.demkhong_count:
+                raise ValueError(f"Thromde Demkhong total disagrees: {thromde.name}")
+        return self
+
+    def validate_against(self, rural: BhutanDataset) -> Self:
+        districts = {d.code for d in rural.dzongkhags}
+        if any(t.parent_code not in districts for t in self.thromdes):
+            raise ValueError("Orphan Thromde: unknown Dzongkhag code")
+        rural_codes = {
+            r.code for r in [*rural.dzongkhags, *rural.gewogs, *rural.chiwogs]
+        }
+        if rural_codes & {r.code for r in [*self.thromdes, *self.demkhongs]}:
+            raise ValueError("Urban seed codes must not reuse rural seed codes")
+        return self
+
+
+def read_urban_dataset(
+    rural: BhutanDataset, path: Path = URBAN_DATA_PATH
+) -> BhutanUrbanDataset:
+    return BhutanUrbanDataset.model_validate_json(
+        path.read_text(encoding="utf-8")
+    ).validate_against(rural)

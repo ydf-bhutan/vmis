@@ -148,7 +148,7 @@ export function CatalogNavigation({
                 render={
                   <Button
                     variant="ghost"
-                    className="w-full min-w-0 justify-between gap-2 px-2 sm:w-52 sm:px-3"
+                    className="w-full max-w-full min-w-0 justify-between gap-2 px-2 sm:w-auto sm:px-3"
                   />
                 }
               >
@@ -167,7 +167,7 @@ export function CatalogNavigation({
               <ComboboxContent
                 initialFocus={searchRef}
                 finalFocus={triggerRef}
-                className="flex max-h-[min(26rem,var(--available-height))] w-80 max-w-[calc(100vw-2rem)] flex-col"
+                className="flex max-h-[min(26rem,var(--available-height))] w-80 max-w-[calc(100vw-2rem)] min-w-(--anchor-width) flex-col"
               >
                 <ComboboxInput
                   ref={searchRef}

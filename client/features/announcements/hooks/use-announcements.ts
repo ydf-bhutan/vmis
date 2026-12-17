@@ -1,12 +1,16 @@
 "use client"
 
-import { useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import { ApiError } from "@/lib/api/http"
 import {
   getAnnouncement,
+  getAnnouncementFeed,
   getAnnouncementOptions,
+  listAnnouncementReaders,
   listAnnouncements,
+  markAllAnnouncementsRead,
+  markAnnouncementRead,
 } from "../api/announcements-api"
 import type { AnnouncementFilters } from "../types/announcement"
 
@@ -44,5 +48,48 @@ export function useAnnouncementOptions(enabled = true) {
     queryFn: ({ signal }) => getAnnouncementOptions(signal),
     enabled: Boolean(owner && enabled),
     retry,
+  })
+}
+/** Unread count and latest news for the banner and dashboard. */
+export function useAnnouncementFeed(enabled = true) {
+  const owner = useCurrentUser().data?.id
+  return useQuery({
+    queryKey: [...announcementKeys.all, owner, "feed"],
+    queryFn: ({ signal }) => getAnnouncementFeed(signal),
+    enabled: Boolean(owner && enabled),
+    staleTime: 60_000,
+    refetchInterval: 5 * 60_000,
+    retry,
+  })
+}
+export function useAnnouncementReaders(
+  id: string,
+  page: number,
+  enabled = true
+) {
+  const owner = useCurrentUser().data?.id
+  return useQuery({
+    queryKey: [...announcementKeys.all, owner, "readers", id, page],
+    queryFn: ({ signal }) => listAnnouncementReaders(id, page, signal),
+    enabled: Boolean(owner && enabled),
+    placeholderData: (previous) => previous,
+    retry,
+  })
+}
+/** Record that the reader opened an announcement, then refresh unread state. */
+export function useMarkAnnouncementRead() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => markAnnouncementRead(id),
+    onSuccess: () =>
+      client.invalidateQueries({ queryKey: announcementKeys.all }),
+  })
+}
+export function useMarkAllAnnouncementsRead() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: markAllAnnouncementsRead,
+    onSuccess: () =>
+      client.invalidateQueries({ queryKey: announcementKeys.all }),
   })
 }

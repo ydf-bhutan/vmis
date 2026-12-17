@@ -44,14 +44,16 @@ spelling and retain the workbook spelling as a matching alias. This snapshot
 reflects the supplied historical reference. It contains no Dzongkha names or
 coordinates.
 
-The three VMIS types and two parent rules are:
+The five VMIS types and four parent rules are:
 
 - `DZONGKHAG` (ADMINISTRATIVE, level 10) -> `GEWOG` (ADMINISTRATIVE, level 20).
 - `GEWOG` -> `CHIWOG` (ELECTORAL, level 30).
+- `DZONGKHAG` -> `THROMDE` (ADMINISTRATIVE, level 20).
+- `THROMDE` -> `DEMKHONG` (ELECTORAL, level 30; Thromde Tshogpa Demkhong).
 
 Only Dzongkhag is marked required, preserving the existing optional lower-level
-address selection. Bhutan receives only these three types and two rules. The explicit seeder removes
-unused legacy Village/Thromde nodes, obsolete parent rules and those two types,
+address selection. Bhutan receives only these five types and four rules. The explicit seeder removes
+unused legacy Village nodes, obsolete parent rules and the Village type,
 inside the same transaction. It does not reinterpret a Village name as a Chiwog.
 Every mapped foreign key, including inactive and historical references, blocks
 legacy-node removal; a conflict rolls back the entire seed. Resolve references
@@ -69,6 +71,25 @@ references within the snapshot only. The importer matches existing locations by
 case-insensitive name or alias within the same type and parent; renamed rows may
 require manual review before a future import. Database primary keys and all
 relationships remain UUIDs.
+
+## Bhutan Thromdes and Demkhongs
+
+Reviewed on **2026-12-17** from the supplied
+`bhutan-thromde-and-census-address-guide.md`. `bhutan_thromdes.json` contains the
+four historically self-governing Thromdes and their **25 documented Demkhongs**:
+Thimphu (7), Phuentsholing (6), Gelephu (6) and Samdrup Jongkhar (6). Display
+names follow the municipal websites; differing ECB spellings are matching aliases
+(for example `Nyedrag`, `Changgangkha`, `Trashiling`, `Gelegphu Thromde`). Each
+Thromde's `parent_code` is its Dzongkhag key from `bhutan.json`.
+
+Gelephu's municipal functions moved to the Gelephu Mindfulness City Authority in
+May 2026. Its six Demkhongs are kept active as legacy address geography and marked
+`LEGACY_GMCA_TRANSITION`; they are not current elected wards. Phuentsholing Gewog
+and Phuentsholing Thromde are separate records. Thromde keys (`BT-T-14`) and
+Demkhong keys (`BT-D-14-001`) are VMIS seed identifiers, not official codes. The
+file contains no boundaries, villages or streets; it is a reference list, not a
+national or census code registry. Validation checks the count per Thromde, sibling
+names/aliases, orphan parents and that keys do not reuse rural keys.
 
 ## Validation and applying the snapshot
 

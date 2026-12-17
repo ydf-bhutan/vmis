@@ -16,6 +16,7 @@ import { toast } from "sonner"
 
 import { PageTitle } from "@/components/page-title"
 import { ProfileSection } from "@/components/profile-section"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -175,6 +176,7 @@ export function TestimonialDetailPage({
   }
 
   const record = query.data
+  const added = record.source === "ADDED"
   const canWithdraw =
     mode === "own" &&
     access.can("testimonials.withdraw_own") &&
@@ -209,9 +211,9 @@ export function TestimonialDetailPage({
 
       <div className="mt-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <PageTitle icon={MessageSquareQuote}>Testimonial Details</PageTitle>
+          <PageTitle icon={MessageSquareQuote}>Testimonial details</PageTitle>
           <p className="mt-1 text-sm text-muted-foreground">
-            Submitted {formatDateTime(record.created_at)}
+            {added ? "Added" : "Submitted"} {formatDateTime(record.created_at)}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -327,6 +329,7 @@ export function TestimonialDetailPage({
                 <span className="text-xs text-muted-foreground">
                   {record.user_type}
                 </span>
+                {added && <Badge variant="outline">Added by staff</Badge>}
               </div>
               <h2 className="mt-3 text-xl leading-tight font-semibold tracking-tight [overflow-wrap:anywhere] sm:text-2xl">
                 {record.title}
@@ -340,26 +343,41 @@ export function TestimonialDetailPage({
             <div className="mt-6 space-y-6 border-t pt-6">
               <section>
                 <h3 className="text-sm font-semibold">
-                  Experience / Description
+                  {added ? "Testimonial" : "Experience"}
                 </h3>
                 <p className="mt-3 text-sm leading-6 [overflow-wrap:anywhere] whitespace-pre-wrap">
                   {record.experience_description}
                 </p>
               </section>
 
-              <section>
-                <h3 className="text-sm font-semibold">Lessons Learned</h3>
-                <p className="mt-3 text-sm leading-6 [overflow-wrap:anywhere] whitespace-pre-wrap">
-                  {record.lessons_learned}
-                </p>
-              </section>
+              {record.lessons_learned && (
+                <section>
+                  <h3 className="text-sm font-semibold">Lessons learned</h3>
+                  <p className="mt-3 text-sm leading-6 [overflow-wrap:anywhere] whitespace-pre-wrap">
+                    {record.lessons_learned}
+                  </p>
+                </section>
+              )}
             </div>
           </ProfileSection>
           <ProfileSection title="Submission details" icon={ClipboardList}>
             <dl className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
-              <Field label="Submitter" value={record.submitter_name} />
-              <Field label="Email" value={record.submitter_email} />
-              <Field label="Related Activity" value={record.related_activity} />
+              <Field
+                label={added ? "Author" : "Submitter"}
+                value={record.submitter_name}
+              />
+              {added ? (
+                <>
+                  <Field label="Role or affiliation" value={record.user_type} />
+                  <Field label="Added by" value={record.added_by_name} />
+                  <Field
+                    label="Consent confirmed"
+                    value={formatDateTime(record.consent_confirmed_at)}
+                  />
+                </>
+              ) : (
+                <Field label="Email" value={record.submitter_email} />
+              )}
               {record.deleted_at && (
                 <>
                   <Field
@@ -373,10 +391,10 @@ export function TestimonialDetailPage({
                 </>
               )}
               <Field
-                label="Last Status Change"
+                label="Last status change"
                 value={formatDateTime(record.status_changed_at)}
               />
-              <Field label="Changed By" value={record.status_changed_by_name} />
+              <Field label="Changed by" value={record.status_changed_by_name} />
               <Field
                 label="Published"
                 value={formatDateTime(record.published_at)}
@@ -385,7 +403,7 @@ export function TestimonialDetailPage({
           </ProfileSection>
         </div>
         {mode === "admin" && (
-          <ProfileSection title="Status History" icon={History}>
+          <ProfileSection title="Status history" icon={History}>
             {record.status_events.length ? (
               <ol className="mt-4 space-y-5">
                 {record.status_events.map((event) => (

@@ -1,4 +1,4 @@
-﻿import { useState } from "react"
+import { useState } from "react"
 import { describe, expect, it, vi } from "vitest"
 import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
@@ -30,11 +30,29 @@ const { locations, types } = vi.hoisted(() => ({
       parent_id: "gw",
       is_active: true,
     },
+    {
+      id: "th",
+      name: "Thimphu Thromde",
+      country_id: "bt",
+      location_type_id: "thromde",
+      parent_id: "dz",
+      is_active: true,
+    },
+    {
+      id: "dm",
+      name: "Motithang",
+      country_id: "bt",
+      location_type_id: "demkhong",
+      parent_id: "th",
+      is_active: true,
+    },
   ],
   types: [
     { id: "dzongkhag", name: "Dzongkhag", code: "DZONGKHAG" },
     { id: "gewog", name: "Gewog", code: "GEWOG" },
     { id: "chiwog", name: "Chiwog", code: "CHIWOG" },
+    { id: "thromde", name: "Thromde", code: "THROMDE" },
+    { id: "demkhong", name: "Demkhong", code: "DEMKHONG" },
   ],
 }))
 vi.mock("@/features/locations/hooks/use-public-locations", () => {
@@ -57,8 +75,13 @@ vi.mock("@/features/locations/hooks/use-public-locations", () => {
       isPending: false,
       error: null,
     }),
-    useLocationPath: () => ({
-      data: { country: { id: "bt", name: "Bhutan" }, locations },
+    useLocationPath: (id: string) => ({
+      data: id
+        ? {
+            country: { id: "bt", name: "Bhutan" },
+            locations: locations.slice(0, 3),
+          }
+        : undefined,
       isPending: false,
       error: null,
     }),
@@ -91,7 +114,7 @@ describe("LocationCascadeSelect", () => {
     expect(
       screen.queryByRole("button", { name: /Clear Gewog/i })
     ).not.toBeInTheDocument()
-    await user.click(screen.getByRole("combobox", { name: "Gewog" }))
+    await user.click(screen.getByRole("combobox", { name: "Gewog or Thromde" }))
     await user.click(
       await screen.findByRole("option", { name: "Clear selection" })
     )
@@ -102,5 +125,42 @@ describe("LocationCascadeSelect", () => {
       screen.queryByRole("combobox", { name: "Chiwog" })
     ).not.toBeInTheDocument()
     expect(screen.getByText("Bhutan / Thimphu")).toBeVisible()
+  })
+
+  it("labels parallel Gewog and Thromde choices and follows the Thromde branch", async () => {
+    const changed = vi.fn()
+    function Example() {
+      const [value, setValue] = useState<string | null>(null)
+      return (
+        <LocationCascadeSelect
+          countryId="bt"
+          value={value}
+          onValueChange={(id, path) => {
+            setValue(id)
+            changed(id, path)
+          }}
+        />
+      )
+    }
+    const user = userEvent.setup()
+    render(<Example />)
+    await user.click(screen.getByRole("combobox", { name: "Dzongkhag" }))
+    await user.click(await screen.findByRole("option", { name: "Thimphu" }))
+    await user.click(
+      await screen.findByRole("combobox", { name: "Gewog or Thromde" })
+    )
+    expect(
+      await screen.findByRole("option", { name: "Genekha · Gewog" })
+    ).toBeVisible()
+    await user.click(screen.getByRole("option", { name: "Thimphu Thromde" }))
+    await user.click(await screen.findByRole("combobox", { name: "Demkhong" }))
+    await user.click(await screen.findByRole("option", { name: "Motithang" }))
+    await waitFor(() =>
+      expect(changed).toHaveBeenLastCalledWith("dm", [
+        locations[0],
+        locations[3],
+        locations[4],
+      ])
+    )
   })
 })

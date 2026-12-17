@@ -167,6 +167,8 @@ async def verification_session(
     user = await authenticate_password(db, str(data.email), data.password, request)
     await db.commit()
     token = create_verification_session(user, settings, data.registration_intent)
+    # Send the first code now, so the verification page opens ready to type it.
+    challenge = await email_verification.first_challenge(db, user, settings)
     set_verification_cookie(response, token, settings)
     return {
         "data": {
@@ -174,6 +176,7 @@ async def verification_session(
             "email": user.email,
             "verification_token": token,
             "email_verified": user.email_verified_at is not None,
+            "challenge": challenge,
             "registration_intent": data.registration_intent,
         }
     }

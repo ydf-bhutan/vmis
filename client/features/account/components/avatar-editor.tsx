@@ -35,6 +35,25 @@ import {
 import { useRefreshAccount } from "../hooks/use-account"
 import type { AccountSettings } from "../types/account"
 
+type PhotoProgress = AvatarUploadProgress | { stage: "saving"; percent: null }
+
+/**
+ * One bar for the whole save: each stage owns a slice, so the bar only moves
+ * forward instead of switching between a guess and the upload percentage.
+ */
+function overallPercent(progress: PhotoProgress) {
+  switch (progress.stage) {
+    case "preparing":
+      return 5
+    case "uploading":
+      return 5 + Math.round((progress.percent ?? 0) * 0.8)
+    case "verifying":
+      return 90
+    case "saving":
+      return 96
+  }
+}
+
 export function AvatarEditor({
   data,
   onClose,
@@ -51,9 +70,9 @@ export function AvatarEditor({
   } | null>(null)
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
-  const [uploadProgress, setUploadProgress] = useState<
-    AvatarUploadProgress | { stage: "saving"; percent: null } | null
-  >(null)
+  const [uploadProgress, setUploadProgress] = useState<PhotoProgress | null>(
+    null
+  )
   const [confirm, setConfirm] = useState<"discard" | "remove" | null>(null)
   const refresh = useRefreshAccount()
   const name = userDisplayName(data.account)
@@ -214,7 +233,7 @@ export function AvatarEditor({
                     ? `${uploadProgress.percent}% uploaded`
                     : undefined
                 }
-                value={uploadProgress.percent}
+                value={overallPercent(uploadProgress)}
               />
             </div>
           )}

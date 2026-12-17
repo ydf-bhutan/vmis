@@ -127,6 +127,7 @@ from app.modules.events.services.certificate_designs import (
 from app.modules.events.services.report_export import (
     build_event_report_docx,
 )
+from app.modules.events.services.settings import mark_finalized
 from app.modules.files.constants import GENERAL_PRIVATE_IMAGE, FileStatus
 from app.modules.files.models.file import File
 from app.modules.files.policies.access import FileActor
@@ -138,6 +139,7 @@ from app.modules.locations.models.location_type import LocationType
 from app.modules.notifications.models import NotificationMessage
 from app.modules.notifications.schemas import NotificationSend
 from app.modules.notifications.services.notifications import NotificationService
+from app.modules.onboarding.models.audit_log import AuditLog
 from app.modules.onboarding.services.common import WorkflowActor, emit, mutation
 from app.modules.organizations.models import OrganizationMembership
 from app.modules.organizations.models.organization import Organization
@@ -280,6 +282,7 @@ def _participant_read(registration: EventRegistration) -> EventRegistrationRead:
         gender=profile.gender.value if profile and profile.gender else None,
         avatar_file_id=profile.profile_image_file_id if profile else None,
         status=registration.status,
+        participation_basis=registration.participation_basis,
         attendance_status=registration.attendance_status,
         attendance_review_required=registration.attendance_review_required,
         registered_at=registration.registered_at,
@@ -405,6 +408,7 @@ async def list_volunteer_opportunities(
                     "status": status,
                     "audience_scope": event.visibility_scope,
                     "banner_image": _event_banner_read(event),
+                    "banner_theme": event.banner_theme,
                 }
             )
         )
@@ -510,6 +514,7 @@ async def volunteer_event_detail(
             else None
         ),
         current_user_audience_matches=audience_matches,
+        current_user_on_event_team=await repo.on_event_team(db, event, user_id),
         current_user_attendance_status=(
             registration.attendance_status if registration else None
         ),
@@ -605,6 +610,37 @@ def _registered_meeting_link(
     return event.meeting_link
 
 
+async def _require_participant(
+    db: AsyncSession, event: Event, user_id: uuid.UUID, settings: Settings
+) -> str:
+    """Check everything personal about taking a place; return the basis to record."""
+    if await repo.on_event_team(db, event, user_id):
+        raise HTTPException(
+            409, "You help run this event, so you can't register as a participant"
+        )
+    result = await eligibility.calculate(db, settings, user_id)
+    if not result.eligible_for_participation or result.participation_basis is None:
+        raise HTTPException(
+            403,
+            {
+                "message": "Volunteer is not eligible to register",
+                "blocking_reasons": result.blocking_reasons,
+            },
+        )
+    if result.age is not None and (
+        (event.min_age is not None and result.age < event.min_age)
+        or (event.max_age is not None and result.age > event.max_age)
+    ):
+        raise HTTPException(422, "You do not meet this event's age requirements")
+    if event.allowed_gender != "ALL":
+        profile = await db.get(UserProfile, user_id)
+        if not (
+            profile and profile.gender and profile.gender.value == event.allowed_gender
+        ):
+            raise HTTPException(422, "You do not meet this event's gender requirements")
+    return result.participation_basis
+
+
 async def register_for_event(
     db: AsyncSession,
     event_id: uuid.UUID,
@@ -634,30 +670,7 @@ async def register_for_event(
         raise HTTPException(404, "Event is not available for registration")
     if not event.registration_closes_at or event.registration_closes_at < now:
         raise HTTPException(409, "Registration deadline has passed")
-    eligibility_result = await eligibility.calculate(
-        db, settings or get_settings(), user_id
-    )
-    if not eligibility_result.eligible_for_participation:
-        raise HTTPException(
-            403,
-            {
-                "message": "Volunteer is not eligible to register",
-                "blocking_reasons": eligibility_result.blocking_reasons,
-            },
-        )
-    profile = await db.get(UserProfile, user_id)
-    if eligibility_result.age is not None and (
-        (event.min_age is not None and eligibility_result.age < event.min_age)
-        or (event.max_age is not None and eligibility_result.age > event.max_age)
-    ):
-        raise HTTPException(422, "You do not meet this event's age requirements")
-    gender_matches = (
-        profile is not None
-        and profile.gender is not None
-        and profile.gender.value == event.allowed_gender
-    )
-    if event.allowed_gender != "ALL" and not gender_matches:
-        raise HTTPException(422, "You do not meet this event's gender requirements")
+    basis = await _require_participant(db, event, user_id, settings or get_settings())
     registered_count = await db.scalar(
         select(func.count(EventRegistration.id)).where(
             EventRegistration.event_id == event_id,
@@ -670,6 +683,7 @@ async def register_for_event(
     join_waitlist = join_waitlist and is_full
     if registration:
         registration.status = "WAITLISTED" if join_waitlist else "REGISTERED"
+        registration.participation_basis = basis
         registration.attendance_status = "NOT_MARKED"
         registration.attendance_review_required = False
         registration.attendance_review_resolved = False
@@ -686,6 +700,7 @@ async def register_for_event(
             registered_at=now,
             status="WAITLISTED" if join_waitlist else "REGISTERED",
             waitlisted_at=now if join_waitlist else None,
+            participation_basis=basis,
         )
         db.add(registration)
     if join_waitlist:
@@ -730,24 +745,13 @@ async def _promote_next_waitlisted(
         if registration is None:
             return
         uid = registration.volunteer_user_id
-        eligible = await _volunteer_audience_matches(db, event, uid)
-        if eligible:
-            result = await eligibility.calculate(db, settings, uid)
-            profile = await db.get(UserProfile, uid)
-            eligible = result.eligible_for_participation and not (
-                result.age is not None
-                and (
-                    (event.min_age is not None and result.age < event.min_age)
-                    or (event.max_age is not None and result.age > event.max_age)
-                )
-            )
-            if event.allowed_gender != "ALL":
-                eligible = eligible and bool(
-                    profile
-                    and profile.gender
-                    and profile.gender.value == event.allowed_gender
-                )
-        if not eligible:
+        basis = None
+        if await _volunteer_audience_matches(db, event, uid):
+            try:
+                basis = await _require_participant(db, event, uid, settings)
+            except HTTPException:
+                basis = None
+        if basis is None:
             registration.status = "CANCELLED"
             registration.cancelled_at = now
             registration.waitlisted_at = None
@@ -757,6 +761,7 @@ async def _promote_next_waitlisted(
             await db.flush()
             continue
         registration.status = "REGISTERED"
+        registration.participation_basis = basis
         registration.registered_at = now
         registration.waitlisted_at = None
         registration.cancelled_at = None
@@ -1255,6 +1260,14 @@ async def event_session_attendance_summary(
     await _refresh_completed_attendance(db, event)
     summary = await repo.event_session_attendance_summary(db, event.id, session_id)
     return EventSessionAttendanceSummaryRead.model_validate(summary)
+
+
+def require_records_not_finalized(event: Event) -> None:
+    if event.status == "ARCHIVED":
+        raise HTTPException(
+            409,
+            "This event's records are finalized. Attendance can no longer be changed.",
+        )
 
 
 async def remove_event_session_attendance_file(
@@ -2691,6 +2704,7 @@ async def list_my_participation(
                 registered_count=registered_count,
                 event_status=status,
                 banner_image=_event_banner_read(event),
+                banner_theme=event.banner_theme,
                 attendance_status=registration.attendance_status,
                 attendance_review_required=needs_review,
                 check_in_at=registration.check_in_at,
@@ -3760,6 +3774,9 @@ def event_read(
                 request.request_type == "CHANGE" and request.status == "PENDING"
                 for request in event.approval_requests
             ),
+            "registration_scheduled_closes_at": (
+                event.registration_scheduled_closes_at
+            ),
             "published_at": event.published_at,
             "completed_at": event.completed_at,
             "cancelled_at": event.cancelled_at,
@@ -3793,6 +3810,7 @@ def event_read(
                 if link.file.deleted_at is None
             ],
             "banner_image": _event_banner_read(event),
+            "banner_theme": event.banner_theme,
             "timezone_name": event.timezone_name,
             "feedback_questions": [
                 EventFeedbackQuestion.model_validate(question)
@@ -3841,8 +3859,9 @@ async def require_event_visible(
     reviewer_visible = can_review and (
         event.status == "PENDING_APPROVAL" or pending_change_request
     )
+    # Seeing every event does not extend to other people's drafts.
     if not (
-        is_admin
+        (is_admin and event.status != "DRAFT")
         or event.created_by_user_id == actor_id
         or reviewer_visible
         or await repo.co_managed_event_ids(
@@ -3859,7 +3878,10 @@ async def _require_owner_or_admin(
         return
     from app.modules.permissions.repositories import get_user_permission_codes
 
-    if "events.manage_all" not in await get_user_permission_codes(db, actor_id):
+    # Drafts stay private to their creator and co-managers, even for admins.
+    if event.status == "DRAFT" or "events.manage_all" not in (
+        await get_user_permission_codes(db, actor_id)
+    ):
         raise HTTPException(404, "Event not found")
 
 
@@ -3974,6 +3996,9 @@ async def _apply_input(
             "single_overnight_session",
         }
     )
+    if values.get("registration_closes_at") != event.registration_closes_at:
+        # A new deadline replaces one held back by closing registration early.
+        event.registration_scheduled_closes_at = None
     for name, value in values.items():
         setattr(event, name, value)
     event.feedback_questions = [
@@ -4480,6 +4505,7 @@ async def update_draft(
                             link.file_id for link in event.file_links
                         ],
                         "banner_file_id": event.banner_file_id,
+                        "banner_theme": event.banner_theme,
                     }
                 )
                 await _apply_input(db, event, safe_data, actor_id)
@@ -4897,9 +4923,22 @@ def _validate_publish_ready(event: Event) -> None:
             )
 
 
-def _validate_publication_window(event: Event, now: datetime) -> None:
+# Publishing needs the start this far ahead, so volunteers can still see and
+# register for a same-day event.
+MINIMUM_START_LEAD = timedelta(minutes=30)
+
+
+def _validate_publication_window(
+    event: Event, now: datetime, *, lead: timedelta = timedelta(0)
+) -> None:
     if event.start_at is None or event.start_at <= now:
         raise HTTPException(409, "Set a future start time before publishing")
+    if event.start_at < now + lead:
+        raise HTTPException(
+            409,
+            f"Set a start time at least {int(lead.total_seconds() // 60)} minutes "
+            "from now before publishing",
+        )
     if event.registration_closes_at is None or event.registration_closes_at <= now:
         raise HTTPException(409, "Set a future registration deadline before publishing")
 
@@ -4919,7 +4958,7 @@ async def publish_event(
     _set_publication_scope(event, policy)
     _validate_publish_ready(event)
     now = datetime.now(UTC)
-    _validate_publication_window(event, now)
+    _validate_publication_window(event, now, lead=MINIMUM_START_LEAD)
     if policy.submission_mode == "APPROVAL_REQUIRED":
         request = EventApprovalRequest(
             event_id=event.id,
@@ -4934,6 +4973,95 @@ async def publish_event(
         event.status = "OPEN"
         event.approval_status = "NOT_SUBMITTED"
         event.published_at = now
+    await db.commit()
+    saved = await get_event(db, event_id)
+    assert saved is not None
+    return event_read(saved)
+
+
+async def _registration_event(
+    db: AsyncSession, event_id: uuid.UUID, actor_id: uuid.UUID, now: datetime
+) -> Event:
+    event = await get_event(db, event_id, lock=True)
+    if event is None:
+        raise HTTPException(404, "Event not found")
+    await require_event_management_access(db, event, actor_id)
+    if (
+        event.status != "OPEN"
+        or event.published_at is None
+        or event.cancelled_at is not None
+        or event.start_at is None
+        or event.start_at <= now
+    ):
+        raise HTTPException(
+            409, "Registration can only change for upcoming published events"
+        )
+    if any(
+        request.request_type == "CHANGE" and request.status == "PENDING"
+        for request in event.approval_requests
+    ):
+        raise HTTPException(
+            409, "Resolve the pending change request before changing registration"
+        )
+    return event
+
+
+async def close_event_registration(
+    db: AsyncSession, event_id: uuid.UUID, actor_id: uuid.UUID
+) -> EventRead:
+    """Stop new registrations now; current registrations and the waitlist stay."""
+    now = datetime.now(UTC)
+    event = await _registration_event(db, event_id, actor_id, now)
+    if event.registration_closes_at is None or event.registration_closes_at <= now:
+        raise HTTPException(409, "Registration is already closed")
+    scheduled = event.registration_closes_at
+    event.registration_scheduled_closes_at = scheduled
+    event.registration_closes_at = now
+    db.add(
+        AuditLog(
+            actor_user_id=actor_id,
+            action="REGISTRATION_CLOSED",
+            entity_type="event",
+            entity_id=event.id,
+            changes={"scheduled_closes_at": scheduled.isoformat()},
+        )
+    )
+    await db.commit()
+    saved = await get_event(db, event_id)
+    assert saved is not None
+    return event_read(saved)
+
+
+async def reopen_event_registration(
+    db: AsyncSession, event_id: uuid.UUID, actor_id: uuid.UUID
+) -> EventRead:
+    """Restore the deadline held back by closing registration early."""
+    now = datetime.now(UTC)
+    event = await _registration_event(db, event_id, actor_id, now)
+    scheduled = event.registration_scheduled_closes_at
+    if scheduled is None:
+        raise HTTPException(
+            409,
+            "Registration was not closed early. Edit the event to change its deadline.",
+        )
+    start_at = event.start_at
+    assert start_at is not None  # Checked by _registration_event.
+    if scheduled <= now or scheduled > start_at:
+        raise HTTPException(
+            409,
+            "The original registration deadline no longer fits the event. Edit the event to set a new deadline.",
+        )
+    event.registration_closes_at = scheduled
+    event.registration_scheduled_closes_at = None
+    db.add(
+        AuditLog(
+            actor_user_id=actor_id,
+            action="REGISTRATION_REOPENED",
+            entity_type="event",
+            entity_id=event.id,
+            changes={"registration_closes_at": scheduled.isoformat()},
+        )
+    )
     await db.commit()
     saved = await get_event(db, event_id)
     assert saved is not None
@@ -5063,28 +5191,27 @@ async def archive_event(
     if event is None:
         raise HTTPException(404, "Event not found")
     await _require_owner_or_admin(db, event, actor_id)
-    effective_status = event_read(event).status
-    if effective_status not in {"COMPLETED", "CANCELLED"}:
-        raise HTTPException(409, "Only completed or cancelled events can be archived")
-    if effective_status == "COMPLETED":
-        await _flag_missing_checkouts_for_review(db, event)
-        unresolved_reviews = await db.scalar(
-            select(
-                exists().where(
-                    EventRegistration.event_id == event.id,
-                    EventRegistration.status == "REGISTERED",
-                    undeleted_user_exists(EventRegistration.volunteer_user_id),
-                    EventRegistration.attendance_review_required.is_(True),
-                )
+    # Finalizing (stored as ARCHIVED) locks attendance and service hours. A
+    # cancelled event is already locked, so finalizing it would add nothing.
+    if event_read(event).status != "COMPLETED":
+        raise HTTPException(409, "Only completed events can be finalized")
+    await _flag_missing_checkouts_for_review(db, event)
+    unresolved_reviews = await db.scalar(
+        select(
+            exists().where(
+                EventRegistration.event_id == event.id,
+                EventRegistration.status == "REGISTERED",
+                undeleted_user_exists(EventRegistration.volunteer_user_id),
+                EventRegistration.attendance_review_required.is_(True),
             )
         )
-        if unresolved_reviews:
-            raise HTTPException(
-                409,
-                "Resolve attendance records requiring coordinator review before archiving",
-            )
-    event.status = "ARCHIVED"
-    event.archived_at = datetime.now(UTC)
+    )
+    if unresolved_reviews:
+        raise HTTPException(
+            409,
+            "Resolve attendance records requiring coordinator review before finalizing",
+        )
+    mark_finalized(db, event, actor_id)
     await db.commit()
     saved = await get_event(db, event_id)
     assert saved is not None

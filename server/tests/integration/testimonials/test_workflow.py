@@ -22,7 +22,6 @@ ADMIN = "/api/v1/admin/testimonials"
 PUBLIC = "/api/v1/public/testimonials"
 PAYLOAD = {
     "title": " Working together ",
-    "related_activity": " Community cleanup ",
     "experience_description": " I helped my community. ",
     "lessons_learned": " Teamwork matters. ",
 }
@@ -106,7 +105,6 @@ async def test_submit_review_publish_unpublish_and_republish(api_client, actors)
     row = await submit(api_client, actors.owner)
     identifier = row["id"]
     assert row["title"] == "Working together"
-    assert row["related_activity"] == "Community cleanup"
     assert row["experience_description"] == "I helped my community."
     assert row["status"] == "PENDING"
     assert [event["to_status"] for event in row["status_events"]] == ["PENDING"]
@@ -360,7 +358,8 @@ async def test_owner_delete_rolls_back_when_audit_cannot_be_written(
         ("experience_description", "x" * 10001),
         ("lessons_learned", " "),
         ("lessons_learned", "x" * 10001),
-        ("related_activity", "x" * 201),
+        # Removed field: unknown input is refused, not stored.
+        ("related_activity", "Community cleanup"),
         ("status", "PUBLISHED"),
         ("submitter_user_id", str(uuid.uuid4())),
     ],
@@ -381,11 +380,8 @@ async def test_invalid_or_forged_submission_is_not_persisted(
 async def test_search_status_role_date_filters_and_pagination(
     api_client, actors, db_session
 ):
-    first = await submit(
-        api_client, actors.owner, title="Cleanup 100%_done", related_activity=" "
-    )
+    first = await submit(api_client, actors.owner, title="Cleanup 100%_done")
     second = await submit(api_client, actors.other, title="Another activity")
-    assert first["related_activity"] is None
     start = datetime(2026, 11, 4, 18, tzinfo=UTC)
     record = await db_session.get(StoryRecord, uuid.UUID(first["id"]))
     record.created_at = start
@@ -456,68 +452,6 @@ async def test_public_excludes_inactive_authors_and_has_bounded_paging(
     await db_session.commit()
     assert (await api_client.get(PUBLIC)).json()["data"] == []
     assert (await api_client.get(PUBLIC, params={"page_size": 101})).status_code == 422
-
-
-@pytest.mark.asyncio
-async def test_activity_filter_is_literal_case_insensitive_and_owner_scoped(
-    api_client, actors
-):
-    first = await submit(
-        api_client,
-        actors.owner,
-        title="Service",
-        related_activity=r"Cleanup 100%_done \ team",
-    )
-    await submit(
-        api_client,
-        actors.owner,
-        title=r"Cleanup 100%_done \ team",
-        related_activity=None,
-    )
-    await submit(
-        api_client, actors.owner, related_activity="Cleanup 100percentXdone other team"
-    )
-    other = await submit(
-        api_client, actors.other, related_activity=r"Cleanup 100%_done \ team"
-    )
-    for path, actor, expected in (
-        (OWN, actors.owner, {first["id"]}),
-        (OWN, actors.other, {other["id"]}),
-        (ADMIN, actors.admin, {first["id"], other["id"]}),
-    ):
-        for value in ("  cleanup 100%_done  ", "%_", "\\"):
-            response = await api_client.get(
-                path,
-                params={"related_activity": value, "status": "PENDING"},
-                headers=actor.headers,
-            )
-            assert response.status_code == 200, response.text
-            assert {item["id"] for item in response.json()["data"]} == expected
-            assert response.json()["meta"]["total_items"] == len(expected)
-        invalid = await api_client.get(
-            path, params={"related_activity": "x" * 201}, headers=actor.headers
-        )
-        assert invalid.status_code == 422
-    empty = await api_client.get(
-        OWN,
-        params={"related_activity": "no such activity"},
-        headers=actors.owner.headers,
-    )
-    assert empty.json()["data"] == []
-    blank = await api_client.get(
-        OWN, params={"related_activity": " "}, headers=actors.owner.headers
-    )
-    assert blank.json()["meta"]["total_items"] == 3
-    combined = await api_client.get(
-        ADMIN,
-        params={
-            "related_activity": "%_",
-            "user_type": "VOLUNTEER",
-            "search": "Service",
-        },
-        headers=actors.admin.headers,
-    )
-    assert [item["id"] for item in combined.json()["data"]] == [first["id"]]
 
 
 @pytest.mark.asyncio
@@ -667,3 +601,114 @@ async def test_withdrawal_rolls_back_if_history_cannot_be_saved(
     assert detail["status"] == "PENDING"
     assert detail["status_changed_at"] is None
     assert len(detail["status_events"]) == 1
+
+
+STORY = {
+    "author_name": " Karma Wangmo ",
+    "author_role": "Community partner, Paro",
+    "title": "River clean-up",
+    "quote": "The river looked new again.",
+    "consent_confirmed": True,
+}
+
+
+async def group_member(db_session, label, groups):
+    """A user whose role holds permission groups, as real roles do."""
+    role = Role(code=f"STORY_{label.upper()}", name=f"Story {label}")
+    db_session.add(role)
+    await db_session.flush()
+    for code in groups:
+        permission = await db_session.scalar(
+            select(Permission).where(Permission.code == code)
+        )
+        assert permission is not None, code
+        db_session.add(RolePermission(role_id=role.id, permission_id=permission.id))
+    user = make_user(email=f"{label}@example.test", username=label)
+    db_session.add(user)
+    await db_session.flush()
+    db_session.add_all(
+        [
+            UserRole(user_id=user.id, role_id=role.id),
+            UserProfile(
+                user_id=user.id, first_name=label.capitalize(), last_name="Staff"
+            ),
+        ]
+    )
+    await db_session.commit()
+    token = create_access_token(user.id, get_settings())
+    return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.mark.asyncio
+async def test_staff_add_stories_on_behalf_of_people_without_accounts(
+    api_client, db_session
+):
+    curator = await group_member(db_session, "curator", ["testimonials.moderate"])
+    volunteer = await group_member(db_session, "sharer", ["testimonials.submit"])
+
+    denied = await api_client.post(ADMIN, json=STORY, headers=volunteer)
+    assert denied.status_code == 403
+    no_consent = await api_client.post(
+        ADMIN, json={**STORY, "consent_confirmed": False}, headers=curator
+    )
+    assert no_consent.status_code == 422
+
+    pending = await api_client.post(ADMIN, json=STORY, headers=curator)
+    assert pending.status_code == 201, pending.text
+    pending = pending.json()["data"]
+    assert pending["status"] == "PENDING"
+    assert pending["source"] == "ADDED"
+    assert pending["submitter_name"] == "Karma Wangmo"
+    assert pending["user_type"] == "Community partner, Paro"
+    assert pending["submitter_user_id"] is None
+    assert pending["submitter_email"] is None
+    assert pending["lessons_learned"] is None
+    assert pending["added_by_name"] == "Curator Staff"
+    assert pending["consent_confirmed_at"]
+
+    published = await api_client.post(
+        ADMIN, json={**STORY, "publish": True}, headers=curator
+    )
+    assert published.status_code == 201, published.text
+    published = published.json()["data"]
+    assert published["status"] == "PUBLISHED"
+    assert [event["to_status"] for event in published["status_events"]] == ["PUBLISHED"]
+    assert (await api_client.get(PUBLIC)).json()["data"] == [
+        {
+            "id": published["id"],
+            "quote": "The river looked new again.",
+            "name": "Karma Wangmo",
+            "role": "Community partner, Paro",
+        }
+    ]
+
+    async def listed(**params):
+        response = await api_client.get(ADMIN, params=params, headers=curator)
+        assert response.status_code == 200, response.text
+        return {row["id"] for row in response.json()["data"]}
+
+    both = {pending["id"], published["id"]}
+    assert await listed(user_type="ADDED") == both
+    assert await listed(search="wangmo") == both
+    assert not both & await listed(user_type="VOLUNTEER")
+    detail = await api_client.get(f"{ADMIN}/{pending['id']}", headers=curator)
+    assert detail.json()["data"]["title"] == "River clean-up"
+
+    unpublished = await api_client.post(
+        f"{ADMIN}/{published['id']}/unpublish", headers=curator
+    )
+    assert unpublished.status_code == 200, unpublished.text
+    assert (await api_client.get(PUBLIC)).json()["data"] == []
+    # A story with no account behind it has no owner who could withdraw it.
+    withdraw = await api_client.post(
+        f"{OWN}/{pending['id']}/withdraw", headers=volunteer
+    )
+    assert withdraw.status_code in {403, 404}
+    assert (
+        await db_session.scalar(
+            select(func.count())
+            .select_from(StoryRecord)
+            .where(StoryRecord.submitter_user_id.is_(None))
+        )
+        == 2
+    )

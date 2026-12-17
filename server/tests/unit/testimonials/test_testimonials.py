@@ -46,12 +46,10 @@ def test_volunteer_can_submit_and_input_is_trimmed():
     )
     data = CreateTestimonial(
         title="  Community work  ",
-        related_activity="  ",
         experience_description="  Helped  ",
         lessons_learned="  Teamwork  ",
     )
     assert data.title == "Community work"
-    assert data.related_activity is None
     assert data.lessons_learned == "Teamwork"
     with pytest.raises(ValidationError):
         CreateTestimonial(

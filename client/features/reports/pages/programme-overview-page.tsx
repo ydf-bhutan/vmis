@@ -152,26 +152,27 @@ function Overview() {
             showVolunteerStatus={false}
             scopeOnly
             showEventType
+            actions={
+              session &&
+              access.can("assistant.reporting.use") && (
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    session.setReportContext({
+                      pathname,
+                      context: activityContext(filters),
+                    })
+                    session.setPrompt(
+                      "Which events had high demand but low turnout in the selected period, and what should we check before running them again? Cite the events and their figures."
+                    )
+                    session.setOpenAssistant(true)
+                  }}
+                >
+                  <Sparkles /> Analyze with Vimo
+                </Button>
+              )
+            }
           />
-          {session && access.can("assistant.reporting.use") && (
-            <div className="flex justify-end">
-              <Button
-                variant="outline"
-                onClick={() => {
-                  session.setReportContext({
-                    pathname,
-                    context: activityContext(filters),
-                  })
-                  session.setPrompt(
-                    "Which events had high demand but low turnout in the selected period, and what should we check before running them again? Cite the events and their figures."
-                  )
-                  session.setOpenAssistant(true)
-                }}
-              >
-                <Sparkles /> Analyze events with Vimo
-              </Button>
-            </div>
-          )}
           {query.isPending ? (
             <Skeleton className="h-48" />
           ) : query.isError ? (

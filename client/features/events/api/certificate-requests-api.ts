@@ -22,6 +22,7 @@ export type CertificateRequest = {
   requester_name: string
   requested_at: string
   rationale: string
+  issued_directly?: boolean
   requested_recipient_count: number
   status: CertificateRequestStatus
   decided_at: string | null
@@ -40,6 +41,7 @@ export type CertificateReview = CertificateRequest & {
 
 type EventCertificateRequests = {
   can_request: boolean
+  direct_issue_recipient_version?: string | null
   eligible_recipient_count: number
   legacy_certificate_count: number
   history: CertificateRequest[]
@@ -72,6 +74,20 @@ export async function submitEventCertificateRequest(
   const response = await authenticatedApiRequest<
     ApiResponse<CertificateRequest>
   >(eventRequests(id), { method: "POST", body: JSON.stringify({ rationale }) })
+  return response.data
+}
+
+export async function issueEventCertificates(
+  id: string,
+  rationale: string,
+  recipientVersion: string
+) {
+  const response = await authenticatedApiRequest<
+    ApiResponse<CertificateRequest>
+  >(`${eventRequests(id)}/issue`, {
+    method: "POST",
+    body: JSON.stringify({ rationale, recipient_version: recipientVersion }),
+  })
   return response.data
 }
 

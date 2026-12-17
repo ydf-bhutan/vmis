@@ -243,15 +243,19 @@ async def review(
 )
 async def admin_action(
     user_id: uuid.UUID,
-    action: Literal["submit", "hide"],
+    action: Literal["submit", "hide", "publish"],
     data: VersionInput,
     response: Response,
     actor: WorkflowActor = Depends(require_actor_permission(MANAGE)),
     db: AsyncSession = Depends(get_db),
 ):
+    """Submit, unpublish, or publish directly without a coordinator submission."""
     no_store(response)
+    internal = "publish-direct" if action == "publish" else action
     return {
-        "data": await service.act(db, actor, user_id, data.version, action, admin=True)
+        "data": await service.act(
+            db, actor, user_id, data.version, internal, admin=True
+        )
     }
 
 

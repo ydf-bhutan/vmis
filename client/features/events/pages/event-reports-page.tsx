@@ -40,6 +40,7 @@ import { useEventReports } from "@/features/events/hooks/use-events"
 import { formatEventDate } from "@/features/events/lib/event-time"
 
 function statusLabel(status: string) {
+  if (status === "ARCHIVED") return "Finalized"
   return status.charAt(0) + status.slice(1).toLowerCase().replaceAll("_", " ")
 }
 
@@ -102,7 +103,7 @@ function EventReportsContent() {
             <SelectItem value="OPEN">Open</SelectItem>
             <SelectItem value="FULL">Full</SelectItem>
             <SelectItem value="COMPLETED">Completed</SelectItem>
-            <SelectItem value="ARCHIVED">Archived</SelectItem>
+            <SelectItem value="ARCHIVED">Finalized</SelectItem>
           </SelectContent>
         </Select>
         {hasFilters && (

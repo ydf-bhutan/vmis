@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "country_iso2": "BT",
+  "source": {
+    "document": "bhutan-thromde-and-census-address-guide.md",
+    "prepared_on": "2026-12-17",
+    "reference_urls": [
+      "https://thimphucity.bt/norzin-demkhong/",
+      "https://phuenthrom.bt/demkhong/",
+      "https://gelephuthrom.bt/samdrupling-demkhong/",
+      "https://sjthromde.gov.bt/demkhong/",
+      "https://ecb.bt/4ththromdeelections2026/",
+      "https://www.bbs.bt/244758/"
+    ]
+  },
+  "thromdes": [
+    {
+      "code": "BT-T-14",
+      "name": "Thimphu Thromde",
+      "aliases": [],
+      "parent_code": "14",
+      "governance": "MUNICIPALITY",
+      "demkhong_count": 7
+    },
+    {
+      "code": "BT-T-02",
+      "name": "Phuentsholing Thromde",
+      "aliases": ["Phuentshogling Thromde"],
+      "parent_code": "02",
+      "governance": "MUNICIPALITY",
+      "demkhong_count": 6
+    },
+    {
+      "code": "BT-T-13",
+      "name": "Gelephu Thromde",
+      "aliases": ["Gelegphu Thromde"],
+      "parent_code": "13",
+      "governance": "LEGACY_GMCA_TRANSITION",
+      "demkhong_count": 6
+    },
+    {
+      "code": "BT-T-11",
+      "name": "Samdrup Jongkhar Thromde",
+      "aliases": [],
+      "parent_code": "11",
+      "governance": "MUNICIPALITY",
+      "demkhong_count": 6
+    }
+  ],
+  "demkhongs": [
+    { "code": "BT-D-14-001", "name": "Babesa-Semtokha", "aliases": ["Babesa"], "parent_code": "BT-T-14" },
+    { "code": "BT-D-14-002", "name": "Olakha-Changzamtog", "aliases": ["Chang Bangdu_Olakha"], "parent_code": "BT-T-14" },
+    { "code": "BT-D-14-003", "name": "Norzin", "aliases": [], "parent_code": "BT-T-14" },
+    { "code": "BT-D-14-004", "name": "Changangkha", "aliases": ["Changgangkha"], "parent_code": "BT-T-14" },
+    { "code": "BT-D-14-005", "name": "Motithang", "aliases": [], "parent_code": "BT-T-14" },
+    { "code": "BT-D-14-006", "name": "Kawajangsa Jungshina", "aliases": ["Jungshina_Kawajangsa"], "parent_code": "BT-T-14" },
+    { "code": "BT-D-14-007", "name": "Taba-Dechencholing", "aliases": ["Dechenchhoeling_Taba"], "parent_code": "BT-T-14" },
+    { "code": "BT-D-02-001", "name": "Neydra", "aliases": ["Nyedrag"], "parent_code": "BT-T-02" },
+    { "code": "BT-D-02-002", "name": "Pasakha", "aliases": [], "parent_code": "BT-T-02" },
+    { "code": "BT-D-02-003", "name": "Pekarzhing", "aliases": [], "parent_code": "BT-T-02" },
+    { "code": "BT-D-02-004", "name": "Phuentsholing Mae", "aliases": ["Phuentshogling Maed"], "parent_code": "BT-T-02" },
+    { "code": "BT-D-02-005", "name": "Phuentsholing Toe", "aliases": ["Phuentshogling Toed"], "parent_code": "BT-T-02" },
+    { "code": "BT-D-02-006", "name": "Rinchending", "aliases": [], "parent_code": "BT-T-02" },
+    { "code": "BT-D-13-001", "name": "Jampeling", "aliases": [], "parent_code": "BT-T-13" },
+    { "code": "BT-D-13-002", "name": "Namkhaling", "aliases": [], "parent_code": "BT-T-13" },
+    { "code": "BT-D-13-003", "name": "Rabdeyling", "aliases": [], "parent_code": "BT-T-13" },
+    { "code": "BT-D-13-004", "name": "Samdrupling", "aliases": [], "parent_code": "BT-T-13" },
+    { "code": "BT-D-13-005", "name": "Sonam Gatshel", "aliases": [], "parent_code": "BT-T-13" },
+    { "code": "BT-D-13-006", "name": "Tashiling", "aliases": ["Trashiling"], "parent_code": "BT-T-13" },
+    { "code": "BT-D-11-001", "name": "Samdrup Gatshel", "aliases": [], "parent_code": "BT-T-11" },
+    { "code": "BT-D-11-002", "name": "Bangtsho", "aliases": [], "parent_code": "BT-T-11" },
+    { "code": "BT-D-11-003", "name": "Kiptse", "aliases": [], "parent_code": "BT-T-11" },
+    { "code": "BT-D-11-004", "name": "Bar", "aliases": ["Samdrup Jongkhar Bar"], "parent_code": "BT-T-11" },
+    { "code": "BT-D-11-005", "name": "Toed", "aliases": ["Samdrup Jongkhar Toed"], "parent_code": "BT-T-11" },
+    { "code": "BT-D-11-006", "name": "Maed", "aliases": ["Samdrup Jongkhar Maed"], "parent_code": "BT-T-11" }
+  ]
+}

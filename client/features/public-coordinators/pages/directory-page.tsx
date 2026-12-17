@@ -32,6 +32,7 @@ import { ReviewAvatar } from "@/features/management/components/review-avatar"
 import { publicCoordinatorProfileBase } from "../lib/routes"
 import type { ProfileSummary } from "../types"
 import { reviewLabels } from "../lib/review-labels"
+import { AddProfileDialog } from "../components/add-profile-dialog"
 
 export function PublicCoordinatorDirectory() {
   const router = useRouter(),
@@ -72,6 +73,7 @@ export function PublicCoordinatorDirectory() {
         onClear={clear}
         onRefresh={() => void query.refetch()}
         refreshing={query.isFetching}
+        action={canManage ? <AddProfileDialog /> : undefined}
         primaryControl={
           <SearchField
             label="Search coordinators"
@@ -137,7 +139,7 @@ export function PublicCoordinatorDirectory() {
         emptyMessage={
           activeCount
             ? "Try a different search or clear your filters."
-            : "Coordinators with active appointments will appear here."
+            : "Coordinators appear here once they have a current appointment that has completed clearance."
         }
         emptyAction={
           activeCount ? (
@@ -210,7 +212,11 @@ export function PublicCoordinatorDirectory() {
                     ...(canManage
                       ? [
                           {
-                            label: "Edit public profile",
+                            // Version 0 means no card has been saved yet.
+                            label:
+                              row.version === 0
+                                ? "Add public profile"
+                                : "Edit public profile",
                             run: () =>
                               router.push(
                                 `${publicCoordinatorProfileBase}/${row.id}`

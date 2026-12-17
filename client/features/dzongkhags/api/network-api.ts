@@ -18,6 +18,8 @@ export type DzongkhagNetwork = {
   counts: NetworkCounts
   gewog_count: number
   chiwog_count: number
+  thromde_count: number
+  demkhong_count: number
 }
 
 export type NetworkOverview = {
@@ -32,6 +34,13 @@ export type DzongkhagNetworkDetail = DzongkhagNetwork & {
     volunteers: number
     chiwog_count: number
     chiwogs: { id: string; name: string; volunteers: number }[]
+  }[]
+  thromdes: {
+    id: string
+    name: string
+    volunteers: number
+    demkhong_count: number
+    demkhongs: { id: string; name: string; volunteers: number }[]
   }[]
 }
 

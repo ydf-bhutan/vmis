@@ -233,15 +233,16 @@ async def test_publish_validation_and_invalid_transitions(announcements):
     await flows.call(w, "POST", path + "/archive", expected=409)
 
 
-async def test_published_announcement_allows_empty_description(announcements):
-    row = await flows.call(
-        announcements,
-        "POST",
-        "/announcements",
-        payload(content="", action="PUBLISH_NOW"),
-        expected=201,
-    )
-    assert row["status"] == "PUBLISHED" and row["content"] == ""
+async def test_published_announcement_requires_a_description(announcements):
+    for content in ("", "<p> </p>", "<p>&nbsp;</p><br>"):
+        refused = await flows.call(
+            announcements,
+            "POST",
+            "/announcements",
+            payload(content=content, action="PUBLISH_NOW"),
+            expected=422,
+        )
+        assert refused["detail"] == "Add a description before publishing"
 
 
 def update_payload(**changes):

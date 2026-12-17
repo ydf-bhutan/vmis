@@ -40,7 +40,7 @@ DEFAULT_TEXT: dict[CertificateKind, dict[str, str]] = {
     "EVENT": {
         "template_name": "Event participation",
         "title": "Certificate of Participation",
-        "statement": "for volunteering with Young Volunteers In Action in",
+        "statement": "in recognition of their volunteer service at",
     },
     "BADGE": {
         "template_name": "Badge recognition",

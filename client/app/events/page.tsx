@@ -1,16 +1,24 @@
-import type { Metadata } from "next"
-
 import { Footer } from "@/components/footer"
+import { listPublicEvents } from "@/features/events/api/public-events-api"
 import { UpcomingEventsSection } from "@/features/landing/components/upcoming-events-section"
 import { publicPageFont } from "@/features/landing/public-page-font"
 import styles from "@/features/landing/public-page.module.css"
+import { publicMetadata } from "@/lib/seo/metadata"
+import { loadPublicPageData } from "@/lib/seo/public-page-data"
 
-export const metadata: Metadata = {
-  title: "Volunteer events | Y-VIA",
-  description: "Explore upcoming Y-VIA volunteer events.",
-}
+export const dynamic = "force-dynamic"
 
-export default function EventsPage() {
+export const metadata = publicMetadata(
+  "/events",
+  "Upcoming Volunteer Events in Bhutan | Y-VIA",
+  "Browse upcoming Y-VIA volunteer events in Bhutan. Find dates, locations and registration deadlines, then sign in to check your eligibility and join."
+)
+
+export default async function EventsPage() {
+  const initialEvents = await loadPublicPageData((signal) =>
+    listPublicEvents(1, signal)
+  )
+
   return (
     <>
       <main className={`${publicPageFont.variable} ${styles.publicPage}`}>
@@ -34,7 +42,7 @@ export default function EventsPage() {
             </p>
           </div>
         </section>
-        <UpcomingEventsSection directory />
+        <UpcomingEventsSection directory initialEvents={initialEvents} />
       </main>
       <Footer />
     </>

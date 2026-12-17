@@ -41,7 +41,7 @@ export function AuthCardLayout({
         data-lenis-prevent
         className="min-h-0 lg:[scrollbar-width:none] lg:overflow-y-auto lg:overscroll-contain lg:[&::-webkit-scrollbar]:hidden"
       >
-        <div className="flex min-h-full flex-col gap-4 p-6 md:p-10">
+        <div className="flex min-h-full flex-col gap-4 p-5 sm:p-6 md:p-10">
           <header
             className={cn(
               styles.rise,
@@ -64,7 +64,7 @@ export function AuthCardLayout({
                 />
               </span>
               <span className="flex flex-col leading-tight">
-                <span className="[font-family:var(--font-public-heading),Georgia,serif] text-xl font-semibold tracking-tight">
+                <span className="[font-family:var(--font-public-heading),Georgia,serif] text-xl font-semibold tracking-tight whitespace-nowrap">
                   Y-VIA VMIS
                 </span>
                 <span className="hidden text-xs text-muted-foreground sm:block">
@@ -82,7 +82,8 @@ export function AuthCardLayout({
                 data-icon="inline-start"
                 className="transition-transform duration-200 group-hover/back:-translate-x-0.5 motion-reduce:transition-none"
               />
-              Back to website
+              <span className="sm:hidden">Website</span>
+              <span className="max-sm:hidden">Back to website</span>
             </Button>
           </header>
           <div className="flex flex-1 items-center justify-center py-6">

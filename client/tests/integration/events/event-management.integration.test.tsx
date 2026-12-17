@@ -161,6 +161,14 @@ it("limits bulk event actions to eligible rows and removes unused selection cont
       title: "Workshop with history",
       has_protected_history: true,
     },
+    {
+      // Cancelled events are already locked, so they cannot be finalized.
+      ...upcoming,
+      id: "cancelled",
+      title: "Cancelled workshop",
+      status: "CANCELLED",
+      has_protected_history: true,
+    },
   ]
   const writes: string[] = []
   server.use(
@@ -228,19 +236,27 @@ it("limits bulk event actions to eligible rows and removes unused selection cont
       name: "Workshop with history is unavailable for bulk actions",
     })
   ).toHaveAttribute("aria-disabled", "true")
+  expect(
+    screen.getByRole("checkbox", {
+      name: "Cancelled workshop is unavailable for bulk actions",
+    })
+  ).toHaveAttribute("aria-disabled", "true")
   await user.click(header)
   await user.click(screen.getByRole("button", { name: "Bulk actions (2)" }))
   await user.click(
-    await screen.findByRole("menuitem", { name: "Archive selected" })
+    await screen.findByRole("menuitem", { name: "Finalize selected" })
   )
   let dialog = await screen.findByRole("alertdialog")
   expect(within(dialog).getByRole("heading")).toHaveTextContent(
-    "Archive 1 selected record"
+    "Finalize 1 selected record"
+  )
+  expect(dialog).toHaveTextContent(
+    "Attendance and service hours for these completed events will be locked."
   )
   expect(within(dialog).queryByText("Eligible draft")).not.toBeInTheDocument()
   expect(writes).toEqual([])
   await user.click(
-    within(dialog).getByRole("button", { name: "Archive selected" })
+    within(dialog).getByRole("button", { name: "Finalize selected" })
   )
   const remaining = await screen.findByRole("button", {
     name: "Bulk actions (1)",
@@ -331,4 +347,200 @@ it("applies inline filters immediately and clears them", async () => {
   await waitFor(() =>
     expect(requests.at(-1)?.searchParams.has("event_type_ids")).toBe(false)
   )
+})
+
+it("starts people who can see every event on their own events", async () => {
+  setAccessToken("synthetic-access")
+  const listRequests: URL[] = []
+  const summaryRequests: URL[] = []
+  server.use(
+    http.get(`${origin}/auth/me`, () =>
+      HttpResponse.json({
+        data: {
+          id: "organizer",
+          permissions: ["events.read", "events.manage_all"],
+        },
+      })
+    ),
+    http.get(`${origin}/events/options`, () =>
+      HttpResponse.json({
+        data: {
+          event_types: [],
+          skills: [],
+          focus_areas: [],
+          sdgs: [],
+          gnh_pillars: [],
+        },
+      })
+    ),
+    http.get(`${origin}/events/summary`, ({ request }) => {
+      summaryRequests.push(new URL(request.url))
+      return HttpResponse.json({ data: { total: 0 } })
+    }),
+    http.get(`${origin}/events`, ({ request }) => {
+      const url = new URL(request.url)
+      listRequests.push(url)
+      const mine = url.searchParams.get("scope") === "mine"
+      return HttpResponse.json({
+        data: mine
+          ? []
+          : [{ ...upcoming, id: "other", title: "Someone else's event" }],
+        meta: {
+          page: 1,
+          page_size: 20,
+          total_items: mine ? 0 : 1,
+          total_pages: 1,
+        },
+      })
+    })
+  )
+  const user = userEvent.setup()
+  renderWithProviders(<EventsPage />)
+
+  expect(
+    await screen.findByRole("heading", { name: "No events of yours yet" })
+  ).toBeInTheDocument()
+  expect(screen.getByRole("tab", { name: "My events" })).toHaveAttribute(
+    "aria-selected",
+    "true"
+  )
+  expect(listRequests.at(-1)?.searchParams.get("scope")).toBe("mine")
+  expect(summaryRequests.at(-1)?.searchParams.get("scope")).toBe("mine")
+
+  await user.click(screen.getByRole("button", { name: "Show all events" }))
+  expect(await screen.findByText("Someone else's event")).toBeInTheDocument()
+  expect(listRequests.at(-1)?.searchParams.has("scope")).toBe(false)
+  expect(screen.getByRole("tab", { name: "All events" })).toHaveAttribute(
+    "aria-selected",
+    "true"
+  )
+})
+
+it("shows no event scope choice to people who only see their own events", async () => {
+  setAccessToken("synthetic-access")
+  const requests: URL[] = []
+  server.use(
+    http.get(`${origin}/auth/me`, () =>
+      HttpResponse.json({
+        data: { id: "organizer", permissions: ["events.read"] },
+      })
+    ),
+    http.get(`${origin}/events/options`, () =>
+      HttpResponse.json({
+        data: {
+          event_types: [],
+          skills: [],
+          focus_areas: [],
+          sdgs: [],
+          gnh_pillars: [],
+        },
+      })
+    ),
+    http.get(`${origin}/events/summary`, () =>
+      HttpResponse.json({ data: { total: 1 } })
+    ),
+    http.get(`${origin}/events`, ({ request }) => {
+      requests.push(new URL(request.url))
+      return HttpResponse.json({
+        data: [{ ...upcoming, id: "event", title: "Example event" }],
+        meta: { page: 1, page_size: 20, total_items: 1, total_pages: 1 },
+      })
+    })
+  )
+  renderWithProviders(<EventsPage />)
+  await screen.findByText("Example event")
+  expect(screen.queryByRole("tab", { name: "My events" })).toBeNull()
+  expect(requests.at(-1)?.searchParams.has("scope")).toBe(false)
+})
+
+it("closes registration early and reopens it to the original deadline", async () => {
+  setAccessToken("synthetic-access")
+  const deadline = new Date(Date.now() + 3_600_000).toISOString()
+  let event: Record<string, unknown> = {
+    ...upcoming,
+    id: "open",
+    title: "Open workshop",
+    start_at: new Date(Date.now() + 7_200_000).toISOString(),
+    registration_closes_at: deadline,
+    registration_scheduled_closes_at: null,
+    change_request_pending: false,
+  }
+  const calls: string[] = []
+  server.use(
+    http.get(`${origin}/auth/me`, () =>
+      HttpResponse.json({
+        data: {
+          id: "organizer",
+          permissions: ["events.read", "events.update"],
+        },
+      })
+    ),
+    http.get(`${origin}/events/options`, () =>
+      HttpResponse.json({
+        data: {
+          event_types: [],
+          skills: [],
+          focus_areas: [],
+          sdgs: [],
+          gnh_pillars: [],
+        },
+      })
+    ),
+    http.get(`${origin}/events/summary`, () =>
+      HttpResponse.json({ data: { total: 1 } })
+    ),
+    http.get(`${origin}/events`, () =>
+      HttpResponse.json({
+        data: [event],
+        meta: { page: 1, page_size: 20, total_items: 1, total_pages: 1 },
+      })
+    ),
+    http.post(`${origin}/events/open/registration/close`, () => {
+      calls.push("close")
+      event = {
+        ...event,
+        registration_closes_at: new Date().toISOString(),
+        registration_scheduled_closes_at: deadline,
+      }
+      return HttpResponse.json({ data: event })
+    }),
+    http.post(`${origin}/events/open/registration/reopen`, () => {
+      calls.push("reopen")
+      event = {
+        ...event,
+        registration_closes_at: deadline,
+        registration_scheduled_closes_at: null,
+      }
+      return HttpResponse.json({ data: event })
+    })
+  )
+  const user = userEvent.setup()
+  renderWithProviders(<EventsPage />)
+  await screen.findByText("Open workshop")
+
+  await user.click(
+    screen.getByRole("button", { name: "Actions for Open workshop" })
+  )
+  expect(
+    screen.queryByRole("menuitem", { name: "Reopen registration" })
+  ).toBeNull()
+  await user.click(
+    await screen.findByRole("menuitem", { name: "Close registration" })
+  )
+  const dialog = await screen.findByRole("alertdialog")
+  expect(dialog).toHaveTextContent(
+    "Everyone already registered keeps their place"
+  )
+  await user.click(
+    within(dialog).getByRole("button", { name: "Close registration" })
+  )
+  await waitFor(() => expect(calls).toEqual(["close"]))
+
+  await user.click(
+    await screen.findByRole("button", { name: "Actions for Open workshop" })
+  )
+  await user.click(
+    await screen.findByRole("menuitem", { name: "Reopen registration" })
+  )
+  await waitFor(() => expect(calls).toEqual(["close", "reopen"]))
 })

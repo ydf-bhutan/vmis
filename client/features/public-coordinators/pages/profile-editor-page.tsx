@@ -32,6 +32,7 @@ import {
   profileAction,
   profileBase,
   saveProfile,
+  type ProfileAction,
 } from "../api/directory-api"
 import {
   portraitError,
@@ -111,9 +112,20 @@ function Editor({
     </main>
   )
 }
+const historyLabels: Record<string, string> = {
+  SAVED: "Saved",
+  SUBMIT: "Submitted for review",
+  PUBLISH: "Approved and published",
+  DIRECT_PUBLISH: "Published by YDF",
+  "REQUEST-CHANGES": "Changes requested",
+  REJECT: "Not approved",
+  HIDE: "Unpublished",
+}
+
 function ProfileForm({
   profile,
   adminId,
+  initialPreview,
 }: {
   profile: Profile
   adminId?: string
@@ -123,15 +135,16 @@ function ProfileForm({
   const portraitInput = useRef<HTMLInputElement>(null)
   const queryClient = useQueryClient()
   const canEdit = !adminId || access.can("coordinators.assignments.manage")
+  // Reviewers opening "Preview" see the profile read-only until they choose Edit.
+  const [editing, setEditing] = useState(!adminId || !initialPreview)
+  const fieldsLocked = !canEdit || !editing
   const [intro, setIntro] = useState(profile.draft?.introduction ?? ""),
     [quote, setQuote] = useState(profile.draft?.quote ?? "")
   const [file, setFile] = useState<File | null>(null),
     [localPortrait, setLocalPortrait] = useState("")
   const [showPublished, setShowPublished] = useState(false)
   const [validation, setValidation] = useState("")
-  const [confirm, setConfirm] = useState<
-    "submit" | "hide" | "publish" | "request-changes" | "reject" | null
-  >(null)
+  const [confirm, setConfirm] = useState<ProfileAction | null>(null)
   const avatarPath = coordinatorAvatarPath(adminId)
   const avatarId = profile.draft?.portrait_file_id
     ? null
@@ -166,7 +179,10 @@ function ProfileForm({
       feedback: string
     }) => {
       let version = profile.version
-      if (value === "submit" && (dirty || !profile.draft?.portrait_file_id)) {
+      if (
+        (value === "submit" || value === "publish-now") &&
+        (dirty || !profile.draft?.portrait_file_id)
+      ) {
         const saved = await saveContent()
         version = saved.version
         try {
@@ -190,6 +206,17 @@ function ProfileForm({
     intro !== (profile.draft?.introduction ?? "") ||
     quote !== (profile.draft?.quote ?? "")
   const pending = save.isPending || action.isPending
+  // Reviewers can publish directly, except a submission still awaiting their
+  // review (reviewed below) or the version that is already live.
+  const canPublishNow =
+    Boolean(adminId) &&
+    editing &&
+    !(profile.review_status === "PENDING" && !dirty) &&
+    !(
+      profile.review_status === "APPROVED" &&
+      profile.visibility === "PUBLISHED" &&
+      !dirty
+    )
   const withinLimits = intro.length <= 300 && quote.length <= 160
   const canSave =
     withinLimits && (dirty || Boolean(avatarId && profile.draft?.introduction))
@@ -270,7 +297,7 @@ function ProfileForm({
             className="min-w-0 space-y-6"
             onSubmit={(event) => {
               event.preventDefault()
-              if (!canEdit || pending || !canSave) return
+              if (fieldsLocked || pending || !canSave) return
               setValidation("")
               void save.mutateAsync().catch(() => undefined)
             }}
@@ -290,7 +317,7 @@ function ProfileForm({
                   <Button
                     type="button"
                     variant="outline"
-                    disabled={!canEdit || pending}
+                    disabled={fieldsLocked || pending}
                     onClick={() => portraitInput.current?.click()}
                   >
                     <Upload />{" "}
@@ -315,7 +342,7 @@ function ProfileForm({
                 type="file"
                 className="sr-only"
                 accept="image/jpeg,image/png"
-                disabled={!canEdit || pending}
+                disabled={fieldsLocked || pending}
                 onChange={(event) => {
                   const next = event.target.files?.[0]
                   if (!next) return
@@ -342,7 +369,7 @@ function ProfileForm({
                   profile.draft?.introduction.length ?? 0
                 )}
                 rows={5}
-                disabled={!canEdit || pending}
+                disabled={fieldsLocked || pending}
                 onChange={(event) => {
                   setIntro(event.target.value)
                   setShowPublished(false)
@@ -359,7 +386,7 @@ function ProfileForm({
                 value={quote}
                 maxLength={Math.max(160, profile.draft?.quote?.length ?? 0)}
                 rows={3}
-                disabled={!canEdit || pending}
+                disabled={fieldsLocked || pending}
                 onChange={(event) => {
                   setQuote(event.target.value)
                   setShowPublished(false)
@@ -417,8 +444,17 @@ function ProfileForm({
           id="publication-actions"
           className="scroll-mt-20 space-y-4 border-t pt-5"
         >
-          {(!adminId || dirty || profile.visibility === "PUBLISHED") && (
+          {(!adminId ||
+            dirty ||
+            !editing ||
+            canPublishNow ||
+            profile.visibility === "PUBLISHED") && (
             <div className="flex flex-wrap justify-end gap-2">
+              {!editing && (
+                <Button variant="outline" onClick={() => setEditing(true)}>
+                  Edit profile
+                </Button>
+              )}
               {(!adminId || dirty) && (
                 <Button
                   type="submit"
@@ -445,6 +481,14 @@ function ProfileForm({
                   Submit for review
                 </Button>
               )}
+              {canPublishNow && (
+                <Button
+                  disabled={pending || !withinLimits || !readyToSubmit}
+                  onClick={() => setConfirm("publish-now")}
+                >
+                  {dirty ? "Save and publish" : "Publish now"}
+                </Button>
+              )}
               {profile.visibility === "PUBLISHED" && (
                 <Button
                   variant="outline"
@@ -456,9 +500,16 @@ function ProfileForm({
               )}
             </div>
           )}
-          {!adminId && !readyToSubmit && (
+          {!readyToSubmit && (!adminId || canPublishNow) && (
             <p className="text-sm text-muted-foreground">
-              Add a portrait and introduction to submit your profile.
+              {adminId
+                ? "Add a portrait and introduction to publish this profile."
+                : "Add a portrait and introduction to submit your profile."}
+            </p>
+          )}
+          {!adminId && profile.review_status === "PENDING" && dirty && (
+            <p className="text-sm text-muted-foreground">
+              Saving changes withdraws your submission until you submit again.
             </p>
           )}
           {adminId && profile.review_status === "PENDING" && (
@@ -517,7 +568,7 @@ function ProfileForm({
                   ? "Request changes"
                   : confirm === "reject"
                     ? "Reject profile"
-                    : confirm === "publish"
+                    : confirm === "publish" || confirm === "publish-now"
                       ? "Publish profile"
                       : confirm === "hide"
                         ? "Unpublish profile"
@@ -526,18 +577,20 @@ function ProfileForm({
               description={
                 confirm === "hide"
                   ? "The profile will be hidden and any pending submission withdrawn."
-                  : confirm === "publish"
-                    ? "This version will appear on the public website."
-                    : confirm === "request-changes" || confirm === "reject"
-                      ? "Your feedback will be shared with the coordinator."
-                      : "Send this profile for review."
+                  : confirm === "publish-now"
+                    ? "This version will appear on the public website straight away, without waiting for the coordinator to submit it."
+                    : confirm === "publish"
+                      ? "This version will appear on the public website."
+                      : confirm === "request-changes" || confirm === "reject"
+                        ? "Your feedback will be shared with the coordinator."
+                        : "Send this profile for review."
               }
               confirmLabel={
                 confirm === "request-changes"
                   ? "Request changes"
                   : confirm === "reject"
                     ? "Reject"
-                    : confirm === "publish"
+                    : confirm === "publish" || confirm === "publish-now"
                       ? "Publish"
                       : confirm === "hide"
                         ? "Unpublish"
@@ -578,8 +631,9 @@ function ProfileForm({
                 {profile.history.map((item) => (
                   <li key={item.id} className="py-3 text-sm">
                     <p>
-                      {item.action.replaceAll("_", " ").toLowerCase()} ·{" "}
-                      {new Date(item.created_at).toLocaleString()}
+                      {historyLabels[item.action] ??
+                        item.action.replaceAll("_", " ").toLowerCase()}{" "}
+                      · {new Date(item.created_at).toLocaleString()}
                     </p>
                     {item.feedback && (
                       <p className="mt-2 whitespace-pre-line text-muted-foreground">

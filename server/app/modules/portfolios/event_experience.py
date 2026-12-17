@@ -74,10 +74,12 @@ async def list_experience(
                 ),
             )
             .where(
+                # A draft is unfinished and private to its creator, not experience.
+                Event.status != "DRAFT",
                 or_(
                     Event.created_by_user_id == user_id,
                     CoordinatorServiceContribution.id.is_not(None),
-                )
+                ),
             )
         )
     # A portfolio grant is not permission to expose restricted events managed by others.

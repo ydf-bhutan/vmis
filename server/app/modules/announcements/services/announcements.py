@@ -25,7 +25,10 @@ from app.modules.announcements.schemas import (
     AudienceReference,
     PublishMethod,
 )
+from app.modules.announcements.schemas.announcement import MAX_ATTACHMENTS
 from app.modules.announcements.services.sanitizer import sanitize_html, visible_text
+from app.modules.files.constants import FileStatus
+from app.modules.files.models import File
 from app.modules.files.policies.access import FileActor
 from app.modules.files.services.files import FileService
 from app.modules.locations.models import Location, LocationType
@@ -54,11 +57,37 @@ def now() -> datetime:
     return datetime.now(UTC)
 
 
+def clean_content(value: str) -> str:
+    """Sanitized HTML, or an empty string when nothing would be visible."""
+    content = sanitize_html(value)
+    return content if visible_text(content).strip() else ""
+
+
+def validate_description(content: str) -> None:
+    if not visible_text(content).strip():
+        raise HTTPException(422, "Add a description before publishing")
+
+
 def validate_draft(title: str, content: str) -> None:
     if not title.strip() and not visible_text(content):
         raise HTTPException(
             422, "Enter a title or content before saving an announcement draft"
         )
+
+
+def pin_fields(data) -> tuple[bool, datetime | None]:
+    """The pin to store: an end time only means something while pinned."""
+    if not data.is_pinned:
+        return False, None
+    until = data.pinned_until.astimezone(UTC) if data.pinned_until else None
+    if until is not None and until <= now():
+        raise HTTPException(422, "Choose a future time for the pin to end")
+    return True, until
+
+
+def pin_active(row: Announcement, at: datetime | None = None) -> bool:
+    at = at or now()
+    return row.is_pinned and (row.pinned_until is None or row.pinned_until > at)
 
 
 def validate_publish_title(title: str) -> None:
@@ -73,6 +102,7 @@ def validate_publish(
     has_audience: bool | None = None,
 ) -> None:
     validate_publish_title(row.title)
+    validate_description(row.content)
     if has_audience is None:
         has_audience = bool(row.roles or row.locations or row.organizations)
     if not row.target_all and not has_audience:
@@ -188,18 +218,31 @@ async def attach(
     return attachment
 
 
+async def detach(db: AsyncSession, attachment: AnnouncementAttachment) -> None:
+    """Remove an attachment and retire its file, as events do for theirs."""
+    file = await db.get(File, attachment.file_id, with_for_update=True)
+    if file is not None and file.deleted_at is None:
+        file.status = FileStatus.DELETED
+        file.deleted_at = now()
+    await db.delete(attachment)
+
+
 async def create(service: FileService, actor: FileActor, data: AnnouncementCreate):
     actor.require("announcements.create")
     db = service.db
-    content = sanitize_html(data.content)
+    content = clean_content(data.content)
     if data.action == "DRAFT":
         validate_draft(data.title, content)
     else:
         validate_publish_title(data.title)
+        validate_description(content)
+    is_pinned, pinned_until = pin_fields(data)
     async with write(db):
         row = Announcement(
             title=data.title,
             content=content,
+            is_pinned=is_pinned,
+            pinned_until=pinned_until,
             created_by_user_id=actor.user_id,
             updated_by_user_id=actor.user_id,
         )
@@ -251,12 +294,33 @@ async def update(
             raise HTTPException(
                 409, "This announcement has changed. Reload it before editing again."
             )
-        content = sanitize_html(data.content)
+        content = clean_content(data.content)
+        is_pinned, pinned_until = (
+            (row.is_pinned, row.pinned_until)
+            if (data.is_pinned, data.pinned_until) == (row.is_pinned, row.pinned_until)
+            else pin_fields(data)
+        )
+        current_files = {item.id: item for item in row.attachments}
+        removed = set(data.remove_attachment_ids)
+        if not removed <= current_files.keys():
+            raise HTTPException(
+                422, "One or more attachments are not on this announcement"
+            )
+        if len(current_files) - len(removed) + len(data.attachment_file_ids) > (
+            MAX_ATTACHMENTS
+        ):
+            raise HTTPException(
+                422, f"An announcement can have at most {MAX_ATTACHMENTS} attachments"
+            )
         changed = []
         if row.title != data.title:
             changed.append("title")
         if row.content != content:
             changed.append("content")
+        if removed or data.attachment_file_ids:
+            changed.append("attachments")
+        if (is_pinned, pinned_until) != (row.is_pinned, row.pinned_until):
+            changed.append("pin")
         current_audience = (
             row.target_all,
             {item.role_id for item in row.roles},
@@ -273,23 +337,31 @@ async def update(
             changed.append("audience")
         if not changed:
             return row
+        # Validate before assigning: the next statement autoflushes, and the
+        # database refuses a published announcement without a description.
+        if row.status == "DRAFT":
+            validate_draft(data.title, content)
+        else:
+            validate_publish_title(data.title)
+            validate_description(content)
+            if not data.target_all and not (
+                data.role_ids or data.location_ids or data.organization_ids
+            ):
+                raise HTTPException(422, "Select at least one target audience")
         row.title = data.title
         row.content = content
+        row.is_pinned, row.pinned_until = is_pinned, pinned_until
         row.updated_by_user_id = actor.user_id
         if "audience" in changed:
             await replace_audience(service.db, row, data)
+        for attachment_id in removed:
+            await detach(service.db, current_files[attachment_id])
+        for file_id in data.attachment_file_ids:
+            await attach(service, actor, row, file_id)
         await service.db.flush()
-        if row.status == "DRAFT":
-            validate_draft(row.title, row.content)
-        else:
-            validate_publish(
-                row,
-                has_audience=bool(
-                    data.role_ids or data.location_ids or data.organization_ids
-                ),
-            )
         stamp = now()
-        if row.status == "PUBLISHED":
+        # Pinning changes where an announcement appears, not what it says.
+        if row.status == "PUBLISHED" and set(changed) - {"pin"}:
             row.edited_at = stamp
         row.updated_at = stamp
         service.db.add(
@@ -374,6 +446,8 @@ async def archive(service: FileService, actor: FileActor, identifier: uuid.UUID)
         if row.status != "PUBLISHED":
             raise HTTPException(409, "Only published announcements can be archived")
         row.status, row.archived_at = "ARCHIVED", now()
+        # Archived announcements leave readers' lists, so they cannot stay pinned.
+        row.is_pinned, row.pinned_until = False, None
         row.updated_by_user_id = actor.user_id
     return await retrieve(service.db, identifier)
 
@@ -455,7 +529,12 @@ def audience_label(row: Announcement, refs) -> str:
 
 
 async def read(
-    db: AsyncSession, row: Announcement, *, include_management: bool = True
+    db: AsyncSession,
+    row: Announcement,
+    *,
+    include_management: bool = True,
+    is_unread: bool = False,
+    read_at: datetime | None = None,
 ) -> AnnouncementRead:
     refs = await references(db, row) if include_management else ([], [], [])
     return AnnouncementRead(
@@ -481,11 +560,24 @@ async def read(
         created_at=row.created_at,
         updated_at=row.updated_at,
         edited_at=row.edited_at,
+        is_pinned=pin_active(row),
+        pinned_until=row.pinned_until if row.is_pinned else None,
+        is_unread=is_unread,
+        read_at=read_at,
+        read_count=(
+            await repo.read_count(db, row.id)
+            if include_management and row.published_at
+            else None
+        ),
     )
 
 
 async def summary(
-    db: AsyncSession, row: Announcement, *, include_management: bool
+    db: AsyncSession,
+    row: Announcement,
+    *,
+    include_management: bool,
+    is_unread: bool = False,
 ) -> AnnouncementSummary:
     audience = await references(db, row) if include_management else None
     excerpt = " ".join(visible_text(row.content).split())
@@ -504,4 +596,18 @@ async def summary(
         edited_at=row.edited_at,
         excerpt=excerpt,
         attachment_count=len(row.attachments),
+        is_pinned=pin_active(row),
+        is_unread=is_unread,
+    )
+
+
+def counts_as_unread(
+    row: Announcement, read_at: datetime | None, since: datetime
+) -> bool:
+    """``since`` comes from ``repo.unread_since`` for the reader."""
+    return (
+        read_at is None
+        and row.status == "PUBLISHED"
+        and row.published_at is not None
+        and row.published_at >= since
     )

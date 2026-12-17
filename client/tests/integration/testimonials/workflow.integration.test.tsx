@@ -1,11 +1,4 @@
-import {
-  act,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react"
+import { act, render, screen, waitFor, within } from "@testing-library/react"
 import { focusManager, QueryClientProvider } from "@tanstack/react-query"
 import userEvent from "@testing-library/user-event"
 import { http, HttpResponse } from "msw/http"
@@ -27,18 +20,20 @@ const navigation = vi.hoisted(() => ({ replace: vi.fn() }))
 vi.mock("next/navigation", () => ({ useRouter: () => navigation }))
 const record: Testimonial = {
   id: "story-1",
+  source: "SUBMITTED",
   submitter_user_id: "volunteer-1",
   submitter_name: "Sonam Tester",
   submitter_email: "private@example.test",
   user_type: "Volunteer",
   title: "Community cleanup",
-  related_activity: null,
   status: "PENDING",
   created_at: "2026-11-05T06:00:00Z",
   updated_at: "2026-11-05T06:00:00Z",
   published_at: null,
   experience_description: "<strong>We helped our community.</strong>",
   lessons_learned: "Teamwork matters.",
+  added_by_name: null,
+  consent_confirmed_at: null,
   status_changed_by_user_id: null,
   status_changed_by_name: null,
   status_changed_at: null,
@@ -126,17 +121,14 @@ describe("testimonial submission and moderation with real components and transpo
       screen.getAllByRole("button", { name: "Submit testimonial" })
     ).toHaveLength(1)
     await user.click(screen.getByRole("button", { name: "Submit testimonial" }))
-    const title = screen.getByRole("textbox", { name: "Testimonial Title" })
+    const title = screen.getByRole("textbox", { name: "Title" })
     const experience = screen.getByRole("textbox", {
-      name: "Experience / Description",
+      name: "Your experience",
     })
-    const lessons = screen.getByRole("textbox", { name: "Lessons Learned" })
+    const lessons = screen.getByRole("textbox", { name: "Lessons learned" })
     expect(title).toBeRequired()
     expect(experience).toBeRequired()
     expect(lessons).toBeRequired()
-    expect(
-      screen.getByLabelText("Related Activity (optional)")
-    ).not.toBeRequired()
     await user.type(title, "   ")
     await user.type(experience, " Helping together ")
     await user.type(lessons, " Teamwork ")
@@ -161,20 +153,17 @@ describe("testimonial submission and moderation with real components and transpo
       })
     ).toHaveAttribute("href", "/dashboard/testimonials/mine/story-1")
     expect(
-      screen.queryByRole("textbox", { name: "Testimonial Title" })
+      screen.queryByRole("textbox", { name: "Title" })
     ).not.toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Submit testimonial" }))
+    expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue("")
     expect(
-      screen.getByRole("textbox", { name: "Testimonial Title" })
-    ).toHaveValue("")
-    expect(
-      screen.getByRole("textbox", { name: "Lessons Learned" })
+      screen.getByRole("textbox", { name: "Lessons learned" })
     ).toHaveValue("")
     await user.click(screen.getByRole("button", { name: "Cancel" }))
     expect(bodies).toEqual(
       Array(2).fill({
         title: "Community cleanup",
-        related_activity: null,
         experience_description: "Helping together",
         lessons_learned: "Teamwork",
       })
@@ -203,10 +192,10 @@ describe("testimonial submission and moderation with real components and transpo
     ).toHaveLength(1)
     await user.click(screen.getByRole("button", { name: "Submit testimonial" }))
     expect(
-      screen.getByRole("heading", { name: "Submit a Testimonial" })
+      screen.getByRole("heading", { name: "Submit a testimonial" })
     ).toHaveFocus()
     await user.type(
-      screen.getByRole("textbox", { name: "Testimonial Title" }),
+      screen.getByRole("textbox", { name: "Title" }),
       "Cancelled draft"
     )
     await user.click(screen.getByRole("button", { name: "Cancel" }))
@@ -281,8 +270,8 @@ describe("testimonial submission and moderation with real components and transpo
       ).toBeGreaterThan(0)
     )
     expect(landing.getAllByText("Sonam Tester").length).toBeGreaterThan(0)
-    expect(landing.queryByText(record.submitter_email)).not.toBeInTheDocument()
-    expect(landing.queryByText(record.lessons_learned)).not.toBeInTheDocument()
+    expect(landing.queryByText(record.submitter_email!)).not.toBeInTheDocument()
+    expect(landing.queryByText(record.lessons_learned!)).not.toBeInTheDocument()
     expect(container.querySelector("blockquote strong")).toBeNull()
     expect(publicAuth).toBeNull()
     expect(
@@ -566,12 +555,12 @@ describe("testimonial submission and moderation with real components and transpo
     const user = userEvent.setup()
     await user.click(screen.getByRole("button", { name: "Go to next page" }))
     await waitFor(() => expect(requests.at(-1)?.get("page")).toBe("2"))
-    fireEvent.change(screen.getByLabelText("Submitted from"), {
-      target: { value: "2026-11-05" },
-    })
-    fireEvent.change(screen.getByLabelText("Submitted to"), {
-      target: { value: "2026-11-06" },
-    })
+    await user.click(screen.getByRole("button", { name: "Submitted" }))
+    await user.click(
+      await screen.findByRole("menuitemradio", { name: "Custom range" })
+    )
+    await user.type(screen.getByLabelText("Submitted from"), "05112026")
+    await user.type(screen.getByLabelText("Submitted to"), "06112026")
     await waitFor(() =>
       expect(requests.at(-1)?.get("submitted_to")).toBe(
         "2026-11-06T23:59:59.999999+06:00"
@@ -589,12 +578,8 @@ describe("testimonial submission and moderation with real components and transpo
       "cleanup"
     )
     await waitFor(() => expect(requests.at(-1)?.get("search")).toBe("cleanup"))
-    await user.type(screen.getByLabelText("Related activity"), "recycling")
-    await waitFor(() =>
-      expect(requests.at(-1)?.get("related_activity")).toBe("recycling")
-    )
-    await user.click(screen.getByRole("combobox", { name: "User Type" }))
-    await user.click(await screen.findByRole("option", { name: "Volunteer" }))
+    await user.click(screen.getByRole("combobox", { name: "Author" }))
+    await user.click(await screen.findByRole("option", { name: "Volunteers" }))
     await waitFor(() =>
       expect(requests.at(-1)?.get("user_type")).toBe("VOLUNTEER")
     )
@@ -621,16 +606,16 @@ describe("testimonial submission and moderation with real components and transpo
         sort_order: "desc",
       })
     )
-    expect(screen.getByLabelText("Submitted from")).toHaveValue("")
-    expect(screen.getByLabelText("Submitted to")).toHaveValue("")
-    expect(screen.getByLabelText("Related activity")).toHaveValue("")
+    expect(screen.queryByLabelText("Submitted from")).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Submitted" })).toBeVisible()
     expect(screen.getByRole("combobox", { name: "Status" })).toHaveTextContent(
       "Status"
     )
     expect(
       screen.queryByRole("button", { name: "Clear filters" })
     ).not.toBeInTheDocument()
-  })
+    // Many filter steps, each typed and debounced.
+  }, 15_000)
 
   it("clears personal status filters from a filtered empty result", async () => {
     identity("testimonials.read_own")
@@ -658,37 +643,6 @@ describe("testimonial submission and moderation with real components and transpo
     ).toBeVisible()
     expect(requests.at(-1)?.has("status")).toBe(false)
     expect(requests.at(-1)?.get("page")).toBe("1")
-  })
-
-  it("filters personal submissions by activity while preserving status and resetting the page", async () => {
-    identity("testimonials.read_own")
-    const requests: URLSearchParams[] = []
-    server.use(
-      http.get(`${origin}/api/v1/testimonials`, ({ request }) => {
-        requests.push(new URL(request.url).searchParams)
-        return HttpResponse.json(page([record], 21))
-      })
-    )
-    renderWithProviders(<TestimonialsPage view="own" />)
-    await screen.findByRole("link", { name: "Community cleanup" })
-    const user = userEvent.setup()
-    await user.click(screen.getByRole("combobox", { name: "Status" }))
-    await user.click(await screen.findByRole("option", { name: "Pending" }))
-    await user.click(screen.getByRole("button", { name: "Go to next page" }))
-    await waitFor(() => expect(requests.at(-1)?.get("page")).toBe("2"))
-    await user.type(screen.getByLabelText("Related activity"), " 100%_cleanup ")
-    await waitFor(() =>
-      expect(requests.at(-1)?.get("related_activity")).toBe("100%_cleanup")
-    )
-    expect(requests.at(-1)?.get("status")).toBe("PENDING")
-    expect(requests.at(-1)?.get("page")).toBe("1")
-    expect(requests.at(-1)?.has("user_type")).toBe(false)
-    await user.click(screen.getByRole("button", { name: "Clear filters" }))
-    await waitFor(() =>
-      expect(requests.at(-1)?.has("related_activity")).toBe(false)
-    )
-    expect(screen.getByLabelText("Related activity")).toHaveValue("")
-    expect(requests.at(-1)?.has("status")).toBe(false)
   })
 
   it("handles an anonymous public failure and retry without sample quotes", async () => {

@@ -8,15 +8,19 @@ from sqlalchemy import select
 from app.modules.announcements import repositories as repo
 from app.modules.announcements.schemas import (
     AnnouncementCreate,
+    AnnouncementFeed,
     AnnouncementRead,
+    AnnouncementReader,
     AnnouncementStatus,
     AnnouncementSummary,
     AnnouncementUpdate,
     AttachmentInput,
     AudienceOptions,
     AudienceReference,
+    MarkAllReadResult,
     ScheduleInput,
 )
+from app.modules.announcements.schemas.announcement import MAX_ATTACHMENTS
 from app.modules.announcements.services import announcements as service
 from app.modules.coordinators.services.scope import area_scope, organization_scope
 from app.modules.files.models import File
@@ -92,9 +96,8 @@ async def actor_scope(files: FileService, actor: FileActor):
     return role_ids, location_ids, organization_ids
 
 
-async def can_view(files: FileService, actor: FileActor, row) -> bool:
-    if "announcements.read" in actor.permissions:
-        return True
+async def in_audience(files: FileService, actor: FileActor, row) -> bool:
+    """Published to this account: what a reader sees, whatever else they manage."""
     if (
         row.status != "PUBLISHED"
         or not row.published_at
@@ -109,6 +112,12 @@ async def can_view(files: FileService, actor: FileActor, row) -> bool:
         (not role_targets or bool(role_targets & role_ids))
         and (not location_targets or bool(location_targets & location_ids))
         and (not organization_targets or bool(organization_targets & organization_ids))
+    )
+
+
+async def can_view(files: FileService, actor: FileActor, row) -> bool:
+    return "announcements.read" in actor.permissions or await in_audience(
+        files, actor, row
     )
 
 
@@ -192,12 +201,14 @@ async def list_announcements(
     status: AnnouncementStatus | None = None,
     audience: Literal["ALL", "TARGETED"] | None = None,
     sort_order: Literal["asc", "desc"] = "desc",
+    unread_only: bool = False,
     actor: FileActor = Depends(get_file_actor),
     files: FileService = Depends(get_file_service),
 ):
     private(response)
     manage = "announcements.read" in actor.permissions
     scope = await actor_scope(files, actor)
+    since = None if manage else await repo.unread_since(files.db, actor.user_id)
     rows, meta = await repo.list_rows(
         files.db,
         pagination,
@@ -209,13 +220,84 @@ async def list_announcements(
         status=status.value if status else None,
         audience=audience,
         sort_order=sort_order,
+        unread_for=(actor.user_id, since) if unread_only and since else None,
+    )
+    # Managers see every status here, so unread markers belong to the reader list.
+    read = (
+        {}
+        if manage
+        else await repo.receipts(files.db, actor.user_id, [row.id for row in rows])
     )
     return PaginatedApiResponse(
         data=[
-            await service.summary(files.db, row, include_management=manage)
+            await service.summary(
+                files.db,
+                row,
+                include_management=manage,
+                is_unread=since is not None
+                and service.counts_as_unread(row, read.get(row.id), since),
+            )
             for row in rows
         ],
         meta=meta,
+    )
+
+
+@router.get("/feed", response_model=ApiResponse[AnnouncementFeed])
+async def announcement_feed(
+    response: Response,
+    limit: int = Query(3, ge=1, le=10),
+    actor: FileActor = Depends(get_file_actor),
+    files: FileService = Depends(get_file_service),
+):
+    """What this account should notice: its unread count and latest news."""
+    private(response)
+    scope = await actor_scope(files, actor)
+    since = await repo.unread_since(files.db, actor.user_id)
+    count, latest, pinned, recent = await repo.feed(
+        files.db, actor.user_id, scope, since=since, limit=limit
+    )
+    read = await repo.receipts(
+        files.db, actor.user_id, [row.id for row in [*pinned, *recent]]
+    )
+
+    async def item(row):
+        return await service.summary(
+            files.db,
+            row,
+            include_management=False,
+            is_unread=service.counts_as_unread(row, read.get(row.id), since),
+        )
+
+    return ApiResponse(
+        data=AnnouncementFeed(
+            unread_count=count,
+            latest_unread=(
+                await service.summary(
+                    files.db, latest, include_management=False, is_unread=True
+                )
+                if latest
+                else None
+            ),
+            pinned=[await item(row) for row in pinned],
+            recent=[await item(row) for row in recent],
+        )
+    )
+
+
+@router.post("/read-all", response_model=ApiResponse[MarkAllReadResult])
+async def mark_all_read(
+    response: Response,
+    actor: FileActor = Depends(get_file_actor),
+    files: FileService = Depends(get_file_service),
+):
+    private(response)
+    scope = await actor_scope(files, actor)
+    since = await repo.unread_since(files.db, actor.user_id)
+    async with service.write(files.db):
+        marked = await repo.mark_all_read(files.db, actor.user_id, scope, since=since)
+    return ApiResponse(
+        data=MarkAllReadResult(marked=marked), message="Announcements marked as read"
     )
 
 
@@ -228,14 +310,63 @@ async def get_announcement(
 ):
     private(response)
     row = await service.retrieve(files.db, announcement_id)
-    if not await can_view(files, actor, row):
+    reader = await in_audience(files, actor, row)
+    manage = "announcements.read" in actor.permissions
+    if not (reader or manage):
         raise HTTPException(404, "Announcement not found")
+    read_at = (
+        (await repo.receipts(files.db, actor.user_id, [row.id])).get(row.id)
+        if reader
+        else None
+    )
+    is_unread = reader and service.counts_as_unread(
+        row, read_at, await repo.unread_since(files.db, actor.user_id)
+    )
     return ApiResponse(
         data=await service.read(
             files.db,
             row,
-            include_management="announcements.read" in actor.permissions,
+            include_management=manage,
+            is_unread=is_unread,
+            read_at=read_at,
         )
+    )
+
+
+@router.post("/{announcement_id}/read", status_code=204)
+async def mark_read(
+    announcement_id: uuid.UUID,
+    actor: FileActor = Depends(get_file_actor),
+    files: FileService = Depends(get_file_service),
+):
+    """Record that this reader opened it. Repeat calls keep the first time."""
+    row = await service.retrieve(files.db, announcement_id)
+    if not await can_view(files, actor, row):
+        raise HTTPException(404, "Announcement not found")
+    # A manager previewing an announcement meant for others is not a reader.
+    if await in_audience(files, actor, row):
+        async with service.write(files.db):
+            await repo.mark_read(files.db, row.id, actor.user_id)
+    return Response(status_code=204, headers={"Cache-Control": "no-store"})
+
+
+@router.get(
+    "/{announcement_id}/readers",
+    response_model=PaginatedApiResponse[AnnouncementReader],
+)
+async def list_readers(
+    announcement_id: uuid.UUID,
+    response: Response,
+    pagination: PaginationParams = Depends(pagination_params),
+    actor: FileActor = Depends(require_file_permission("announcements.read")),
+    files: FileService = Depends(get_file_service),
+):
+    private(response)
+    await service.retrieve(files.db, announcement_id)
+    rows, meta = await repo.readers(files.db, announcement_id, pagination)
+    return PaginatedApiResponse(
+        data=[AnnouncementReader.model_validate(dict(row)) for row in rows],
+        meta=meta,
     )
 
 
@@ -366,9 +497,18 @@ async def add_attachment(
     private(response)
     async with service.write(files.db):
         row = await service.retrieve(files.db, announcement_id, lock=True)
+        # The same rules as editing: anything but archived, publishers for live ones.
+        if row.status == "ARCHIVED":
+            raise HTTPException(409, "Archived announcements cannot be edited")
         if row.status != "DRAFT":
-            raise HTTPException(409, "Attachments can only be added to drafts")
+            actor.require("announcements.publish")
+        if len(row.attachments) >= MAX_ATTACHMENTS:
+            raise HTTPException(
+                422, f"An announcement can have at most {MAX_ATTACHMENTS} attachments"
+            )
         await service.attach(files, actor, row, data.file_id)
+        if row.status == "PUBLISHED":
+            row.edited_at = service.now()
     return ApiResponse(
         data=await service.read(
             files.db, await service.retrieve(files.db, announcement_id)
@@ -385,6 +525,7 @@ async def download_attachment(
     announcement_id: uuid.UUID,
     attachment_id: uuid.UUID,
     response: Response,
+    preview: bool = False,
     actor: FileActor = Depends(get_file_actor),
     files: FileService = Depends(get_file_service),
 ):
@@ -407,6 +548,6 @@ async def download_attachment(
             )
 
         result = await files.create_domain_download_url(
-            attachment.file_id, actor=actor, authorize=authorize
+            attachment.file_id, actor=actor, authorize=authorize, preview=preview
         )
     return ApiResponse(data=result)

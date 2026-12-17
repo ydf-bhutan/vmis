@@ -38,10 +38,14 @@ def registration_context(monkeypatch):
     audience = AsyncMock(return_value=True)
     eligibility = AsyncMock(
         return_value=SimpleNamespace(
-            eligible_for_participation=True, blocking_reasons=[], age=25
+            eligible_for_participation=True,
+            blocking_reasons=[],
+            age=25,
+            participation_basis="VOLUNTEER",
         )
     )
     existing = AsyncMock(return_value=None)
+    monkeypatch.setattr(service.repo, "on_event_team", AsyncMock(return_value=False))
     monkeypatch.setattr(service, "get_event", get_event)
     monkeypatch.setattr(service, "_volunteer_audience_matches", audience)
     monkeypatch.setattr(service.eligibility, "calculate", eligibility)
@@ -95,6 +99,19 @@ async def test_registration_reports_eligibility_blockers(registration_context):
         await service.register_for_event(db, event_id, user_id)
     assert error.value.status_code == 403
     assert error.value.detail["blocking_reasons"] == ["EMAIL_NOT_VERIFIED"]
+    db.commit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_event_team_cannot_register_as_participants(
+    registration_context, monkeypatch
+):
+    db, _, event_id, user_id, _, eligibility, _ = registration_context
+    monkeypatch.setattr(service.repo, "on_event_team", AsyncMock(return_value=True))
+    with pytest.raises(HTTPException) as error:
+        await service.register_for_event(db, event_id, user_id)
+    assert error.value.status_code == 409
+    eligibility.assert_not_awaited()
     db.commit.assert_not_awaited()
 
 
@@ -154,6 +171,7 @@ async def test_cancelled_registration_can_be_restored_without_old_attendance(
     result = await service.register_for_event(db, event_id, user_id)
 
     assert result.status == "REGISTERED"
+    assert registration.participation_basis == "VOLUNTEER"
     assert registration.attendance_status == "NOT_MARKED"
     assert registration.cancelled_at is None
     assert registration.cancellation_reason is None

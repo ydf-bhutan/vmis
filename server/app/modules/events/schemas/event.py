@@ -123,6 +123,26 @@ def _visible_word_count(value: str) -> int:
     return len(visible_text(with_block_separators).split())
 
 
+# Built-in banner artwork names; keep aligned with the client's
+# features/events/lib/default-banners.ts.
+EventBannerTheme = Literal[
+    "ridgeline",
+    "corners",
+    "ribbons",
+    "arcs",
+    "quadrants",
+    "edges",
+    "rings",
+    "ridgeline-dusk",
+    "corners-indigo",
+    "ribbons-berry",
+    "arcs-berry",
+    "quadrants-night",
+    "edges-sky",
+    "rings-indigo",
+]
+
+
 class EventDraftInput(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
@@ -173,6 +193,7 @@ class EventDraftInput(BaseModel):
     gnh_pillar_ids: list[uuid.UUID] = Field(default_factory=list, max_length=30)
     attachment_file_ids: list[uuid.UUID] = Field(default_factory=list, max_length=10)
     banner_file_id: uuid.UUID | None = None
+    banner_theme: EventBannerTheme | None = None
     # Accept and discard this field from older clients and stored draft proposals.
     certificate_release_enabled: bool | None = Field(
         default=None, exclude=True, deprecated=True
@@ -436,6 +457,7 @@ class PublicEventSummary(BaseModel):
     participation_format: Literal["IN_PERSON", "VIRTUAL", "HYBRID"]
     registration_closes_at: datetime
     banner_url: str | None = None
+    banner_theme: str | None = None
 
 
 class PublicEventDetail(PublicEventSummary):
@@ -493,6 +515,7 @@ class EventRead(BaseModel):
     approval_status: str
     approval_comment: str | None
     change_request_pending: bool = False
+    registration_scheduled_closes_at: datetime | None = None
     published_at: datetime | None
     completed_at: datetime | None
     cancelled_at: datetime | None
@@ -506,6 +529,7 @@ class EventRead(BaseModel):
     gnh_pillars: list[EventCatalogItem]
     attachments: list[EventFileRead]
     banner_image: EventFileRead | None
+    banner_theme: str | None = None
     timezone_name: str
     feedback_questions: list[EventFeedbackQuestion] = Field(default_factory=list)
     feedback_questions_locked: bool = False
@@ -780,6 +804,7 @@ class EventMyParticipationRead(BaseModel):
     registered_count: int
     event_status: Literal["OPEN", "FULL", "COMPLETED", "ARCHIVED"]
     banner_image: EventFileRead | None = None
+    banner_theme: str | None = None
     attendance_status: Literal["NOT_MARKED", "PRESENT", "ABSENT"]
     attendance_review_required: bool
     check_in_at: datetime | None
@@ -799,6 +824,8 @@ class EventVolunteerDetailRead(EventRead):
     )
     current_user_waitlist_position: int | None = None
     current_user_audience_matches: bool
+    # The creator and assigned coordinators run the event and cannot register.
+    current_user_on_event_team: bool = False
     current_user_attendance_status: Literal["NOT_MARKED", "PRESENT", "ABSENT"] | None
     current_user_attendance_review_required: bool
     current_user_has_certificate: bool = False
@@ -826,6 +853,7 @@ class EventOpportunityRead(BaseModel):
     status: Literal["OPEN", "FULL", "COMPLETED", "ARCHIVED"]
     audience_scope: Literal["ALL_VOLUNTEERS", "RESTRICTED"]
     banner_image: EventFileRead | None = None
+    banner_theme: str | None = None
     timezone_name: str
 
 
@@ -840,6 +868,7 @@ class EventRegistrationRead(BaseModel):
     avatar_file_id: uuid.UUID | None = None
     avatar_url: str | None = None
     status: Literal["REGISTERED", "CANCELLED"]
+    participation_basis: Literal["VOLUNTEER", "STAFF"] = "VOLUNTEER"
     attendance_status: str
     attendance_review_required: bool
     registered_at: datetime
@@ -1134,6 +1163,16 @@ class CertificateSummaryRead(BaseModel):
 
 class MyCertificateRead(CertificateSummaryRead):
     verification_url: str
+
+
+class OwnedCertificateRead(BaseModel):
+    id: uuid.UUID
+    certificate_code: str
+    kind: Literal["EVENT", "BADGE"]
+    title: str
+    event_title: str | None
+    badge_name: str | None
+    issued_at: datetime
 
 
 class PublicCertificateVerificationRead(CertificateSummaryRead):

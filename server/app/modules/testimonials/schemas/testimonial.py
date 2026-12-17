@@ -1,9 +1,9 @@
 import uuid
 from datetime import datetime
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from pydantic import BaseModel, ConfigDict, StringConstraints
 
 
 class TestimonialStatus(StrEnum):
@@ -26,16 +26,26 @@ class TestimonialCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     title: TrimmedTitle
-    related_activity: str | None = Field(default=None, max_length=200)
     experience_description: LongText
     lessons_learned: LongText
 
-    @field_validator("related_activity")
-    @classmethod
-    def normalize_related_activity(cls, value: str | None) -> str | None:
-        if value is None:
-            return None
-        return value.strip() or None
+
+AuthorText = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)
+]
+
+
+class StaffTestimonialCreate(BaseModel):
+    """A story staff collected from someone without submitting it as them."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    author_name: AuthorText
+    author_role: AuthorText
+    title: TrimmedTitle
+    quote: LongText
+    consent_confirmed: Literal[True]
+    publish: bool = False
 
 
 class TestimonialStatusEventRead(BaseModel):
@@ -49,12 +59,12 @@ class TestimonialStatusEventRead(BaseModel):
 
 class TestimonialSummary(BaseModel):
     id: uuid.UUID
-    submitter_user_id: uuid.UUID
+    source: Literal["SUBMITTED", "ADDED"]
+    submitter_user_id: uuid.UUID | None
     submitter_name: str
-    submitter_email: str
+    submitter_email: str | None
     user_type: str
     title: str
-    related_activity: str | None
     status: TestimonialStatus
     created_at: datetime
     updated_at: datetime
@@ -64,7 +74,9 @@ class TestimonialSummary(BaseModel):
 
 class TestimonialRead(TestimonialSummary):
     experience_description: str
-    lessons_learned: str
+    lessons_learned: str | None
+    added_by_name: str | None
+    consent_confirmed_at: datetime | None
     status_changed_by_user_id: uuid.UUID | None
     status_changed_by_name: str | None
     status_changed_at: datetime | None

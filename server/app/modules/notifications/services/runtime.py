@@ -112,6 +112,30 @@ async def supervise(stop: asyncio.Event, workers: list[ManagedWorker]) -> None:
             pass
 
 
+async def stop_background_tasks(
+    stop: asyncio.Event, tasks: tuple[asyncio.Task[None], ...]
+) -> None:
+    """Stop scheduler/supervisor without surfacing shutdown cancellation as an error.
+
+    Server shutdown (Ctrl+C, reload) may cancel these tasks before they observe
+    ``stop``; their ``CancelledError`` is expected and must not escape the lifespan.
+    """
+    stop.set()
+    try:
+        await asyncio.wait(tasks, timeout=WORKER_CHECK_SECONDS + 3)
+    finally:
+        for task in tasks:
+            task.cancel()
+        results = await asyncio.gather(*tasks, return_exceptions=True)
+    for task, result in zip(tasks, results, strict=True):
+        if isinstance(result, Exception):
+            logger.error(
+                "notification_background_task_failed task=%s",
+                task.get_name(),
+                exc_info=result,
+            )
+
+
 @asynccontextmanager
 async def app_notification_workers(settings: Settings):
     database = make_url(settings.database_url).database or ""
@@ -172,8 +196,7 @@ async def app_notification_workers(settings: Settings):
         try:
             yield
         finally:
-            stop.set()
-            await asyncio.gather(task, supervisor)
+            await stop_background_tasks(stop, (task, supervisor))
     finally:
         processes = [worker.process for worker in workers if worker.process]
         for process in processes:

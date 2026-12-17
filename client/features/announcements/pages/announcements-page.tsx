@@ -12,6 +12,7 @@ import { announcementAction } from "../api/announcements-api"
 import { useState } from "react"
 import Link from "next/link"
 import {
+  CheckCheck,
   Megaphone,
   EllipsisVertical,
   Plus,
@@ -23,6 +24,8 @@ import { ListToolbar } from "@/components/list-toolbar"
 import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
+import { StatusBadge } from "@/components/ui/status-badge"
+import { toast } from "sonner"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
 import { SearchField } from "@/components/search-field"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -41,7 +44,12 @@ import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { SortableTableHead } from "@/components/ui/table-sort"
 import { nextSortDirection } from "@/lib/table-sort"
 import { AnnouncementStatusBadge } from "../components/status-badge"
-import { announcementKeys, useAnnouncements } from "../hooks/use-announcements"
+import {
+  announcementKeys,
+  useAnnouncementFeed,
+  useAnnouncements,
+  useMarkAllAnnouncementsRead,
+} from "../hooks/use-announcements"
 import { formatAnnouncementDate } from "../lib/format"
 import type { AnnouncementFilters } from "../types/announcement"
 
@@ -55,8 +63,12 @@ export function AnnouncementsPage() {
     status: "ALL",
     audience: "ANY",
     sort_order: "desc",
+    unread_only: false,
   })
   const query = useAnnouncements({ ...filters, search: debounced })
+  const feed = useAnnouncementFeed(!access.isLoading && !manager)
+  const unreadCount = feed.data?.unread_count ?? 0
+  const markAll = useMarkAllAnnouncementsRead()
   const lastPage = Math.max(1, query.data?.meta.total_pages ?? 1)
   if (query.isSuccess && !query.isPlaceholderData && filters.page > lastPage)
     setFilters((current) => ({ ...current, page: lastPage }))
@@ -73,6 +85,7 @@ export function AnnouncementsPage() {
     search.trim() ||
     filters.status !== "ALL" ||
     filters.audience !== "ANY" ||
+    filters.unread_only ||
     filters.page > 1
   )
   const showEmptyCreate =
@@ -121,7 +134,28 @@ export function AnnouncementsPage() {
       <ListToolbar
         onRefresh={() => void query.refetch()}
         refreshing={query.isFetching}
-        secondaryActions={operations.length > 0 && <CatalogBulkActions />}
+        secondaryActions={
+          operations.length > 0 ? (
+            <CatalogBulkActions />
+          ) : (
+            !manager &&
+            unreadCount > 0 && (
+              <Button
+                variant="outline"
+                disabled={markAll.isPending}
+                onClick={() =>
+                  markAll.mutate(undefined, {
+                    onSuccess: () => toast.success("All caught up."),
+                    onError: (error) => toast.error(error.message),
+                  })
+                }
+              >
+                <CheckCheck aria-hidden="true" />
+                Mark all as read
+              </Button>
+            )
+          )
+        }
         className="mt-7 mb-4"
         actions={
           !showEmptyCreate &&
@@ -131,7 +165,7 @@ export function AnnouncementsPage() {
               render={<Link href="/dashboard/announcements/new" />}
             >
               <Plus className="size-4" />
-              Create Announcement
+              Create announcement
             </Button>
           )
         }
@@ -181,6 +215,18 @@ export function AnnouncementsPage() {
         {!manager && (
           <Choice
             toolbar
+            label="Show"
+            value={filters.unread_only ? "UNREAD" : "ALL"}
+            onChange={(value) => setFilter("unread_only", value === "UNREAD")}
+            options={[
+              { value: "ALL", label: "All announcements" },
+              { value: "UNREAD", label: "Unread only" },
+            ]}
+          />
+        )}
+        {!manager && (
+          <Choice
+            toolbar
             label="Sort by date"
             value={filters.sort_order}
             onChange={(value) =>
@@ -218,17 +264,29 @@ export function AnnouncementsPage() {
         <ListEmptyState
           icon={Megaphone}
           title={
-            hasFilters ? "No matching announcements" : "No announcements yet"
+            filters.unread_only && !search.trim()
+              ? "You're all caught up"
+              : hasFilters
+                ? "No matching announcements"
+                : "No announcements yet"
           }
           description={
-            hasFilters
-              ? "Try a different search or clear your filters."
-              : "Announcements selected for you will appear here."
+            filters.unread_only && !search.trim()
+              ? "You have read every recent announcement."
+              : hasFilters
+                ? "Try a different search or clear your filters."
+                : "Announcements selected for you will appear here."
           }
           filtered={hasFilters}
           onReset={() => {
             setSearch("")
-            setFilters({ ...filters, page: 1, status: "ALL", audience: "ANY" })
+            setFilters({
+              ...filters,
+              page: 1,
+              status: "ALL",
+              audience: "ANY",
+              unread_only: false,
+            })
           }}
           createAction={
             access.can("announcements.create") && (
@@ -237,7 +295,7 @@ export function AnnouncementsPage() {
                 render={<Link href="/dashboard/announcements/new" />}
               >
                 <Plus />
-                Create Announcement
+                Create announcement
               </Button>
             )
           }
@@ -250,7 +308,7 @@ export function AnnouncementsPage() {
                 <TableRow>
                   <BulkSelectionHead />
                   <TableHead>Announcement</TableHead>
-                  <TableHead>Target Audience</TableHead>
+                  <TableHead>Audience</TableHead>
                   <TableHead>Status</TableHead>
                   <SortableTableHead
                     label="Date"
@@ -281,6 +339,11 @@ export function AnnouncementsPage() {
                       >
                         {record.title || "Untitled draft"}
                       </Link>
+                      {record.is_pinned && (
+                        <Badge variant="outline" className="ml-2">
+                          Pinned
+                        </Badge>
+                      )}
                       {record.edited_at && (
                         <Badge variant="outline" className="ml-2">
                           Edited
@@ -288,7 +351,7 @@ export function AnnouncementsPage() {
                       )}
                     </TableCell>
                     <TableCell
-                      mobileLabel="Target Audience"
+                      mobileLabel="Audience"
                       className="max-w-xs truncate"
                       title={record.audience_label ?? undefined}
                     >
@@ -332,9 +395,15 @@ export function AnnouncementsPage() {
                     className="group flex min-w-0 items-center gap-4 p-5 transition-colors hover:bg-muted/30 focus-visible:bg-muted/30 sm:px-6"
                   >
                     <div className="min-w-0 flex-1 space-y-2">
-                      <h2 className="text-base font-semibold tracking-tight [overflow-wrap:anywhere] group-hover:text-primary-text">
-                        {record.title}
-                      </h2>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="text-base font-semibold tracking-tight [overflow-wrap:anywhere] group-hover:text-primary-text">
+                          {record.title}
+                        </h2>
+                        {record.is_pinned && (
+                          <Badge variant="outline">Pinned</Badge>
+                        )}
+                        {record.is_unread && <StatusBadge>New</StatusBadge>}
+                      </div>
                       <p className="line-clamp-2 text-sm leading-6 text-muted-foreground">
                         {record.excerpt ||
                           "Open this announcement to read the details."}

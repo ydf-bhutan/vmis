@@ -121,7 +121,7 @@ const KIND_TEXT: Record<
       template_name: "Event participation",
       design: "CLASSIC",
       title: "Certificate of Participation",
-      statement: "for volunteering with Young Volunteers In Action in",
+      statement: "in recognition of their volunteer service at",
       show_event_date: true,
       show_event_type: true,
       show_hours: true,

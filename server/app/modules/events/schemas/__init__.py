@@ -58,6 +58,7 @@ from app.modules.events.schemas.event import (
     EventWithdrawalInput,
     IssuedCertificateRead,
     MyCertificateRead,
+    OwnedCertificateRead,
     PublicCertificateVerificationRead,
 )
 
@@ -121,5 +122,6 @@ __all__ = [
     "EventWithdrawalInput",
     "IssuedCertificateRead",
     "MyCertificateRead",
+    "OwnedCertificateRead",
     "PublicCertificateVerificationRead",
 ]

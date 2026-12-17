@@ -25,6 +25,13 @@ export type AnnouncementSummary = {
   edited_at: string | null
   excerpt: string
   attachment_count: number
+  /** Pinned, and its end time (if any) has not passed. */
+  is_pinned: boolean
+  /**
+   * Published to this reader since they joined (at most 30 days back) and not
+   * opened yet.
+   */
+  is_unread: boolean
 }
 export type Announcement = AnnouncementSummary & {
   content: string
@@ -37,6 +44,11 @@ export type Announcement = AnnouncementSummary & {
   scheduled_at: string | null
   published_at: string | null
   archived_at: string | null
+  /** When the pin ends; null while pinned means until someone unpins it. */
+  pinned_until: string | null
+  read_at: string | null
+  /** Readers who opened it; managers only, once published. */
+  read_count: number | null
 }
 export type AudienceOptions = {
   roles: AudienceReference[]
@@ -54,6 +66,7 @@ export type AnnouncementFilters = {
   status: AnnouncementStatus | "ALL"
   audience: "ALL" | "TARGETED" | "ANY"
   sort_order: "asc" | "desc"
+  unread_only?: boolean
 }
 export type AudienceInput = {
   target_all: boolean
@@ -61,15 +74,38 @@ export type AudienceInput = {
   location_ids: string[]
   organization_ids: string[]
 }
-export type AnnouncementCreateInput = AudienceInput & {
-  title: string
-  content: string
-  action: "DRAFT" | "PUBLISH_NOW" | "SCHEDULE"
-  scheduled_at: string | null
-  attachment_file_ids: string[]
+export type PinInput = {
+  is_pinned: boolean
+  pinned_until: string | null
 }
-export type AnnouncementUpdateInput = AudienceInput & {
-  title: string
-  content: string
-  expected_updated_at?: string
+export type AnnouncementCreateInput = AudienceInput &
+  PinInput & {
+    title: string
+    content: string
+    action: "DRAFT" | "PUBLISH_NOW" | "SCHEDULE"
+    scheduled_at: string | null
+    attachment_file_ids: string[]
+  }
+export type AnnouncementUpdateInput = AudienceInput &
+  PinInput & {
+    title: string
+    content: string
+    /** Newly uploaded files to attach. */
+    attachment_file_ids: string[]
+    /** Existing attachments to remove. */
+    remove_attachment_ids: string[]
+    expected_updated_at?: string
+  }
+export type AnnouncementFeed = {
+  unread_count: number
+  latest_unread: AnnouncementSummary | null
+  /** Live pins, newest first. */
+  pinned: AnnouncementSummary[]
+  /** Newest unpinned announcements. */
+  recent: AnnouncementSummary[]
+}
+export type AnnouncementReader = {
+  user_id: string
+  name: string
+  read_at: string
 }

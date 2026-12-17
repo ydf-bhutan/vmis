@@ -102,7 +102,8 @@ async def change_artwork(
         if (
             not file.attributes
             or file.attributes.get("badge_artwork_validated") is not True
-            or file.detected_mime_type not in {"image/png", "image/svg+xml"}
+            or file.detected_mime_type
+            not in service.policies.get("BADGE_ARTWORK").allowed_mime_types
         ):
             raise HTTPException(
                 422, "Attach verified badge artwork uploaded with purpose BADGE_ARTWORK"
@@ -211,6 +212,10 @@ async def artwork_url(service: FileService, actor: FileActor, rule_id: uuid.UUID
                 and not file.is_temporary
             )
 
-        return await service.create_domain_download_url(
-            row.level.badge_file_id, actor=actor, authorize=authorize
-        )
+        try:
+            return await service.create_domain_download_url(
+                row.level.badge_file_id, actor=actor, authorize=authorize
+            )
+        except ValueError:
+            # Keep the rule readable if its artwork cannot be signed.
+            return None

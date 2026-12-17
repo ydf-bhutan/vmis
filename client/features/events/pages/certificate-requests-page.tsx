@@ -121,9 +121,9 @@ function CertificateQueue({ actor }: { actor: string }) {
         <RecordsTable
           headers={[
             "Event",
-            "Requested by",
-            "Submitted",
-            "Recipients at request",
+            "Started by",
+            "Started",
+            "Recipients",
             "Status",
             "Actions",
           ]}
@@ -141,7 +141,14 @@ function CertificateQueue({ actor }: { actor: string }) {
               <TableCell className="max-w-96 min-w-48 font-medium wrap-anywhere whitespace-normal">
                 {request.event_title}
               </TableCell>
-              <TableCell>{request.requester_name}</TableCell>
+              <TableCell>
+                {request.requester_name}
+                {request.issued_directly && (
+                  <p className="text-xs text-muted-foreground">
+                    Direct issuance
+                  </p>
+                )}
+              </TableCell>
               <TableCell>{formatDate(request.requested_at)}</TableCell>
               <TableCell>{request.requested_recipient_count}</TableCell>
               <TableCell>
@@ -269,9 +276,20 @@ function CertificateReview({ id, actor }: { id: string; actor: string }) {
                       request.timezone_name
                     ),
                   ],
-                  ["Requested by", request.requester_name],
-                  ["Submitted", formatDate(request.requested_at)],
-                  ["Recipients at request", request.requested_recipient_count],
+                  [
+                    request.issued_directly ? "Authorized by" : "Requested by",
+                    request.requester_name,
+                  ],
+                  [
+                    request.issued_directly ? "Authorized on" : "Submitted",
+                    formatDate(request.requested_at),
+                  ],
+                  [
+                    request.issued_directly
+                      ? "Recipients"
+                      : "Recipients at request",
+                    request.requested_recipient_count,
+                  ],
                 ]}
               />
               {access.can("events.read") && (
@@ -292,10 +310,16 @@ function CertificateReview({ id, actor }: { id: string; actor: string }) {
               className="min-w-0 space-y-4"
             >
               <h2 id="certificate-decision-title" className="font-semibold">
-                Request and decision
+                {request.issued_directly
+                  ? "Direct issuance"
+                  : "Request and decision"}
               </h2>
               <div className="space-y-2">
-                <p className="text-sm font-medium">Coordinator rationale</p>
+                <p className="text-sm font-medium">
+                  {request.issued_directly
+                    ? "Reason for issuing"
+                    : "Request rationale"}
+                </p>
                 <p className="text-sm wrap-anywhere whitespace-pre-wrap">
                   {request.rationale}
                 </p>

@@ -13,9 +13,16 @@ import {
   usePublicResource,
   usePublicResourcePreview,
 } from "../hooks/use-public-resources"
+import type { PublicResource } from "../types/resource"
 
-export function PublicResourcePage({ resourceId }: { resourceId: string }) {
-  const query = usePublicResource(resourceId)
+export function PublicResourcePage({
+  resourceId,
+  initialResource,
+}: {
+  resourceId: string
+  initialResource?: PublicResource
+}) {
+  const query = usePublicResource(resourceId, true, initialResource)
   const download = useMutation({
     mutationFn: async (attachmentId: string) => {
       const result = await publicResourceDownload(resourceId, attachmentId)

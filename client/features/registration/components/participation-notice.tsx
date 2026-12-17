@@ -85,6 +85,9 @@ export function ParticipationRequirementsDialog({
   onOpenChange: (open: boolean) => void
 }) {
   const volunteer = useMyOnboarding().data?.volunteer
+  const awaitingVolunteerApproval =
+    volunteer?.application_status === "PENDING" &&
+    volunteer.blocking_reasons.includes("VOLUNTEER_ROLE_NOT_ASSIGNED")
   const requirements = volunteer ? requirementLabels(volunteer) : []
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -95,7 +98,9 @@ export function ParticipationRequirementsDialog({
           </div>
           <DialogTitle>Get ready to participate</DialogTitle>
           <DialogDescription>
-            Review these requirements before registering for an event.
+            {awaitingVolunteerApproval
+              ? "A reviewer needs to approve your volunteer application before you can register. This review is separate from Organization / Institution membership."
+              : "Review these requirements before registering for an event."}
           </DialogDescription>
         </DialogHeader>
         {requirements.length > 0 && (
@@ -122,7 +127,10 @@ export function ParticipationRequirementsDialog({
             nativeButton={false}
             render={<Link href="/dashboard/profile" />}
           >
-            Review my profile <ArrowRight aria-hidden="true" />
+            {awaitingVolunteerApproval
+              ? "View application status"
+              : "Review my profile"}
+            <ArrowRight aria-hidden="true" />
           </Button>
         </DialogFooter>
       </DialogContent>

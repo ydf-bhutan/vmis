@@ -52,7 +52,13 @@ import { Choice } from "@/features/locations/components/management-controls"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { deleteBadgeRule, setBadgeStatus } from "../api/badges-api"
-import { badgeKeys, useBadgeOptions, useBadgeRules } from "../hooks/use-badges"
+import { ArtworkThumbnail } from "../components/artwork-thumbnail"
+import {
+  badgeKeys,
+  useBadgeArtwork,
+  useBadgeOptions,
+  useBadgeRules,
+} from "../hooks/use-badges"
 import {
   badgeLabels,
   thresholdLabel,
@@ -66,6 +72,17 @@ import {
   BulkSelectionHead,
   BulkSelectionCell,
 } from "@/features/catalog-management/components/catalog-bulk-actions"
+
+function BadgeRuleName({ record }: { record: BadgeRule }) {
+  const artwork = useBadgeArtwork(record.id, record.badge_file_id)
+
+  return (
+    <div className="flex min-w-0 items-center gap-2.5">
+      <ArtworkThumbnail src={artwork.data} />
+      <span className="min-w-0 truncate">{record.name}</span>
+    </div>
+  )
+}
 
 function Content() {
   const access = usePermissions(),
@@ -345,7 +362,7 @@ function Content() {
                       className="truncate font-medium"
                       title={record.name}
                     >
-                      {record.name}
+                      <BadgeRuleName record={record} />
                     </TableCell>
                     <TableCell
                       mobileLabel="Measurement"

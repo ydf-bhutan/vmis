@@ -2,7 +2,10 @@
 
 import { ListToolbar } from "@/components/list-toolbar"
 import { SearchField } from "@/components/search-field"
-import { EventBannerBackground } from "@/features/events/components/event-banner-background"
+import {
+  EventBannerBackground,
+  eventGridBannerSizes,
+} from "@/features/events/components/event-banner-background"
 
 import { StatusBadge } from "@/components/ui/status-badge"
 
@@ -398,7 +401,16 @@ function VolunteerEventsContent() {
                     aria-label={bannerUrl ? `${event.title} banner` : undefined}
                     className={bannerClass}
                   >
-                    <EventBannerBackground imageUrl={bannerUrl} />
+                    <EventBannerBackground
+                      imageUrl={bannerUrl}
+                      theme={event.banner_theme}
+                      seed={event.title}
+                      sizes={
+                        layout === "list"
+                          ? "(min-width: 40rem) 14rem, 100vw"
+                          : eventGridBannerSizes
+                      }
+                    />
                     <div className="absolute top-3 left-3 flex size-11 flex-col items-center justify-center rounded-lg bg-background/90 text-center shadow-sm">
                       <span className="text-[0.625rem] leading-none font-semibold uppercase">
                         {

@@ -40,6 +40,7 @@ ROUTES = {
     "events.calendar": "/dashboard/event-calendar",
     "events.create": "/dashboard/events/new",
     "events.report": "/dashboard/events/reports",
+    "events.settings": "/dashboard/event-settings",
     "recognition.templates": "/dashboard/certificate-templates",
     "recognition.rules": "/dashboard/badge-rules",
     "people.volunteers": "/dashboard/volunteers",
@@ -358,25 +359,40 @@ GUIDES = (
     ),
     Guide(
         "events.lifecycle",
-        "Understand event status, completion and archiving",
+        "Understand event status, completion and finalizing",
         "Published events appear as Open and can appear as Full when capacity is reached. "
-        "An event reaches Completed when its scheduled end passes. Archiving is a separate "
-        "organizer action for completed or cancelled events. A completed event cannot be "
-        "archived until unresolved attendance reviews are cleared. Authorized organizers "
-        "can correct attendance on completed events before archiving.",
+        "An event reaches Completed when its scheduled end passes. Finalizing locks a "
+        "completed event's attendance and service hours and shows the event as Finalized. "
+        "Completed events are finalized automatically after the waiting period in Event "
+        "Settings, or earlier by an organizer. A completed event cannot be finalized until "
+        "unresolved attendance reviews are cleared. Authorized organizers can correct "
+        "attendance on completed events before finalizing. Reports and certificates stay "
+        "available afterwards.",
         "events.browse",
         permissions=("events.read",),
+        version=2,
     ),
     Guide(
         "events.archive",
-        "Cancel or archive an event",
+        "Cancel an event or finalize its records",
         "Open the event in Manage Events and use the available lifecycle action. To call "
-        "off an event, choose Cancel and enter a reason. To archive, open a completed or "
-        "cancelled event and choose Archive. Resolve outstanding attendance reviews on "
-        "completed events first. Cancellation and archiving retain participation records.",
+        "off an event, choose Cancel and enter a reason. To lock a completed event's "
+        "attendance and service hours, choose Finalize records. Resolve outstanding "
+        "attendance reviews first. Cancelled events are already locked and are not "
+        "finalized. Cancelling and finalizing keep participation records.",
         "events.browse",
         permissions=("events.read",),
+        version=2,
         any_permissions=("events.archive", "events.cancel"),
+    ),
+    Guide(
+        "events.settings",
+        "Change when event records are finalized",
+        "Open Event Settings to turn automatic finalizing on or off and choose how many "
+        "days after an event ends its records are locked, from 1 to 90 days. Events with "
+        "attendance that still needs review are skipped until it is resolved.",
+        "events.settings",
+        permissions=("events.settings.read",),
     ),
     Guide(
         "events.roster",
@@ -395,10 +411,11 @@ GUIDES = (
         "sessions. Mark Present once the session starts and Absent once it ends. Authorized "
         "organizers can update one volunteer, use bulk attendance or import CSV or Excel "
         "with Registration ID and Attendance status. Review unresolved records after "
-        "completion. Corrections are allowed until archive and update verified service-hour "
-        "credit.",
+        "completion. Corrections are allowed until the event's records are finalized and "
+        "update verified service-hour credit.",
         "events.browse",
         permissions=("events.read", "registrations.read", "checkins.record"),
+        version=2,
     ),
     Guide(
         "events.qr",
@@ -950,5 +967,17 @@ GUIDES = (
         "events.browse",
         permissions=("events.read",),
         any_permissions=("events.delete", "events.publish"),
+    ),
+    Guide(
+        "events.close_registration",
+        "Close or reopen event registration",
+        "Open Manage Events, open the upcoming published event's actions and choose Close "
+        "registration. New volunteers can no longer register; everyone already registered "
+        "keeps their place and the waitlist stays. Choose Reopen registration to restore "
+        "the original deadline while it is still ahead. To set a different deadline, edit "
+        "the event. Events can start later the same day, at least 30 minutes after "
+        "publishing.",
+        "events.browse",
+        permissions=("events.read", "events.update"),
     ),
 )

@@ -15,6 +15,13 @@ export type PublicResourceFilters = {
   sort: "newest" | "oldest" | "title"
 }
 
+export const defaultPublicResourceFilters: PublicResourceFilters = {
+  search: "",
+  category: "ALL",
+  material: "ALL",
+  sort: "newest",
+}
+
 export function listPublicResources(
   filters: PublicResourceFilters,
   page: number,
@@ -31,7 +38,7 @@ export function listPublicResources(
   if (filters.material !== "ALL") params.set("material_type", filters.material)
   return apiRequest<PaginatedApiResponse<PublicResourceSummary>>(
     `${base}?${params}`,
-    { signal, cache: "no-store" }
+    { signal, cache: "no-store", credentials: "omit" }
   )
 }
 
@@ -46,7 +53,7 @@ export async function getPublicResource(id: string, signal?: AbortSignal) {
   return (
     await apiRequest<ApiResponse<PublicResource>>(
       `${base}/${encodeURIComponent(id)}`,
-      { signal, cache: "no-store" }
+      { signal, cache: "no-store", credentials: "omit" }
     )
   ).data
 }

@@ -142,7 +142,8 @@ location permissions to ADMIN; it preserves an existing administrator password.
 The public examples discover Bhutan by ISO2 `BT` and Thimphu by name, so UUIDs
 do not need to be copied from a database. The supplied geography contains the
 20 Dzongkhags, 205 Gewogs and 1,044 Chiwogs with Dzongkhag -> Gewog -> Chiwog
-relationships. Thimphu has 8 seeded Gewogs. Thromdes are excluded. Use
+relationships, plus 4 Thromdes and 25 Demkhongs with Dzongkhag -> Thromde ->
+Demkhong relationships. Thimphu has 8 seeded Gewogs and Thimphu Thromde. Use
 `uv run python -m app.seeders.seed_bhutan_locations --dry-run` before applying.
 
 Interactive server-generated schemas are also available at
@@ -365,7 +366,7 @@ Google SMTP and choose API-managed or separate delivery using [email.md](../docs
 
 ## Geography deletion
 
-Locations / **99 Manual Deletion** documents country, location type and location DELETE APIs. Exclude that manual folder from normal QA runs. Deletion requires separate delete permissions, blocks all active and historical references with HTTP 409, and retains an atomic audit snapshot. Bhutan uses only Dzongkhag -> Gewog -> Chiwog; run the explicit seeder to remove unused legacy Village/Thromde configuration safely.
+Locations / **99 Manual Deletion** documents country, location type and location DELETE APIs. Exclude that manual folder from normal QA runs. Deletion requires separate delete permissions, blocks all active and historical references with HTTP 409, and retains an atomic audit snapshot. Bhutan uses only Dzongkhag -> Gewog -> Chiwog and Dzongkhag -> Thromde -> Demkhong; run the explicit seeder to remove unused legacy Village configuration safely.
 
 ## Badge and Milestone Rules
 

@@ -3,6 +3,7 @@ from app.modules.announcements.models.announcement import (
     AnnouncementAttachment,
     AnnouncementLocation,
     AnnouncementOrganization,
+    AnnouncementReceipt,
     AnnouncementRole,
 )
 
@@ -11,5 +12,6 @@ __all__ = [
     "AnnouncementAttachment",
     "AnnouncementLocation",
     "AnnouncementOrganization",
+    "AnnouncementReceipt",
     "AnnouncementRole",
 ]

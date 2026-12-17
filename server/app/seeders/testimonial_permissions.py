@@ -19,6 +19,10 @@ TESTIMONIAL_PERMISSIONS = {
         "Review all testimonials",
         "View testimonials submitted by volunteers and coordinators.",
     ),
+    "testimonials.create": (
+        "Add testimonials",
+        "Add testimonials collected from volunteers, partners and communities.",
+    ),
     "testimonials.publish": (
         "Publish testimonials",
         "Publish approved testimonials.",

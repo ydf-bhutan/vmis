@@ -1,3 +1,4 @@
+import type { EventBannerTheme } from "@/features/events/lib/default-banners"
 import type {
   EventAudienceTarget,
   EventInput,
@@ -38,6 +39,8 @@ export type FormValues = {
   sdgIds: string[]
   gnhPillarIds: string[]
   visibleToAll: boolean
+  /** Built-in banner design; null until chosen (the title suggests one). */
+  bannerTheme: EventBannerTheme | null
   timezoneName: string
   feedbackQuestions: EventFeedbackQuestion[]
   audienceUsers: EventAudienceTarget[]

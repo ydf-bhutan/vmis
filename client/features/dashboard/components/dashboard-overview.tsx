@@ -2,11 +2,13 @@
 
 import Link from "next/link"
 import {
+  ArrowRight,
   ArrowUpRight,
   CalendarDays,
   ClipboardList,
   Compass,
   History,
+  Megaphone,
   Trophy,
   type LucideIcon,
 } from "lucide-react"
@@ -16,7 +18,10 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { isTransientApiError } from "@/lib/api/http"
 import { Progress } from "@/components/ui/progress"
+import { Badge } from "@/components/ui/badge"
 import { StatusBadge } from "@/components/ui/status-badge"
+import { useAnnouncementFeed } from "@/features/announcements/hooks/use-announcements"
+import { formatAnnouncementDate } from "@/features/announcements/lib/format"
 import { useApplications } from "@/features/coordinators/hooks/use-coordinators"
 import {
   useEventSummary,
@@ -46,37 +51,54 @@ export function DashboardLink({
       size="sm"
       nativeButton={false}
       role="link"
+      className="-mr-2 text-muted-foreground hover:text-foreground"
       render={<Link href={href} />}
     >
       {children}
-      <ArrowUpRight aria-hidden="true" />
+      <ArrowRight aria-hidden="true" />
     </Button>
   )
 }
 
+/**
+ * The dashboard's one card style: a quiet header row (icon, title, optional
+ * description and action) over its content.
+ */
 export function DashboardPanel({
   title,
   icon: Icon,
+  description,
   action,
   children,
 }: {
   title: string
   icon: LucideIcon
+  description?: string
   action?: ReactNode
   children: ReactNode
 }) {
   return (
-    <Card className="min-w-0">
-      <CardHeader className="flex flex-wrap items-center justify-between gap-2">
-        <CardTitle>
-          <h2 className="flex items-center gap-2">
-            <Icon className="size-4 text-muted-foreground" aria-hidden="true" />
-            {title}
-          </h2>
-        </CardTitle>
-        {action}
+    <Card className="min-w-0 gap-4 py-5">
+      <CardHeader className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1 px-5">
+        <div className="min-w-0">
+          <CardTitle>
+            <h2 className="flex items-center gap-2 text-base font-semibold">
+              <Icon
+                className="size-4 text-muted-foreground"
+                aria-hidden="true"
+              />
+              {title}
+            </h2>
+          </CardTitle>
+          {description && (
+            <p className="mt-1 text-sm text-muted-foreground">{description}</p>
+          )}
+        </div>
+        {action && (
+          <div className="flex shrink-0 items-center gap-2">{action}</div>
+        )}
       </CardHeader>
-      <CardContent>{children}</CardContent>
+      <CardContent className="px-5">{children}</CardContent>
     </Card>
   )
 }
@@ -128,11 +150,11 @@ export function DashboardData({
 
 function Metrics({ items }: { items: { label: string; value: number }[] }) {
   return (
-    <dl className="grid gap-2 sm:auto-cols-fr sm:grid-flow-col">
+    <dl className="grid grid-cols-2 gap-2">
       {items.map(({ label, value }) => (
         <div
           key={label}
-          className="flex flex-col-reverse gap-1 rounded-lg bg-muted/50 p-3"
+          className="flex flex-col-reverse justify-end gap-1 rounded-lg border p-3"
         >
           <dt className="text-xs text-muted-foreground">{label}</dt>
           <dd className="text-2xl font-semibold tabular-nums">
@@ -591,6 +613,77 @@ export function RecentParticipation() {
             <p className="mt-1 text-xs text-muted-foreground">
               {formatEventDate(event.event_start_at, event.timezone_name)}
             </p>
+          </li>
+        ))}
+      </ul>
+    </DashboardPanel>
+  )
+}
+
+/**
+ * Pinned announcements, then the latest ones, for this account. Nothing
+ * renders until there is something to read, so the card never flashes in and
+ * out on load.
+ */
+export function LatestAnnouncements() {
+  const query = useAnnouncementFeed()
+  const items = [
+    ...(query.data?.pinned ?? []),
+    ...(query.data?.recent ?? []),
+  ].slice(0, 3)
+  const unread = query.data?.unread_count ?? 0
+  if (!items.length) return null
+
+  return (
+    <DashboardPanel
+      title="Announcements"
+      icon={Megaphone}
+      action={
+        <>
+          {unread > 0 && (
+            <span className="text-sm text-muted-foreground tabular-nums">
+              {unread} unread
+            </span>
+          )}
+          <DashboardLink href="/dashboard/announcements">
+            View all
+          </DashboardLink>
+        </>
+      }
+    >
+      <ul className="-mx-5 divide-y border-t">
+        {items.map((item) => (
+          <li key={item.id}>
+            <Link
+              href={`/dashboard/announcements/${item.id}`}
+              className="group flex min-w-0 gap-4 px-5 py-3.5 transition-colors hover:bg-muted/40 focus-visible:bg-muted/40"
+            >
+              <div className="min-w-0 flex-1">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <span
+                    className={
+                      "min-w-0 [overflow-wrap:anywhere] group-hover:underline group-hover:underline-offset-4 " +
+                      (item.is_unread ? "font-semibold" : "font-medium")
+                    }
+                  >
+                    {item.title}
+                  </span>
+                  {item.is_pinned && <Badge variant="outline">Pinned</Badge>}
+                  {item.is_unread && <StatusBadge>New</StatusBadge>}
+                </div>
+                {item.excerpt && (
+                  <p className="mt-1 line-clamp-1 text-sm text-muted-foreground">
+                    {item.excerpt}
+                  </p>
+                )}
+              </div>
+              <time
+                dateTime={item.publish_at ?? undefined}
+                className="shrink-0 pt-0.5 text-xs text-muted-foreground tabular-nums"
+              >
+                {formatAnnouncementDate(item.publish_at)}
+              </time>
+            </Link>
           </li>
         ))}
       </ul>

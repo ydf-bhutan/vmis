@@ -60,32 +60,6 @@ import {
 import { SelectionChatResult } from "@/features/volunteer-shortlisting/components/selection-chat-result"
 import { CriteriaList } from "@/features/volunteer-shortlisting/components/auto-selection"
 
-const suggestions = [
-  "Help me shortlist volunteers.",
-  "How do I create an event?",
-  "Explain volunteer onboarding.",
-  "How do I review an event report?",
-]
-
-const reportSuggestions = {
-  activity: [
-    "Compare participation with the previous period.",
-    "Which activity reports need evidence?",
-  ],
-  yvia: [
-    "Summarize the achievements and challenges.",
-    "Draft a Y-VIA briefing with sources.",
-  ],
-  upshift: [
-    "What support was requested and received?",
-    "Summarize this month's UPSHIFT check-ins.",
-  ],
-  work_plan: [
-    "What is overdue in this plan?",
-    "Which completed actions have approved activity evidence?",
-  ],
-}
-
 const reportLabels = {
   activity: "Activity reports",
   yvia: "Y-VIA progress",
@@ -378,26 +352,8 @@ export function AssistantWorkspace({
               <p className="mt-3 max-w-sm text-sm leading-6 text-muted-foreground">
                 {activeReport
                   ? "Ask a question about the selected reports."
-                  : "Get help using VMIS or shortlist volunteers."}
+                  : "Get help using VMIS."}
               </p>
-              <div className="mt-6 grid w-full max-w-[620px] grid-cols-2 gap-2 text-left sm:gap-3">
-                {(activeReport
-                  ? reportSuggestions[activeReport.dataset]
-                  : suggestions
-                ).map((suggestion) => (
-                  <Button
-                    key={suggestion}
-                    variant="outline"
-                    className="h-auto min-w-0 justify-start py-3 text-left font-normal whitespace-normal"
-                    onClick={() => {
-                      setPrompt(suggestion)
-                      composer.current?.focus()
-                    }}
-                  >
-                    {suggestion}
-                  </Button>
-                ))}
-              </div>
             </div>
           ) : (
             <div className="mx-auto max-w-[760px] space-y-7 py-8">

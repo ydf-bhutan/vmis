@@ -91,6 +91,10 @@ and private onboarding requests begin only after verification.
 
 Country and Bhutan district selectors are searchable. Changing a parent clears
 dependent selections; optional Gewog/Chiwog choices can be cleared explicitly.
+Where a Dzongkhag has a Thromde, the second field becomes "Gewog or Thromde"
+(Thromdes listed first) and the third switches to Demkhong after a Thromde is
+chosen. Draft keys stay `gewog`/`chiwog` and may hold a Thromde/Demkhong ID; the
+deepest selection is sent as `location_id`.
 Organization search starts in a selected district and can expand to the country,
 keeps a visible selected-name summary across result pages/searches, disables stale
 results while a new search loads, and offers an organization request when no

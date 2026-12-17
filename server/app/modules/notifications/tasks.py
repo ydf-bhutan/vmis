@@ -52,9 +52,11 @@ async def tick():
             finalize_due_event_attendance,
             send_upcoming_attendance_scan_reminders,
         )
+        from app.modules.events.services.settings import finalize_due_events
 
         await publish_due(db)
         await finalize_due_event_attendance(db)
+        await finalize_due_events(db)
         await send_upcoming_attendance_scan_reminders(db)
         await reconcile_certificates(db)
         await dispatch_batch(db, settings)

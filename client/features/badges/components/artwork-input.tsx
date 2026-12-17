@@ -1,13 +1,13 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { ImageIcon, Upload, X } from "lucide-react"
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { Upload, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { artworkError, safeArtworkUrl } from "../api/artwork-upload"
+import { artworkError } from "../api/artwork-upload"
 import { useBadgeArtwork } from "../hooks/use-badges"
+import { ArtworkThumbnail } from "./artwork-thumbnail"
 
 export function ArtworkInput({
   ruleId,
@@ -37,15 +37,6 @@ export function ArtworkInput({
       if (preview) URL.revokeObjectURL(preview)
     }
   }, [preview])
-  const validatedUrl = existing.data?.download_url
-  let serverUrl: string | undefined
-  if (validatedUrl) {
-    try {
-      serverUrl = safeArtworkUrl(validatedUrl)
-    } catch {
-      serverUrl = undefined
-    }
-  }
   function select(files: FileList | null) {
     if (disabled || !canUpload || !files?.length) return
     if (files.length !== 1) {
@@ -56,9 +47,7 @@ export function ArtworkInput({
       message = artworkError(file, maxBytes)
     setError(message ?? "")
     if (!message) {
-      setPreview(
-        file.type === "image/png" ? URL.createObjectURL(file) : undefined
-      )
+      setPreview(URL.createObjectURL(file))
       onSelect(file)
     }
     if (input.current) input.current.value = ""
@@ -76,22 +65,11 @@ export function ArtworkInput({
       >
         {selected || fileId ? (
           <div className="mb-4 flex min-w-0 items-center justify-center gap-3">
-            <Avatar className="size-16 rounded-lg">
-              <AvatarImage
-                src={
-                  selected
-                    ? selected.type === "image/png"
-                      ? preview
-                      : undefined
-                    : serverUrl
-                }
-                alt="Badge artwork"
-                className="object-contain"
-              />
-              <AvatarFallback className="rounded-lg">
-                <ImageIcon className="size-6" />
-              </AvatarFallback>
-            </Avatar>
+            <ArtworkThumbnail
+              src={selected ? preview : existing.data}
+              alt="Badge artwork"
+              className="size-16"
+            />
             <span className="min-w-0 truncate text-sm">
               {selected?.name ?? "Current artwork"}
             </span>
@@ -121,14 +99,14 @@ export function ArtworkInput({
           id="badge-artwork-help"
           className="mt-1 text-xs text-muted-foreground"
         >
-          SVG/PNG, up to {Math.floor(maxBytes / 1024 / 1024)} MB. Artwork is
-          optional.
+          SVG, PNG, or WebP, up to {Math.floor(maxBytes / 1024 / 1024)} MB.
+          Artwork is optional.
         </p>
         <Input
           ref={input}
           id="badge-artwork"
           type="file"
-          accept="image/png,image/svg+xml,.png,.svg"
+          accept="image/png,image/svg+xml,image/webp,.png,.svg,.webp"
           className="hidden"
           tabIndex={-1}
           disabled={disabled || !canUpload}

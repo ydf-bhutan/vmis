@@ -3,6 +3,7 @@
 import type { EventDetailsTabsContext } from "./event-details-tabs-context"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
+import { StepProgress } from "@/components/step-progress"
 import {
   AlertDialog,
   AlertDialogBackdrop,
@@ -35,7 +36,6 @@ import { TabsContent } from "@/components/ui/tabs"
 import {
   ArrowLeft,
   ArrowRight,
-  Check,
   Download,
   FileImage,
   FileText,
@@ -520,63 +520,22 @@ export function EventReportTab({
                     )}
                     {canSubmitReport ? (
                       <form onSubmit={submitReport} className="space-y-5">
-                        <div className="rounded-lg border bg-muted/20 px-2 py-3 sm:px-5">
-                          <nav
-                            aria-label="Event report steps"
-                            className="overflow-x-auto"
-                          >
-                            <ol className="flex min-w-[600px] items-start sm:min-w-0">
-                              {reportSteps.map((item, index) => {
-                                const active = index === reportStep
-                                const completed = index < reportStep
-                                return (
-                                  <li
-                                    key={item.title}
-                                    className="flex flex-1 items-start"
-                                  >
-                                    <Button
-                                      type="button"
-                                      variant="ghost"
-                                      size="sm"
-                                      aria-current={active ? "step" : undefined}
-                                      onClick={() => {
-                                        if (index <= reportStep) {
-                                          setReportStep(index)
-                                          return
-                                        }
-                                        navigateToStep(index)
-                                      }}
-                                      className="flex h-auto w-full flex-col gap-1.5 px-1 py-0 whitespace-nowrap hover:bg-transparent"
-                                    >
-                                      <span
-                                        aria-hidden="true"
-                                        className={`grid size-5 place-items-center rounded-full border-2 bg-background ${active || completed ? "border-primary" : "border-muted-foreground/70"}`}
-                                      >
-                                        {completed && (
-                                          <Check
-                                            className="size-3.5 text-primary"
-                                            strokeWidth={2.5}
-                                          />
-                                        )}
-                                      </span>
-                                      <span
-                                        className={`text-center text-xs leading-tight sm:text-sm ${active || completed ? "font-medium text-primary" : "text-muted-foreground"}`}
-                                      >
-                                        {item.title}
-                                      </span>
-                                    </Button>
-                                    {index < reportSteps.length - 1 && (
-                                      <span
-                                        aria-hidden="true"
-                                        className={`mt-[9px] h-1 min-w-3 flex-1 rounded-full ${completed ? "bg-primary" : "bg-muted-foreground/20"}`}
-                                      />
-                                    )}
-                                  </li>
-                                )
-                              })}
-                            </ol>
-                          </nav>
-                        </div>
+                        <StepProgress
+                          label="Event report steps"
+                          steps={reportSteps.map((item) => ({
+                            label: item.title,
+                          }))}
+                          current={reportStep}
+                          checkCompleted
+                          showCurrentStep={false}
+                          onSelect={(index) => {
+                            if (index <= reportStep) {
+                              setReportStep(index)
+                              return
+                            }
+                            navigateToStep(index)
+                          }}
+                        />
                         <div className="rounded-lg border bg-card px-3 py-2.5">
                           <p className="text-sm font-medium">
                             {reportSteps[reportStep].title}

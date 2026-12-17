@@ -75,6 +75,7 @@ from app.modules.events.schemas import (
     EventWithdrawalInput,
     IssuedCertificateRead,
     MyCertificateRead,
+    OwnedCertificateRead,
     PublicCertificateVerificationRead,
 )
 from app.modules.events.schemas.certificate_requests import (
@@ -84,11 +85,14 @@ from app.modules.events.schemas.certificate_requests import (
     CertificateRequestRead,
     CertificateRequestStatus,
     CertificateReviewRead,
+    DirectCertificateIssuanceInput,
     EventCertificateRequestsRead,
 )
 from app.modules.events.schemas.event import EventEditorOptions, EventFeedbackAnswerRead
+from app.modules.events.schemas.settings import EventSettingsRead, EventSettingsUpdate
 from app.modules.events.services import certificate_issuance, certificate_requests
 from app.modules.events.services import events as service
+from app.modules.events.services import settings as event_settings
 from app.modules.events.services.certificate_designs import (
     CertificateDetails,
     CertificateFacts,
@@ -503,6 +507,42 @@ async def list_issued_certificates(
         data=[IssuedCertificateRead.model_validate(row) for row in rows],
         meta=_page_meta(pagination, total),
     )
+
+
+@router.get(
+    "/certificates/me",
+    response_model=PaginatedApiResponse[OwnedCertificateRead],
+)
+async def list_my_certificates(
+    response: Response,
+    pagination: PaginationParams = Depends(pagination_params),
+    actor: User = Depends(require_permission("profile.read")),
+    session: AsyncSession = Depends(get_db),
+) -> PaginatedApiResponse[OwnedCertificateRead]:
+    response.headers["Cache-Control"] = "private, no-store"
+    rows, total = await certificate_issuance.list_owned_certificates(
+        session, actor.id, offset=pagination.offset, limit=pagination.page_size
+    )
+    return PaginatedApiResponse(
+        data=[OwnedCertificateRead.model_validate(row) for row in rows],
+        meta=_page_meta(pagination, total),
+    )
+
+
+@router.get("/certificates/me/{certificate_id}/pdf")
+async def download_my_certificate(
+    certificate_id: uuid.UUID,
+    inline: bool = Query(default=False),
+    actor: User = Depends(require_permission("profile.read")),
+    files: FileService = Depends(get_file_service),
+    session: AsyncSession = Depends(get_db),
+) -> Response:
+    row = await certificate_issuance.volunteer_certificate(
+        session, actor.id, certificate_id=certificate_id
+    )
+    code = row.certificate_code
+    pdf = await certificate_pdf(session, files, row)
+    return certificate_pdf_response(pdf, code, inline=inline)
 
 
 async def _attach_participant_avatar_url(
@@ -1368,6 +1408,7 @@ async def attach_session_attendance_file(
     if event is None or session_id not in {item.id for item in event.sessions}:
         raise HTTPException(404, "Event day not found")
     await service.require_event_management_access(session, event, actor.id)
+    service.require_records_not_finalized(event)
     locked_event_session = await session.scalar(
         select(EventSession)
         .where(EventSession.id == session_id, EventSession.event_id == event_id)
@@ -1442,10 +1483,13 @@ async def remove_session_attendance_file(
     session: AsyncSession = Depends(get_db),
 ) -> ApiResponse[bool]:
     response.headers["Cache-Control"] = "no-store"
-    event = await repo.get_event(session, event_id)
+    # Lock the event first, matching attach and finalize, so removal cannot race
+    # with finalizing.
+    event = await repo.get_event(session, event_id, lock=True)
     if event is None or session_id not in {item.id for item in event.sessions}:
         raise HTTPException(404, "Event day not found")
     await service.require_event_management_access(session, event, actor.id)
+    service.require_records_not_finalized(event)
     await service.remove_event_session_attendance_file(session, session_id, file_id)
     return ApiResponse(message="Attendance file removed from this event day", data=True)
 
@@ -1512,15 +1556,18 @@ async def event_summary(
     response: Response,
     actor: User = Depends(require_permission("events.read")),
     session: AsyncSession = Depends(get_db),
+    scope: Literal["all", "mine"] = "all",
 ) -> ApiResponse[EventSummary]:
     response.headers["Cache-Control"] = "no-store"
-    is_admin, _ = await service.event_visibility_context(session, actor.id)
+    is_admin, can_review = await service.event_visibility_context(session, actor.id)
     return ApiResponse(
         message="Event summary retrieved successfully",
         data=await repo.summary(
             session,
             actor_id=actor.id,
             is_admin=is_admin,
+            can_review=can_review,
+            mine=scope == "mine",
         ),
     )
 
@@ -1577,6 +1624,7 @@ async def list_events(
     start_at_to: datetime | None = None,
     sort_by: Literal["start_at", "created_at"] = "start_at",
     sort_order: Literal["asc", "desc"] = "asc",
+    scope: Literal["all", "mine"] = "all",
 ) -> PaginatedApiResponse[EventRead]:
     response.headers["Cache-Control"] = "no-store"
     if any(
@@ -1609,6 +1657,7 @@ async def list_events(
         actor_id=actor.id,
         is_admin=is_admin,
         can_review=can_review,
+        mine=scope == "mine",
     )
     event_ids = [event.id for event in events]
     counts = await repo.participant_counts(session, event_ids)
@@ -1660,6 +1709,33 @@ async def event_submission_policy(
     return ApiResponse(
         message="Event submission policy retrieved successfully",
         data=await service.get_submission_policy(session, actor.user_id),
+    )
+
+
+@router.get("/settings", response_model=ApiResponse[EventSettingsRead])
+async def get_event_settings(
+    response: Response,
+    _actor: User = Depends(require_permission("events.settings.read")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[EventSettingsRead]:
+    response.headers["Cache-Control"] = "no-store"
+    return ApiResponse(
+        message="Event settings retrieved successfully",
+        data=await event_settings.read_event_settings(session),
+    )
+
+
+@router.put("/settings", response_model=ApiResponse[EventSettingsRead])
+async def update_event_settings(
+    data: EventSettingsUpdate,
+    response: Response,
+    actor: User = Depends(require_permission("events.settings.update")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[EventSettingsRead]:
+    response.headers["Cache-Control"] = "no-store"
+    return ApiResponse(
+        message="Event settings saved",
+        data=await event_settings.update_event_settings(session, actor.id, data),
     )
 
 
@@ -1822,6 +1898,24 @@ async def submit_event_certificate_request(
     return ApiResponse(
         data=await certificate_requests.submit_certificate_request(
             session, event_id, actor.id, data.rationale
+        )
+    )
+
+
+@router.post(
+    "/{event_id}/certificate-requests/issue",
+    response_model=ApiResponse[CertificateRequestRead],
+    dependencies=[Depends(require_permission("events.update"))],
+)
+async def issue_event_certificates_directly(
+    event_id: uuid.UUID,
+    data: DirectCertificateIssuanceInput,
+    actor: User = Depends(require_permission("certificates.issue_events")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[CertificateRequestRead]:
+    return ApiResponse(
+        data=await certificate_requests.issue_event_certificates_directly(
+            session, event_id, actor.id, data.rationale, data.recipient_version
         )
     )
 
@@ -2033,7 +2127,7 @@ async def get_event_attachment_download_url(
     permissions = await get_user_permission_codes(session, user.id)
     is_admin, can_review = await service.event_visibility_context(session, user.id)
     can_manage = "events.read" in permissions and (
-        is_admin
+        (is_admin and event.status != "DRAFT")
         or event.created_by_user_id == user.id
         or bool(await repo.co_managed_event_ids(session, user.id, [event.id]))
         or (can_review and event.status == "PENDING_APPROVAL")
@@ -2301,6 +2395,34 @@ async def unpublish_event(
     )
 
 
+@router.post("/{event_id}/registration/close", response_model=ApiResponse[EventRead])
+async def close_event_registration(
+    event_id: uuid.UUID,
+    response: Response,
+    actor: User = Depends(require_permission("events.update")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[EventRead]:
+    response.headers["Cache-Control"] = "no-store"
+    return ApiResponse(
+        message="Registration closed",
+        data=await service.close_event_registration(session, event_id, actor.id),
+    )
+
+
+@router.post("/{event_id}/registration/reopen", response_model=ApiResponse[EventRead])
+async def reopen_event_registration(
+    event_id: uuid.UUID,
+    response: Response,
+    actor: User = Depends(require_permission("events.update")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[EventRead]:
+    response.headers["Cache-Control"] = "no-store"
+    return ApiResponse(
+        message="Registration reopened",
+        data=await service.reopen_event_registration(session, event_id, actor.id),
+    )
+
+
 @router.post("/{event_id}/review", response_model=ApiResponse[EventRead])
 async def review_event(
     event_id: uuid.UUID,
@@ -2340,7 +2462,7 @@ async def archive_event(
 ) -> ApiResponse[EventRead]:
     response.headers["Cache-Control"] = "no-store"
     return ApiResponse(
-        message="Event archived successfully",
+        message="Event records finalized",
         data=await service.archive_event(session, event_id, actor.id),
     )
 

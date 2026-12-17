@@ -16,20 +16,30 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { EventBannerBackground } from "@/features/events/components/event-banner-background"
+import { EventShareButton } from "@/features/events/components/event-share-button"
 import {
   eventBannerUrl,
   getPublicEvent,
+  type PublicEventDetail,
 } from "@/features/events/api/public-events-api"
 import { formatEventDate } from "@/features/events/lib/event-time"
+import { publicEventPath } from "@/features/events/lib/event-share"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import { ApiError } from "@/lib/api/http"
 
-export function PublicEventDetailsPage({ eventId }: { eventId: string }) {
+export function PublicEventDetailsPage({
+  eventId,
+  initialEvent,
+}: {
+  eventId: string
+  initialEvent?: PublicEventDetail
+}) {
   const user = useCurrentUser()
   const signedIn = Boolean(user.data?.id && !user.isError)
   const query = useQuery({
     queryKey: ["public-events", "detail", eventId],
     queryFn: ({ signal }) => getPublicEvent(eventId, signal),
+    initialData: initialEvent,
     retry: (failureCount, error) =>
       (!(error instanceof ApiError) || ![404, 422].includes(error.status)) &&
       failureCount < 1,
@@ -41,13 +51,21 @@ export function PublicEventDetailsPage({ eventId }: { eventId: string }) {
   const loginPath = `/login?${new URLSearchParams({ next: dashboardPath })}`
   return (
     <main className="mx-auto w-full max-w-5xl space-y-5 px-4 pt-8 pb-16 sm:px-6 sm:pt-12">
-      <Button
-        variant="outline"
-        nativeButton={false}
-        render={<Link href="/events" />}
-      >
-        <ArrowLeft /> Back to events
-      </Button>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Button
+          variant="outline"
+          nativeButton={false}
+          render={<Link href="/events" />}
+        >
+          <ArrowLeft /> Back to events
+        </Button>
+        {event && !query.isError && (
+          <EventShareButton
+            path={publicEventPath(event.id)}
+            title={event.title}
+          />
+        )}
+      </div>
       {query.isPending ? (
         <div
           role="status"
@@ -80,6 +98,8 @@ export function PublicEventDetailsPage({ eventId }: { eventId: string }) {
           <div className="relative h-44 overflow-hidden rounded-xl border sm:h-64">
             <EventBannerBackground
               imageUrl={eventBannerUrl(event.banner_url)}
+              theme={event.banner_theme}
+              seed={event.title}
             />
           </div>
           <header className="space-y-3 py-1 [overflow-wrap:anywhere]">
@@ -155,7 +175,8 @@ export function PublicEventDetailsPage({ eventId }: { eventId: string }) {
                 </Card>
               )}
             </div>
-            <Card>
+            {/* The sign-in action leads on narrow screens. */}
+            <Card className="max-lg:order-first lg:sticky lg:top-24">
               <CardHeader>
                 <CardTitle>
                   {event.registration_open

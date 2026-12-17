@@ -58,6 +58,13 @@
     flex: 0 1 auto;
   }
 
+  /* With nothing to disclose, the search shares its row with the refresh
+     button and actions, and takes its own line only when they do not fit. */
+  .layout:not(:has(.filters:not(:empty), .secondaryActions:not(:empty)))
+    .primaryControl:not(:has(> [data-slot="tabs-list"])) {
+    flex: 1 1 12rem;
+  }
+
   .disclosure {
     display: inline-flex;
   }
@@ -86,6 +93,36 @@
     display: flex;
     flex-wrap: wrap;
     align-items: flex-start;
+  }
+
+  /* A single filter or action needs no disclosure: show it in the row. */
+  .layout:is(
+      :has(.filters > :only-child):has(.secondaryActions:empty),
+      :has(.filters:empty):has(.secondaryActions > :only-child)
+    )
+    .disclosure {
+    display: none;
+  }
+
+  .layout:is(
+      :has(.filters > :only-child):has(.secondaryActions:empty),
+      :has(.filters:empty):has(.secondaryActions > :only-child)
+    )
+    .controls {
+    display: contents;
+  }
+
+  .layout:is(
+      :has(.filters > :only-child):has(.secondaryActions:empty),
+      :has(.filters:empty):has(.secondaryActions > :only-child)
+    )
+    :is(.filters, .secondaryActions)
+    > * {
+    /* Grow up to the label's width and shorten it before the buttons wrap. */
+    flex: 1 1 0;
+    width: auto;
+    min-width: min(7rem, 100%);
+    max-width: max-content;
   }
 
   .layout :is(.filters, .secondaryActions) {
@@ -126,9 +163,12 @@
     order: 0;
   }
 
+  /* Keep the buttons at their natural size: the group moves to its own line
+     before a label wraps. */
   .actions,
   .layout:has(.secondaryActions:not(:empty)) .actions {
-    flex: 1 1 0;
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
     margin-inline-start: auto;
   }
 

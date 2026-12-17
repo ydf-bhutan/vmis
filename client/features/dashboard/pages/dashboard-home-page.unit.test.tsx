@@ -372,6 +372,9 @@ describe("dashboard home", () => {
     state.onboarding!.volunteer.blocking_reasons = []
     render(<DashboardHomePage />)
     expect(screen.getByText("Participation ready")).toBeVisible()
+    expect(
+      screen.getByRole("button", { name: "Scan attendance QR" })
+    ).toBeVisible()
     expect(screen.getByRole("link", { name: "Tree planting" })).toHaveAttribute(
       "href",
       "/dashboard/volunteer-events/event-3"
@@ -403,6 +406,10 @@ describe("dashboard home", () => {
     ).not.toBeInTheDocument()
     expect(screen.getByRole("link", { name: "View my profile" })).toBeVisible()
     expect(screen.queryByText("Quick links")).not.toBeInTheDocument()
+    // Nobody can register this account for events yet, so no check-in.
+    expect(
+      screen.queryByRole("button", { name: "Scan attendance QR" })
+    ).not.toBeInTheDocument()
   })
 
   it("highlights a personal coordinator application that requires changes", () => {

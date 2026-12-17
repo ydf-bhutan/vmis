@@ -39,6 +39,7 @@ import {
 } from "@/components/profile-section"
 import { ProfileRecords } from "@/features/portfolio-records/components/profile-records"
 import { ProfileServiceHours } from "@/features/service-hours/components/profile-service-hours"
+import { MyCertificates } from "@/features/events/components/my-certificates"
 
 function LinkButton({
   href,
@@ -291,6 +292,9 @@ export function ProfileOverview({
             ({ code }) =>
               code === "CLUSTER_COORDINATOR" || code === "DZONGKHAG_COORDINATOR"
           )) && <ProfileServiceHours />}
+      {!application && data.account.permissions.includes("profile.read") && (
+        <MyCertificates key={data.account.id} accountId={data.account.id} />
+      )}
       <ProfileSection
         title="About me"
         description="A short introduction on your profile."

@@ -4,6 +4,7 @@ import { http, HttpResponse } from "msw/http"
 import { expect, it, vi } from "vitest"
 import { setAccessToken } from "@/features/auth/lib/access-token"
 import { CoordinatorsPage } from "@/features/coordinators/pages/coordinators-page"
+import { PublicProfileEditorPage } from "@/features/public-coordinators/pages/profile-editor-page"
 import { server } from "@/tests/mocks/server"
 import { renderWithProviders } from "@/tests/render"
 
@@ -129,6 +130,98 @@ it("opens the public directory inside Coordinators and links to profile preview"
   expect(push).toHaveBeenLastCalledWith(
     "/dashboard/coordinators/public-profiles/person?preview=1"
   )
+})
+
+it("previews read-only, then publishes a card directly without a submission", async () => {
+  const user = userEvent.setup()
+  const origin = "https://api.vmis.test/api/v1"
+  const draft = {
+    id: "revision",
+    number: 1,
+    portrait_file_id: "portrait",
+    introduction: "I lead school clubs.",
+    quote: null,
+    status: "DRAFT",
+    feedback: null,
+    created_at: "2026-12-01T00:00:00Z",
+  }
+  const profile = {
+    id: "person",
+    name: "Pema Dorji",
+    avatar_file_id: null,
+    assignments: [],
+    version: 1,
+    visibility: "NOT_PUBLISHED",
+    review_status: "DRAFT",
+    draft,
+    published: null,
+    history: [
+      {
+        id: "h1",
+        action: "SAVED",
+        feedback: null,
+        created_at: draft.created_at,
+        revision_id: "revision",
+      },
+    ],
+  }
+  const publish = vi.fn(async ({ request }: { request: Request }) => {
+    expect(await request.json()).toEqual({ version: 1 })
+    return HttpResponse.json({
+      data: {
+        ...profile,
+        version: 2,
+        visibility: "PUBLISHED",
+        review_status: "APPROVED",
+        draft: { ...draft, status: "APPROVED" },
+        published: { ...draft, status: "APPROVED" },
+      },
+    })
+  })
+  setAccessToken("synthetic-reviewer-access")
+  server.use(
+    http.get(`${origin}/auth/me`, () =>
+      HttpResponse.json({
+        data: {
+          id: "reviewer",
+          permissions: [
+            "coordinators.assignments.read",
+            "coordinators.assignments.manage",
+          ],
+        },
+      })
+    ),
+    http.get(`${origin}/admin/public-coordinators/person`, () =>
+      HttpResponse.json({ data: profile })
+    ),
+    http.get(
+      `${origin}/admin/public-coordinators/person/portraits/revision`,
+      () =>
+        HttpResponse.json({
+          data: {
+            download_url: "https://storage.example.test/portrait.png",
+            expires_at: new Date(Date.now() + 120_000).toISOString(),
+          },
+        })
+    ),
+    http.post(`${origin}/admin/public-coordinators/person/publish`, publish)
+  )
+  renderWithProviders(<PublicProfileEditorPage id="person" preview />)
+
+  expect(await screen.findByLabelText("Short introduction")).toBeDisabled()
+  await user.click(screen.getByRole("button", { name: "Publication history" }))
+  expect(await screen.findByText(/^Saved ·/)).toBeVisible()
+  expect(screen.queryByRole("button", { name: "Publish now" })).toBeNull()
+  await user.click(screen.getByRole("button", { name: "Edit profile" }))
+  expect(screen.getByLabelText("Short introduction")).toBeEnabled()
+
+  await user.click(screen.getByRole("button", { name: "Publish now" }))
+  const dialog = await screen.findByRole("alertdialog")
+  expect(
+    within(dialog).getByText(/without waiting for the coordinator/)
+  ).toBeVisible()
+  await user.click(within(dialog).getByRole("button", { name: "Publish" }))
+  await waitFor(() => expect(publish).toHaveBeenCalledTimes(1))
 })
 
 it("ends only the selected active assignment from the coordinators list", async () => {

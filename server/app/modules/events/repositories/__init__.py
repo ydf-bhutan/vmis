@@ -63,6 +63,37 @@ def managed_event(actor_id: uuid.UUID, *, read_only: bool = False):
     )
 
 
+def draft_visible(actor_id: uuid.UUID):
+    """Drafts are private to their creator and co-managers.
+
+    Seeing every event (``events.manage_all``) does not extend to unfinished
+    work: an event becomes visible to others once it is submitted or published.
+    """
+    return or_(Event.status != "DRAFT", managed_event(actor_id, read_only=True))
+
+
+async def on_event_team(db: AsyncSession, event: Event, user_id: uuid.UUID) -> bool:
+    """The creator and assigned coordinators run the event; they are not participants.
+
+    Their service is credited through coordinator contributions, and they mark
+    the attendance and certificates that participants receive.
+    """
+    if event.created_by_user_id == user_id:
+        return True
+    return bool(
+        await db.scalar(
+            select(
+                select(CoordinatorServiceContribution.id)
+                .where(
+                    CoordinatorServiceContribution.event_id == event.id,
+                    CoordinatorServiceContribution.user_id == user_id,
+                )
+                .exists()
+            )
+        )
+    )
+
+
 async def co_managed_event_ids(
     db: AsyncSession,
     actor_id: uuid.UUID,
@@ -551,6 +582,7 @@ async def list_events(
     actor_id: uuid.UUID,
     is_admin: bool,
     can_review: bool,
+    mine: bool = False,
     event_type_ids: list[uuid.UUID] | None = None,
     focus_area_ids: list[uuid.UUID] | None = None,
     sdg_ids: list[uuid.UUID] | None = None,
@@ -564,7 +596,11 @@ async def list_events(
         select(Event).join(EventType).join(User, Event.created_by_user_id == User.id)
     )
     conditions = []
-    if not is_admin:
+    if mine:
+        conditions.append(managed_event(actor_id, read_only=True))
+    if is_admin:
+        conditions.append(draft_visible(actor_id))
+    else:
         own_events = managed_event(actor_id, read_only=True)
         conditions.append(
             or_(
@@ -671,7 +707,9 @@ async def list_calendar_events(
         .options(*EVENT_LOAD)
         .order_by(Event.start_at, Event.id)
     )
-    if not is_admin:
+    if is_admin:
+        query = query.where(draft_visible(actor_id))
+    else:
         query = query.where(
             or_(
                 managed_event(actor_id, read_only=True),
@@ -688,6 +726,8 @@ async def summary(
     *,
     actor_id: uuid.UUID,
     is_admin: bool,
+    can_review: bool = False,
+    mine: bool = False,
 ) -> EventSummary:
     now = datetime.now(UTC)
     total = func.count(Event.id)
@@ -717,9 +757,22 @@ async def summary(
     )
     cancelled = func.count(Event.id).filter(Event.status == "CANCELLED")
     statement = select(total, opened, full, awaiting, completed, cancelled)
-    if not is_admin:
-        statement = statement.where(managed_event(actor_id, read_only=True))
+    scope = (
+        managed_event(actor_id, read_only=True)
+        if mine or not is_admin
+        else draft_visible(actor_id)
+    )
+    statement = statement.where(scope)
     values = (await db.execute(statement)).one()
+    awaiting_approval = values[3]
+    if can_review and not is_admin and not mine:
+        # Reviewers see every event awaiting review in the list, so count them all.
+        awaiting_approval = (
+            await db.scalar(
+                select(func.count(Event.id)).where(Event.status == "PENDING_APPROVAL")
+            )
+            or 0
+        )
     attendance_query = (
         select(func.count(EventRegistration.id))
         .select_from(EventRegistration)
@@ -730,16 +783,13 @@ async def summary(
             Event.cancelled_at.is_(None),
         )
     )
-    if not is_admin:
-        attendance_query = attendance_query.where(
-            managed_event(actor_id, read_only=True)
-        )
+    attendance_query = attendance_query.where(scope)
     attendance_to_review = await db.scalar(attendance_query)
     return EventSummary(
         total=values[0],
         open=values[1],
         full=values[2],
-        awaiting_approval=values[3],
+        awaiting_approval=awaiting_approval,
         completed=values[4],
         cancelled=values[5],
         attendance_to_review=attendance_to_review or 0,
@@ -907,6 +957,7 @@ def _public_events(now: datetime):
             Event.participation_format,
             Event.registration_closes_at,
             Event.banner_file_id,
+            Event.banner_theme,
         )
         .join(EventType)
         .where(public_event_visibility(now))

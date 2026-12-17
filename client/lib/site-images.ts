@@ -21,12 +21,12 @@ export const siteImages = {
   },
   programmes: {
     nurtureATree: image("programmes/nurture-a-tree.webp", 1400, 800),
-    walkTheTalk: image("programmes/walk-the-talk.webp", 2048, 1152),
-    upshift: image("programmes/upshift.webp", 2048, 1536),
+    walkTheTalk: image("programmes/walk-the-talk.webp", 1440, 810),
+    upshift: image("programmes/upshift.webp", 1440, 1080),
   },
   about: {
     volunteerSpeaking: image("about/volunteer-speaking.webp", 1200, 1500),
-    treePlanting: image("about/tree-planting.webp", 3024, 4032),
+    treePlanting: image("about/tree-planting.webp", 1200, 1600),
   },
   people: {
     queenMother: image("people/queen-mother.webp", 1800, 1200),
@@ -35,16 +35,15 @@ export const siteImages = {
   backgrounds: {
     pageHeroTopography: image(
       "backgrounds/page-hero-topography.webp",
-      1920,
-      1080
+      1440,
+      810
     ),
-    eventBannerHills: image("backgrounds/event-banner-hills.webp", 1920, 1080),
   },
 } as const
 
 export const authImages = {
-  hands: "/images/auth/hands.jpg",
-  wool: "/images/auth/wool.jpg",
-  saplings: "/images/auth/saplings.jpg",
-  yviaLeadership: "/images/auth/yvia-leadership.jpg",
+  hands: "/images/auth/hands.webp",
+  wool: "/images/auth/wool.webp",
+  saplings: "/images/auth/saplings.webp",
+  yviaLeadership: "/images/auth/yvia-leadership.webp",
 } as const

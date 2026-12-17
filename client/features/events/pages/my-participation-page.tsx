@@ -2,38 +2,22 @@
 
 import { ListToolbar } from "@/components/list-toolbar"
 import { SearchField } from "@/components/search-field"
-import { EventBannerBackground } from "@/features/events/components/event-banner-background"
+import {
+  EventBannerBackground,
+  eventGridBannerSizes,
+} from "@/features/events/components/event-banner-background"
 
 import { StatusBadge } from "@/components/ui/status-badge"
 import { Badge } from "@/components/ui/badge"
-import {
-  useCallback,
-  useDeferredValue,
-  useEffect,
-  useRef,
-  useState,
-} from "react"
+import { useDeferredValue, useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { useQueries } from "@tanstack/react-query"
-import jsQR from "jsqr"
-import { CalendarDays, Compass, MapPin, QrCode, UsersRound } from "lucide-react"
+import { CalendarDays, Compass, MapPin, UsersRound } from "lucide-react"
 
 import { ListEmptyState } from "@/components/empty-state"
 import { PageTitle } from "@/components/page-title"
-import {
-  AlertDialog,
-  AlertDialogBackdrop,
-  AlertDialogCancel,
-  AlertDialogDescription,
-  AlertDialogPopup,
-  AlertDialogPortal,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Textarea } from "@/components/ui/textarea"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
 import {
@@ -45,22 +29,13 @@ import {
   getEventAttachmentDownloadUrl,
   type EventParticipationPeriod,
 } from "@/features/events/api/events-api"
-import {
-  attendanceEventUrl,
-  parseAttendanceQr,
-} from "@/features/events/lib/attendance-qr"
+import { AttendanceCheckInCard } from "@/features/events/components/attendance-qr-scanner"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
+import { volunteerEventFeedbackPath } from "@/features/events/lib/event-feedback"
 import {
   eventDateParts,
   formatEventDate,
 } from "@/features/events/lib/event-time"
-
-type QrDetector = {
-  detect: (source: HTMLVideoElement) => Promise<Array<{ rawValue: string }>>
-}
-type QrWindow = Window & {
-  BarcodeDetector?: new (options: { formats: string[] }) => QrDetector
-}
 
 export function MyParticipationPage() {
   return (
@@ -73,19 +48,11 @@ export function MyParticipationPage() {
 function MyParticipationContent() {
   const [period, setPeriod] = useState<EventParticipationPeriod>("ALL")
   const [search, setSearch] = useState("")
-  const [scanOpen, setScanOpen] = useState(false)
-  const [scanError, setScanError] = useState("")
-  const [scanHint, setScanHint] = useState("")
-  const [scannerSupported, setScannerSupported] = useState<boolean | null>(null)
-  const [manualQrPayload, setManualQrPayload] = useState("")
-  const [readingQrImage, setReadingQrImage] = useState(false)
-  const videoRef = useRef<HTMLVideoElement>(null)
-  const scanHandlingRef = useRef(false)
-  const payloadDetectedRef = useRef(false)
-  const submitScanRef = useRef<(payload: string) => void>(() => undefined)
-  const imageReadIdRef = useRef(0)
   const loadMoreRef = useRef<HTMLDivElement>(null)
   const currentUser = useCurrentUser()
+  const canGiveFeedback = currentUser.data?.permissions.includes(
+    "registrations.create"
+  )
   const query = useMyEventParticipationFeed(period, useDeferredValue(search))
   const summaryQuery = useMyEventParticipationSummary()
   const events = query.data?.pages.flatMap((page) => page.data) ?? []
@@ -117,28 +84,6 @@ function MyParticipationContent() {
   const upcomingCount = summaryQuery.data?.data.upcoming_events
   const awaitingAttendanceCount =
     summaryQuery.data?.data.attendance_days_awaiting_confirmation
-  const closeScanner = () => {
-    imageReadIdRef.current += 1
-    setReadingQrImage(false)
-    setScanOpen(false)
-  }
-  const openAttendanceQr = useCallback((value: string) => {
-    const intent = parseAttendanceQr(value)
-    if (!intent) {
-      setScanError(
-        "This is not a valid VMIS attendance QR code. Scan the event’s check-in or check-out code."
-      )
-      scanHandlingRef.current = false
-      payloadDetectedRef.current = true
-      return
-    }
-    setScanError("")
-    payloadDetectedRef.current = true
-    window.location.assign(attendanceEventUrl(intent))
-  }, [])
-  useEffect(() => {
-    submitScanRef.current = openAttendanceQr
-  }, [openAttendanceQr])
   useEffect(() => {
     const sentinel = loadMoreRef.current
     if (!sentinel || !hasNextPage || isFetching || isFetchNextPageError) return
@@ -155,203 +100,6 @@ function MyParticipationContent() {
     observer.observe(sentinel)
     return () => observer.disconnect()
   }, [hasNextPage, isFetching, isFetchNextPageError, fetchNextPage])
-  const readQrImage = async (file: File | undefined) => {
-    if (!file) return
-    const readId = ++imageReadIdRef.current
-    setScanError("")
-    setScanHint("")
-    setReadingQrImage(true)
-    scanHandlingRef.current = true
-    try {
-      if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
-        throw new Error("Choose a PNG, JPEG, or WebP image of the QR code.")
-      }
-      if (file.size > 10 * 1024 * 1024) {
-        throw new Error("Choose an image smaller than 10 MB.")
-      }
-      if (!("createImageBitmap" in window)) {
-        throw new Error("This browser cannot read QR images.")
-      }
-      const bitmap = await createImageBitmap(file)
-      try {
-        const canvas = document.createElement("canvas")
-        const context = canvas.getContext("2d", { willReadFrequently: true })
-        if (!context) throw new Error("This browser cannot read QR images.")
-        const scale = Math.min(1, 2048 / Math.max(bitmap.width, bitmap.height))
-        canvas.width = Math.max(1, Math.round(bitmap.width * scale))
-        canvas.height = Math.max(1, Math.round(bitmap.height * scale))
-        context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
-        const frame = context.getImageData(0, 0, canvas.width, canvas.height)
-        const payload = jsQR(frame.data, frame.width, frame.height, {
-          inversionAttempts: "attemptBoth",
-        })?.data
-        if (!payload) {
-          throw new Error(
-            "No readable QR code was found. Try a clearer, uncropped image."
-          )
-        }
-        if (readId !== imageReadIdRef.current) return
-        payloadDetectedRef.current = true
-        submitScanRef.current(payload)
-      } finally {
-        bitmap.close()
-      }
-    } catch (error) {
-      if (readId === imageReadIdRef.current) {
-        setScanError(
-          error instanceof Error ? error.message : "Could not read this image."
-        )
-        scanHandlingRef.current = false
-      }
-    } finally {
-      if (readId === imageReadIdRef.current) setReadingQrImage(false)
-    }
-  }
-
-  useEffect(() => {
-    if (!scanOpen) return
-    let stopped = false
-    let stream: MediaStream | null = null
-    let timer: number | undefined
-    let hintTimer: number | undefined
-    let nativePending = false
-    scanHandlingRef.current = false
-    payloadDetectedRef.current = false
-    const Detector = (window as QrWindow).BarcodeDetector
-    if (!navigator.mediaDevices?.getUserMedia) {
-      const errorTimer = window.setTimeout(() => {
-        setScannerSupported(false)
-        setScanError(
-          "Camera access is unavailable. Open the app on localhost or HTTPS, or paste the QR contents below."
-        )
-      }, 0)
-      return () => window.clearTimeout(errorTimer)
-    }
-    let detector: QrDetector | null = null
-    try {
-      if (Detector) detector = new Detector({ formats: ["qr_code"] })
-    } catch {
-      // Use the image decoder when the browser cannot detect QR codes natively.
-    }
-    const canvas = document.createElement("canvas")
-    const context = canvas.getContext("2d", { willReadFrequently: true })
-    if (!detector && !context) {
-      const errorTimer = window.setTimeout(() => {
-        setScannerSupported(false)
-        setScanError("QR decoding is unavailable in this browser.")
-      }, 0)
-      return () => window.clearTimeout(errorTimer)
-    }
-    void (async () => {
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: { ideal: "environment" },
-            width: { ideal: 1280 },
-            height: { ideal: 720 },
-          },
-          audio: false,
-        })
-        if (stopped) {
-          stream.getTracks().forEach((track) => track.stop())
-          return
-        }
-        const video = videoRef.current
-        if (!video) {
-          stream.getTracks().forEach((track) => track.stop())
-          setScannerSupported(false)
-          setScanError(
-            "Could not start the camera preview. Close and reopen the scanner."
-          )
-          return
-        }
-        video.srcObject = stream
-        await video.play()
-        if (stopped) return
-        setScannerSupported(true)
-        hintTimer = window.setTimeout(() => {
-          setScanHint(
-            "No QR code detected yet. Hold the whole code steady and upright, with good lighting and a sharp image."
-          )
-        }, 5000)
-        const submitDetectedPayload = (payload: string) => {
-          if (stopped || payloadDetectedRef.current || scanHandlingRef.current)
-            return
-          payloadDetectedRef.current = true
-          scanHandlingRef.current = true
-          if (hintTimer !== undefined) window.clearTimeout(hintTimer)
-          setScanHint("")
-          submitScanRef.current(payload)
-        }
-        const detect = () => {
-          if (stopped) return
-          try {
-            if (!payloadDetectedRef.current && !scanHandlingRef.current) {
-              if (detector && !nativePending) {
-                try {
-                  const nativeDetection = detector.detect(video)
-                  nativePending = true
-                  void nativeDetection
-                    .then((codes) => {
-                      if (codes[0]?.rawValue)
-                        submitDetectedPayload(codes[0].rawValue)
-                    })
-                    .catch(() => undefined)
-                    .finally(() => {
-                      nativePending = false
-                    })
-                } catch {
-                  detector = null
-                }
-              }
-              if (
-                context &&
-                video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
-                video.videoWidth &&
-                video.videoHeight
-              ) {
-                const scale = Math.min(1, 1280 / video.videoWidth)
-                canvas.width = Math.round(video.videoWidth * scale)
-                canvas.height = Math.round(video.videoHeight * scale)
-                context.drawImage(video, 0, 0, canvas.width, canvas.height)
-                const frame = context.getImageData(
-                  0,
-                  0,
-                  canvas.width,
-                  canvas.height
-                )
-                const payload = jsQR(frame.data, frame.width, frame.height, {
-                  inversionAttempts: "attemptBoth",
-                })?.data
-                if (payload) submitDetectedPayload(payload)
-              }
-            }
-          } catch {
-            setScanError(
-              "Could not read the QR code. Adjust the camera and try again."
-            )
-          }
-          if (!stopped) timer = window.setTimeout(detect, 350)
-        }
-        detect()
-      } catch {
-        stream?.getTracks().forEach((track) => track.stop())
-        setScannerSupported(false)
-        setScanError(
-          "Allow camera access to scan the coordinator's event QR code."
-        )
-      }
-    })()
-    const video = videoRef.current
-    return () => {
-      stopped = true
-      if (timer !== undefined) window.clearTimeout(timer)
-      if (hintTimer !== undefined) window.clearTimeout(hintTimer)
-      stream?.getTracks().forEach((track) => track.stop())
-      if (video) video.srcObject = null
-    }
-  }, [scanOpen])
-
   return (
     <main className="w-full min-w-0 p-5 sm:p-7 lg:p-8">
       <header className="mb-6">
@@ -362,53 +110,36 @@ function MyParticipationContent() {
       </header>
 
       <section
-        className="mb-5 grid gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(320px,2fr)]"
+        className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(320px,1.4fr)]"
         aria-label="Participation summary"
       >
-        <div className="rounded-xl border bg-card p-4">
-          <div className="mb-3 flex size-9 items-center justify-center rounded-lg bg-orange-50 text-primary dark:bg-accent">
-            <CalendarDays className="size-5" />
-          </div>
-          <p className="text-sm text-muted-foreground">Upcoming events</p>
-          <p className="mt-2 text-2xl font-semibold tabular-nums">
+        <div className="min-w-0 rounded-xl border bg-card p-4 sm:p-5">
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            <CalendarDays className="size-4 shrink-0" aria-hidden="true" />
+            Upcoming events
+          </p>
+          <p className="mt-2 text-2xl font-semibold tabular-nums sm:mt-3 sm:text-3xl">
             {upcomingCount ?? "—"}
           </p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Your registered events
+          <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
+            Events you are registered for
           </p>
         </div>
-        <div className="rounded-xl border bg-card p-4">
-          <div className="mb-3 flex size-9 items-center justify-center rounded-lg bg-orange-50 text-primary dark:bg-accent">
-            <UsersRound className="size-5" />
-          </div>
-          <p className="text-sm text-muted-foreground">
-            Days awaiting attendance confirmation
+        <div className="min-w-0 rounded-xl border bg-card p-4 sm:p-5">
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            <UsersRound className="size-4 shrink-0" aria-hidden="true" />
+            Awaiting attendance
           </p>
-          <p className="mt-2 text-2xl font-semibold tabular-nums">
+          <p className="mt-2 text-2xl font-semibold tabular-nums sm:mt-3 sm:text-3xl">
             {awaitingAttendanceCount ?? "—"}
           </p>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
             Past event days without a final attendance mark
           </p>
         </div>
-        <div className="rounded-xl border bg-gradient-to-br from-orange-50 via-amber-50 to-orange-100 p-4 sm:p-5 dark:bg-accent dark:bg-none">
-          <h2 className="font-medium">On the day of your event</h2>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Scan the coordinator&apos;s event QR code to record your check-in or
-            check-out. You must be registered for the event.
-          </p>
-          <Button
-            className="mt-3"
-            onClick={() => {
-              setScanError("")
-              setScanHint("")
-              setReadingQrImage(false)
-              setScannerSupported(null)
-              setScanOpen(true)
-            }}
-          >
-            <QrCode className="mr-2 size-4" /> Scan attendance QR
-          </Button>
+        {/* At the venue, scanning is the main task, so it leads on phones. */}
+        <div className="col-span-2 min-w-0 max-sm:order-first xl:col-span-1 [&>*]:h-full">
+          <AttendanceCheckInCard />
         </div>
       </section>
 
@@ -442,7 +173,7 @@ function MyParticipationContent() {
         primaryControl={
           <SearchField
             label="Search participation events"
-            placeholder="Search by name, location, or keyword"
+            placeholder="Search events"
             value={search}
             onChange={(next) => {
               setSearch(next)
@@ -517,7 +248,12 @@ function MyParticipationContent() {
                       }
                       className="absolute inset-0"
                     >
-                      <EventBannerBackground imageUrl={bannerUrl} />
+                      <EventBannerBackground
+                        imageUrl={bannerUrl}
+                        theme={event.banner_theme}
+                        seed={event.event_title}
+                        sizes={eventGridBannerSizes}
+                      />
                     </div>
                     <div className="absolute top-3 left-3 flex size-11 flex-col items-center justify-center rounded-lg bg-background/90 text-center shadow-sm">
                       <span className="text-[0.625rem] leading-none font-semibold uppercase">
@@ -623,20 +359,20 @@ function MyParticipationContent() {
                       >
                         View details
                       </Button>
-                      {completed &&
-                        event.attendance_status === "PRESENT" &&
-                        !event.feedback && (
-                          <Button
-                            nativeButton={false}
-                            render={
-                              <Link
-                                href={`/dashboard/volunteer-events/${event.event_id}#participation-feedback`}
-                              />
-                            }
-                          >
-                            Give feedback
-                          </Button>
-                        )}
+                      {(event.feedback ||
+                        (completed &&
+                          event.attendance_status === "PRESENT" &&
+                          !event.attendance_review_required &&
+                          canGiveFeedback)) && (
+                        <Link
+                          className={buttonVariants({
+                            variant: event.feedback ? "outline" : "default",
+                          })}
+                          href={volunteerEventFeedbackPath(event.event_id)}
+                        >
+                          {event.feedback ? "View feedback" : "Give feedback"}
+                        </Link>
+                      )}
                     </div>
                   </div>
                 </article>
@@ -668,109 +404,6 @@ function MyParticipationContent() {
           )}
         </>
       )}
-      <AlertDialog
-        open={scanOpen}
-        onOpenChange={(open) => {
-          if (!readingQrImage) {
-            if (open) setScanOpen(true)
-            else closeScanner()
-          }
-        }}
-      >
-        <AlertDialogPortal>
-          <AlertDialogBackdrop />
-          <AlertDialogPopup>
-            <AlertDialogTitle>Scan attendance QR</AlertDialogTitle>
-            <AlertDialogDescription>
-              Scan the coordinator&apos;s check-in or check-out code to open
-              that event day. You will confirm attendance on the event page.
-            </AlertDialogDescription>
-            {scannerSupported !== false && (
-              <>
-                <video
-                  ref={videoRef}
-                  className="max-h-72 w-full rounded-lg bg-black object-cover"
-                  playsInline
-                  muted
-                  aria-label="Camera view for scanning event attendance QR"
-                />
-                {scanHint && !scanError && (
-                  <p role="status" className="text-sm text-muted-foreground">
-                    {scanHint}
-                  </p>
-                )}
-              </>
-            )}
-            <div className="space-y-2">
-              <Label htmlFor="attendance-qr-image">Upload a QR image</Label>
-              <Input
-                id="attendance-qr-image"
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                disabled={readingQrImage}
-                onChange={(event) => {
-                  const file = event.currentTarget.files?.[0]
-                  event.currentTarget.value = ""
-                  void readQrImage(file)
-                }}
-              />
-              <p className="text-xs text-muted-foreground">
-                Select a clear PNG, JPEG, or WebP image. The image stays on your
-                device.
-              </p>
-            </div>
-            {readingQrImage && (
-              <p role="status" className="text-sm text-muted-foreground">
-                Reading QR image…
-              </p>
-            )}
-            {(scannerSupported === false || scanError) && (
-              <div className="space-y-2">
-                <Label htmlFor="manual-attendance-qr">
-                  QR link or contents
-                </Label>
-                <Textarea
-                  id="manual-attendance-qr"
-                  value={manualQrPayload}
-                  onChange={(change) => setManualQrPayload(change.target.value)}
-                  placeholder="Paste the event attendance QR link or contents"
-                  rows={3}
-                />
-              </div>
-            )}
-            {scanError && (
-              <p role="alert" className="text-sm text-destructive">
-                {scanError}
-              </p>
-            )}
-            <div className="flex justify-end gap-2">
-              <AlertDialogCancel
-                render={
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={readingQrImage}
-                    onClick={closeScanner}
-                  />
-                }
-              >
-                Cancel
-              </AlertDialogCancel>
-              {(scannerSupported === false || scanError) && (
-                <Button
-                  disabled={readingQrImage || !manualQrPayload.trim()}
-                  onClick={() => {
-                    scanHandlingRef.current = true
-                    openAttendanceQr(manualQrPayload)
-                  }}
-                >
-                  Open event
-                </Button>
-              )}
-            </div>
-          </AlertDialogPopup>
-        </AlertDialogPortal>
-      </AlertDialog>
     </main>
   )
 }

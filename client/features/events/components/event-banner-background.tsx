@@ -1,10 +1,31 @@
 import Image from "next/image"
-import { siteImages } from "@/lib/site-images"
+import { cn } from "@/lib/utils"
+import {
+  bannerThemeSrc,
+  resolveBannerTheme,
+} from "@/features/events/lib/default-banners"
 
+export const eventGridBannerSizes =
+  "(min-width: 80rem) 25vw, (min-width: 64rem) 33vw, (min-width: 40rem) 50vw, 100vw"
+
+/**
+ * Shows the uploaded banner, or else the event's built-in design. Scenes
+ * (ridgeline, arcs) anchor to the bottom edge; geometric designs pin their
+ * shapes to the left and right edges inside the SVG, so they hold their
+ * composition at any aspect ratio.
+ */
 export function EventBannerBackground({
   imageUrl,
+  theme,
+  seed,
 }: {
   imageUrl?: string | null
+  /** The event's saved built-in design. */
+  theme?: string | null
+  /** Picks a design when none is saved; pass the event title. */
+  seed?: string | null
+  /** Kept for existing callers; built-in designs are vectors. */
+  sizes?: string
 }) {
   if (imageUrl) {
     return (
@@ -16,23 +37,23 @@ export function EventBannerBackground({
     )
   }
 
+  const design = resolveBannerTheme(theme, seed)
+
   return (
     <div
       aria-hidden="true"
-      className="absolute inset-0 overflow-hidden bg-[#fff6eb] dark:brightness-75"
+      className="absolute inset-0 overflow-hidden bg-muted dark:brightness-[0.8]"
     >
-      <div className="absolute inset-0 bg-gradient-to-br from-[#fffaf4] via-[#ffedd9] to-[#fbd5ae]" />
-      <div className="absolute -top-20 right-[12%] size-44 rounded-full border border-[#dc8f55]/20 sm:size-56" />
-      <div className="absolute -top-14 right-[15%] size-32 rounded-full border border-[#dc8f55]/15 sm:size-44" />
-      <div className="absolute inset-x-0 bottom-0 h-[85%]">
-        <Image
-          src={siteImages.backgrounds.eventBannerHills}
-          alt=""
-          fill
-          sizes="(max-width: 768px) 100vw, 1200px"
-          className="object-fill object-bottom opacity-85"
-        />
-      </div>
+      <Image
+        src={bannerThemeSrc(design.name)}
+        alt=""
+        fill
+        unoptimized
+        className={cn(
+          "object-cover",
+          design.scene ? "object-bottom" : "object-center"
+        )}
+      />
     </div>
   )
 }

@@ -1,5 +1,6 @@
 import uuid
-from datetime import date
+from datetime import UTC, date, datetime
+from typing import Literal
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -7,6 +8,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.modules.locations.models import Country
 from app.modules.organizations.models import Organization, OrganizationMembership
+from app.modules.permissions.catalog import permission_groups_for
+from app.modules.permissions.models import Permission
+from app.modules.roles.models import Role, RolePermission
 from app.modules.users.models import User, UserProfile, UserStatus
 from app.modules.volunteers.repositories import current_consent
 from app.modules.volunteers.repositories.applications import latest_application
@@ -30,6 +34,32 @@ def requires_consent(settings: Settings, age: int | None) -> bool:
     return age is None or age < settings.onboarding_consent_age_threshold
 
 
+# Roles that come from sign-up or volunteer approval rather than appointment.
+SELF_SERVICE_ROLES = ("USER", "VOLUNTEER")
+PARTICIPATE = "registrations.create"
+
+
+async def holds_staff_participation(db: AsyncSession, user_id: uuid.UUID) -> bool:
+    """Whether a staff role lets this account take part without volunteering.
+
+    Uses effective roles, so coordinators still awaiting PSEA clearance count
+    as basic users and stay excluded until a reviewer clears them.
+    """
+    from app.modules.coordinators.eligibility import effective_account_roles
+
+    staff_role = (
+        effective_account_roles(user_id, datetime.now(UTC), Role.id)
+        .join(RolePermission, RolePermission.role_id == Role.id)
+        .join(Permission, Permission.id == RolePermission.permission_id)
+        .where(
+            Role.code.not_in(SELF_SERVICE_ROLES),
+            Permission.code.in_(permission_groups_for(PARTICIPATE)),
+            Permission.is_active.is_(True),
+        )
+    )
+    return bool(await db.scalar(select(staff_role.exists())))
+
+
 async def calculate(
     db: AsyncSession,
     settings: Settings,
@@ -43,6 +73,13 @@ async def calculate(
     user = await db.get(User, user_id)
     profile = await db.get(UserProfile, user_id)
     enrolled = bool(user and user.volunteer_enrolled_at)
+    basis: Literal["VOLUNTEER", "STAFF"] | None = (
+        "VOLUNTEER"
+        if enrolled
+        else "STAFF"
+        if user and await holds_staff_participation(db, user_id)
+        else None
+    )
     application = await latest_application(db, user_id) if include_application else None
     consent = await current_consent(db, user_id)
     membership = await db.scalar(
@@ -68,7 +105,7 @@ async def calculate(
         else None
     )
     needed = bool(
-        enrolled or (application and application.status == "PENDING")
+        basis or (application and application.status == "PENDING")
     ) and requires_consent(settings, age)
     active = bool(user and user.status == UserStatus.ACTIVE)
     email = bool(user and user.email_verified_at)
@@ -91,13 +128,16 @@ async def calculate(
     for condition, reason in [
         (active, "ACCOUNT_NOT_ACTIVE"),
         (email, "EMAIL_NOT_VERIFIED"),
-        (enrolled, "VOLUNTEER_ROLE_NOT_ASSIGNED"),
+        (basis is not None, "VOLUNTEER_ROLE_NOT_ASSIGNED"),
         (complete, "PROFILE_INCOMPLETE"),
     ]:
         if not condition:
             reasons.append(reason)
-    if not settings.onboarding_allow_independent_volunteers and (
-        membership is None or membership.status != "ACTIVE"
+    # Staff are appointed, not members, so the membership policy is a volunteer rule.
+    if (
+        basis != "STAFF"
+        and not settings.onboarding_allow_independent_volunteers
+        and (membership is None or membership.status != "ACTIVE")
     ):
         reasons.append("ORGANIZATION_MEMBERSHIP_NOT_ACTIVE")
     if needed and (consent is None or consent.status != "VERIFIED"):
@@ -106,6 +146,7 @@ async def calculate(
         account_active=active,
         email_verified=email,
         volunteer_role=enrolled,
+        participation_basis=basis,
         profile_complete=complete,
         age=age,
         organization_membership_status=membership.status if membership else None,

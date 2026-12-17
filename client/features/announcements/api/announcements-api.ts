@@ -3,7 +3,9 @@ import type { ApiResponse, PaginatedApiResponse } from "@/lib/api/types"
 import type {
   Announcement,
   AnnouncementCreateInput,
+  AnnouncementFeed,
   AnnouncementFilters,
+  AnnouncementReader,
   AnnouncementSummary,
   AnnouncementUpdateInput,
   AudienceOptions,
@@ -28,6 +30,7 @@ export function listAnnouncements(
   })
   if (filters.status !== "ALL") params.set("status", filters.status)
   if (filters.audience !== "ANY") params.set("audience", filters.audience)
+  if (filters.unread_only) params.set("unread_only", "true")
   return request<PaginatedApiResponse<AnnouncementSummary>>(
     `${base}?${params}`,
     { signal }
@@ -91,12 +94,45 @@ export async function addAnnouncementAttachment(id: string, fileId: string) {
     )
   ).data
 }
+export function attachmentPath(id: string, attachmentId: string) {
+  return `${base}/${encodeURIComponent(id)}/attachments/${encodeURIComponent(attachmentId)}`
+}
 export async function attachmentDownload(id: string, attachmentId: string) {
   return (
     await request<ApiResponse<{ download_url: string }>>(
-      `${base}/${encodeURIComponent(id)}/attachments/${encodeURIComponent(attachmentId)}`
+      attachmentPath(id, attachmentId)
     )
   ).data
+}
+export async function getAnnouncementFeed(signal?: AbortSignal) {
+  return (
+    await request<ApiResponse<AnnouncementFeed>>(`${base}/feed?limit=3`, {
+      signal,
+    })
+  ).data
+}
+export async function markAnnouncementRead(id: string) {
+  await request<void>(`${base}/${encodeURIComponent(id)}/read`, {
+    method: "POST",
+  })
+}
+export async function markAllAnnouncementsRead() {
+  return (
+    await request<ApiResponse<{ marked: number }>>(`${base}/read-all`, {
+      method: "POST",
+    })
+  ).data
+}
+export function listAnnouncementReaders(
+  id: string,
+  page: number,
+  signal?: AbortSignal
+) {
+  const params = new URLSearchParams({ page: String(page), page_size: "10" })
+  return request<PaginatedApiResponse<AnnouncementReader>>(
+    `${base}/${encodeURIComponent(id)}/readers?${params}`,
+    { signal }
+  )
 }
 
 type UploadSession = {

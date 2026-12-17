@@ -52,26 +52,6 @@ describe("testimonial filters and review actions", () => {
     expect(params.has("submitted_to")).toBe(false)
   })
 
-  it.each(["admin", "own"] as const)(
-    "preserves and trims literal activity filters for %s",
-    (mode) => {
-      const params = new URLSearchParams(
-        testimonialParams(mode, {
-          ...filters,
-          related_activity: "  Cleanup 100%_done & recycling  ",
-        }).toString()
-      )
-      expect(params.get("related_activity")).toBe(
-        "Cleanup 100%_done & recycling"
-      )
-      expect(
-        testimonialParams(mode, { ...filters, related_activity: "  " }).has(
-          "related_activity"
-        )
-      ).toBe(false)
-    }
-  )
-
   it.each([
     ["PENDING", ["publish", "reject"]],
     ["PUBLISHED", ["unpublish"]],

@@ -15,7 +15,6 @@ from sqlalchemy import (
     or_,
     select,
     table,
-    true,
 )
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -58,9 +57,11 @@ ABSENT = CONFIRMED & ~UNRESOLVED & (EventRegistration.attendance_status == "ABSE
 
 def event_scope(actor: WorkflowActor):
     actor.require("reports.read")
+    # Drafts are private to their creator, so programme analytics never include them.
+    published = Event.status != "DRAFT"
     if report_scope(actor).role == "ADMIN":
-        return true()
-    return or_(
+        return published
+    return published & or_(
         Event.id.in_(
             select(EventOrganization.event_id).where(
                 EventOrganization.organization_id.in_(organization_scope(actor.user_id))
@@ -426,7 +427,11 @@ async def overview(db, actor, filters, pagination) -> ProgrammeAnalytics:
         unique_volunteers=await db.scalar(
             select(
                 func.count(func.distinct(EventRegistration.volunteer_user_id))
-            ).where(PRESENT, EventRegistration.event_id.in_(completed))
+            ).where(
+                PRESENT,
+                EventRegistration.event_id.in_(completed),
+                EventRegistration.participation_basis == "VOLUNTEER",
+            )
         ),
         verified_hours=await db.scalar(
             select(func.coalesce(func.sum(ServiceHourRecord.hours), 0)).where(

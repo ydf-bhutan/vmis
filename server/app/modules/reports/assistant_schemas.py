@@ -9,7 +9,6 @@ from pydantic.json_schema import SkipJsonSchema
 
 Dataset = Literal["activity", "yvia", "upshift", "work_plan"]
 EventStatus = Literal[
-    "DRAFT",
     "PENDING_APPROVAL",
     "OPEN",
     "REJECTED",

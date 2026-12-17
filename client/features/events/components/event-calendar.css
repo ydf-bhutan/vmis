@@ -74,9 +74,34 @@
   font-weight: 500;
 }
 
+/* Events render through custom chips (event-calendar-views.tsx): the wrappers
+   carry no colour stripe or fill of their own. */
+.vmis-event-calendar
+  :is(.sx__month-grid-event, .sx__date-grid-event, .sx__time-grid-event) {
+  border: 0;
+  border-inline-start: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
 .vmis-event-calendar .sx__month-grid-event {
+  margin-inline: 0.25rem;
   border-radius: calc(var(--radius) - 4px);
-  font-weight: 500;
+}
+
+.vmis-event-calendar .sx__month-grid-day.is-leading-or-trailing {
+  background-color: color-mix(in oklab, var(--muted) 35%, transparent);
+}
+
+.vmis-event-calendar
+  .sx__month-grid-day.is-leading-or-trailing
+  .sx__month-grid-day__header-date {
+  color: var(--muted-foreground);
+}
+
+.vmis-event-calendar .sx__month-grid-day__events-more {
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
 }
 
 .vmis-event-calendar .sx__month-grid-event-title {

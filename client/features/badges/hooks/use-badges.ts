@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import { ApiError } from "@/lib/api/http"
+import { safeArtworkUrl } from "../api/artwork-upload"
 import {
   badgeArtwork,
   badgeOptions,
@@ -51,10 +52,19 @@ export function useBadgeArtwork(id: string, fileId?: string | null) {
   const owner = useCurrentUser().data?.id
   return useQuery({
     queryKey: [...badgeKeys.all, owner, "artwork", id, fileId],
-    queryFn: ({ signal }) => badgeArtwork(id, signal),
-    enabled: Boolean(owner && fileId),
-    staleTime: 30000,
-    refetchInterval: 60000,
+    queryFn: async ({ signal }) => {
+      const image = await badgeArtwork(id, signal)
+      if (!image || image.file_id !== fileId) return null
+      return { ...image, download_url: safeArtworkUrl(image.download_url) }
+    },
+    enabled: Boolean(owner && id && fileId),
+    staleTime: (query) => {
+      const expiry = Date.parse(query.state.data?.expires_at ?? "")
+      return Number.isFinite(expiry)
+        ? Math.max(0, expiry - query.state.dataUpdatedAt - 5_000)
+        : 0
+    },
+    select: (image) => image?.download_url,
     retry,
   })
 }

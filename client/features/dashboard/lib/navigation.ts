@@ -511,6 +511,14 @@ export const navigationGroups: NavigationGroup[] = [
         ],
       },
       {
+        label: "Event Settings",
+        href: "/dashboard/event-settings",
+        icon: Settings2,
+        permissions: ["events.settings.read"],
+        description: "Choose when completed events' records are finalized.",
+        aliases: ["Finalize records", "Archive events", "Event records"],
+      },
+      {
         label: "Report routing",
         href: "/dashboard/report-routing",
         icon: Settings2,

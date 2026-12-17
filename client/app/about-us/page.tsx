@@ -1,4 +1,3 @@
-import type { Metadata } from "next"
 import localFont from "next/font/local"
 
 import { Footer } from "@/components/footer"
@@ -13,6 +12,7 @@ import { OrganizationSection } from "@/features/about/components/organization-se
 import { ProjectApproachSection } from "@/features/about/components/project-approach-section"
 import { WhyJoinSection } from "@/features/about/components/why-join-section"
 import { AboutJoinSection } from "@/features/about/components/about-join-section"
+import { publicMetadata } from "@/lib/seo/metadata"
 import styles from "./page.module.css"
 
 const lora = localFont({
@@ -22,11 +22,11 @@ const lora = localFont({
   display: "swap",
 })
 
-export const metadata: Metadata = {
-  title: "About Y-VIA | Young Volunteers In Action",
-  description:
-    "Discover Y-VIA’s story, vision, mission, values and programmes, and learn how volunteers and coordinators contribute across Bhutan.",
-}
+export const metadata = publicMetadata(
+  "/about-us",
+  "About Young Volunteers In Action (Y-VIA)",
+  "Learn about Y-VIA, the Bhutan Youth Development Fund’s youth volunteer network, and how its programmes support communities across Bhutan."
+)
 
 export default function AboutUsPage() {
   return (

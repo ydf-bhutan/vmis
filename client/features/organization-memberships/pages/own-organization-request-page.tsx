@@ -57,6 +57,10 @@ import { organizationPayload } from "@/features/registration/lib/payloads"
 import { validateOrganization } from "@/features/registration/lib/validation"
 import { countryForPhone } from "@/features/registration/lib/phone"
 import {
+  BHUTAN_JURISDICTION_TYPES,
+  BHUTAN_SUBDIVISION_TYPES,
+} from "@/features/registration/lib/bhutan-areas"
+import {
   uploadDocument,
   setRegistrationOwner,
 } from "@/features/registration/api/registration-api"
@@ -371,11 +375,12 @@ function RevisionLoader({
     Boolean(row.location_id && path.isPending) ||
     Boolean(countryId && (country.isPending || types.isPending))
   const error = path.error ?? country.error ?? types.error
-  const location = (code: string) =>
-    path.data?.locations.find(
-      (node) =>
-        types.data?.find((type) => type.id === node.location_type_id)?.code ===
-        code
+  const location = (codes: readonly string[]) =>
+    path.data?.locations.find((node) =>
+      codes.includes(
+        types.data?.find((type) => type.id === node.location_type_id)?.code ??
+          ""
+      )
     )?.id ?? ""
   const initial: SetupOrganization = {
     ...initialSetup(data).organization,
@@ -390,9 +395,9 @@ function RevisionLoader({
     requestLocation: {
       country: countryId,
       countryCode: (country.data ?? path.data?.country)?.is_bhutan ? "BT" : "",
-      dzongkhag: location("DZONGKHAG"),
-      gewog: location("GEWOG"),
-      chiwog: location("CHIWOG"),
+      dzongkhag: location(["DZONGKHAG"]),
+      gewog: location(BHUTAN_JURISDICTION_TYPES),
+      chiwog: location(BHUTAN_SUBDIVISION_TYPES),
     },
   }
   return (

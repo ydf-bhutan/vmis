@@ -5,6 +5,7 @@ from datetime import datetime
 
 from fastapi import HTTPException
 from sqlalchemy import func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.auth.models import AuthSession
@@ -28,7 +29,7 @@ from app.modules.onboarding.services.common import (
 )
 from app.modules.permissions.repositories.permissions import get_user_permission_codes
 from app.modules.roles.models import Role, UserRole
-from app.modules.users.models import User, UserStatus
+from app.modules.users.models import User, UserProfile, UserStatus
 from app.modules.users.repositories.users import get_managed_user
 from app.modules.users.schemas.deletion import UserDelete
 from app.modules.users.services.management_scope import require_target
@@ -57,6 +58,59 @@ async def _end_coordinator_assignments(
                 "DEACTIVATED",
                 data={"type": assignment_type, "reason": "account_deleted"},
             )
+
+
+async def _delete_unshared_drafts(
+    db: AsyncSession, actor: WorkflowActor, identifier: uuid.UUID
+) -> None:
+    """Remove the account's private event drafts.
+
+    Drafts are visible only to their creator and co-managers, so nobody could
+    see or finish them once the account is gone. A draft that another
+    coordinator co-manages is kept for them to continue.
+    """
+    from app.modules.events.models import Event
+    from app.modules.events.repositories import get_event
+    from app.modules.service_hours.models import CoordinatorServiceContribution
+
+    shared = (
+        select(CoordinatorServiceContribution.id)
+        .where(
+            CoordinatorServiceContribution.event_id == Event.id,
+            CoordinatorServiceContribution.user_id != identifier,
+            CoordinatorServiceContribution.manages_event.is_(True),
+        )
+        .exists()
+    )
+    draft_ids = list(
+        await db.scalars(
+            select(Event.id)
+            .where(
+                Event.created_by_user_id == identifier,
+                Event.status == "DRAFT",
+                ~shared,
+            )
+            .order_by(Event.id)
+        )
+    )
+    for event_id in draft_ids:
+        try:
+            async with db.begin_nested():
+                event = await get_event(db, event_id, lock=True)
+                if event is None or event.status != "DRAFT":
+                    continue
+                await db.delete(event)
+                await db.flush()
+        except IntegrityError:
+            continue  # Related records keep it; it stays hidden but intact.
+        await emit(
+            db,
+            actor,
+            "event",
+            event_id,
+            "DELETED",
+            data={"status": "DRAFT", "reason": "creator_account_deleted"},
+        )
 
 
 async def delete_user(
@@ -131,12 +185,21 @@ async def _delete_locked(
     user.authenticator = None
     user.deleted_by_user_id = actor.user_id
     user.deletion_reason = reason
+    # Release the national ID so the person can register again. Unlike email and
+    # username, CID uniqueness spans deleted accounts. Certificates keep their own
+    # keyed CID hash, so verifying an old certificate is unaffected.
+    await db.execute(
+        update(UserProfile)
+        .where(UserProfile.user_id == identifier)
+        .values(cid=None, cid_status=None)
+    )
     await db.execute(
         update(AuthSession)
         .where(AuthSession.user_id == identifier, AuthSession.revoked_at.is_(None))
         .values(revoked_at=timestamp)
     )
     await invalidate_account_action_tokens(db, identifier)
+    await _delete_unshared_drafts(db, actor, identifier)
     await db.execute(
         update(EmailVerification)
         .where(

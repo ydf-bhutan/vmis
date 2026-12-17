@@ -153,6 +153,7 @@ describe("workspace navigation", () => {
     expect(settings.items.map((item) => item.href)).toEqual([
       "/dashboard/assistant-settings",
       "/dashboard/onboarding-settings",
+      "/dashboard/event-settings",
       "/dashboard/report-routing",
       "/dashboard/portfolio-review-settings",
     ])

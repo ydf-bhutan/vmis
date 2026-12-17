@@ -51,6 +51,8 @@ import { QueryState } from "@/features/management/components/workflow-ui"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import { ApiError } from "@/lib/api/http"
+import { FeedbackNumericScale } from "../components/feedback-numeric-scale"
+import { FeedbackResponseQuestion } from "../components/feedback-response-question"
 import { FeedbackFaceRating } from "../components/feedback-face-rating"
 import { deleteMyFeedbackSubmission } from "../api"
 import {
@@ -102,12 +104,22 @@ function RatingQuestion({
   disabled: boolean
   onChange: (value: number) => void
 }) {
-  const min =
-    question.question_type === "LINEAR_SCALE" ? (question.scale_min ?? 1) : 1
-  const max =
-    question.question_type === "LINEAR_SCALE" ? (question.scale_max ?? 5) : 5
-  const isRating = question.question_type === "RATING"
-  if (isRating && question.rating_style === "FACES")
+  if (question.question_type === "LINEAR_SCALE") {
+    return (
+      <FeedbackNumericScale
+        label={question.prompt}
+        min={question.scale_min ?? 1}
+        max={question.scale_max ?? 5}
+        minLabel={question.scale_min_label}
+        maxLabel={question.scale_max_label}
+        value={value}
+        disabled={disabled}
+        onChange={onChange}
+      />
+    )
+  }
+
+  if (question.rating_style === "FACES")
     return (
       <div className="max-w-sm">
         <FeedbackFaceRating
@@ -120,63 +132,31 @@ function RatingQuestion({
     )
 
   return (
-    <div className={isRating ? "w-full" : "w-full max-w-xl"}>
+    <div className="w-full">
       <RadioGroup
         value={value !== undefined ? String(value) : ""}
         onValueChange={(next) => onChange(Number(next))}
-        className={
-          isRating
-            ? "flex w-fit max-w-full flex-wrap gap-1 sm:gap-2"
-            : "grid w-full grid-cols-[repeat(auto-fit,minmax(2.5rem,1fr))] gap-2"
-        }
+        className="flex w-fit max-w-full flex-wrap gap-1 sm:gap-2"
         aria-label={question.prompt}
         disabled={disabled}
       >
-        {Array.from({ length: max - min + 1 }, (_, index) => index + min).map(
-          (rating) => (
-            <Label
-              key={rating}
-              className={
-                isRating
-                  ? "flex size-11 cursor-pointer items-center justify-center rounded-md has-[[data-disabled]]:cursor-not-allowed has-[[data-disabled]]:opacity-50"
-                  : "flex min-h-12 min-w-0 cursor-pointer flex-col items-center justify-center gap-2 text-sm font-normal text-muted-foreground has-[[data-checked]]:font-medium has-[[data-checked]]:text-foreground has-[[data-disabled]]:cursor-not-allowed has-[[data-disabled]]:opacity-50"
-              }
-            >
-              {isRating ? (
-                <>
-                  <RadioGroupItem
-                    value={String(rating)}
-                    aria-label={`${rating} out of ${max}`}
-                    className="peer sr-only"
-                  />
-                  <Star
-                    aria-hidden="true"
-                    className={`size-7 rounded-sm peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 ${rating <= (value ?? 0) ? "fill-primary-button text-primary-button" : "text-muted-foreground"}`}
-                  />
-                </>
-              ) : (
-                <>
-                  <span aria-hidden="true">{rating}</span>
-                  <RadioGroupItem
-                    value={String(rating)}
-                    aria-label={`${rating} out of ${max}`}
-                  />
-                </>
-              )}
-            </Label>
-          )
-        )}
+        {[1, 2, 3, 4, 5].map((rating) => (
+          <Label
+            key={rating}
+            className="flex size-11 cursor-pointer items-center justify-center rounded-md has-[[data-disabled]]:cursor-not-allowed has-[[data-disabled]]:opacity-50"
+          >
+            <RadioGroupItem
+              value={String(rating)}
+              aria-label={`${rating} out of 5`}
+              className="peer sr-only"
+            />
+            <Star
+              aria-hidden="true"
+              className={`size-7 rounded-sm peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 ${rating <= (value ?? 0) ? "fill-primary-button text-primary-button" : "text-muted-foreground"}`}
+            />
+          </Label>
+        ))}
       </RadioGroup>
-      {!isRating && (question.scale_min_label || question.scale_max_label) && (
-        <div className="mt-2 flex justify-between gap-4 text-xs text-muted-foreground">
-          <span className="min-w-0 break-words">
-            {question.scale_min_label}
-          </span>
-          <span className="min-w-0 text-right break-words">
-            {question.scale_max_label}
-          </span>
-        </div>
-      )}
     </div>
   )
 }
@@ -337,162 +317,146 @@ function FeedbackFormContent({
         </div>
       )}
       {questions.map((question, index) => (
-        <Card key={question.id}>
-          <CardContent className="px-5 py-1 sm:px-6 sm:py-2">
-            <fieldset className="w-full min-w-0">
-              <legend className="w-full max-w-full [overflow-wrap:anywhere]">
-                <span className="block text-xs text-muted-foreground">
-                  Question {index + 1}
-                  {question.is_required && <span> · Required</span>}
-                </span>
-                <span className="mt-2 block text-sm leading-6 font-semibold">
-                  {question.prompt}
-                </span>
-              </legend>
-              <div className="mt-4">
-                {["RATING", "LINEAR_SCALE"].includes(question.question_type) ? (
-                  <RatingQuestion
-                    question={question}
-                    value={answers[question.id] as number | undefined}
+        <FeedbackResponseQuestion
+          key={question.id}
+          index={index}
+          prompt={question.prompt}
+          required={question.is_required}
+          error={errors[question.id]}
+        >
+          {["RATING", "LINEAR_SCALE"].includes(question.question_type) ? (
+            <RatingQuestion
+              question={question}
+              value={answers[question.id] as number | undefined}
+              disabled={mutation.isPending}
+              onChange={(value) => {
+                setAnswers((current) => ({
+                  ...current,
+                  [question.id]: value,
+                }))
+                setErrors((current) => ({
+                  ...current,
+                  [question.id]: "",
+                }))
+              }}
+            />
+          ) : question.question_type === "MULTIPLE_CHOICE" ? (
+            <RadioGroup
+              aria-label={question.prompt}
+              value={
+                typeof answers[question.id] === "string"
+                  ? (answers[question.id] as string)
+                  : ""
+              }
+              disabled={mutation.isPending}
+              onValueChange={(value) => {
+                setAnswers((current) => ({
+                  ...current,
+                  [question.id]: value,
+                }))
+                setErrors((current) => ({
+                  ...current,
+                  [question.id]: "",
+                }))
+              }}
+            >
+              {(question.options ?? []).map((option) => (
+                <Label
+                  key={option}
+                  className="flex min-h-9 min-w-0 cursor-pointer items-center gap-3 rounded-md px-2 py-2 font-normal whitespace-normal hover:bg-muted/50"
+                >
+                  <RadioGroupItem value={option} />
+                  <span className="min-w-0 [overflow-wrap:anywhere]">
+                    {option}
+                  </span>
+                </Label>
+              ))}
+            </RadioGroup>
+          ) : question.question_type === "CHECKBOX" ? (
+            <div className="space-y-3">
+              {(question.options ?? []).map((option) => (
+                <Label
+                  key={option}
+                  className="flex min-h-9 min-w-0 cursor-pointer items-center gap-3 rounded-md px-2 py-2 font-normal whitespace-normal hover:bg-muted/50"
+                >
+                  <Checkbox
                     disabled={mutation.isPending}
-                    onChange={(value) => {
-                      setAnswers((current) => ({
-                        ...current,
-                        [question.id]: value,
-                      }))
-                      setErrors((current) => ({
-                        ...current,
-                        [question.id]: "",
-                      }))
-                    }}
-                  />
-                ) : question.question_type === "MULTIPLE_CHOICE" ? (
-                  <RadioGroup
-                    aria-label={question.prompt}
-                    value={
-                      typeof answers[question.id] === "string"
-                        ? (answers[question.id] as string)
-                        : ""
+                    checked={
+                      Array.isArray(answers[question.id]) &&
+                      (answers[question.id] as string[]).includes(option)
                     }
-                    disabled={mutation.isPending}
-                    onValueChange={(value) => {
-                      setAnswers((current) => ({
-                        ...current,
-                        [question.id]: value,
-                      }))
-                      setErrors((current) => ({
-                        ...current,
-                        [question.id]: "",
-                      }))
-                    }}
-                  >
-                    {(question.options ?? []).map((option) => (
-                      <Label
-                        key={option}
-                        className="flex min-h-9 min-w-0 cursor-pointer items-center gap-3 rounded-md px-2 py-2 font-normal whitespace-normal hover:bg-muted/50"
-                      >
-                        <RadioGroupItem value={option} />
-                        <span className="min-w-0 [overflow-wrap:anywhere]">
-                          {option}
-                        </span>
-                      </Label>
-                    ))}
-                  </RadioGroup>
-                ) : question.question_type === "CHECKBOX" ? (
-                  <div className="space-y-3">
-                    {(question.options ?? []).map((option) => (
-                      <Label
-                        key={option}
-                        className="flex min-h-9 min-w-0 cursor-pointer items-center gap-3 rounded-md px-2 py-2 font-normal whitespace-normal hover:bg-muted/50"
-                      >
-                        <Checkbox
-                          disabled={mutation.isPending}
-                          checked={
-                            Array.isArray(answers[question.id]) &&
-                            (answers[question.id] as string[]).includes(option)
-                          }
-                          onCheckedChange={(checked) => {
-                            setAnswers((current) => {
-                              const selected = Array.isArray(
-                                current[question.id]
-                              )
-                                ? (current[question.id] as string[])
-                                : []
-                              return {
-                                ...current,
-                                [question.id]: checked
-                                  ? [...selected, option]
-                                  : selected.filter((item) => item !== option),
-                              }
-                            })
-                            setErrors((current) => ({
-                              ...current,
-                              [question.id]: "",
-                            }))
-                          }}
-                        />
-                        <span className="min-w-0 [overflow-wrap:anywhere]">
-                          {option}
-                        </span>
-                      </Label>
-                    ))}
-                  </div>
-                ) : question.question_type === "SHORT_ANSWER" ? (
-                  <Input
-                    value={(answers[question.id] as string | undefined) ?? ""}
-                    maxLength={question.text_limit ?? 1000}
-                    disabled={mutation.isPending}
-                    aria-label={question.prompt}
-                    aria-invalid={Boolean(errors[question.id])}
-                    placeholder="Your answer"
-                    onChange={(event) => {
-                      setAnswers((current) => ({
-                        ...current,
-                        [question.id]: event.target.value,
-                      }))
+                    onCheckedChange={(checked) => {
+                      setAnswers((current) => {
+                        const selected = Array.isArray(current[question.id])
+                          ? (current[question.id] as string[])
+                          : []
+                        return {
+                          ...current,
+                          [question.id]: checked
+                            ? [...selected, option]
+                            : selected.filter((item) => item !== option),
+                        }
+                      })
                       setErrors((current) => ({
                         ...current,
                         [question.id]: "",
                       }))
                     }}
                   />
-                ) : (
-                  <div className="space-y-1.5">
-                    <Textarea
-                      value={(answers[question.id] as string | undefined) ?? ""}
-                      maxLength={Math.min(question.text_limit ?? 1000, 1000)}
-                      rows={4}
-                      placeholder="Write your response"
-                      className="bg-background"
-                      disabled={mutation.isPending}
-                      aria-label={question.prompt}
-                      aria-invalid={Boolean(errors[question.id])}
-                      onChange={(event) => {
-                        setAnswers((current) => ({
-                          ...current,
-                          [question.id]: event.target.value,
-                        }))
-                        setErrors((current) => ({
-                          ...current,
-                          [question.id]: "",
-                        }))
-                      }}
-                    />
-                    <p className="text-right text-xs text-muted-foreground">
-                      {String(answers[question.id] ?? "").length}/
-                      {Math.min(question.text_limit ?? 1000, 1000)} characters
-                    </p>
-                  </div>
-                )}
-              </div>
-              {errors[question.id] && (
-                <p role="alert" className="mt-3 text-sm text-destructive">
-                  {errors[question.id]}
-                </p>
-              )}
-            </fieldset>
-          </CardContent>
-        </Card>
+                  <span className="min-w-0 [overflow-wrap:anywhere]">
+                    {option}
+                  </span>
+                </Label>
+              ))}
+            </div>
+          ) : question.question_type === "SHORT_ANSWER" ? (
+            <Input
+              value={(answers[question.id] as string | undefined) ?? ""}
+              maxLength={question.text_limit ?? 1000}
+              disabled={mutation.isPending}
+              aria-label={question.prompt}
+              aria-invalid={Boolean(errors[question.id])}
+              placeholder="Your answer"
+              onChange={(event) => {
+                setAnswers((current) => ({
+                  ...current,
+                  [question.id]: event.target.value,
+                }))
+                setErrors((current) => ({
+                  ...current,
+                  [question.id]: "",
+                }))
+              }}
+            />
+          ) : (
+            <div className="space-y-1.5">
+              <Textarea
+                value={(answers[question.id] as string | undefined) ?? ""}
+                maxLength={Math.min(question.text_limit ?? 1000, 1000)}
+                rows={4}
+                placeholder="Write your response"
+                className="bg-background"
+                disabled={mutation.isPending}
+                aria-label={question.prompt}
+                aria-invalid={Boolean(errors[question.id])}
+                onChange={(event) => {
+                  setAnswers((current) => ({
+                    ...current,
+                    [question.id]: event.target.value,
+                  }))
+                  setErrors((current) => ({
+                    ...current,
+                    [question.id]: "",
+                  }))
+                }}
+              />
+              <p className="text-right text-xs text-muted-foreground">
+                {String(answers[question.id] ?? "").length}/
+                {Math.min(question.text_limit ?? 1000, 1000)} characters
+              </p>
+            </div>
+          )}
+        </FeedbackResponseQuestion>
       ))}
       {mutation.isError && (
         <p role="alert" className="text-sm text-destructive">

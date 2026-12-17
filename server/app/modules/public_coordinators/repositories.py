@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import exists, func, literal, or_, select
+from sqlalchemy import distinct, exists, func, literal, or_, select
 from sqlalchemy.orm import selectinload
 
 from app.modules.coordinators.models import (
@@ -12,6 +12,9 @@ from app.modules.files.constants import FileStatus
 from app.modules.files.models import File
 from app.modules.locations.models import Country, Location, LocationType
 from app.modules.organizations.models import Organization
+from app.modules.permissions.catalog import permission_groups_for
+from app.modules.permissions.models import Permission
+from app.modules.roles.models import Role, RolePermission, UserRole
 from app.modules.users.models import User, UserProfile, UserStatus
 from app.shared.responses import paginate_statement
 
@@ -217,6 +220,30 @@ async def dzongkhags_for_locations(db, locations) -> dict:
 
 async def assignments(db, user_id) -> list[AssignmentRead]:
     return (await assignments_for_users(db, [user_id]))[user_id]
+
+
+async def reviewer_ids(db, permission: str) -> list[uuid.UUID]:
+    """Active accounts that can review profiles, for submission notifications."""
+    current = func.now()
+    return list(
+        await db.scalars(
+            select(distinct(User.id))
+            .join(UserRole, UserRole.user_id == User.id)
+            .join(Role, Role.id == UserRole.role_id)
+            .join(RolePermission, RolePermission.role_id == Role.id)
+            .join(Permission, Permission.id == RolePermission.permission_id)
+            .where(
+                User.status == UserStatus.ACTIVE,
+                User.deleted_at.is_(None),
+                Role.is_active.is_(True),
+                Permission.is_active.is_(True),
+                Permission.code.in_(permission_groups_for(permission)),
+                UserRole.expires_at.is_(None) | (UserRole.expires_at > current),
+            )
+            .order_by(User.id)
+            .limit(500)
+        )
+    )
 
 
 async def list_users(

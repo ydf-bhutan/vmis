@@ -232,6 +232,8 @@ class VolunteerEligibility(Input):
     account_active: bool
     email_verified: bool
     volunteer_role: bool
+    # VOLUNTEER: approved application; STAFF: a staff role that may take part.
+    participation_basis: Literal["VOLUNTEER", "STAFF"] | None = None
     profile_complete: bool
     age: int | None
     organization_membership_status: str | None

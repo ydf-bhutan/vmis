@@ -3,6 +3,7 @@
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.locations.bhutan import BHUTAN_PARENT_RULES, BHUTAN_TYPE_CODES
 from app.modules.locations.models import (
     Country,
     Location,
@@ -13,8 +14,9 @@ from app.modules.locations.services.common import conflict
 from app.modules.locations.services.deletion import audit_delete, require_unreferenced
 from app.modules.onboarding.models import AuditLog
 
-RURAL_TYPES = {"DZONGKHAG", "GEWOG", "CHIWOG"}
-RURAL_RULES = {("DZONGKHAG", "GEWOG"), ("GEWOG", "CHIWOG")}
+# Village nodes from early imports are never reinterpreted as Chiwogs. Thromdes are
+# supported again and are matched by the seeder rather than removed here.
+OBSOLETE_TYPES = {"VILLAGE"}
 
 
 async def normalize(session: AsyncSession, country: Country) -> dict[str, int]:
@@ -27,10 +29,10 @@ async def normalize(session: AsyncSession, country: Country) -> dict[str, int]:
         ).all()
     )
     by_id = {t.id: t for t in types}
-    obsolete = [t for t in types if t.code in {"VILLAGE", "THROMDE"}]
-    if any(t.code not in RURAL_TYPES | {"VILLAGE", "THROMDE"} for t in types):
+    obsolete = [t for t in types if t.code in OBSOLETE_TYPES]
+    if any(t.code not in BHUTAN_TYPE_CODES | OBSOLETE_TYPES for t in types):
         conflict(
-            "Unsupported Bhutan type exists; review it before normalizing the rural hierarchy"
+            "Unsupported Bhutan type exists; review it before normalizing the hierarchy"
         )
     # Deepest obsolete leaves first; referenced nodes cause the entire seed to roll back.
     rows = list(
@@ -63,7 +65,7 @@ async def normalize(session: AsyncSession, country: Country) -> dict[str, int]:
                 row,
                 "location",
                 None,
-                reason="Normalize Bhutan to Dzongkhag -> Gewog -> Chiwog",
+                reason="Normalize Bhutan: remove legacy Village locations",
             )
             await session.delete(row)
             await session.flush()
@@ -89,7 +91,7 @@ async def normalize(session: AsyncSession, country: Country) -> dict[str, int]:
         if (
             by_id[rule.parent_type_id].code,
             by_id[rule.child_type_id].code,
-        ) in RURAL_RULES:
+        ) in BHUTAN_PARENT_RULES:
             continue
         parent_locations = select(Location.id).where(
             Location.location_type_id == rule.parent_type_id
@@ -114,7 +116,7 @@ async def normalize(session: AsyncSession, country: Country) -> dict[str, int]:
                 changes={
                     "parent_type_id": str(rule.parent_type_id),
                     "child_type_id": str(rule.child_type_id),
-                    "reason": "Normalize Bhutan rural hierarchy",
+                    "reason": "Normalize Bhutan hierarchy",
                 },
             )
         )
@@ -128,7 +130,7 @@ async def normalize(session: AsyncSession, country: Country) -> dict[str, int]:
             type_row,
             "location_type",
             None,
-            reason="Normalize Bhutan rural hierarchy",
+            reason="Normalize Bhutan hierarchy",
         )
         await session.delete(type_row)
         counts["types_deleted"] += 1

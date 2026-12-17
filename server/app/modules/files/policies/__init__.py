@@ -7,6 +7,12 @@ from fastapi import HTTPException
 from app.core.config import Settings
 from app.modules.files.constants import GENERAL_PRIVATE_DOCUMENT, GENERAL_PRIVATE_IMAGE
 
+BADGE_ARTWORK_EXTENSIONS = {
+    "image/png": frozenset({"png"}),
+    "image/svg+xml": frozenset({"svg"}),
+    "image/webp": frozenset({"webp"}),
+}
+
 
 @dataclass(frozen=True)
 class UploadPolicy:
@@ -30,8 +36,8 @@ class UploadPolicyRegistry:
             "BADGE_ARTWORK": UploadPolicy(
                 "BADGE_ARTWORK",
                 min(10 * 1024**2, settings.file_max_upload_size_bytes),
-                frozenset({"image/png", "image/svg+xml"}),
-                {"image/png": frozenset({"png"}), "image/svg+xml": frozenset({"svg"})},
+                frozenset(BADGE_ARTWORK_EXTENSIONS),
+                BADGE_ARTWORK_EXTENSIONS,
                 download_disposition="inline",
             ),
             "ORGANIZATION_LOGO": UploadPolicy(

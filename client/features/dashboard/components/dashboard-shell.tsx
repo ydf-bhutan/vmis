@@ -16,6 +16,7 @@ import {
 import { AssistantSessionProvider } from "@/features/assistant/components/assistant-session"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import { DashboardFeedbackPrompt } from "@/features/feedback/components/dashboard-feedback-prompt"
+import { AnnouncementBanner } from "@/features/announcements/components/announcement-banner"
 import {
   publicCoordinatorDirectoryRoute,
   publicCoordinatorProfileBase,
@@ -31,6 +32,8 @@ import { DashboardSessionPending } from "./dashboard-session-pending"
 import { NavigationSearch, NavigationSearchProvider } from "./navigation-search"
 import { CatalogNavigation } from "./catalog-navigation"
 import { DashboardRouteGate } from "@/features/permissions/components/dashboard-route-gate"
+import type { ServiceHoursOverview } from "@/features/service-hours/api"
+import { ServiceProgressLink } from "@/features/service-hours/components/service-progress-link"
 import { useRoles } from "@/features/permissions/hooks/use-roles"
 import {
   useAcknowledgeBadgeCelebration,
@@ -142,7 +145,7 @@ const dashboardPages: DashboardPage[] = [
   {
     route: "/dashboard/testimonials/mine",
     title: "My Testimonials",
-    details: "Testimonial Details",
+    details: "Testimonial details",
   },
   {
     route: "/dashboard/resources",
@@ -160,7 +163,8 @@ const dashboardPages: DashboardPage[] = [
   {
     route: "/dashboard/testimonials",
     title: "Testimonials",
-    details: "Testimonial Details",
+    add: "Add testimonial",
+    details: "Testimonial details",
   },
   { route: "/dashboard/assistant", title: "Vimo Assistant" },
   {
@@ -315,7 +319,15 @@ function formatRouteName(segment: string) {
     .join(" ")
 }
 
-function DashboardHeader({ ready }: { ready: boolean }) {
+function DashboardHeader({
+  ready,
+  canReadServiceHours,
+  serviceHours,
+}: {
+  ready: boolean
+  canReadServiceHours: boolean
+  serviceHours?: ServiceHoursOverview
+}) {
   const { data: user } = useCurrentUser()
   const pathname = usePathname().replace(/\/+$/, "") || "/"
 
@@ -389,6 +401,9 @@ function DashboardHeader({ ready }: { ready: boolean }) {
       ]
     : []
   const nestedTitle =
+    (/^\/dashboard\/volunteer-events\/[^/]+\/feedback$/.test(pathname)
+      ? "Event feedback"
+      : undefined) ??
     (pathname.startsWith("/dashboard/my-organizations/memberships/")
       ? "Membership details"
       : undefined) ??
@@ -484,6 +499,12 @@ function DashboardHeader({ ready }: { ready: boolean }) {
         {ready ? (
           <>
             <NavigationSearch compact />
+            {canReadServiceHours && (
+              <ServiceProgressLink
+                data={serviceHours}
+                current={pathname === "/dashboard/volunteer-progress"}
+              />
+            )}
             <AssistantLauncher />
             <NotificationBell />
           </>
@@ -530,15 +551,14 @@ export function DashboardShell({ children }: { children: ReactNode }) {
       revision: workspaceSession.revision + (workspaceSession.ownerId ? 1 : 0),
     })
   }
-  const serviceHoursQuery = useMyServiceHours(
-    Boolean(user?.permissions.includes("hours.read"))
-  )
+  const canReadServiceHours = Boolean(user?.permissions.includes("hours.read"))
+  const serviceHoursQuery = useMyServiceHours(canReadServiceHours)
   const acknowledgeBadge = useAcknowledgeBadgeCelebration()
   const [dismissedCelebration, setDismissedCelebration] = useState<{
     userId: string
     awardId: string
   } | null>(null)
-  const celebration = user?.permissions.includes("hours.read")
+  const celebration = canReadServiceHours
     ? serviceHoursQuery.data?.badges.find(
         (badge) =>
           badge.celebration_pending &&
@@ -654,7 +674,11 @@ export function DashboardShell({ children }: { children: ReactNode }) {
                 </DialogContent>
               )}
             </Dialog>
-            <DashboardHeader ready={Boolean(user)} />
+            <DashboardHeader
+              ready={Boolean(user)}
+              canReadServiceHours={canReadServiceHours}
+              serviceHours={serviceHoursQuery.data}
+            />
             <AuthGate
               pendingFallback={
                 <DashboardSessionPending
@@ -664,6 +688,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
               }
             >
               <AssistantDockLayout>
+                <AnnouncementBanner />
                 <DashboardRouteGate>{children}</DashboardRouteGate>
               </AssistantDockLayout>
             </AuthGate>

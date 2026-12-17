@@ -78,7 +78,7 @@ async def options(
             "artwork": {
                 "purpose": "BADGE_ARTWORK",
                 "max_size_bytes": files.policies.get("BADGE_ARTWORK").max_size_bytes,
-                "mime_types": ["image/png", "image/svg+xml"],
+                "mime_types": list(files.policies.get("BADGE_ARTWORK").extensions),
             },
         },
         message="Badge rule options retrieved",

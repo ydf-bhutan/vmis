@@ -78,11 +78,28 @@ before building:
 | --- | --- |
 | `ENABLE_EXPERIMENTAL_COREPACK` | `1` |
 | `NEXT_PUBLIC_API_BASE_URL` | The Coolify HTTPS API origin, e.g. `https://api.example.org`. Leave off `/api/v1`. |
+| `NEXT_PUBLIC_SITE_URL` | The public Vercel custom origin, e.g. `https://volunteer.example.org`. Set this in Production only. |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | The matching public site key if Turnstile is enabled on the API. |
 
 Configure DNS using the records provided by each platform. Check the deployed
 client with a synthetic account, including sign-in, cookie refresh on reload,
 and email verification. Rebuild when a `NEXT_PUBLIC_*` value changes.
+
+Use the primary public domain for `NEXT_PUBLIC_SITE_URL` and redirect alternate
+domains to it. Keep Vercel’s system environment variables enabled so the app
+can identify preview and staging deployments. Previews and builds without a
+valid production site origin send `X-Robots-Tag: noindex, nofollow`.
+
+After deploying, check the homepage canonical, `/robots.txt`, and
+`/sitemap.xml` on the public domain. Submit `/sitemap.xml` in
+[Google Search Console](https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap).
+Check a public event or resource URL and confirm that an account route sends
+`X-Robots-Tag: noindex, nofollow`.
+
+For event sharing, use **Share event** on an open event available to all
+volunteers. Verify that the public `/events/<id>` page includes the event’s
+Open Graph title and points to its `/events/<id>/share-image` preview. The
+preview uses the uploaded banner or the event’s built-in design.
 
 ## 3. Initialize Vimo guidance
 
@@ -292,5 +309,7 @@ recovery codes are lost. There is no application-level support reset.
 ## Presentation event seed
 
 For a test deployment, set `VMIS_SEED_PRESENTATION_EVENTS=true` in Coolify and deploy. The database release creates the remaining same-day [Demo] events using Asia/Thimphu time. An existing active administrator, an active event type, and SDGs 3, 4, 11, and 13 are required. Set `VMIS_SEED_REFERENCE_DATA=true` for the same release if the reference catalogs are missing. Set the presentation flag back to false after the release succeeds. Repeating the seed on the same day leaves existing demo events and registrations intact.
+
+To test attendance, completion and finalizing without waiting for events to run, run `uv run python -m app.scripts.seed_test_events --apply` from `server/` against a development or UAT database. It creates published "[Test]" events that start in one hour, are in progress, have ended with attendance to mark, and have ended with attendance to review. It registers up to five enrolled volunteers (`--volunteers` sets the number, 0–50). `--owner-email` picks the owning account; the default is an administrator. Each run adds a new set. It refuses to run when `APP_ENV=production`.
 
 The seed creates genuine published events and does not create volunteer registrations or attendance. Volunteers must satisfy the configured participation requirements, register, and have their attendance recorded or reviewed before submitting feedback. The regular notification worker and scheduler finalize attendance after an event ends.

@@ -95,7 +95,7 @@ Unselected secondary affiliations remain unchanged.
 
 The registration UI enforces ages 8–24, while the public account DTO checks only that an optional DOB is in the past. Initial DTO date checks use UTC; eligibility uses Asia/Thimphu birthday semantics. Record this difference; do not invent a uniform enforced age policy. [Public schema](../server/app/modules/users/schemas/volunteer.py), [registration](../client/features/registration), [business date](../server/app/shared/dates.py).
 
-Public signup creates a basic account. Volunteer setup can be saved as a draft. Final confirmation grants Volunteer access in the same transaction as profile completion and any required consent submission. Event registration continues to depend on programme eligibility. Coordinator applications use saved personal and contact details and require an expression of interest or appointment letter. Users can choose an appointment type before completing missing personal details and resume that application after saving. Consent follows the volunteer participation policy. Approval reserves the assignment and allows scoped viewing in the coordinator workspace. A reviewer must approve the applicant's private PSEA certificate before they can manage the assignment. Requested changes allow a replacement and another review. Rejection closes the certificate review and keeps management access locked. Existing Volunteer access and other cleared assignments remain available.
+Public signup creates a basic account. Volunteer setup can be saved as a draft. Final confirmation grants Volunteer access in the same transaction as profile completion and any required consent submission. Event registration continues to depend on programme eligibility. Staff take part in events without a volunteer application: an account qualifies when an effective role other than User or Volunteer grants Participate in events, which covers administrators, custom staff roles and coordinators once their PSEA certificate is cleared (uncleared coordinators remain basic accounts). Staff still need an active, verified account, a complete profile and, where the consent policy applies, verified consent, but are exempt from the Organization / Institution membership rule. Each registration records its basis (`VOLUNTEER` or `STAFF`) when the place is taken; programme reports count only volunteer places as volunteers. The event creator and assigned event coordinators run the event and cannot register for it, and a registered participant cannot be added to that event's coordinator team. Coordinator applications use saved personal and contact details and require an expression of interest or appointment letter. Users can choose an appointment type before completing missing personal details and resume that application after saving. Consent follows the volunteer participation policy. Approval reserves the assignment and allows scoped viewing in the coordinator workspace. A reviewer must approve the applicant's private PSEA certificate before they can manage the assignment. Requested changes allow a replacement and another review. Rejection closes the certificate review and keeps management access locked. Existing Volunteer access and other cleared assignments remain available.
 
 Profile completion offers personal details, organization and review tabs that can be visited freely. Incomplete entries can be saved privately and resumed; save does not change submitted profile/affiliation data or notify reviewers. Only Finish validates required data and applies profile changes and the affiliation/proposal in one transaction. Owner-scoped draft versions prevent silent overwrites across sessions. Skills and programme-record existence do not block completion. A profile owner with `profile.read`/`profile.update` may declare a primary organization affiliation, including an applicant without Volunteer access. This reuses the membership review policy and grants no role, appointment or participation eligibility. The older volunteer membership-submit endpoint still requires the Volunteer role. A pending primary affiliation or owned pending organization proposal counts as information submitted while review continues; organization omission follows the configured independent-volunteer policy.
 
@@ -161,6 +161,14 @@ visible. Hiding withdraws any pending submission and requires a fresh review
 before republication. Publication actions are version-checked and recorded in
 history. They never grant or change a role or appointment.
 
+Reviewers (`coordinators.assignments.manage`) can also add or edit a card for
+any eligible coordinator and publish it directly, without a submission. The
+same portrait, introduction and name rules apply. A reviewer's edit to a
+submitted profile keeps it awaiting review; a coordinator's own edit withdraws
+the submission until they submit again. Reviewers are notified of submissions,
+and coordinators are notified when a reviewer publishes, returns, rejects or
+unpublishes their profile.
+
 When a draft has no portrait, saving with an account photo creates a separate
 portrait upload for review. Later account photo changes do not alter the
 approved public portrait.
@@ -193,7 +201,7 @@ Sources: [memberships](../server/app/modules/organizations/services/memberships.
 
 ## Deletion, geography and recognition invariants
 
-- [Account deletion](../server/app/modules/users/services/deletion.py): managed deletion requires explicit permission, fresh actor/scope, email confirmation and a reason. It forbids self-deletion and ADMIN-role targets and ends active coordinator assignments while retaining and auditing their history. Owners can delete their own active account through account settings after current-password verification and shared password lockout. Owner deletion is available to administrators and ends active coordinator assignments in the same transaction. Deletion retains profile/history, marks DEACTIVATED/deleted, revokes credentials/challenges and cancels pending mail atomically. Email and username become reusable for a new account; the old UUID, credentials, roles, verification, affiliation and approvals are not transferred. Profile CID remains globally unique and is not part of public registration. Retry is idempotent. Soft deletion is not anonymization.
+- [Account deletion](../server/app/modules/users/services/deletion.py): managed deletion requires explicit permission, fresh actor/scope, email confirmation and a reason. It forbids self-deletion and ADMIN-role targets and ends active coordinator assignments while retaining and auditing their history. Owners can delete their own active account through account settings after current-password verification and shared password lockout. Owner deletion is available to administrators and ends active coordinator assignments in the same transaction. Deletion retains profile/history, marks DEACTIVATED/deleted, revokes credentials/challenges and cancels pending mail atomically. Email and username become reusable for a new account; the old UUID, credentials, roles, verification, affiliation and approvals are not transferred. Profile CID remains globally unique and is not part of public registration, so deletion clears the retained profile's CID and CID status; the person can then save the same CID on a new account. Issued certificates keep their own keyed CID hash. Retry is idempotent. Soft deletion is not anonymization.
 - Deleted applicants' membership requests, guardian consents, coordinator applications, Organization / Institution registration requests, portfolio submissions and testimonials are excluded from reviewer lists. Review decisions and private evidence routes enforce current account availability, and queued review alerts skip these submissions. Submitted records and decisions are retained for audit.
 - [Location deletion](../server/app/modules/locations/services/deletion.py): checks all registered FK references, including inactive/history/SET NULL relationships; rejects dependency rather than detaching other domains. Generic geography prevents cycles/cross-country inconsistencies; active node needs active country/type/parent; active-child deactivation needs explicit cascade or prior child changes.
 - [Location hierarchy](../server/app/modules/locations/services/location_service.py): configured types/rules with increasing levels; Bhutan DZONGKHAG→GEWOG→CHIWOG; guarded depth and bounded reads. Do not infer hierarchy from names.
@@ -212,7 +220,20 @@ retain the record and its history. Deletion records an audit entry and is
 idempotent. These actions and moderation lock the same testimonial row. See the
 [testimonial workflow](../server/docs/testimonials.md).
 
+Staff with `testimonials.create` can add a story collected from someone without
+an account, such as a partner or community member. They enter the author's name
+and role, which the landing page shows, and must confirm the author agreed to
+public use; the confirmation time and the person who added it are recorded, with
+an audit entry. Publishing immediately also needs `testimonials.publish`. These
+stories have no owner, so nobody can withdraw or delete them as their own;
+moderators unpublish or reject them.
+
 ## Event participation and recognition
+
+Event drafts are private to their creator and co-managers, including from
+`events.manage_all`; reports and analytics exclude them. Deleting an account
+removes its drafts unless another coordinator co-manages them. The Events page
+opens on My events for people who can see other events.
 
 The Events table passes `drafts_only=true` for bulk deletion. The API locks and
 rechecks each event's draft or rejected state, management scope, and protected history.

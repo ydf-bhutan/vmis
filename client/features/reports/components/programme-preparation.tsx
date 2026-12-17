@@ -3,14 +3,12 @@
 import Link from "next/link"
 import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { LibraryBig, Sparkles } from "lucide-react"
+import { FileText, LibraryBig, Sparkles } from "lucide-react"
 import { usePathname } from "next/navigation"
 import { useOptionalAssistantSession } from "@/features/assistant/components/assistant-session"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
-import { ListToolbar } from "@/components/list-toolbar"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
-import { Label } from "@/components/ui/label"
 import {
   Select,
   SelectContent,
@@ -126,38 +124,49 @@ export function ProgrammePreparation({
   if (!types.length) return null
   return (
     <section className="space-y-4">
-      <ListToolbar
-        primaryControl={
-          <div className="grid w-full max-w-sm gap-2">
-            <Label htmlFor="programme-report-kind">Report type</Label>
-            <Select
-              value={kind}
-              onValueChange={(value) => {
-                if (value) setKind(value)
-              }}
-            >
-              <SelectTrigger id="programme-report-kind" className="w-full">
-                <SelectValue>{chosen.title}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {types.map((type) => (
-                  <SelectItem key={type} value={type}>
-                    {reportTypes[type].title}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        }
-        secondaryActions={
-          <Button
-            variant="outline"
-            nativeButton={false}
-            render={<Link href="/dashboard/resources" />}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <Select
+          value={kind}
+          onValueChange={(value) => {
+            if (value) setKind(value)
+          }}
+        >
+          <SelectTrigger
+            aria-label="Report type"
+            className="w-full bg-card font-medium sm:w-72"
           >
-            <LibraryBig /> Templates in Resource Library
-          </Button>
-        }
+            <FileText aria-hidden="true" className="text-muted-foreground" />
+            <SelectValue>{chosen.title}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {types.map((type) => (
+              <SelectItem key={type} value={type}>
+                {reportTypes[type].title}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Button
+          variant="ghost"
+          nativeButton={false}
+          render={<Link href="/dashboard/resources" />}
+        >
+          <LibraryBig /> Report templates
+        </Button>
+      </div>
+      <ReportFiltersBar
+        filters={filters}
+        onChange={change}
+        options={options}
+        resetScope={{
+          organization_id: kind === "awp" ? "" : assignedOrganization,
+          dzongkhag_id: kind === "awp" ? assignedDzongkhag : "",
+        }}
+        scopeOnly
+        showDzongkhag={kind === "awp"}
+        showOrganization={kind !== "awp"}
+        showVolunteerStatus={false}
+        fixedPeriod={kind === "awp" || isUpshift}
         actions={
           session &&
           access.can("assistant.reporting.use") &&
@@ -185,20 +194,6 @@ export function ProgrammePreparation({
           Choose a historical year and a Dzongkhag for the work plan baseline.
         </p>
       )}
-      <ReportFiltersBar
-        filters={filters}
-        onChange={change}
-        options={options}
-        resetScope={{
-          organization_id: kind === "awp" ? "" : assignedOrganization,
-          dzongkhag_id: kind === "awp" ? assignedDzongkhag : "",
-        }}
-        scopeOnly
-        showDzongkhag={kind === "awp"}
-        showOrganization={kind !== "awp"}
-        showVolunteerStatus={false}
-        fixedPeriod={kind === "awp" || isUpshift}
-      />
       {kind === "awp" ? (
         filters.dzongkhag_id ? (
           <AnnualBaseline

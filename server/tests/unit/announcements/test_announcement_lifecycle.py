@@ -36,6 +36,9 @@ def context(monkeypatch):
         publish_method=None,
         edited_at=None,
         deleted_at=None,
+        is_pinned=False,
+        pinned_until=None,
+        attachments=[],
         updated_at=datetime(2026, 11, 1, tzinfo=UTC),
     )
     monkeypatch.setattr(service, "retrieve", AsyncMock(return_value=row))
@@ -67,6 +70,7 @@ def test_publication_requires_bounded_title(title):
 def test_targeted_publication_requires_audience_and_future_schedule():
     row = SimpleNamespace(
         title="Community update",
+        content="<p>Meet at the hall.</p>",
         target_all=False,
         roles=[],
         locations=[],

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy import event, func, select, text
-from sqlalchemy.orm import configure_mappers
+from sqlalchemy.orm import aliased, configure_mappers
 
 from app.core.config import get_settings
 from app.main import app
@@ -157,6 +157,7 @@ async def test_bhutan_rejects_extra_types_root_gewogs_and_skipped_levels(api):
             Location.location_type_id == type_ids["DZONGKHAG"],
         )
     )
+    # THROMDE is seeded, so a second one is a duplicate; the others are unsupported.
     for code in ("VILLAGE", "THROMDE", "CUSTOM"):
         response = await api[0].post(
             ADMIN + "/types",
@@ -200,6 +201,61 @@ async def test_bhutan_rejects_extra_types_root_gewogs_and_skipped_levels(api):
         },
     )
     assert response.status_code == 409
+    # Urban branch: Demkhongs belong only under a Thromde.
+    response = await api[0].post(
+        ADMIN,
+        headers=api[2],
+        json={
+            "country_id": str(country_id),
+            "location_type_id": str(type_ids["DEMKHONG"]),
+            "parent_id": str(root_id),
+            "name": "Skipped Thromde",
+        },
+    )
+    assert response.status_code == 409
+    gewog_id = await api[1].scalar(
+        select(Location.id).where(Location.location_type_id == type_ids["GEWOG"])
+    )
+    response = await api[0].post(
+        ADMIN,
+        headers=api[2],
+        json={
+            "country_id": str(country_id),
+            "location_type_id": str(type_ids["DEMKHONG"]),
+            "parent_id": str(gewog_id),
+            "name": "Demkhong under a Gewog",
+        },
+    )
+    assert response.status_code == 409
+
+
+async def test_bhutan_seed_includes_thromdes_and_demkhongs(api):
+    country_id = await api[1].scalar(
+        select(Country.id).where(Country.is_bhutan.is_(True))
+    )
+    thromde = aliased(Location)
+    thromde_type, demkhong_type = aliased(LocationType), aliased(LocationType)
+    rows = (
+        await api[1].execute(
+            select(thromde.name, Location.name)
+            .join(thromde_type, thromde.location_type_id == thromde_type.id)
+            .join(Location, Location.parent_id == thromde.id)
+            .join(demkhong_type, Location.location_type_id == demkhong_type.id)
+            .where(
+                thromde.country_id == country_id,
+                thromde_type.code == "THROMDE",
+                demkhong_type.code == "DEMKHONG",
+            )
+        )
+    ).all()
+    assert len(rows) == 25
+    assert ("Thimphu Thromde", "Motithang") in rows
+    assert {name for name, _ in rows} == {
+        "Thimphu Thromde",
+        "Phuentsholing Thromde",
+        "Gelephu Thromde",
+        "Samdrup Jongkhar Thromde",
+    }
 
 
 async def test_normalization_refuses_to_drop_referenced_village_and_rolls_back(api):
@@ -625,6 +681,7 @@ async def test_seeders_idempotent_and_preserve_admin_edits(api):
     )
     assert bt.official_name == "Administrator edited official name"
     assert second["gewogs"]["created"] == second["chiwogs"]["created"] == 0
+    assert second["thromdes"]["created"] == second["demkhongs"]["created"] == 0
     assert edited.name == "Nangisphel Zangling Zhabjethang"
     assert edited.is_active is False
     assert {
@@ -633,7 +690,12 @@ async def test_seeders_idempotent_and_preserve_admin_edits(api):
             await api[1].scalars(select(Location).where(Location.country_id == bt.id))
         ).all()
     } == ids
-    for code, expected in (("GEWOG", 205), ("CHIWOG", 1044)):
+    for code, expected in (
+        ("GEWOG", 205),
+        ("CHIWOG", 1044),
+        ("THROMDE", 4),
+        ("DEMKHONG", 25),
+    ):
         assert (
             await api[1].scalar(
                 select(func.count())

@@ -54,9 +54,52 @@ def hash_code(identifier: uuid.UUID, code: str, settings: Settings) -> str:
 async def request(
     db: AsyncSession, actor: WorkflowActor, settings: Settings
 ) -> EmailVerificationResponse:
+    return await _issue(db, actor.user_id, settings)
+
+
+async def first_challenge(
+    db: AsyncSession, user: User, settings: Settings
+) -> EmailVerificationResponse | None:
+    """The code for a new verification session: a live one, or a newly sent one.
+
+    The session request has already proved the password and passed its own
+    Turnstile check, so the first code needs no second check. The usual
+    cooldown and hourly cap still apply; when they block a new code, the
+    latest one is returned instead so the reader can still type it.
+    """
+    if user.email_verified_at is not None:
+        return None
+    live = await db.scalar(
+        select(EmailVerification)
+        .where(
+            EmailVerification.user_id == user.id,
+            EmailVerification.email == user.email,
+            EmailVerification.consumed_at.is_(None),
+            EmailVerification.expires_at > now(),
+        )
+        .order_by(EmailVerification.created_at.desc(), EmailVerification.id.desc())
+        .limit(1)
+    )
+    if live is not None:
+        return EmailVerificationResponse(
+            verification_id=live.id,
+            expires_at=live.expires_at,
+            resend_available_at=live.created_at + timedelta(seconds=RESEND_SECONDS),
+        )
+    try:
+        return await _issue(db, user.id, settings)
+    except HTTPException as error:
+        if error.status_code != 429:
+            raise
+        return await current_challenge(db, user)
+
+
+async def _issue(
+    db: AsyncSession, user_id: uuid.UUID, settings: Settings
+) -> EmailVerificationResponse:
     async with mutation(db):
-        await lock_users(db, actor.user_id)
-        user = found(await db.get(User, actor.user_id, populate_existing=True), "User")
+        await lock_users(db, user_id)
+        user = found(await db.get(User, user_id, populate_existing=True), "User")
         if user.deleted_at is not None or user.status != UserStatus.ACTIVE:
             raise HTTPException(401, "Account is unavailable")
         if user.email_verified_at:
@@ -67,7 +110,7 @@ async def request(
             select(func.count())
             .select_from(EmailVerification)
             .where(
-                EmailVerification.user_id == actor.user_id,
+                EmailVerification.user_id == user_id,
                 EmailVerification.created_at > now() - timedelta(hours=1),
             )
         )
@@ -80,7 +123,7 @@ async def request(
         recent = await db.scalar(
             select(EmailVerification.id)
             .where(
-                EmailVerification.user_id == actor.user_id,
+                EmailVerification.user_id == user_id,
                 EmailVerification.created_at
                 > now() - timedelta(seconds=RESEND_SECONDS),
             )
@@ -95,7 +138,7 @@ async def request(
         await db.execute(
             update(EmailVerification)
             .where(
-                EmailVerification.user_id == actor.user_id,
+                EmailVerification.user_id == user_id,
                 EmailVerification.consumed_at.is_(None),
             )
             .values(consumed_at=now())

@@ -36,12 +36,17 @@ class AudienceInput(BaseModel):
         return value
 
 
-class AnnouncementCreate(AudienceInput):
-    title: TrimmedTitle = ""
-    content: str = Field(default="", max_length=100_000)
-    action: Literal["DRAFT", "PUBLISH_NOW", "SCHEDULE"] = "DRAFT"
-    scheduled_at: datetime | None = None
-    attachment_file_ids: list[uuid.UUID] = Field(default_factory=list, max_length=20)
+MAX_ATTACHMENTS = 20
+
+
+class ContentInput(AudienceInput):
+    """Fields the create and edit forms share."""
+
+    is_pinned: bool = False
+    pinned_until: datetime | None = None
+    attachment_file_ids: list[uuid.UUID] = Field(
+        default_factory=list, max_length=MAX_ATTACHMENTS
+    )
 
     @field_validator("attachment_file_ids")
     @classmethod
@@ -49,6 +54,20 @@ class AnnouncementCreate(AudienceInput):
         if len(value) != len(set(value)):
             raise ValueError("Attachments must not contain duplicates")
         return value
+
+    @field_validator("pinned_until")
+    @classmethod
+    def aware_pin(cls, value: datetime | None) -> datetime | None:
+        if value is not None and value.tzinfo is None:
+            raise ValueError("Pin end time must include a timezone")
+        return value
+
+
+class AnnouncementCreate(ContentInput):
+    title: TrimmedTitle = ""
+    content: str = Field(default="", max_length=100_000)
+    action: Literal["DRAFT", "PUBLISH_NOW", "SCHEDULE"] = "DRAFT"
+    scheduled_at: datetime | None = None
 
     @field_validator("scheduled_at")
     @classmethod
@@ -58,9 +77,14 @@ class AnnouncementCreate(AudienceInput):
         return value
 
 
-class AnnouncementUpdate(AudienceInput):
+class AnnouncementUpdate(ContentInput):
+    """Replaces the editable fields. ``attachment_file_ids`` are new uploads."""
+
     title: TrimmedTitle
     content: str = Field(max_length=100_000)
+    remove_attachment_ids: list[uuid.UUID] = Field(
+        default_factory=list, max_length=MAX_ATTACHMENTS
+    )
     expected_updated_at: datetime | None = None
 
     @field_validator("expected_updated_at")
@@ -121,6 +145,11 @@ class AnnouncementRead(BaseModel):
     created_at: datetime
     updated_at: datetime
     edited_at: datetime | None
+    is_pinned: bool = False
+    pinned_until: datetime | None = None
+    is_unread: bool = False
+    read_at: datetime | None = None
+    read_count: int | None = None
 
 
 class AnnouncementSummary(BaseModel):
@@ -134,6 +163,27 @@ class AnnouncementSummary(BaseModel):
     edited_at: datetime | None
     excerpt: str
     attachment_count: int
+    # True while the pin is in force: pinned, and its end time not yet passed.
+    is_pinned: bool = False
+    is_unread: bool = False
+
+
+class AnnouncementFeed(BaseModel):
+    unread_count: int
+    latest_unread: AnnouncementSummary | None
+    pinned: list[AnnouncementSummary] = Field(default_factory=list)
+    # Newest unpinned announcements, so pinned ones are not listed twice.
+    recent: list[AnnouncementSummary]
+
+
+class AnnouncementReader(BaseModel):
+    user_id: uuid.UUID
+    name: str
+    read_at: datetime
+
+
+class MarkAllReadResult(BaseModel):
+    marked: int
 
 
 class AudienceOptions(BaseModel):
