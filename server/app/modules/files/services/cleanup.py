@@ -81,6 +81,11 @@ class FileCleanupService:
                         upload.upload_object_key,
                         upload.multipart_upload_id,
                     )
+                variant = await repo.get_image_variant(self.db, file.id, lock=True)
+                if variant is not None and variant.object_key:
+                    await self.storage.delete_object(
+                        file.bucket, variant.object_key, version_id=variant.version_id
+                    )
                 await self.storage.delete_object(
                     file.bucket, file.object_key, version_id=file.version_id
                 )

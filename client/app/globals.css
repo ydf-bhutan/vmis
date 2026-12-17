@@ -41,6 +41,19 @@
   }
 }
 
+/* Badge celebration: confetti drifts gently; motion-safe only. */
+@keyframes badge-confetti {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+    opacity: 0.9;
+  }
+  50% {
+    transform: translateY(-6px) rotate(25deg);
+    opacity: 0.55;
+  }
+}
+
 /* Fill the viewport and let unusually tall content use the page scroll. */
 .hero-layout {
   display: grid;

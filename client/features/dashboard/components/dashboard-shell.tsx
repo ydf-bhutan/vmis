@@ -2,9 +2,7 @@
 
 import { useState, type ReactNode } from "react"
 import Link from "next/link"
-import Image from "next/image"
 import { usePathname } from "next/navigation"
-import { Award, PartyPopper } from "lucide-react"
 import { AuthGate } from "@/features/auth/components/auth-gate"
 import { isTransientApiError } from "@/lib/api/http"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -33,19 +31,13 @@ import { NavigationSearch, NavigationSearchProvider } from "./navigation-search"
 import { CatalogNavigation } from "./catalog-navigation"
 import { DashboardRouteGate } from "@/features/permissions/components/dashboard-route-gate"
 import type { ServiceHoursOverview } from "@/features/service-hours/api"
+import { BadgeCelebrationDialog } from "@/features/service-hours/components/badge-celebration-dialog"
 import { ServiceProgressLink } from "@/features/service-hours/components/service-progress-link"
 import { useRoles } from "@/features/permissions/hooks/use-roles"
 import {
   useAcknowledgeBadgeCelebration,
   useMyServiceHours,
 } from "@/features/service-hours/hooks"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from "@/components/ui/dialog"
-import { Button } from "@/components/ui/button"
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -583,97 +575,11 @@ export function DashboardShell({ children }: { children: ReactNode }) {
             key={workspaceSession.revision}
             ownerId={user?.id}
           >
-            <Dialog
-              open={Boolean(celebration)}
-              onOpenChange={(open) => {
-                if (!open) dismissCelebration()
-              }}
-            >
-              {celebration && (
-                <DialogContent className="light max-w-md overflow-hidden border-amber-200 bg-gradient-to-b from-amber-50 via-card to-amber-100 p-0 text-center sm:max-w-lg">
-                  <div className="relative overflow-hidden px-6 pt-8 pb-6 sm:px-10">
-                    <PartyPopper
-                      aria-hidden="true"
-                      className="absolute top-8 left-8 size-8 rotate-[-20deg] text-primary motion-safe:animate-bounce"
-                    />
-                    <PartyPopper
-                      aria-hidden="true"
-                      className="absolute top-8 right-8 size-8 scale-x-[-1] rotate-[20deg] text-amber-600 motion-safe:animate-bounce"
-                      style={{ animationDelay: "180ms" }}
-                    />
-                    <span
-                      aria-hidden="true"
-                      className="absolute top-20 left-[22%] size-2 rotate-45 bg-primary motion-safe:animate-bounce"
-                      style={{ animationDelay: "80ms" }}
-                    />
-                    <span
-                      aria-hidden="true"
-                      className="absolute top-28 right-[22%] size-2 rounded-full bg-sky-500 motion-safe:animate-bounce"
-                      style={{ animationDelay: "260ms" }}
-                    />
-                    <span
-                      aria-hidden="true"
-                      className="absolute top-36 left-[15%] size-2 rounded-full bg-amber-400 motion-safe:animate-bounce"
-                      style={{ animationDelay: "340ms" }}
-                    />
-
-                    <div className="relative mx-auto grid h-48 w-56 place-items-start justify-center">
-                      <div
-                        aria-hidden="true"
-                        className="absolute bottom-0 z-0 flex gap-3"
-                      >
-                        <span className="h-24 w-14 -rotate-6 bg-sky-400 shadow-md [clip-path:polygon(0_0,100%_0,86%_100%,50%_78%,14%_100%)]" />
-                        <span className="h-24 w-14 rotate-6 bg-sky-500 shadow-md [clip-path:polygon(0_0,100%_0,86%_100%,50%_78%,14%_100%)]" />
-                      </div>
-                      <div className="relative z-10 mt-1 grid size-36 place-items-center rounded-full border-[9px] border-sky-300 bg-gradient-to-b from-sky-100 to-sky-500 shadow-xl ring-4 ring-white">
-                        <div className="grid size-24 place-items-center rounded-full border-[5px] border-amber-200 bg-gradient-to-br from-yellow-100 via-amber-300 to-yellow-500 shadow-inner">
-                          {celebration.artwork_url ? (
-                            <Image
-                              src={celebration.artwork_url}
-                              alt=""
-                              width={72}
-                              height={72}
-                              unoptimized
-                              className="size-16 rounded-full bg-white/85 object-contain p-2"
-                            />
-                          ) : (
-                            <Award
-                              aria-hidden="true"
-                              className="size-12 text-amber-900"
-                            />
-                          )}
-                        </div>
-                      </div>
-                      <div className="absolute bottom-6 z-20 w-full -rotate-1 border-y-2 border-amber-700/20 bg-amber-400 px-3 py-2 font-semibold text-amber-950 shadow-md">
-                        {celebration.name}
-                      </div>
-                    </div>
-
-                    <div className="mt-2 space-y-2">
-                      <DialogTitle className="text-2xl font-bold text-primary">
-                        Congratulations!
-                      </DialogTitle>
-                      <DialogDescription className="mx-auto max-w-sm text-base">
-                        Your service hours earned you a new badge. Keep showing
-                        up and see where your journey takes you.
-                      </DialogDescription>
-                      <p className="text-sm font-medium text-muted-foreground">
-                        {Number(celebration.threshold_hours).toLocaleString()}{" "}
-                        service hours reached
-                      </p>
-                    </div>
-
-                    <Button
-                      className="mt-5 min-w-36"
-                      onClick={dismissCelebration}
-                      disabled={acknowledgeBadge.isPending}
-                    >
-                      {acknowledgeBadge.isPending ? "Saving..." : "Keep going"}
-                    </Button>
-                  </div>
-                </DialogContent>
-              )}
-            </Dialog>
+            <BadgeCelebrationDialog
+              badge={celebration}
+              saving={acknowledgeBadge.isPending}
+              onDismiss={dismissCelebration}
+            />
             <DashboardHeader
               ready={Boolean(user)}
               canReadServiceHours={canReadServiceHours}

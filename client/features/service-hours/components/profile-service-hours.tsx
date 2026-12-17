@@ -1,25 +1,18 @@
 "use client"
 
-import Link from "next/link"
-import { ArrowRight, Trophy } from "lucide-react"
+import { Trophy } from "lucide-react"
 import { useMutation } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { PageTitle } from "@/components/page-title"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
+import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { StatusBadge } from "@/components/ui/status-badge"
 import { BadgeJourneyPath } from "./badge-journey-path"
 import { CoordinatorContributions } from "./coordinator-contributions"
 import { NextMilestoneCard } from "./next-milestone-card"
-import { ProfileBadgeHighlights } from "./profile-badge-highlights"
+import { ProfileServiceSummary } from "./profile-service-summary"
 import { ServiceHoursBreakdown } from "./service-hours-breakdown"
 import { useMyServiceHours } from "../hooks"
 import { badgeServiceHours, getBadgeJourney } from "../badge-journey"
@@ -124,85 +117,8 @@ export function ProfileServiceHours({
   const journey = getBadgeJourney(data)
   const nextBadge = journey.find((step) => !step.is_earned)
 
-  if (!fullPage) {
-    return (
-      <div className="space-y-6">
-        <ProfileBadgeHighlights badges={data.badges} nextBadge={nextBadge} />
-        <Card>
-          <CardHeader className="flex flex-wrap items-start justify-between gap-4">
-            <div className="space-y-1.5">
-              <CardTitle className="flex items-center gap-2">
-                Service hours
-              </CardTitle>
-              <CardDescription>
-                Your verified and pending service hours.
-              </CardDescription>
-            </div>
-            {!data.badges.length && !nextBadge && (
-              <Button
-                role="link"
-                nativeButton={false}
-                render={<Link href="/dashboard/volunteer-progress" />}
-                variant="outline"
-                size="sm"
-                className="shrink-0 gap-2"
-              >
-                View progress
-                <ArrowRight className="size-4" />
-              </Button>
-            )}
-          </CardHeader>
-          <CardContent className="space-y-5">
-            <dl>
-              <div className="rounded-xl bg-muted/50 px-5 py-4">
-                <dt className="text-sm font-medium text-muted-foreground">
-                  Total verified service hours
-                </dt>
-                <dd className="mt-1 text-3xl font-semibold tracking-tight tabular-nums">
-                  {Number(
-                    data.combined_hours ?? data.verified_hours
-                  ).toLocaleString()}
-                  <span className="ml-1.5 text-sm font-normal text-muted-foreground">
-                    hours
-                  </span>
-                </dd>
-              </div>
-              <div className="grid gap-x-6 gap-y-4 px-1 pt-5 sm:grid-cols-3">
-                {[
-                  {
-                    label: "Volunteer participation",
-                    value: data.verified_hours,
-                  },
-                  ...(data.coordinator_hours === undefined
-                    ? []
-                    : [
-                        {
-                          label: "Coordinator contributions",
-                          value: data.coordinator_hours,
-                        },
-                      ]),
-                  {
-                    label: "Participation hours pending review",
-                    value: data.pending_hours,
-                  },
-                ].map(({ label, value }) => (
-                  <div key={label} className="min-w-0">
-                    <dt className="text-sm text-muted-foreground">{label}</dt>
-                    <dd className="mt-1 text-lg font-semibold tabular-nums">
-                      {Number(value).toLocaleString()}{" "}
-                      <span className="text-sm font-normal text-muted-foreground">
-                        hours
-                      </span>
-                    </dd>
-                  </div>
-                ))}
-              </div>
-            </dl>
-          </CardContent>
-        </Card>
-      </div>
-    )
-  }
+  if (!fullPage)
+    return <ProfileServiceSummary data={data} nextBadge={nextBadge} />
 
   const hasCoordinatorService =
     Number(data.coordinator_hours) > 0 ||

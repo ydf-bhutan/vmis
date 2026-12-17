@@ -56,6 +56,15 @@ class ObjectStorageBackend(Protocol):
     async def copy_object(
         self, bucket: str, source: str, destination: str, *, etag: str
     ) -> None: ...
+    async def put_object(
+        self,
+        bucket: str,
+        key: str,
+        body: bytes,
+        *,
+        content_type: str,
+        metadata: dict[str, str],
+    ) -> ObjectInfo: ...
     async def delete_object(
         self, bucket: str, key: str, *, version_id: str | None = None
     ) -> None: ...

@@ -317,6 +317,10 @@ class Settings(BaseSettings):
     file_image_max_size_bytes: int = Field(default=10 * 1024**2, ge=1)
     file_checksum_max_size_bytes: int = Field(default=64 * 1024**2, ge=1)
     file_temporary_ttl_hours: int = Field(default=24, ge=1, le=168)
+    # Background WebP display variants for attached inline images.
+    file_image_variants_enabled: bool = True
+    file_image_variant_quality: int = Field(default=80, ge=50, le=95)
+    file_image_variant_max_attempts: int = Field(default=5, ge=1, le=20)
     file_upload_session_ttl_seconds: int = Field(default=3600, ge=60, le=86400)
     file_cleanup_grace_seconds: int = Field(default=300, ge=60, le=86400)
     multipart_upload_threshold_bytes: int = Field(default=25 * 1024**2, ge=1)

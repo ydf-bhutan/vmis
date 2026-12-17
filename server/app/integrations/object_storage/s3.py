@@ -266,6 +266,35 @@ class S3ObjectStorageBackend:
             **self._encryption(),
         )
 
+    async def put_object(
+        self,
+        bucket: str,
+        key: str,
+        body: bytes,
+        *,
+        content_type: str,
+        metadata: dict[str, str],
+    ) -> ObjectInfo:
+        """Server-generated objects only (e.g. image variants); never client bytes."""
+        r = await self._call(
+            "put",
+            self.internal.put_object,
+            Bucket=bucket,
+            Key=key,
+            Body=body,
+            ContentType=content_type,
+            ContentLength=len(body),
+            Metadata=metadata,
+            **self._encryption(),
+        )
+        return ObjectInfo(
+            len(body),
+            content_type,
+            r["ETag"],
+            {name.lower(): value for name, value in metadata.items()},
+            r.get("VersionId"),
+        )
+
     async def delete_object(
         self, bucket: str, key: str, *, version_id: str | None = None
     ) -> None:

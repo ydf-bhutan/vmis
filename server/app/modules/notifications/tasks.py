@@ -62,6 +62,12 @@ async def tick():
         await dispatch_batch(db, settings)
     await publish_email_jobs(sessions, settings, celery_app)
     await publish_signals(sessions, settings)
+    from app.modules.files.services.image_variants import publish_image_variant_jobs
+
+    try:
+        await publish_image_variant_jobs(sessions, settings, celery_app)
+    except Exception:  # noqa: BLE001 - Image jobs stay durable; never block notifications.
+        logger.warning("image_variant_publish_failed")
     if time.monotonic() >= _next_cleanup:
         from app.modules.notifications.services.cleanup import cleanup
 

@@ -7,6 +7,31 @@ upload sessions, verified file metadata, download authorization, lifecycle and
 cleanup. Owning modules implement consent, organization, coordinator, avatar and
 recognition-artwork workflows using this service; operational events remain planned.
 
+## Optimized display images
+
+Attached inline raster images (`BADGE_ARTWORK`, `USER_AVATAR`, `ORGANIZATION_LOGO`,
+`COORDINATOR_PUBLIC_PORTRAIT`; JPEG/PNG/WebP, not SVG) get one background WebP
+display variant, capped at the longest edge in `IMAGE_VARIANT_MAX_DIMENSION`.
+
+- `FileService.promote_file` inserts a `file_image_variants` row in the owning
+  domain's transaction. Migration `20261218_0170` backfills already attached images.
+- The reconcile tick reserves due rows with a lease token and publishes
+  `vmis.files.optimize_image` (file ID + token only) to the `<namespace>.files`
+  queue. Standalone workers consume it unless started with `--email-only`;
+  the development managed worker listens on it too.
+- The task re-reads the verified original (ETag + SHA-256), auto-orients,
+  downscales, drops EXIF/XMP (camera and GPS) while keeping the ICC profile,
+  and stores `<object_key>.display.webp` beside the original. No transaction
+  or lock is held during storage or CPU work.
+- Outcomes: `READY`; `SKIPPED` when the file is no longer eligible or saving
+  is under 10%; `FAILED` for undecodable or integrity failures or after
+  `FILE_IMAGE_VARIANT_MAX_ATTEMPTS`. Storage outages retry with exponential backoff.
+- Downloads sign the variant only when it is READY and its ETag, size and
+  `file-id` metadata still match; otherwise they sign the original. Reads
+  never wait for or depend on processing. Purging a file also deletes its variant.
+- Settings: `FILE_IMAGE_VARIANTS_ENABLED` (default true),
+  `FILE_IMAGE_VARIANT_QUALITY` (80), `FILE_IMAGE_VARIANT_MAX_ATTEMPTS` (5).
+
 ## Production malware scanning
 
 Set `CLAMAV_HOST`, `CLAMAV_PORT` and, if needed, `CLAMAV_TIMEOUT_SECONDS`.

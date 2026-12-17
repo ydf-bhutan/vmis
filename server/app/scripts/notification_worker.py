@@ -32,7 +32,7 @@ def main():
     prefix = settings.notification_namespace
     queues = f"{prefix}.email_critical,{prefix}.email"
     if not args.email_only:
-        queues += f",{prefix}.notifications"
+        queues += f",{prefix}.notifications,{prefix}.files"
     celery_app.worker_main(
         [
             "worker",

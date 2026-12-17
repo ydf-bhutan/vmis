@@ -10,7 +10,7 @@ prefix = settings.notification_namespace
 celery_app = Celery(
     "vmis",
     broker=settings.redis_url.get_secret_value(),
-    include=["app.modules.notifications.tasks"],
+    include=["app.modules.notifications.tasks", "app.modules.files.tasks"],
 )
 celery_app.conf.update(
     task_serializer="json",
@@ -35,8 +35,12 @@ celery_app.conf.update(
         Queue(f"{prefix}.notifications"),
         Queue(f"{prefix}.email_critical"),
         Queue(f"{prefix}.email"),
+        Queue(f"{prefix}.files"),
     ],
-    task_routes={"vmis.notifications.tick": {"queue": f"{prefix}.notifications"}},
+    task_routes={
+        "vmis.notifications.tick": {"queue": f"{prefix}.notifications"},
+        "vmis.files.*": {"queue": f"{prefix}.files"},
+    },
     task_time_limit=300,
     task_soft_time_limit=270,
     enable_utc=True,

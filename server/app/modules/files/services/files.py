@@ -28,6 +28,10 @@ from app.modules.files.schemas import (
     UploadResponse,
 )
 from app.modules.files.services.common import audit, mutation
+from app.modules.files.services.image_variants import (
+    is_variant_candidate,
+    variant_filename,
+)
 from app.modules.files.services.scanning import (
     ClamAVScanner,
     FileScanner,
@@ -521,6 +525,14 @@ class FileService:
             ttl = min(ttl, int((file.expires_at - now).total_seconds()))
         if ttl < 1:
             raise HTTPException(409, "Temporary file has expired")
+        if inline and not preview and is_variant_candidate(file):
+            optimized = await self._variant_download(file, ttl)
+            if optimized is not None:
+                return DownloadResponse(
+                    file_id=file.id,
+                    download_url=optimized,
+                    expires_at=now + timedelta(seconds=ttl),
+                )
         url = await self.storage.generate_presigned_get_url(
             file.bucket,
             file.object_key,
@@ -538,6 +550,32 @@ class FileService:
         )
         return DownloadResponse(
             file_id=file.id, download_url=url, expires_at=now + timedelta(seconds=ttl)
+        )
+
+    async def _variant_download(self, file: File, ttl: int) -> str | None:
+        """Optimized display image when ready and intact; None means use the original."""
+        variant = await repo.get_ready_image_variant(self.db, file.id)
+        if variant is None or not variant.object_key or not variant.mime_type:
+            return None
+        try:
+            info = await self.storage.head_object(file.bucket, variant.object_key)
+        except ObjectStorageError:
+            audit("image_variant_unavailable", file.id)
+            return None
+        if (
+            info.etag != variant.etag
+            or info.size_bytes != variant.size_bytes
+            or info.metadata.get("file-id") != str(file.id)
+        ):
+            audit("image_variant_integrity_changed", file.id)
+            return None
+        return await self.storage.generate_presigned_get_url(
+            file.bucket,
+            variant.object_key,
+            content_disposition(variant_filename(file.original_filename), inline=True),
+            ttl,
+            version_id=variant.version_id,
+            response_content_type=variant.mime_type,
         )
 
     async def create_download_url(
@@ -586,6 +624,9 @@ class FileService:
         )
         file.is_temporary = False
         file.expires_at = None
+        if self.settings.file_image_variants_enabled and is_variant_candidate(file):
+            # Same transaction as the domain reference: attached images always get a job.
+            await repo.enqueue_image_variant(self.db, file.id)
         await self.db.flush()
         audit("file_promoted", file.id, actor.user_id)
         return file

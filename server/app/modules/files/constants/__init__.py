@@ -41,3 +41,23 @@ class ScanStatus(StrEnum):
 
 GENERAL_PRIVATE_DOCUMENT = "GENERAL_PRIVATE_DOCUMENT"
 GENERAL_PRIVATE_IMAGE = "GENERAL_PRIVATE_IMAGE"
+
+
+class ImageVariantStatus(StrEnum):
+    PENDING = "PENDING"
+    PROCESSING = "PROCESSING"
+    READY = "READY"
+    SKIPPED = "SKIPPED"
+    FAILED = "FAILED"
+
+
+# Inline raster images get one background-generated WebP display variant.
+# Values are the longest edge in pixels: roughly 2x the largest rendered size.
+IMAGE_VARIANT_MAX_DIMENSION = {
+    "BADGE_ARTWORK": 640,
+    "USER_AVATAR": 512,
+    "ORGANIZATION_LOGO": 512,
+    "COORDINATOR_PUBLIC_PORTRAIT": 1200,
+}
+IMAGE_VARIANT_SOURCE_TYPES = frozenset({"image/jpeg", "image/png", "image/webp"})
+IMAGE_VARIANT_MIME_TYPE = "image/webp"

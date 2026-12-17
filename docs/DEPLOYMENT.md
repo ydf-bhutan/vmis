@@ -169,7 +169,7 @@ The limiter reads only Uvicorn's resolved ASGI client address. IPv4-mapped IPv6 
 
 | Consumer | Effective Redis namespace and behavior |
 | --- | --- |
-| Celery worker, Beat and API publishers | Same `REDIS_URL` and `NOTIFICATION_NAMESPACE`. Existing Kombu `<ns>:celery:` prefix and `<ns>.notifications`, `<ns>.email_critical`, `<ns>.email` queue names are retained. Queue tasks carry durable identifiers. Preserve the worker reconciliation heartbeat and one Beat per namespace. |
+| Celery worker, Beat and API publishers | Same `REDIS_URL` and `NOTIFICATION_NAMESPACE`. Existing Kombu `<ns>:celery:` prefix and `<ns>.notifications`, `<ns>.email_critical`, `<ns>.email` queue names are retained; `<ns>.files` carries background image-variant jobs and is consumed by the default worker (not `--email-only`). Queue tasks carry durable identifiers. Preserve the worker reconciliation heartbeat and one Beat per namespace. |
 | Notification hints and worker health | Same `REDIS_URL` and `NOTIFICATION_NAMESPACE` for publishers and subscribers. Channels are `<ns>:notifications:<user UUID>`. Reconnects reconcile inbox state through PostgreSQL-backed REST. Lease keys live in the limiter namespace. |
 | Public cache | `REDIS_URL`, `APP_ENV` and `NOTIFICATION_NAMESPACE`. Bounded cache footprint and revision checks are described below. |
 | Vimo | Same `REDIS_URL`, `VIMO_STREAM_NAMESPACE` and shared stream cap on every API replica. PostgreSQL retains request and provider-usage counters. |

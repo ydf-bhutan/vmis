@@ -161,7 +161,9 @@ async def app_notification_workers(settings: Settings):
     root = Path(__file__).resolve().parents[4]
     workers: list[ManagedWorker] = []
     try:
-        groups = [f"{settings.notification_namespace}.notifications"]
+        groups = [
+            f"{settings.notification_namespace}.notifications,{settings.notification_namespace}.files"
+        ]
         if settings.email_enabled:
             groups.append(
                 f"{settings.notification_namespace}.email_critical,{settings.notification_namespace}.email"
