@@ -1,12 +1,10 @@
 import uuid
 from datetime import UTC, datetime, timedelta
-from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import HTTPException
 from sqlalchemy import select
 
-from app.modules.assistant.services import conversations
 from app.modules.locations.models import Country, Location, LocationType
 from app.modules.onboarding.services.common import WorkflowActor
 from app.modules.organizations.models import Organization, OrganizationType
@@ -14,20 +12,12 @@ from app.modules.qualifications.models import Qualification
 from app.modules.skills.models import Skill
 from app.modules.users.models import User, UserProfile, UserStatus
 from app.modules.volunteer_shortlists import report, selection, services
-from app.modules.volunteer_shortlists.history import save_interpretation
-from app.modules.volunteer_shortlists.intent import (
-    IntentRequest,
-    ProposedIntent,
-    ShortlistIntent,
-    resolve_proposal,
-)
 from app.modules.volunteer_shortlists.models import ShortlistSelectionResult
 from app.modules.volunteer_shortlists.schemas import (
     MembershipInput,
     SelectionApply,
     SelectionCriteria,
     SelectionInput,
-    ShortlistChatRef,
     ShortlistCreate,
 )
 from app.shared import PaginationParams
@@ -254,7 +244,7 @@ async def test_ranked_selection_resolves_a_cutoff_tie_and_exports_live_members(
 
 
 @pytest.mark.asyncio
-async def test_shortlist_chat_resolves_every_selection_filter_against_live_catalogs(
+async def test_selection_preview_labels_every_filter_from_live_catalogs(
     db_session,
 ):
     owner = make_user()
@@ -294,44 +284,7 @@ async def test_shortlist_chat_resolves_every_selection_filter_against_live_catal
     shortlist = await services.create(
         db_session, actor, ShortlistCreate(name="Combined filters")
     )
-    request = IntentRequest(
-        request=(
-            'Select 3 volunteers with skill "Fixture Coding" and between 20 and 40 verified hours from FCI '
-            "and country Fixture Country and location Fixture District and qualification Fixture Diploma "
-            "and min age criteria to 15 and max age to 24"
-        )
-    )
-    proposed = await resolve_proposal(
-        db_session,
-        request,
-        ProposedIntent(
-            outcome="match",
-            skills=["Fixture Coding"],
-            min_hours="20",
-            max_hours="40",
-            affiliation="FCI",
-            country="Fixture Country",
-            location="Fixture District",
-            qualification="Fixture Diploma",
-            min_age=15,
-            max_age=24,
-            gender="MALE",
-            min_events=3,
-            method="ranked",
-            capacity=3,
-        ),
-        "volunteer",
-        actor.permissions,
-        actor.user_id,
-    )
-    assert proposed.outcome == "match"
     criteria = SelectionCriteria(
-        **proposed.additional_criteria,
-        skill_id=proposed.skill_id,
-        min_hours=proposed.min_hours,
-        max_hours=proposed.max_hours,
-    )
-    assert criteria == SelectionCriteria(
         country_id=country.id,
         location_id=location.id,
         organization_id=institution.id,
@@ -358,15 +311,6 @@ async def test_shortlist_chat_resolves_every_selection_filter_against_live_catal
     )
     assert preview.criteria_labels.keys() == SelectionCriteria.model_fields.keys()
     assert preview.criteria_labels["organization_id"] == institution.name
-    scoped = await resolve_proposal(
-        db_session,
-        IntentRequest(request="Select 3 volunteers from FCI"),
-        ProposedIntent(outcome="match", affiliation="FCI", capacity=3),
-        "volunteer",
-        frozenset({"volunteers.read_scoped"}),
-        owner.id,
-    )
-    assert scoped.outcome == "clarify"
 
 
 @pytest.mark.asyncio
@@ -435,49 +379,8 @@ async def test_automatic_selection_persists_one_reviewed_result(
     await db_session.delete(await db_session.get(User, late_id))
     await db_session.commit()
 
-    conversation_id = uuid.uuid4()
-    await save_interpretation(
-        db_session,
-        actor,
-        shortlist.id,
-        IntentRequest(
-            request="Can you select 4 instead?",
-            history=ShortlistChatRef(
-                conversation_id=conversation_id, turn_id=uuid.uuid4(), create=True
-            ),
-        ),
-        ShortlistIntent(outcome="match", method="ranked", capacity=4),
-    )
-    chat_ref = ShortlistChatRef(conversation_id=conversation_id, turn_id=request.run_id)
-    result = await selection.apply(
-        db_session, actor, shortlist.id, request, chat_ref=chat_ref
-    )
-    assert result == await selection.apply(
-        db_session, actor, shortlist.id, request, chat_ref=chat_ref
-    )
-    live_permissions = AsyncMock(return_value=set(actor.permissions))
-    monkeypatch.setattr(conversations, "get_user_permission_codes", live_permissions)
-    await db_session.refresh(owner)
-    await db_session.refresh(outsider)
-    transcript = await conversations.read_turns(
-        db_session, owner, conversation_id, 20, None
-    )
-    assert [turn.prompt for turn in transcript.items] == [
-        "Can you select 4 instead?",
-        "Run selection",
-    ]
-    assert transcript.items[0].shortlist["intent"]["capacity"] == 4
-    assert transcript.items[1].shortlist["run"]["id"] == str(result.id)
-    with pytest.raises(HTTPException, match="Conversation not found"):
-        await conversations.read_turns(db_session, outsider, conversation_id, 20, None)
-    live_permissions.return_value = set()
-    restricted = await conversations.read_turns(
-        db_session, owner, conversation_id, 20, None
-    )
-    assert all(
-        turn.status == "restricted" and turn.shortlist is None
-        for turn in restricted.items
-    )
+    result = await selection.apply(db_session, actor, shortlist.id, request)
+    assert result == await selection.apply(db_session, actor, shortlist.id, request)
     with pytest.raises(HTTPException) as stale:
         await selection.apply(
             db_session,

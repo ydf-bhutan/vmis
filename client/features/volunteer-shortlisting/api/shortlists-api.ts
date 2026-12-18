@@ -6,12 +6,10 @@ import type { ApiResponse, PaginatedApiResponse } from "@/lib/api/types"
 import type {
   Candidate,
   RankingSignal,
-  RankingPreferences,
   SelectionPolicy,
   SelectionPreview,
   SelectionRun,
   Shortlist,
-  ShortlistChatRef,
   ShortlistInput,
   TieResolution,
 } from "../types"
@@ -25,75 +23,6 @@ function scoped(url: string, kind?: ShortlistKind, params?: URLSearchParams) {
   return query.size ? `${url}?${query}` : url
 }
 
-export type HoursBound = "minimum" | "exact" | "maximum"
-export type ClarificationAnswers = {
-  hours_bound?: HoursBound
-  skill_choice?: string
-}
-
-export async function interpretShortlistRequest(
-  id: string,
-  kind: ShortlistKind,
-  input: string,
-  signal: AbortSignal,
-  answers?: ClarificationAnswers,
-  context?: {
-    conversational: boolean
-    unresolved_followup?: boolean
-    history?: ShortlistChatRef
-    reply_text?: string
-    hide_history_prompt?: boolean
-    pending_request?: string
-    pending_question?: string
-    draft?: {
-      criteria: Record<string, string>
-      method?: SelectionRun["method"]
-      capacity?: number | null
-      waitlist_capacity?: number
-      allow_unfiltered?: boolean
-      ranking?: RankingSignal[]
-      preferences?: RankingPreferences
-    }
-  }
-) {
-  const result = await request<
-    ApiResponse<{
-      outcome: "match" | "clarify" | "unsupported" | "general" | "inform"
-      assignment_type: "ORGANIZATION" | "ADMINISTRATIVE_AREA" | null
-      skill_id: string | null
-      skill_name: string | null
-      min_hours: string | null
-      max_hours: string | null
-      method: SelectionRun["method"] | null
-      capacity: number | null
-      waitlist_capacity?: number | null
-      question: string | null
-      reply?: string | null
-      hours_to_clarify: string | null
-      skill_options: { id: string; name: string }[]
-      choose_catalog_skill?: boolean
-      additional_criteria?: Record<string, string>
-      additional_labels?: Record<string, string>
-      needs_input?: boolean
-      review_requested?: boolean
-      allow_unfiltered?: boolean
-      ranking?: RankingSignal[]
-      preferences?: RankingPreferences
-      preference_labels?: Record<string, string>
-    }>
-  >(scoped(`${path(id)}/interpret`, kind), {
-    method: "POST",
-    body: JSON.stringify({
-      request: input,
-      request_id: context?.history?.turn_id ?? crypto.randomUUID(),
-      ...answers,
-      ...context,
-    }),
-    signal,
-    cache: "no-store",
-  })
-  return result.data
-}
 export const listShortlists = (
   params: URLSearchParams,
   signal?: AbortSignal,
@@ -189,17 +118,13 @@ export const changeMembers = async (
     )
   ).data
 
-export async function previewSelection(
-  id: string,
-  policy: SelectionPolicy,
-  history?: ShortlistChatRef
-) {
+export async function previewSelection(id: string, policy: SelectionPolicy) {
   return (
     await request<ApiResponse<SelectionPreview>>(
       `${path(id)}/selection/preview`,
       {
         method: "POST",
-        body: JSON.stringify({ ...policy, history }),
+        body: JSON.stringify(policy),
       }
     )
   ).data
@@ -210,7 +135,6 @@ export async function applySelection(
   policy: SelectionPolicy,
   runId: string,
   digest: string,
-  history?: ShortlistChatRef,
   tie?: TieResolution
 ) {
   return (
@@ -220,7 +144,6 @@ export async function applySelection(
         ...policy,
         run_id: runId,
         preview_digest: digest,
-        history,
         ...tie,
       }),
     })

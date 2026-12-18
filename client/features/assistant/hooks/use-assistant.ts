@@ -6,16 +6,15 @@ import { ApiError } from "@/lib/api/http"
 import {
   streamChat,
   type ChatTurn,
-  type AssistantCapability,
   type ReportContext,
 } from "../api/chat-stream"
 import {
   conversationKeys,
   readTurns,
   type SavedTurn,
-  type SavedShortlistStep,
+  type TurnPage,
 } from "../api/conversations"
-import type { ShortlistChatRef } from "@/features/volunteer-shortlisting/types"
+import type { AssistantAction } from "../api/actions"
 
 export type ChatMessage = ChatTurn & {
   id: string
@@ -23,9 +22,20 @@ export type ChatMessage = ChatTurn & {
   thinking?: string
   startedAt?: number
   durationMs?: number
-  capability?: AssistantCapability
-  shortlist?: SavedShortlistStep
-  hidden?: boolean
+  actions?: AssistantAction[]
+}
+
+export type SendOptions = {
+  retryId?: string
+  reportContext?: ReportContext
+  pagePath?: string
+}
+
+function replaceAction(
+  actions: AssistantAction[] | undefined,
+  next: AssistantAction
+) {
+  return actions?.map((action) => (action.id === next.id ? next : action))
 }
 
 function toMessages(turn: SavedTurn): [ChatMessage, ChatMessage] {
@@ -45,15 +55,13 @@ function toMessages(turn: SavedTurn): [ChatMessage, ChatMessage] {
       role: "user",
       content: turn.prompt,
       status,
-      hidden: turn.hide_prompt,
     },
     {
       id: `${turn.id}-reply`,
       role: "assistant",
       content: turn.answer ?? feedback[turn.status],
       status,
-      capability: turn.capability ?? undefined,
-      shortlist: turn.shortlist ?? undefined,
+      actions: turn.actions?.length ? turn.actions : undefined,
       durationMs:
         status === "complete" && Number.isFinite(elapsed) && elapsed > 0
           ? elapsed
@@ -62,23 +70,18 @@ function toMessages(turn: SavedTurn): [ChatMessage, ChatMessage] {
   ]
 }
 
-export function useAssistant(
-  ownerId?: string,
-  onCapability?: (capability: AssistantCapability) => void
-) {
+export function useAssistant(ownerId?: string) {
   const client = useQueryClient()
   const [conversationId, setConversationId] = useState(() =>
     crypto.randomUUID()
   )
   const [saved, setSaved] = useState(false)
-  const currentConversation = useRef(conversationId)
   const [overlay, setOverlay] = useState<ChatMessage[]>([])
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState("")
   const [failed, setFailed] = useState<{
     content: string
-    id?: string
-    reportContext?: ReportContext
+    options: SendOptions
   } | null>(null)
   const active = useRef<AbortController | null>(null)
   const generation = useRef(0)
@@ -138,11 +141,8 @@ export function useAssistant(
     []
   )
 
-  function send(
-    text: string,
-    retryId?: string,
-    reportContext?: ReportContext
-  ): boolean {
+  function send(text: string, options: SendOptions = {}): boolean {
+    const { retryId, reportContext, pagePath } = options
     const content = text.trim()
     if (
       !ownerId ||
@@ -197,24 +197,28 @@ export function useAssistant(
             content,
             create: !saved,
             ...(reportContext && { report_context: reportContext }),
+            ...(pagePath && { page_path: pagePath }),
           },
           controller.signal,
-          (delta) => append("content", delta),
-          (delta) => append("thinking", delta),
-          (capability) => {
-            if (generation.current !== current) return
-            onCapability?.(capability)
-            setOverlay((previous) =>
-              previous.map((message) =>
-                message.id === assistantId
-                  ? { ...message, capability }
-                  : message
+          {
+            onText: (delta) => append("content", delta),
+            onThinking: (delta) => append("thinking", delta),
+            onAction: (action) => {
+              if (generation.current !== current) return
+              setOverlay((previous) =>
+                previous.map((message) =>
+                  message.id === assistantId
+                    ? {
+                        ...message,
+                        actions: [...(message.actions ?? []), action],
+                      }
+                    : message
+                )
               )
-            )
-          },
-          undefined,
-          () => {
-            if (generation.current === current) setSaved(true)
+            },
+            onStart: () => {
+              if (generation.current === current) setSaved(true)
+            },
           }
         )
         if (generation.current !== current) return
@@ -236,7 +240,8 @@ export function useAssistant(
           previous.map((message) => ({
             ...message,
             status: stopped ? "stopped" : "failed",
-            capability: undefined,
+            // The server withdraws offers from a turn that did not finish.
+            actions: undefined,
           }))
         )
         setNotice(
@@ -251,7 +256,7 @@ export function useAssistant(
           error instanceof ApiError &&
           error.code === "vimo_daily_quota"
         ) {
-          setFailed({ content, id, reportContext })
+          setFailed({ content, options: { ...options, retryId: id } })
           return
         }
         try {
@@ -274,12 +279,16 @@ export function useAssistant(
             setOverlay([])
             setNotice("")
           } else if (!stopped) {
-            setFailed({ content, id: stored ? undefined : id, reportContext })
+            setFailed({
+              content,
+              options: { ...options, retryId: stored ? undefined : id },
+            })
           }
         } catch (cause) {
           if (generation.current !== current) return
           if (!saved && cause instanceof ApiError && cause.status === 404) {
-            if (!stopped) setFailed({ content, id, reportContext })
+            if (!stopped)
+              setFailed({ content, options: { ...options, retryId: id } })
           } else if (!stopped) {
             setNotice(
               "The response was interrupted. Reopen this conversation to check whether it was saved."
@@ -306,7 +315,6 @@ export function useAssistant(
     })
     if (id === conversationId && exists)
       void client.resetQueries({ queryKey: turnsKey, exact: true })
-    currentConversation.current = id
     setConversationId(id)
     setSaved(exists)
     setOverlay([])
@@ -314,18 +322,28 @@ export function useAssistant(
     setFailed(null)
   }
 
-  function shortlistReference(
-    id: string = crypto.randomUUID()
-  ): ShortlistChatRef {
-    return { conversation_id: conversationId, turn_id: id, create: !saved }
-  }
-
-  function shortlistSaved(ref: ShortlistChatRef) {
-    if (ref.conversation_id === currentConversation.current) {
-      setSaved(true)
-      void client.invalidateQueries({ queryKey: turnsKey })
-    }
-    void client.invalidateQueries({ queryKey: historyKey })
+  // Show a confirmed or cancelled action at once, before the transcript refetches.
+  function updateAction(action: AssistantAction) {
+    client.setQueryData<{ pages: TurnPage[]; pageParams: unknown[] }>(
+      turnsKey,
+      (data) =>
+        data && {
+          ...data,
+          pages: data.pages.map((page) => ({
+            ...page,
+            items: page.items.map((turn) => ({
+              ...turn,
+              actions: replaceAction(turn.actions, action),
+            })),
+          })),
+        }
+    )
+    setOverlay((previous) =>
+      previous.map((message) => ({
+        ...message,
+        actions: replaceAction(message.actions, action),
+      }))
+    )
   }
 
   return {
@@ -350,14 +368,12 @@ export function useAssistant(
       savedOverlay?.status !== "complete" &&
       savedOverlay?.status !== "restricted"
     ),
-    retry: () =>
-      failed && send(failed.content, failed.id, failed.reportContext),
+    retry: () => failed && send(failed.content, failed.options),
     send,
     stop: () => active.current?.abort(),
     reset: () => switchConversation(crypto.randomUUID(), false),
     conversationId,
-    shortlistReference,
-    shortlistSaved,
+    updateAction,
     selectConversation: (id: string) => switchConversation(id, true),
   }
 }

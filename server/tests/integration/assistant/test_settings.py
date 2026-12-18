@@ -11,9 +11,10 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.core.config import get_settings
 from app.main import app
-from app.modules.assistant import router as assistant_router
 from app.modules.assistant.credentials import decrypt_key, encrypt_key
 from app.modules.assistant.models import AssistantCredential, AssistantSettings
+from app.modules.assistant.routers import chat as chat_router
+from app.modules.assistant.routers import settings as assistant_router
 from app.modules.assistant.schemas import AssistantSettingsUpdate
 from app.modules.assistant.services import streaming
 from app.modules.auth.services.security import create_access_token
@@ -85,8 +86,10 @@ async def test_settings_permissions_versions_and_audit(api_client, db_session):
     assert response.json()["data"]["monthly_resets_at"].endswith("+06:00")
     assert response.json()["data"]["capabilities"] == {
         "guidance": True,
-        "shortlisting": True,
+        "personal": True,
+        "coordination": True,
         "reporting": False,
+        "actions": True,
     }
     assert (await api_client.put(endpoint, json=payload)).status_code == 409
 
@@ -340,7 +343,7 @@ async def test_real_bearer_auth_and_stream_with_mock_provider(
         }
     )
     token = create_access_token(user.id, settings, auth_version=0)
-    monkeypatch.setattr(assistant_router, "get_settings", lambda: settings)
+    monkeypatch.setattr(chat_router, "get_settings", lambda: settings)
 
     async def fake_provider(config, messages, client, *args):
         assert config.key == "synthetic-saved-key"
@@ -463,7 +466,7 @@ async def test_chat_streams_from_a_real_local_ollama_protocol_server(
         update={"vimo_ollama_base_url": f"http://127.0.0.1:{port}"}
     )
     token = create_access_token(user.id, settings, auth_version=0)
-    monkeypatch.setattr(assistant_router, "get_settings", lambda: settings)
+    monkeypatch.setattr(chat_router, "get_settings", lambda: settings)
     try:
         async with factory() as db:
             db.add(user)

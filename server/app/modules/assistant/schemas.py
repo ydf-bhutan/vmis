@@ -12,6 +12,7 @@ from pydantic import (
     model_validator,
 )
 
+from app.modules.assistant.actions.schemas import ActionRead
 from app.modules.assistant.services.capability_access import Capability
 from app.modules.reports.assistant_schemas import ReportContext
 from app.shared.workflow_schemas import Input
@@ -128,6 +129,10 @@ class PersistentChatRequest(Input):
     create: bool = False
     content: str = Field(min_length=1, max_length=2000, pattern=r"^[^\x00]*$")
     report_context: ReportContext | None = None
+    # The dashboard page Vimo was opened from; only recognised shapes are used.
+    page_path: str | None = Field(
+        default=None, max_length=200, pattern=r"^/dashboard(?:/[\w-]+)*/?$"
+    )
 
 
 class ConversationRead(BaseModel):
@@ -156,9 +161,7 @@ class SavedTurn(BaseModel):
     status: SavedTurnStatus
     submitted_at: datetime | None = None
     answered_at: datetime | None = None
-    capability: Literal["volunteer_shortlisting"] | None = None
-    shortlist: dict | None = None
-    hide_prompt: bool = False
+    actions: list[ActionRead] = Field(default_factory=list)
 
 
 class TurnPage(BaseModel):

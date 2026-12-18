@@ -10,11 +10,11 @@ from fastapi import HTTPException
 from pydantic import SecretStr
 
 from app.core.config import get_settings
-from app.modules.assistant import router
 from app.modules.assistant.agent import model as agent_model
 from app.modules.assistant.agent import runner as agent_runner
 from app.modules.assistant.models import AssistantCredential
 from app.modules.assistant.providers import ProviderError, ThinkingDelta
+from app.modules.assistant.routers import chat as router
 from app.modules.assistant.schemas import ChatRequest
 from app.modules.assistant.services import streaming
 
@@ -29,6 +29,11 @@ def admission_mock(monkeypatch):
     )
     monkeypatch.setattr(streaming.admission, "release", AsyncMock())
     monkeypatch.setattr(streaming.admission, "valid", AsyncMock(return_value=True))
+    monkeypatch.setattr(
+        streaming,
+        "load_agent_access",
+        AsyncMock(return_value=streaming.AgentAccess(frozenset(), frozenset(), False)),
+    )
 
 
 class FakeSession:
@@ -121,7 +126,7 @@ async def test_real_agent_graph_streams_through_sse(monkeypatch):
 
     monkeypatch.setattr(agent_model, "stream_text", fake_provider)
     monkeypatch.setattr(agent_runner, "build_model", agent_model.VimoChatModel)
-    monkeypatch.setattr(agent_runner, "create_capability_tools", lambda *_: [])
+    monkeypatch.setattr(agent_runner, "build_tools", lambda *_: [])
     request = SimpleNamespace(
         app=SimpleNamespace(
             state=SimpleNamespace(
@@ -167,7 +172,7 @@ async def test_real_agent_graph_failure_surfaces_without_done(monkeypatch):
 
     monkeypatch.setattr(agent_model, "stream_text", fake_provider)
     monkeypatch.setattr(agent_runner, "build_model", agent_model.VimoChatModel)
-    monkeypatch.setattr(agent_runner, "create_capability_tools", lambda *_: [])
+    monkeypatch.setattr(agent_runner, "build_tools", lambda *_: [])
     request = SimpleNamespace(
         app=SimpleNamespace(
             state=SimpleNamespace(

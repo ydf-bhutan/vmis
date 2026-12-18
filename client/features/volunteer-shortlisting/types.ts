@@ -68,17 +68,6 @@ export function waitlistedCount(run: SelectionRun) {
   return Math.min(remaining, run.waitlist_capacity ?? remaining)
 }
 
-export type ShortlistChatRef = {
-  conversation_id: string
-  turn_id: string
-  create: boolean
-}
-
-export type ShortlistChatHistory = {
-  reference: (id?: string) => ShortlistChatRef
-  saved: (ref: ShortlistChatRef) => void
-}
-
 export type SelectionPreview = {
   digest: string
   eligible_count: number

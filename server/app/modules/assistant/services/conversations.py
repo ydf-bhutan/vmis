@@ -3,7 +3,7 @@
 import base64
 import uuid
 from collections.abc import Iterable
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import cast
 
@@ -12,7 +12,6 @@ from sqlalchemy import func, select, tuple_
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.assistant.agent.capabilities import SHORTLIST_PERMISSIONS
 from app.modules.assistant.guidance import search
 from app.modules.assistant.models import (
     AssistantConversation as Conversation,
@@ -33,13 +32,9 @@ from app.modules.assistant.services.capability_access import (
     available_capabilities,
 )
 from app.modules.assistant.services.evidence import REPORT_EVIDENCE_KEYS
-from app.modules.coordinators.services.scope import managed_organization_scope
-from app.modules.organizations.models import Organization
 from app.modules.permissions.repositories import get_user_permission_codes
 from app.modules.users.models import User
 from app.modules.users.services.management_scope import allowed_user_ids
-from app.modules.volunteer_shortlists.models import VolunteerShortlist
-from app.modules.volunteer_shortlists.schemas import ShortlistChatRef
 
 LEASE_DURATION = timedelta(seconds=240)
 COMPACTION_RETRY_COOLDOWN = timedelta(minutes=1)
@@ -76,64 +71,6 @@ def _responding(conversation: Conversation, now: datetime) -> bool:
         conversation.active_turn_id
         and conversation.lease_expires_at
         and conversation.lease_expires_at > now
-    )
-
-
-async def append_shortlist_turn(
-    db: AsyncSession,
-    owner_id: uuid.UUID,
-    ref: ShortlistChatRef,
-    shortlist_id: uuid.UUID,
-    *,
-    prompt: str,
-    answer: str,
-    details: dict,
-    permissions: list[str] | None = None,
-    organization_id: uuid.UUID | None = None,
-    hide_prompt: bool = False,
-    elapsed: timedelta = timedelta(),
-) -> None:
-    """Append a completed workflow turn within the caller's transaction."""
-    if ref.create:
-        await db.execute(
-            insert(Conversation)
-            .values(
-                id=ref.conversation_id,
-                owner_id=owner_id,
-                title="Volunteer shortlisting",
-                updated_at=func.clock_timestamp(),
-            )
-            .on_conflict_do_nothing(index_elements=[Conversation.id])
-        )
-    row = await owned_conversation(db, owner_id, ref.conversation_id, lock=True)
-    now = await _now(db)
-    evidence = {
-        "action": "volunteer_shortlisting",
-        "shortlist": {"id": str(shortlist_id), **details},
-        "permissions": permissions or [],
-        "organization_id": str(organization_id) if organization_id else None,
-        "hide_prompt": hide_prompt and not ref.create,
-    }
-    existing = await db.get(Turn, (row.id, ref.turn_id))
-    if existing is not None:
-        if existing.evidence != evidence or existing.prompt != prompt:
-            raise HTTPException(409, "This shortlist message was already received.")
-        return
-    if _responding(row, now):
-        raise HTTPException(409, "Vimo is already responding in this conversation.")
-    row.last_turn += 1
-    row.updated_at = now
-    db.add(
-        Turn(
-            conversation_id=row.id,
-            id=ref.turn_id,
-            position=row.last_turn,
-            prompt=prompt.replace("\x00", ""),
-            answer=answer.replace("\x00", ""),
-            submitted_at=now - elapsed,
-            answered_at=now,
-            evidence=evidence,
-        )
     )
 
 
@@ -274,39 +211,39 @@ async def rename_conversation(
     await db.commit()
 
 
+RETIRED_ACTIONS = frozenset({"volunteer_shortlisting"})
+
+
 @dataclass(frozen=True)
 class ReplayAccess:
+    """What the reader may see again from saved turns, computed from live access."""
+
     may_read_users: bool
     users: set[str]
     guides: dict[str, int]
-    may_shortlist: bool = False
-    shortlists: set[str] = field(default_factory=set)
-    permissions: set[str] = field(default_factory=set)
-    organizations: set[str] = field(default_factory=set)
     report_scope: str | None = None
-    report_events: set[str] = field(default_factory=set)
+    report_events: frozenset[str] = frozenset()
+    managed_events: frozenset[str] = frozenset()
     capabilities: frozenset[Capability] = frozenset()
 
     def allows(self, evidence: dict | None) -> bool:
         if not evidence:
             return True
+        # Turns from the retired shortlisting workflow are no longer replayed.
+        if evidence.get("shortlist") or evidence.get("action") in RETIRED_ACTIONS:
+            return False
         if REPORT_EVIDENCE_KEYS.intersection(evidence) and (
             not evidence.get("report_scope")
             or evidence["report_scope"] != self.report_scope
             or not self.report_events.issuperset(evidence.get("report_events") or [])
         ):
             return False
-        shortlist = evidence.get("shortlist")
-        if shortlist:
-            return (
-                self.may_shortlist
-                and shortlist["id"] in self.shortlists
-                and self.permissions.issuperset(evidence.get("permissions", []))
-                and (
-                    not evidence.get("organization_id")
-                    or evidence["organization_id"] in self.organizations
-                )
-            )
+        managed = evidence.get("managed_events") or []
+        if managed and (
+            Capability.COORDINATION not in self.capabilities
+            or not self.managed_events.issuperset(managed)
+        ):
+            return False
         requires_users = evidence.get("user_lookup") or evidence.get("users")
         return (
             (not requires_users or self.may_read_users)
@@ -316,6 +253,26 @@ class ReplayAccess:
                 for key, version in evidence.get("guides", {}).items()
             )
         )
+
+
+async def _visible_managed_events(
+    db: AsyncSession, actor: User, recorded: list[dict]
+) -> frozenset[str]:
+    from app.modules.events.repositories import visible_event_ids
+    from app.modules.events.services.events import event_visibility_context
+
+    event_ids = {
+        uuid.UUID(event_id)
+        for evidence in recorded
+        for event_id in evidence.get("managed_events") or []
+    }
+    if not event_ids:
+        return frozenset()
+    is_admin, can_review = await event_visibility_context(db, actor.id)
+    visible = await visible_event_ids(
+        db, actor.id, event_ids, is_admin=is_admin, can_review=can_review
+    )
+    return frozenset(str(event_id) for event_id in visible)
 
 
 async def replay_access(
@@ -334,77 +291,38 @@ async def replay_access(
             report_scope = await report_access.digest(db)
             event_ids = {
                 uuid.UUID(event_id)
-                for turn in turns
-                if (turn.evidence or {}).get("report_scope") == report_scope
-                for event_id in ((turn.evidence or {}).get("report_events") or [])
+                for recorded in evidence
+                if recorded.get("report_scope") == report_scope
+                for event_id in (recorded.get("report_events") or [])
             }
             report_events = await visible_event_ids(db, report_access.actor, event_ids)
     referenced_guides = {
-        guide_id
-        for turn in turns
-        for guide_id in (turn.evidence or {}).get("guides", {})
+        guide_id for recorded in evidence for guide_id in recorded.get("guides", {})
     }
     referenced = {
         uuid.UUID(user_id)
-        for turn in turns
-        for user_id in (turn.evidence or {}).get("users", [])
-    }
-    uses_users = referenced or any(
-        (turn.evidence or {}).get("user_lookup") for turn in turns
-    )
-    uses_shortlists = any(
-        recorded.get("shortlist") or recorded.get("action") == "volunteer_shortlisting"
         for recorded in evidence
-    )
-    granted = set()
+        for user_id in recorded.get("users", [])
+    }
+    uses_users = referenced or any(recorded.get("user_lookup") for recorded in evidence)
+    uses_managed_events = any(recorded.get("managed_events") for recorded in evidence)
+    granted: set[str] = set()
     if report_access:
         granted = set(report_access.actor.permissions)
-    elif referenced_guides or uses_users or uses_shortlists:
+    elif referenced_guides or uses_users or uses_managed_events:
         granted = await get_user_permission_codes(db, actor.id)
-    may_shortlist = bool(SHORTLIST_PERMISSIONS.intersection(granted))
     requested = set()
     if referenced_guides:
         requested.add(Capability.GUIDANCE)
     if report_access:
         requested.add(Capability.REPORTING)
-    if uses_shortlists and may_shortlist:
-        requested.add(Capability.SHORTLISTING)
+    if uses_managed_events:
+        requested.add(Capability.COORDINATION)
     capabilities = await available_capabilities(db, requested, granted)
-    organization_ids = {
-        uuid.UUID(turn.evidence["organization_id"])
-        for turn in turns
-        if (turn.evidence or {}).get("organization_id")
-    }
-    organizations = set()
-    if organization_ids and may_shortlist:
-        organizations_query = select(Organization.id).where(
-            Organization.id.in_(organization_ids)
-        )
-        if "volunteers.read_all" not in granted:
-            organizations_query = organizations_query.where(
-                managed_organization_scope(actor.id)
-            )
-        organizations = {
-            str(identifier) for identifier in await db.scalars(organizations_query)
-        }
-    shortlist_ids = {
-        uuid.UUID(turn.evidence["shortlist"]["id"])
-        for turn in turns
-        if (turn.evidence or {}).get("shortlist")
-    }
-    shortlists = (
-        {
-            str(identifier)
-            for identifier in await db.scalars(
-                select(VolunteerShortlist.id).where(
-                    VolunteerShortlist.id.in_(shortlist_ids),
-                    VolunteerShortlist.owner_user_id == actor.id,
-                    VolunteerShortlist.kind == "volunteer",
-                )
-            )
-        }
-        if shortlist_ids and may_shortlist
-        else set()
+    managed_events = (
+        await _visible_managed_events(db, actor, evidence)
+        if Capability.COORDINATION in capabilities and "events.read" in granted
+        else frozenset()
     )
     guides = {
         guide.id: guide.version
@@ -415,12 +333,9 @@ async def replay_access(
         may_read_users=False,
         users=set(),
         guides=guides,
-        may_shortlist=may_shortlist,
-        shortlists=shortlists,
-        permissions=granted,
-        organizations=organizations,
         report_scope=report_scope,
-        report_events=report_events,
+        report_events=frozenset(report_events),
+        managed_events=managed_events,
         capabilities=capabilities,
     )
     if not uses_users or "users.read" not in granted:
@@ -452,6 +367,8 @@ async def read_turns(
     limit: int,
     before: int | None,
 ) -> TurnPage:
+    from app.modules.assistant.actions.service import actions_for_turns
+
     conversation = await owned_conversation(db, actor.id, conversation_id)
     query = select(Turn).where(Turn.conversation_id == conversation.id)
     if before is not None:
@@ -459,6 +376,9 @@ async def read_turns(
     rows = list(await db.scalars(query.order_by(Turn.position.desc()).limit(limit + 1)))
     page = rows[:limit]
     access = await replay_access(db, actor, page)
+    actions = await actions_for_turns(
+        db, actor.id, conversation.id, [turn.id for turn in page]
+    )
     now = await _now(db)
     items = []
     for turn in reversed(page):
@@ -476,27 +396,12 @@ async def read_turns(
         items.append(
             SavedTurn(
                 id=turn.id,
-                prompt=""
-                if restricted and (turn.evidence or {}).get("shortlist")
-                else turn.prompt,
+                prompt=turn.prompt,
                 answer=None if restricted else turn.answer,
                 status=cast("SavedTurnStatus", status),
                 submitted_at=turn.submitted_at,
                 answered_at=turn.answered_at,
-                shortlist=None
-                if restricted
-                else (turn.evidence or {}).get("shortlist"),
-                hide_prompt=(
-                    bool((turn.evidence or {}).get("hide_prompt"))
-                    or (restricted and bool((turn.evidence or {}).get("shortlist")))
-                ),
-                capability=(
-                    "volunteer_shortlisting"
-                    if not restricted
-                    and Capability.SHORTLISTING in access.capabilities
-                    and (turn.evidence or {}).get("action") == "volunteer_shortlisting"
-                    else None
-                ),
+                actions=[] if restricted else actions.get(turn.id, []),
             )
         )
     return TurnPage(

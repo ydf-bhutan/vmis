@@ -1,7 +1,10 @@
+import uuid
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
 
+from app.modules.assistant.actions.schemas import ActionRead, ActionResult
 from app.modules.assistant.services.capability_access import Capability
 from app.modules.assistant.services.conversations import ReplayAccess
 from app.modules.assistant.services.evidence import Evidence
@@ -11,6 +14,7 @@ from app.modules.assistant.services.memory import messages_for_model
 @pytest.mark.parametrize("enabled", [True, False])
 def test_guidance_transcript_access_is_independent_of_model_replay(enabled):
     turn = SimpleNamespace(
+        id=uuid.uuid4(),
         position=1,
         prompt="How do I change my photo?",
         answer="Reviewed guide",
@@ -45,6 +49,7 @@ def test_report_followup_requires_capability_and_current_evidence_scope(
     restored,
 ):
     turn = SimpleNamespace(
+        id=uuid.uuid4(),
         position=1,
         prompt="Compare this month",
         answer="Previously generated report",
@@ -68,3 +73,32 @@ def test_report_followup_requires_capability_and_current_evidence_scope(
     assert ("Compare this month" in prompts) is restored
     assert (evidence.report_context is not None) is restored
     assert evidence.report_scope == (recorded if restored else None)
+
+
+def test_action_outcomes_replay_from_server_records():
+    turn = SimpleNamespace(
+        id=uuid.uuid4(),
+        position=1,
+        prompt="Save the beach clean-up",
+        answer="",
+        evidence={},
+    )
+    action = ActionRead(
+        id=uuid.uuid4(),
+        kind="event.save",
+        title="Save Beach clean-up",
+        summary="The event will be added to your saved list.",
+        confirm_label="Save event",
+        details=[],
+        status="completed",
+        expires_at=datetime(2026, 12, 18, 12, tzinfo=UTC),
+        result=ActionResult(message="Saved Beach clean-up."),
+    )
+    access = ReplayAccess(False, set(), {}, capabilities=frozenset())
+    messages = messages_for_model(
+        "Thanks", [turn], access, Evidence(), None, 0, {turn.id: [action]}
+    )
+    replies = [message.content for message in messages if message.role == "assistant"]
+    assert replies == [
+        "[Offered change 'Save Beach clean-up': completed (Saved Beach clean-up.)]"
+    ]

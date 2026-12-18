@@ -6,9 +6,9 @@ import json
 import logging
 import re
 from collections.abc import Iterator
-from contextlib import AbstractContextManager, contextmanager, suppress
+from contextlib import contextmanager, suppress
 from contextvars import ContextVar
-from typing import Any, Literal
+from typing import Any
 from urllib.parse import urlsplit
 from uuid import UUID
 
@@ -112,11 +112,9 @@ class VimoObservability:
         self.settings = settings
         self.client: Langfuse | None = None
         self.public_key: str | None = None
-        if not (settings.langfuse_enabled or settings.langfuse_shortlist_enabled):
+        if not settings.langfuse_enabled:
             return
-        if settings.app_env != "development" and not (
-            settings.app_env == "production" and settings.langfuse_shortlist_enabled
-        ):
+        if settings.app_env != "development":
             logger.warning("vimo_langfuse_disabled_outside_development")
             return
         public, secret = settings.langfuse_public_key, settings.langfuse_secret_key
@@ -175,18 +173,7 @@ class VimoObservability:
         name: str = "vimo-chat",
     ) -> Iterator[tuple[Any, CallbackHandler] | None]:
         allowed = (
-            (
-                self.settings.langfuse_shortlist_enabled
-                or (
-                    self.settings.app_env == "development"
-                    and self.settings.langfuse_enabled
-                )
-            )
-            if name.startswith("vimo-shortlist-")
-            else (
-                self.settings.app_env == "development"
-                and self.settings.langfuse_enabled
-            )
+            self.settings.app_env == "development" and self.settings.langfuse_enabled
         )
         if not allowed or self.client is None or self.public_key is None:
             yield None
@@ -230,10 +217,6 @@ class VimoObservability:
             return
         try:
             yield span, handler
-        except Exception:
-            if name.startswith("vimo-shortlist-"):
-                update(span, level="ERROR", status_message="Shortlist action failed")
-            raise
         finally:
             if token is not None:
                 _active.reset(token)
@@ -301,40 +284,3 @@ def update(span: Any | None, **kwargs: Any) -> None:
     if span is not None:
         with suppress(Exception):
             span.update(**kwargs)
-
-
-@contextmanager
-def shortlist_step(
-    name: str,
-    kind: Literal["tool", "generation"],
-    *,
-    model: str | None = None,
-    metadata: dict[str, str] | None = None,
-) -> Iterator[Any | None]:
-    """Record only explicitly supplied operational fields."""
-    client = _active.get()
-    if client is None:
-        yield None
-        return
-    try:
-        manager: AbstractContextManager[Any]
-        if kind == "generation":
-            manager = client.start_as_current_observation(
-                name=name, as_type="generation", model=model, metadata=metadata
-            )
-        else:
-            manager = client.start_as_current_observation(
-                name=name, as_type="tool", metadata=metadata
-            )
-        span = manager.__enter__()
-    except Exception:  # noqa: BLE001 - tracing is best effort.
-        yield None
-        return
-    try:
-        yield span
-    except Exception:
-        update(span, level="ERROR", status_message="Shortlist step failed")
-        raise
-    finally:
-        with suppress(Exception):
-            manager.__exit__(None, None, None)

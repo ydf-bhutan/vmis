@@ -64,8 +64,10 @@ GROUPS = {
     },
     "Vimo": {
         "assistant.guidance.use": "Use Vimo platform guidance|assistant.guidance.use",
-        "assistant.shortlisting.use": "Use Vimo volunteer shortlisting|assistant.shortlisting.use",
+        "assistant.personal.use": "Use Vimo personal assistance|assistant.personal.use",
+        "assistant.coordination.use": "Use Vimo event coordination|assistant.coordination.use",
         "assistant.reporting.use": "Use Vimo reporting|assistant.reporting.use",
+        "assistant.actions.use": "Confirm changes proposed by Vimo|assistant.actions.use",
     },
     "Communication": {
         "announcements.view": "View managed announcements|announcements.read",

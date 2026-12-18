@@ -14,7 +14,8 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.assistant.agent.capabilities import is_shortlisting_request
+from app.modules.assistant.actions.schemas import ActionRead
+from app.modules.assistant.actions.service import actions_for_turns
 from app.modules.assistant.agent.chat_models import build_model, close_model
 from app.modules.assistant.models import (
     AssistantConversation,
@@ -61,7 +62,7 @@ async def load_recent(
     actor: User,
     conversation: AssistantConversation,
     through: int,
-) -> tuple[list[Turn], ReplayAccess]:
+) -> tuple[list[Turn], ReplayAccess, dict[UUID, list[ActionRead]]]:
     latest = conversation.last_turn - 1
     recent = list(
         await db.scalars(
@@ -75,7 +76,11 @@ async def load_recent(
             .order_by(Turn.position)
         )
     )
-    return recent, await replay_access(db, actor, recent)
+    access = await replay_access(db, actor, recent)
+    actions = await actions_for_turns(
+        db, actor.id, conversation.id, [turn.id for turn in recent]
+    )
+    return recent, access, actions
 
 
 async def load_compaction_batch(
@@ -118,9 +123,7 @@ async def compact(
             "assistant": _clip(turn.answer, 2400) if turn.answer else None,
         }
         for turn in batch
-        if turn.answer is not None
-        and not turn.evidence
-        and not is_shortlisting_request(turn.prompt)
+        if turn.answer is not None and not turn.evidence
     ]
     if not entries:
         return Compaction(summary or "", batch[-1].position)
@@ -179,6 +182,15 @@ async def compact(
     return None
 
 
+def _action_notes(actions: list[ActionRead]) -> str:
+    """Tell the model what became of changes it offered, from server records."""
+    notes = []
+    for action in actions:
+        outcome = f" ({action.result.message})" if action.result else ""
+        notes.append(f"[Offered change '{action.title}': {action.status}{outcome}]")
+    return "\n".join(notes)
+
+
 def messages_for_model(
     prompt: str,
     recent: list[Turn],
@@ -186,7 +198,9 @@ def messages_for_model(
     evidence: Evidence,
     summary: str | None,
     through: int,
+    actions: dict[UUID, list[ActionRead]] | None = None,
 ) -> list[ChatMessage]:
+    actions = actions or {}
     turns = [ChatMessage(role="user", content=prompt)]
     for turn in reversed(recent):
         if turn.position <= through:
@@ -217,23 +231,26 @@ def messages_for_model(
                 )
             continue
         if (
-            recorded.get("action")
-            or recorded.get("shortlist")
+            not access.allows(recorded)
             or recorded.get("users")
             or recorded.get("user_lookup")
-            or is_shortlisting_request(turn.prompt)
         ):
             continue
-        if recorded.get("guides") and (
-            Capability.GUIDANCE not in access.capabilities
-            or not access.allows(recorded)
-        ):
+        if recorded.get("guides") and Capability.GUIDANCE not in access.capabilities:
             continue
-        if turn.answer and turn.answer.strip() and access.allows(turn.evidence):
+        answer = (turn.answer or "").strip()
+        notes = _action_notes(actions.get(turn.id, []))
+        if answer or notes:
             evidence.guides.update(recorded.get("guides", {}))
+            # A reply built on managed events keeps depending on them.
+            evidence.managed_events.update(
+                UUID(event_id) for event_id in recorded.get("managed_events") or []
+            )
+            content = _clip(answer, RECENT_TEXT_BYTES) if answer else ""
             turns.append(
                 ChatMessage(
-                    role="assistant", content=_clip(turn.answer, RECENT_TEXT_BYTES)
+                    role="assistant",
+                    content="\n\n".join(part for part in (content, notes) if part),
                 )
             )
         turns.append(

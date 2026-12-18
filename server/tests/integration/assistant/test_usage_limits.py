@@ -5,7 +5,6 @@ from datetime import UTC, datetime
 import httpx
 import pytest
 from fastapi import HTTPException
-from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
@@ -22,6 +21,7 @@ from app.modules.assistant.schemas import ChatMessage
 from app.modules.assistant.services import memory, spending, usage
 from app.modules.users.models import User
 from tests.support.factories import make_user
+from tests.support.vimo import make_context
 
 
 @pytest.mark.asyncio
@@ -185,10 +185,8 @@ async def test_spending_reserves_before_provider_and_retains_unknown_usage(
                                 config,
                                 [ChatMessage(role="user", content="Hello")],
                                 client,
-                                HTTPAuthorizationCredentials(
-                                    scheme="Bearer", credentials="synthetic"
-                                ),
-                                settings,
+                                # A turn context applies the spending middleware.
+                                make_context(capabilities=(), http=client),
                             )
                         ]
                     assert agent_denial.value.detail["code"] == "vimo_monthly_budget"

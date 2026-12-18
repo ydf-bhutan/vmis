@@ -4,6 +4,7 @@ import type { ReactNode } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { streamChat, type ChatInput } from "../api/chat-stream"
 import { readTurns, type SavedTurn } from "../api/conversations"
+import type { AssistantAction } from "../api/actions"
 import { useAssistant } from "./use-assistant"
 
 vi.mock("../api/chat-stream", () => ({ streamChat: vi.fn() }))
@@ -34,7 +35,6 @@ function store(input: ChatInput, answer: string | null) {
       prompt: input.content,
       answer,
       status: answer === null ? "interrupted" : "complete",
-      capability: null,
     },
   ])
 }
@@ -51,7 +51,7 @@ beforeEach(() => {
 
 describe("Vimo conversation", () => {
   it("passes report page filters and keeps earlier messages in the same conversation", async () => {
-    stream.mockImplementation(async (input, _signal, onText) => {
+    stream.mockImplementation(async (input, _signal, { onText }) => {
       const answer = "Report response"
       onText(answer)
       store(input as ChatInput, answer)
@@ -69,7 +69,9 @@ describe("Vimo conversation", () => {
     }
     act(() => {
       expect(
-        result.current.send("What evidence is missing?", undefined, context)
+        result.current.send("What evidence is missing?", {
+          reportContext: context,
+        })
       ).toBe(true)
     })
     await waitFor(() => expect(result.current.busy).toBe(false))
@@ -91,8 +93,55 @@ describe("Vimo conversation", () => {
     )
   })
 
+  it("attaches proposed actions to the reply and reconciles a decision", async () => {
+    const action: AssistantAction = {
+      id: "action-1",
+      kind: "event.save",
+      title: "Save Beach clean-up",
+      summary: "Adds it to your saved events.",
+      confirm_label: "Save event",
+      details: [],
+      status: "pending",
+      expires_at: "2026-12-18T12:15:00+06:00",
+      result: null,
+    }
+    stream.mockImplementationOnce(
+      async (input, _signal, { onText, onAction }) => {
+        onAction?.(action)
+        onText("Confirm the card to save it.")
+        store(input as ChatInput, "Confirm the card to save it.")
+        const turns = transcripts.get((input as ChatInput).conversation_id)!
+        turns[turns.length - 1].actions = [action]
+      }
+    )
+    const { result } = renderAssistant()
+    act(() => {
+      expect(
+        result.current.send("Save the beach clean-up", {
+          pagePath: "/dashboard/volunteer-events",
+        })
+      ).toBe(true)
+    })
+    expect(stream.mock.calls[0][0]).toMatchObject({
+      page_path: "/dashboard/volunteer-events",
+    })
+    await waitFor(() =>
+      expect(result.current.messages.at(-1)?.actions).toEqual([action])
+    )
+    await waitFor(() => expect(result.current.busy).toBe(false))
+    const done = {
+      ...action,
+      status: "completed" as const,
+      result: { message: "Saved.", href: null, link_label: null },
+    }
+    act(() => result.current.updateAction(done))
+    await waitFor(() =>
+      expect(result.current.messages.at(-1)?.actions).toEqual([done])
+    )
+  })
+
   it("reopens transcripts after remount and sends only the new prompt", async () => {
-    stream.mockImplementation(async (input, _signal, onText) => {
+    stream.mockImplementation(async (input, _signal, { onText }) => {
       onText("A response")
       store(input as ChatInput, "A response")
     })
@@ -131,7 +180,7 @@ describe("Vimo conversation", () => {
   it("shows deltas and thinking while the response is in flight", async () => {
     let finish!: () => void
     stream.mockImplementationOnce(
-      async (input, _signal, onText, onThinking) => {
+      async (input, _signal, { onText, onThinking }) => {
         onThinking?.("Planning")
         onText("First")
         await new Promise<void>((resolve) => {
@@ -179,7 +228,7 @@ describe("Vimo conversation", () => {
 
   it("keeps the saved prompt when a stream is stopped", async () => {
     stream.mockImplementationOnce(
-      (input, signal, onText) =>
+      (input, signal, { onText }) =>
         new Promise((_resolve, reject) => {
           onText("partial")
           signal.addEventListener("abort", () => {
@@ -208,7 +257,7 @@ describe("Vimo conversation", () => {
         store(input as ChatInput, null)
         throw new Error("Provider unavailable")
       })
-      .mockImplementationOnce(async (input, _signal, onText) => {
+      .mockImplementationOnce(async (input, _signal, { onText }) => {
         onText("Recovered")
         store(input as ChatInput, "Recovered")
       })

@@ -9,14 +9,13 @@ function useSessionState(ownerId?: string) {
   const [resetOpen, setResetOpen] = useState(false)
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [dockOpen, setOpenAssistant] = useState<boolean | null>(null)
-  const [shortlistContext, setShortlistContext] = useState<string | null>(null)
   const [reportContext, setReportContext] = useState<{
     pathname: string
     context: ReportContext
   } | null>(null)
   const [pageReportContext, setPageReportContext] =
     useState<typeof reportContext>(null)
-  const assistant = useAssistant(ownerId, () => setReportContext(null))
+  const assistant = useAssistant(ownerId)
   return {
     assistant,
     prompt,
@@ -28,8 +27,6 @@ function useSessionState(ownerId?: string) {
     openAssistant: dockOpen === true,
     hasOpenedAssistant: dockOpen !== null,
     setOpenAssistant,
-    shortlistContext,
-    setShortlistContext,
     reportContext,
     setReportContext,
     pageReportContext,

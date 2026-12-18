@@ -58,8 +58,6 @@ def score(case, result, capture):
             result.pop("task_completed", previous["task_success"])
         )
     }
-    if "backend_routing" in previous:
-        graded["backend_routing"] = observation(previous["backend_routing"])
     calls = capture.model_tools
     selected = [call["name"] for call in calls]
     if "tool" in expected:

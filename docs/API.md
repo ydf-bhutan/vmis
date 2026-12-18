@@ -4,7 +4,9 @@
 
 Saved-turn requests can include `report_context` with a `dataset` (`activity`, `yvia`, `upshift` or `work_plan`), inclusive `date_from` and `date_to`, optional report filter IDs and event status, and an optional work-plan `year`. This sets defaults for the reporting tool. Reporting requires `reports.read` and a live reporting role. Lookups and saved replies are subject to current assignment scope and use the existing SSE and conversation history contracts.
 
-`POST /api/v1/assistant/chat/stream` requires a current bearer token and accepts a saved-turn request or a bounded list of user/assistant text messages. It streams SSE events `start`, `thinking`, `delta`, `capability`, `done` and sanitized `error`. The server emits `{"name":"volunteer_shortlisting"}` only for authorized shortlist workflow requests. Saved turns expose the capability to authorized readers so the client can reopen the workflow. Shortlist data and writes use the volunteer-shortlist endpoints; selection still requires preview and explicit confirmation.
+`POST /api/v1/assistant/chat/stream` requires a current bearer token and accepts a saved-turn request or a bounded list of user/assistant text messages. Saved-turn requests can include `page_path`, a dashboard path of at most 200 characters; the server uses only recognised pages and ignores others. Stateless message lists run without tools. The endpoint streams SSE events `start`, `thinking`, `delta`, `action`, `done` and sanitized `error`. An `action` event carries a pending change offer (`id`, `kind`, `title`, `summary`, `confirm_label`, `details`, `status`, `expires_at` and `result`); nothing has changed when it arrives. Saved turns from `GET /api/v1/assistant/conversations/{id}/turns` include their `actions` with the current status, including the derived `expired` and `interrupted` states.
+
+`POST /api/v1/assistant/actions/{id}/confirm` and `/cancel` require authentication and act only on the caller's own offers; other offers return 404. Confirmation rechecks the change's permissions and `assistant.actions.use`, returns 403 if access changed, claims the offer under a row lock and calls the owning domain service. Repeated requests return the recorded outcome. Domain refusals are recorded on the offer as `failed` with a safe message. Offers expire after 15 minutes. Responses use `Cache-Control: no-store`. Requires migration `20261218_0171`.
 
 `GET` and `PUT /api/v1/admin/assistant-settings` require `assistant.settings.read` and `assistant.settings.update`, respectively. The singleton uses optimistic versioning; updates accept `version`, `provider`, `model`, `enabled`, and an optional write-only `api_key` or `clear_api_key`. `edit_provider` and `edit_model` can save another provider's configuration; `activate` chooses whether to make it active. The response lists saved provider models and credential status, never secrets. Generic custom endpoints remain server environment configuration. See [Vimo setup](../client/features/assistant/README.md). Apply migrations through `20261104_0088`; configured provider availability must be verified separately.
 
@@ -80,37 +82,6 @@ The admin and coordinator volunteer directories accept the same qualification,
 age, approved-skill and verified-participation-hours filters. Skill and hours
 filters require `skills.read` and `hours.read` respectively, and directory scope
 is applied before pagination.
-Find with Vimo uses the provider and model active in Vimo settings, including
-Ollama and compatible endpoints allowed by the shared provider configuration.
-`POST /{id}/interpret` accepts a `request` and optional `hours_bound` or
-`skill_choice` answers. Submit answers with the original request so Vimo can
-retain the other criteria. The response offers a follow-up question, explains
-unsupported criteria, or returns resolved filters and any proposed selection
-method and capacity. Volunteer requests can combine the same filters as automatic
-selection. The configured model interprets natural language and proposes structured
-changes. VMIS resolves catalog names against active records, checks permissions and
-validates the resulting draft. Ambiguous catalog matches require clarification.
-Verified hours are the volunteer's total. A matching Organization / Institution
-filters by membership.
-
-VMIS blocks common personal identifiers before sending the criteria text to the
-configured provider. Keep personal details out of the request because automated
-checks cannot recognize every identifier in free text. The provider receives the
-criteria text and minimal draft context (filter field names and selection method).
-Candidate records, catalog lookups and resolved identifiers stay inside VMIS.
-
-For a chat turn, set `conversational` and pass the latest validated `draft` when
-available. With no draft, the workflow can resume from the latest saved selection.
-The client keeps the unsaved draft for the open workflow.
-Calls made in Vimo can include `history` with `conversation_id`, `turn_id`,
-and `create`. Accepted criteria turns, previews, and confirmations are saved in
-the owner's conversation. Reopening History restores the latest saved draft
-and links to specific saved selection runs.
-Only the selection endpoints can save a selection.
-An unresolved First Aid request or an explicitly quoted skill may return
-`choose_catalog_skill`, allowing the user to select an active skill in Vimo
-without losing the other criteria.
-
 Automatic selection is available for an empty, active volunteer shortlist.
 `POST /{id}/selection/preview` accepts the shortlist `version`, structured
 `criteria`, `method` (`all` or `draw`), and `capacity` for a draw. Include a
@@ -135,9 +106,9 @@ counts, roster and waitlist order, and UTC selection and report generation
 timestamps. It rechecks current owner access, criterion permissions and live
 volunteer scope. Candidate names reflect the records visible at export time.
 Pass `run_id` to reports and results to read a specific saved run.
-Vimo uses `GET /{id}/selection/results?group=selected` and `group=waitlist`
-to show paginated rosters in the chat. The rosters use the same access checks
-as the PDF and preserve the saved draw positions.
+`GET /{id}/selection/results?group=selected` and `group=waitlist` return
+paginated rosters. The rosters use the same access checks as the PDF and
+preserve the saved draw positions.
 Shortlist deletion also removes its stored selection snapshot.
 
 Owners with shortlist access can permanently delete an active or archived

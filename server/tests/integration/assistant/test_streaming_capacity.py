@@ -5,6 +5,7 @@ import os
 import socket
 import uuid
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 from urllib.parse import urlsplit
 
 import httpx
@@ -17,10 +18,11 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.core.config import get_settings
 from app.main import app
-from app.modules.assistant import router
 from app.modules.assistant.agent import model as agent_model
 from app.modules.assistant.agent import runner as agent_runner
 from app.modules.assistant.models import AssistantSettings
+from app.modules.assistant.routers import chat as router
+from app.modules.assistant.services import streaming
 from app.modules.users.models import User
 from tests.support.factories import make_user
 
@@ -85,7 +87,12 @@ async def test_concurrent_streams_respect_shared_capacity(
     monkeypatch.setattr(router, "get_current_user", fake_user)
     monkeypatch.setattr(agent_model, "stream_text", fake_provider)
     monkeypatch.setattr(agent_runner, "build_model", agent_model.VimoChatModel)
-    monkeypatch.setattr(agent_runner, "create_capability_tools", lambda *_: [])
+    monkeypatch.setattr(agent_runner, "build_tools", lambda *_: [])
+    monkeypatch.setattr(
+        streaming,
+        "load_agent_access",
+        AsyncMock(return_value=streaming.AgentAccess(frozenset(), frozenset(), False)),
+    )
     monkeypatch.setattr(
         app.state,
         "assistant_runtime",

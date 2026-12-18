@@ -69,7 +69,6 @@ it("reviews full-pool counts before applying the ranked selection", async () => 
     policy,
     expect.any(String),
     "preview-digest",
-    undefined,
     undefined
   )
   expect(onApplied).toHaveBeenCalledWith(completed)

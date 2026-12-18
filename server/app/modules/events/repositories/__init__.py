@@ -72,6 +72,38 @@ def draft_visible(actor_id: uuid.UUID):
     return or_(Event.status != "DRAFT", managed_event(actor_id, read_only=True))
 
 
+async def visible_event_ids(
+    db: AsyncSession,
+    actor_id: uuid.UUID,
+    event_ids: set[uuid.UUID],
+    *,
+    is_admin: bool,
+    can_review: bool,
+) -> set[uuid.UUID]:
+    """The listed events ``require_event_visible(read_only=True)`` would allow."""
+    if not event_ids:
+        return set()
+    conditions = [managed_event(actor_id, read_only=True)]
+    if is_admin:
+        conditions.append(Event.status != "DRAFT")
+    if can_review:
+        conditions.append(Event.status == "PENDING_APPROVAL")
+        conditions.append(
+            select(EventApprovalRequest.id)
+            .where(
+                EventApprovalRequest.event_id == Event.id,
+                EventApprovalRequest.request_type == "CHANGE",
+                EventApprovalRequest.status == "PENDING",
+            )
+            .exists()
+        )
+    return set(
+        await db.scalars(
+            select(Event.id).where(Event.id.in_(event_ids), or_(*conditions))
+        )
+    )
+
+
 async def on_event_team(db: AsyncSession, event: Event, user_id: uuid.UUID) -> bool:
     """The creator and assigned coordinators run the event; they are not participants.
 
@@ -133,6 +165,20 @@ async def get_event(db: AsyncSession, event_id: uuid.UUID, *, lock: bool = False
     if lock:
         query = query.with_for_update().execution_options(populate_existing=True)
     return await db.scalar(query)
+
+
+async def report_statuses(
+    db: AsyncSession, event_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, str]:
+    """Each listed event's report workflow status; events without a report are absent."""
+    if not event_ids:
+        return {}
+    rows = await db.execute(
+        select(EventReport.event_id, EventReport.status).where(
+            EventReport.event_id.in_(event_ids)
+        )
+    )
+    return {event_id: status for event_id, status in rows}
 
 
 async def get_event_report(db: AsyncSession, event_id: uuid.UUID):

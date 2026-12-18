@@ -18,6 +18,8 @@ SYSTEM_ROLES = {
 
 USER_PERMISSIONS = {
     "assistant.guidance.use",
+    "assistant.personal.use",
+    "assistant.actions.use",
     "account.self_service",
     "files.own",
     "events.browse",
@@ -25,7 +27,7 @@ USER_PERMISSIONS = {
 }
 VOLUNTEER_PERMISSIONS = USER_PERMISSIONS | {"events.participate", "testimonials.submit"}
 COORDINATOR_PERMISSIONS = VOLUNTEER_PERMISSIONS | {
-    "assistant.shortlisting.use",
+    "assistant.coordination.use",
     "assistant.reporting.use",
     "organizations.scoped",
     "organizations.members_scoped",

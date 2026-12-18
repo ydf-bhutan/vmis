@@ -21,8 +21,8 @@ from app.modules.volunteers.repositories.person_filters import (
 )
 from app.shared.responses import paginate_mappings
 
-from . import history, services
 from . import repositories as repo
+from . import services
 from .models import ShortlistSelectionResult as Result
 from .models import ShortlistSelectionRun as Run
 from .models import VolunteerShortlistMember as Member
@@ -368,7 +368,7 @@ async def preview(db, actor, shortlist_id, data: SelectionInput):
     return summary
 
 
-async def apply(db, actor, shortlist_id, data: SelectionApply, *, chat_ref=None):
+async def apply(db, actor, shortlist_id, data: SelectionApply):
     async with mutation(db):
         row = await services.retrieve(db, actor, shortlist_id, lock=True)
         validate_permissions(actor, data.criteria)
@@ -390,15 +390,7 @@ async def apply(db, actor, shortlist_id, data: SelectionApply, *, chat_ref=None)
                 and decisions_match
                 and existing.waitlist_capacity == data.waitlist_capacity
             ):
-                return await history.save_confirmation(
-                    db,
-                    actor,
-                    row.id,
-                    chat_ref,
-                    SelectionSummary.model_validate(existing),
-                    SelectionCriteria.model_validate(existing.criteria),
-                    existing.ranking,
-                )
+                return SelectionSummary.model_validate(existing)
             raise HTTPException(409, "This selection request was already used.")
         current_run = await get_run(db, row.id)
         require_selection_base(row, data, current_run)
@@ -517,12 +509,4 @@ async def apply(db, actor, shortlist_id, data: SelectionApply, *, chat_ref=None)
                 "eligible_count": run.eligible_count,
             },
         )
-        return await history.save_confirmation(
-            db,
-            actor,
-            row.id,
-            chat_ref,
-            SelectionSummary.model_validate(run),
-            data.criteria,
-            data.ranking,
-        )
+        return SelectionSummary.model_validate(run)

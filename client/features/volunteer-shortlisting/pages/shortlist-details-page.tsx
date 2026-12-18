@@ -7,13 +7,7 @@ import {
 import { ApiError } from "@/lib/api/http"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import {
-  ArrowLeft,
-  ClipboardList,
-  ChevronDown,
-  UsersRound,
-  Sparkles,
-} from "lucide-react"
+import { ArrowLeft, ClipboardList, ChevronDown, UsersRound } from "lucide-react"
 import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -70,7 +64,6 @@ import {
   setShortlistStatus,
 } from "../api/shortlists-api"
 import { shortlistWorkspace, type ShortlistKind } from "../lib/routes"
-import { useAssistantSession } from "@/features/assistant/components/assistant-session"
 import { AutoSelection, SelectionReport } from "../components/auto-selection"
 import type { SelectionRun } from "../types"
 
@@ -91,7 +84,6 @@ export function ShortlistDetailsPage({
   )
 }
 function Details({ id, kind }: { id: string; kind: ShortlistKind }) {
-  const { setOpenAssistant, setShortlistContext } = useAssistantSession()
   const {
     detailBase: shortlistDetailBase,
     listRoute: shortlistListRoute,
@@ -404,23 +396,6 @@ function Details({ id, kind }: { id: string; kind: ShortlistKind }) {
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
-                {(kind === "coordinator" ||
-                  canHours ||
-                  canSkills ||
-                  canAutoSelect ||
-                  selection) && (
-                  <Button
-                    variant="outline"
-                    disabled={pending}
-                    onClick={() => {
-                      setShortlistContext(kind === "volunteer" ? id : null)
-                      setOpenAssistant(true)
-                    }}
-                  >
-                    <Sparkles aria-hidden="true" />
-                    Find with Vimo
-                  </Button>
-                )}
                 {canAutoSelect && (
                   <AutoSelection
                     id={id}

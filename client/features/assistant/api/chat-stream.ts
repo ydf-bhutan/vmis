@@ -9,6 +9,7 @@ import {
   readRetryAfter,
   retryMessage,
 } from "@/lib/api/http"
+import { isAssistantAction, type AssistantAction } from "./actions"
 
 export type ChatTurn = { role: "user" | "assistant"; content: string }
 export type ReportContext = {
@@ -27,17 +28,22 @@ export type ChatInput = {
   content: string
   create: boolean
   report_context?: ReportContext
+  // The dashboard page Vimo was opened from; the server only uses known pages.
+  page_path?: string
 }
-export type AssistantCapability = "volunteer_shortlisting"
+export type StreamHandlers = {
+  onText: (text: string) => void
+  onThinking?: (text: string) => void
+  // A change Vimo offered; nothing happens until the user confirms it.
+  onAction?: (action: AssistantAction) => void
+  onStart?: () => void
+}
 
 export async function streamChat(
   input: ChatTurn[] | ChatInput,
   signal: AbortSignal,
-  onText: (text: string) => void,
-  onThinking?: (text: string) => void,
-  onCapability?: (capability: AssistantCapability) => void,
-  sessionId?: string,
-  onStart?: () => void
+  { onText, onThinking, onAction, onStart }: StreamHandlers,
+  sessionId?: string
 ): Promise<void> {
   const requestId = Array.isArray(input) ? crypto.randomUUID() : undefined
   async function send(token: string) {
@@ -124,7 +130,6 @@ export async function streamChat(
         let payload: {
           text?: unknown
           message?: unknown
-          name?: unknown
           code?: unknown
         }
         try {
@@ -137,8 +142,7 @@ export async function streamChat(
         if (kind === "start") onStart?.()
         if (kind === "thinking" && typeof payload.text === "string")
           onThinking?.(payload.text)
-        if (kind === "capability" && payload.name === "volunteer_shortlisting")
-          onCapability?.(payload.name)
+        if (kind === "action" && isAssistantAction(payload)) onAction?.(payload)
         if (
           kind === "error" &&
           (payload.code === "vimo_daily_quota" ||

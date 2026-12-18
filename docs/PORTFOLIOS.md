@@ -38,7 +38,7 @@ Shortlist owners can search active enrolled volunteers in their current scope th
 
 The **Coordinators → Shortlists** tab uses the same API with `kind=coordinator` on each operation. It requires `coordinators.assignments.read` and limits candidates to active accounts with a current appointment and matching role. The optional `assignment_type` narrows candidates to cluster or dzongkhag coordinators. Hours filters and totals use verified coordinator hours, counting overlapping intervals once. Each shortlist is private to its owner and can only be accessed through its own kind. Saving a shortlist does not change appointments or assign anyone to an event.
 
-**Find with Vimo** opens shortlist search in the Ask Vimo panel. VMIS validates the request and uses the active online model in Vimo Settings to interpret the search. Only validated search vocabulary, hour thresholds, and a placeholder for a matched catalog skill are sent to the provider. General chat history, raw shortlist prompts, and candidate data are excluded. Matching records and access checks stay in VMIS. Manual filters remain available if the provider is unavailable.
+Shortlists are built with the page filters and automatic selection. Vimo does not search for or select candidates, and candidate data is never sent to an AI provider.
 
 Area-scoped account administrators cannot invite new accounts without an established programme location. They can manage existing accounts that satisfy the current area scope; account forms cannot supply arbitrary programme geography to manufacture that scope.
 

@@ -15,8 +15,6 @@ const state = vi.hoisted(() => ({
   change: vi.fn(),
   removeList: vi.fn(),
   loadingCountries: false,
-  setOpenAssistant: vi.fn(),
-  setShortlistContext: vi.fn(),
 }))
 vi.mock("next/navigation", () => ({
   usePathname: () => "/dashboard/volunteers/shortlists/list",
@@ -30,9 +28,6 @@ vi.mock("@/features/permissions/hooks/use-permissions", () => ({
     can: (p: string | string[]) =>
       Array.isArray(p) || p === "volunteers.read_all",
   }),
-}))
-vi.mock("@/features/assistant/components/assistant-session", () => ({
-  useAssistantSession: () => ({ setOpenAssistant: state.setOpenAssistant, setShortlistContext: state.setShortlistContext }),
 }))
 vi.mock("@/features/portfolios/components/qualification-picker", () => ({
   QualificationPicker: ({
@@ -90,8 +85,6 @@ beforeEach(() => {
   state.change.mockReset().mockResolvedValue({})
   state.removeList.mockReset().mockResolvedValue(undefined)
   state.loadingCountries = false
-  state.setOpenAssistant.mockReset()
-  state.setShortlistContext.mockReset()
   state.list.mockResolvedValue({
     data: [
       {
@@ -113,7 +106,7 @@ beforeEach(() => {
   })
 })
 
-it("opens the shared Vimo sheet without changing table filters", async () => {
+it("applies catalog filters to the candidate search", async () => {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
@@ -129,9 +122,8 @@ it("opens the shared Vimo sheet without changing table filters", async () => {
     const params = state.list.mock.lastCall?.[1] as URLSearchParams
     expect(params.get("qualification_id")).toBe("qualification-1")
   })
-  fireEvent.click(screen.getByRole("button", { name: "Find with Vimo" }))
-  expect(state.setOpenAssistant).toHaveBeenCalledWith(true)
-  expect(state.setShortlistContext).toHaveBeenCalledWith("list")
+  // Vimo no longer selects volunteers, so the page offers no shortcut to it.
+  expect(screen.queryByRole("button", { name: /vimo/i })).toBeNull()
   const params = state.list.mock.lastCall?.[1] as URLSearchParams
   expect(params.get("view")).toBe("all")
   expect(params.get("country_id")).toBe("country-1")

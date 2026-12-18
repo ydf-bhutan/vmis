@@ -94,7 +94,7 @@
       "assistant.settings.read"
     ],
     "any": [],
-    "endpoint": "app.modules.assistant.router.read_settings",
+    "endpoint": "app.modules.assistant.routers.settings.read_settings",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -105,7 +105,7 @@
       "assistant.settings.update"
     ],
     "any": [],
-    "endpoint": "app.modules.assistant.router.update_settings",
+    "endpoint": "app.modules.assistant.routers.settings.update_settings",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1998,11 +1998,29 @@
   },
   {
     "method": "POST",
+    "path": "/api/v1/assistant/actions/{action_id}/cancel",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.assistant.routers.actions.cancel_action",
+    "policy": "owner-scoped"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/assistant/actions/{action_id}/confirm",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.assistant.routers.actions.confirm_action",
+    "policy": "owner-scoped"
+  },
+  {
+    "method": "POST",
     "path": "/api/v1/assistant/chat/stream",
     "authenticated": false,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.assistant.router.chat",
+    "endpoint": "app.modules.assistant.routers.chat.chat",
     "policy": "bearer-stream"
   },
   {
@@ -2011,7 +2029,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.assistant.router.list_conversations",
+    "endpoint": "app.modules.assistant.routers.conversations.list_conversations",
     "policy": "owner-scoped"
   },
   {
@@ -2020,7 +2038,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.assistant.router.delete_conversation",
+    "endpoint": "app.modules.assistant.routers.conversations.delete_conversation",
     "policy": "owner-scoped"
   },
   {
@@ -2029,7 +2047,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.assistant.router.rename_conversation",
+    "endpoint": "app.modules.assistant.routers.conversations.rename_conversation",
     "policy": "owner-scoped"
   },
   {
@@ -2038,7 +2056,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.assistant.router.read_turns",
+    "endpoint": "app.modules.assistant.routers.conversations.read_turns",
     "policy": "owner-scoped"
   },
   {
@@ -5969,21 +5987,6 @@
       ]
     ],
     "endpoint": "app.modules.volunteer_shortlists.routers.update",
-    "policy": "permission-and-domain-scope"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/volunteer-shortlists/{identifier}/interpret",
-    "authenticated": true,
-    "all": [],
-    "any": [
-      [
-        "coordinators.assignments.read",
-        "volunteers.read_all",
-        "volunteers.read_scoped"
-      ]
-    ],
-    "endpoint": "app.modules.volunteer_shortlists.routers.interpret_request",
     "policy": "permission-and-domain-scope"
   },
   {

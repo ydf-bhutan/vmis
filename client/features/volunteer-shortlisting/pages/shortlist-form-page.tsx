@@ -166,8 +166,7 @@ function ShortlistForm({
           id="shortlist-purpose-help"
           className="text-xs text-muted-foreground"
         >
-          {purpose.length}/2000 characters. Vimo uses the purpose to suggest
-          selection priorities.
+          {purpose.length}/2000 characters.
         </p>
       </div>
       <div className="flex flex-wrap justify-end gap-2">

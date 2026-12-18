@@ -1942,9 +1942,19 @@
       "risk": "standard"
     },
     {
-      "code": "assistant.shortlisting.use",
-      "name": "Use Vimo volunteer shortlisting",
-      "description": "Interpret shortlist criteria in Vimo within the user's existing volunteer access scope.",
+      "code": "assistant.personal.use",
+      "name": "Use Vimo personal assistance",
+      "description": "Ask Vimo about the user's own events, service hours, certificates, notifications, announcements and resources.",
+      "module": "assistant",
+      "module_name": "Vimo",
+      "category": "Organization & Administration",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "assistant.coordination.use",
+      "name": "Use Vimo event coordination",
+      "description": "Ask Vimo about managed events, attendance, feedback and report preparation within the user's existing event access.",
       "module": "assistant",
       "module_name": "Vimo",
       "category": "Organization & Administration",
@@ -1955,6 +1965,16 @@
       "code": "assistant.reporting.use",
       "name": "Use Vimo reporting",
       "description": "Ask Vimo for report evidence or draft an overview within the user's existing reporting scope.",
+      "module": "assistant",
+      "module_name": "Vimo",
+      "category": "Organization & Administration",
+      "active": true,
+      "risk": "sensitive"
+    },
+    {
+      "code": "assistant.actions.use",
+      "name": "Confirm changes proposed by Vimo",
+      "description": "Let Vimo prepare changes such as event registrations or announcement drafts that run only after the user confirms them, using the user's existing permissions.",
       "module": "assistant",
       "module_name": "Vimo",
       "category": "Organization & Administration",
@@ -3026,7 +3046,9 @@
     {
       "id": "coordinators.assignments.read_scoped",
       "name": "View Cluster Coordinators in assigned Dzongkhags",
-      "codes": ["coordinators.assignments.read_scoped"],
+      "codes": [
+        "coordinators.assignments.read_scoped"
+      ],
       "description": "Read current Cluster Coordinator appointments within assigned Dzongkhags.",
       "risk": "standard"
     },
@@ -3246,7 +3268,9 @@
     {
       "id": "events.coordinators",
       "name": "Manage event coordinators",
-      "codes": ["events.coordinators"],
+      "codes": [
+        "events.coordinators"
+      ],
       "description": "Manage coordinator contributions for events within the assigned scope.",
       "risk": "sensitive"
     },

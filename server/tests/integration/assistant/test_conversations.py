@@ -15,8 +15,8 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from app.core.config import get_settings
 from app.db.session import get_db
 from app.main import app
-from app.modules.assistant import router
-from app.modules.assistant.agent import runner, tools
+from app.modules.assistant.actions import service as action_service
+from app.modules.assistant.agent import context as agent_context
 from app.modules.assistant.guidance import search
 from app.modules.assistant.models import (
     AssistantConversation,
@@ -24,9 +24,13 @@ from app.modules.assistant.models import (
     AssistantSettings,
 )
 from app.modules.assistant.providers import ProviderConfig, ProviderError, ThinkingDelta
+from app.modules.assistant.routers import chat as router
 from app.modules.assistant.schemas import PersistentChatRequest
 from app.modules.assistant.services import conversations, memory, streaming
+from app.modules.assistant.tools import reporting as reporting_tool
 from app.modules.auth.services.security import create_access_token
+from app.modules.notifications.models.message import NotificationMessage
+from app.modules.notifications.models.receipt import NotificationReceipt
 from app.modules.roles.models import Role, UserRole
 from app.modules.users.models import User
 from tests.support.factories import make_user
@@ -68,7 +72,7 @@ async def test_reporting_chat_uses_live_sources_and_rechecks_history(
             yield db
 
     monkeypatch.setitem(app.dependency_overrides, get_db, request_db)
-    for module in (router, streaming, tools):
+    for module in (router, streaming, agent_context, reporting_tool, action_service):
         monkeypatch.setattr(module, "get_session_factory", lambda: factory)
     config = ProviderConfig(
         "compatible", "fixture", "https://provider.example/v1", "synthetic"
@@ -184,20 +188,30 @@ async def test_reporting_chat_uses_live_sources_and_rechecks_history(
 
 
 @pytest.mark.asyncio
-async def test_shortlisting_capability_is_saved_and_rechecked(
+async def test_proposed_action_runs_only_after_owner_confirmation(
     api_client, integration_engine, accounts, monkeypatch
 ):
-    owner, _ = accounts
+    owner, outsider = accounts
     factory = async_sessionmaker(integration_engine, expire_on_commit=False)
+    message_key = f"vimo-action-{uuid.uuid4().hex}"
     async with factory() as db:
-        db.add(owner)
+        db.add_all(accounts)
         db.add(
-            AssistantSettings(
-                id=1,
-                provider="ollama",
-                model="fixture",
-                enabled=True,
-                daily_request_limit=1,
+            AssistantSettings(id=1, provider="ollama", model="fixture", enabled=True)
+        )
+        await db.flush()
+        db.add(
+            NotificationReceipt(
+                user_id=owner.id,
+                message=NotificationMessage(
+                    idempotency_key=message_key,
+                    fingerprint="0" * 64,
+                    type="VIMO_TEST",
+                    category="SYSTEM",
+                    title="Synthetic reminder",
+                    body="Review your profile.",
+                    channels=["IN_APP"],
+                ),
             )
         )
         await db.commit()
@@ -207,81 +221,160 @@ async def test_shortlisting_capability_is_saved_and_rechecked(
             yield db
 
     monkeypatch.setitem(app.dependency_overrides, get_db, request_db)
-    monkeypatch.setattr(router, "get_session_factory", lambda: factory)
-    monkeypatch.setattr(streaming, "get_session_factory", lambda: factory)
-    monkeypatch.setattr(
-        router,
-        "active_provider",
-        AsyncMock(
-            return_value=(
-                ProviderConfig("ollama", "fixture", "http://127.0.0.1", None),
-                1,
-            )
-        ),
+    for module in (router, streaming, agent_context, action_service):
+        monkeypatch.setattr(module, "get_session_factory", lambda: factory)
+    config = ProviderConfig(
+        "compatible", "fixture", "https://provider.example/v1", "synthetic"
     )
+    monkeypatch.setattr(router, "active_provider", AsyncMock(return_value=(config, 1)))
     monkeypatch.setattr(
         streaming.admission, "acquire", AsyncMock(return_value=(object(), None))
     )
     monkeypatch.setattr(streaming.admission, "release", AsyncMock())
-    monkeypatch.setattr(runner, "can_shortlist", AsyncMock(return_value=True))
-    permission_codes = AsyncMock(
-        return_value={"volunteers.read_scoped", "assistant.shortlisting.use"}
-    )
-    monkeypatch.setattr(conversations, "get_user_permission_codes", permission_codes)
+    granted = {"assistant.actions.use"}
+    permissions = AsyncMock(side_effect=lambda *_: set(granted))
+    for module in (streaming, agent_context, action_service, conversations):
+        monkeypatch.setattr(module, "get_user_permission_codes", permissions)
+    calls = []
+
+    def handle(request):
+        body = json.loads(request.content)
+        calls.append(body)
+        if not any(message["role"] == "tool" for message in body["messages"]):
+            delta = {
+                "role": "assistant",
+                "tool_calls": [
+                    {
+                        "index": 0,
+                        "id": "mark_read",
+                        "type": "function",
+                        "function": {
+                            "name": "request_mark_notifications_read",
+                            "arguments": "{}",
+                        },
+                    }
+                ],
+            }
+            finish = "tool_calls"
+        else:
+            delta = {"content": "Confirm the card to mark it as read."}
+            finish = "stop"
+        frames = [
+            {"choices": [{"index": 0, "delta": delta, "finish_reason": None}]},
+            {"choices": [{"index": 0, "delta": {}, "finish_reason": finish}]},
+        ]
+        return httpx.Response(
+            200,
+            content="".join("data: " + json.dumps(frame) + "\n\n" for frame in frames)
+            + "data: [DONE]\n\n",
+            headers={"content-type": "text/event-stream"},
+        )
+
+    settings = get_settings()
+
+    def headers(user):
+        return {
+            "Authorization": f"Bearer {create_access_token(user.id, settings, auth_version=0)}"
+        }
 
     conversation_id = uuid.uuid4()
-    headers = {
-        "Authorization": f"Bearer {create_access_token(owner.id, get_settings(), auth_version=0)}"
-    }
-    try:
-        result = await api_client.post(
+
+    async def send(content, *, create=False):
+        return await api_client.post(
             "/api/v1/assistant/chat/stream",
-            headers=headers,
+            headers=headers(owner),
             json={
                 "conversation_id": str(conversation_id),
                 "turn_id": str(uuid.uuid4()),
-                "create": True,
-                "content": "Pick two volunteers with at least 20 hours.",
+                "create": create,
+                "content": content,
+                "page_path": "/dashboard/notifications",
             },
         )
-        assert (
-            'event: capability\ndata: {"name": "volunteer_shortlisting"}' in result.text
-        )
-        assert "event: done" in result.text
-        exhausted = await api_client.post(
-            "/api/v1/assistant/chat/stream",
-            headers=headers,
-            json={
-                "conversation_id": str(conversation_id),
-                "turn_id": str(uuid.uuid4()),
-                "create": False,
-                "content": "Follow up",
-            },
-        )
-        assert '"code": "vimo_daily_quota"' in exhausted.text
-        assert '"resets_at"' in exhausted.text
-        assert "event: start" not in exhausted.text
-        url = f"/api/v1/assistant/conversations/{conversation_id}/turns"
-        saved = await api_client.get(url, headers=headers)
-        assert (
-            saved.json()["data"]["items"][0]["capability"] == "volunteer_shortlisting"
-        )
-        permission_codes.return_value = {"volunteers.read_scoped"}
-        restricted = await api_client.get(url, headers=headers)
-        assert restricted.json()["data"]["items"][0]["capability"] is None
-        assert restricted.json()["data"]["items"][0]["answer"]
-        permission_codes.return_value.add("assistant.shortlisting.use")
+
+    async def read_at():
         async with factory() as db:
-            row = await db.get(AssistantSettings, 1)
-            assert row is not None
-            row.disabled_capabilities = ["shortlisting"]
-            await db.commit()
-        paused = await api_client.get(url, headers=headers)
-        assert paused.json()["data"]["items"][0]["capability"] is None
+            return await db.scalar(
+                select(NotificationReceipt.read_at).where(
+                    NotificationReceipt.user_id == owner.id
+                )
+            )
+
+    try:
+        async with httpx.AsyncClient(
+            transport=httpx.MockTransport(handle)
+        ) as provider_http:
+            with monkeypatch.context() as provider_patch:
+                provider_patch.setattr(
+                    app.state.assistant_runtime, "http", provider_http
+                )
+                first = await send("Mark my notifications as read", create=True)
+                assert "event: done" in first.text, first.text
+                assert "event: action" in first.text, (
+                    [t["function"]["name"] for t in calls[0].get("tools", [])],
+                    calls[-1]["messages"][-1],
+                )
+                frame = next(
+                    block
+                    for block in first.text.split("\n\n")
+                    if block.startswith("event: action")
+                )
+                proposal = json.loads(frame.split("data: ", 1)[1])
+                assert proposal["status"] == "pending"
+                assert proposal["confirm_label"] == "Mark as read"
+                assert "notifications" in calls[0]["messages"][0]["content"]
+                # Proposing changed nothing.
+                assert await read_at() is None
+
+                transcript = f"/api/v1/assistant/conversations/{conversation_id}/turns"
+                saved = (
+                    await api_client.get(transcript, headers=headers(owner))
+                ).json()
+                assert saved["data"]["items"][0]["actions"][0]["id"] == proposal["id"]
+
+                base = f"/api/v1/assistant/actions/{proposal['id']}"
+                foreign = await api_client.post(
+                    f"{base}/confirm", headers=headers(outsider)
+                )
+                assert foreign.status_code == 404
+                granted.clear()
+                revoked = await api_client.post(
+                    f"{base}/confirm", headers=headers(owner)
+                )
+                assert revoked.status_code == 403
+                assert await read_at() is None
+                granted.add("assistant.actions.use")
+
+                confirmed = await api_client.post(
+                    f"{base}/confirm", headers=headers(owner)
+                )
+                assert confirmed.status_code == 200
+                result = confirmed.json()["data"]
+                assert result["status"] == "completed"
+                assert result["result"]["message"] == "Marked 1 notification as read."
+                assert await read_at() is not None
+                replay = await api_client.post(
+                    f"{base}/confirm", headers=headers(owner)
+                )
+                assert replay.json()["data"] == result
+                late_cancel = await api_client.post(
+                    f"{base}/cancel", headers=headers(owner)
+                )
+                assert late_cancel.json()["data"]["status"] == "completed"
+
+                # With nothing unread the tool declines, so no card is shown.
+                second = await send("Mark them as read again")
+                assert "event: done" in second.text
+                assert "event: action" not in second.text
     finally:
         async with factory() as db:
             await db.execute(delete(AssistantSettings).where(AssistantSettings.id == 1))
-            await db.execute(delete(User).where(User.id == owner.id))
+            await db.execute(
+                delete(NotificationMessage).where(
+                    NotificationMessage.idempotency_key == message_key
+                )
+            )
+            await db.execute(delete(User).where(User.id.in_([owner.id, outsider.id])))
             await db.commit()
 
 
@@ -329,10 +422,10 @@ async def test_saved_stream_reopens_compacts_and_revokes_evidence(
     monkeypatch.setattr(memory, "build_model", lambda *_: summary_model)
     captured = []
 
-    async def provider(config, messages, client, credential, settings, evidence):
+    async def provider(config, messages, client, context):
         captured.append([message.content for message in messages])
         if messages[-1].content == "Guide":
-            evidence.guides[guide.id] = guide.version
+            context.evidence.guides[guide.id] = guide.version
             yield "Restricted guide content"
         elif messages[-1].content == "Interrupt":
             yield "Partial reply"

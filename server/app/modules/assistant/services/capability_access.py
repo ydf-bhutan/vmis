@@ -10,9 +10,17 @@ from app.modules.assistant.models import AssistantSettings
 
 
 class Capability(StrEnum):
+    """A group of Vimo tools that administrators can pause and grant per role.
+
+    Each capability is an extra gate: tools still require the underlying domain
+    permission and run the domain's own scope and state checks.
+    """
+
     GUIDANCE = "guidance"
-    SHORTLISTING = "shortlisting"
+    PERSONAL = "personal"
+    COORDINATION = "coordination"
     REPORTING = "reporting"
+    ACTIONS = "actions"
 
     @property
     def permission(self) -> str:
@@ -26,10 +34,15 @@ async def capability_available(
 
 
 async def available_capabilities(
-    db: AsyncSession, requested: Collection[Capability], permissions: Collection[str]
+    db: AsyncSession,
+    requested: Collection[Capability] | None,
+    permissions: Collection[str],
 ) -> frozenset[Capability]:
+    """Return the requested capabilities (all when None) this account may use now."""
     granted = {
-        capability for capability in requested if capability.permission in permissions
+        capability
+        for capability in (Capability if requested is None else requested)
+        if capability.permission in permissions
     }
     if not granted:
         return frozenset()

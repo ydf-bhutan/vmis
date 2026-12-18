@@ -8,6 +8,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     LargeBinary,
     String,
@@ -203,4 +204,52 @@ class AssistantNameProposal(Base):
             "status IN ('pending','applied','rejected')",
             name="ck_assistant_name_proposal_status",
         ),
+    )
+
+
+ACTION_STATUSES = ("pending", "executing", "completed", "failed", "cancelled")
+
+
+class AssistantAction(Base):
+    """A change Vimo proposed in a conversation turn that only the owner can confirm.
+
+    The model never performs writes. It records the validated arguments here and the
+    owner's explicit confirmation runs the domain service with fresh authorization.
+    """
+
+    __tablename__ = "assistant_actions"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    owner_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE")
+    )
+    conversation_id: Mapped[uuid.UUID]
+    turn_id: Mapped[uuid.UUID]
+    kind: Mapped[str] = mapped_column(String(64))
+    arguments: Mapped[dict] = mapped_column(JSON)
+    preview: Mapped[dict] = mapped_column(JSON)
+    status: Mapped[str] = mapped_column(String(16), default="pending")
+    result: Mapped[dict | None] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["conversation_id", "turn_id"],
+            [
+                "assistant_conversation_turns.conversation_id",
+                "assistant_conversation_turns.id",
+            ],
+            ondelete="CASCADE",
+            name="fk_assistant_actions_turn",
+        ),
+        CheckConstraint(
+            "status IN ('pending','executing','completed','failed','cancelled')",
+            name="ck_assistant_actions_status",
+        ),
+        Index("ix_assistant_actions_turn", "conversation_id", "turn_id"),
+        Index("ix_assistant_actions_owner_status", "owner_id", "status"),
     )

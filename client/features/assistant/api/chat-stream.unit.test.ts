@@ -33,12 +33,52 @@ describe("Vimo streaming transport", () => {
     await streamChat(
       [{ role: "user", content: "hello" }],
       new AbortController().signal,
-      (chunk) => answers.push(chunk),
-      (chunk) => thoughts.push(chunk)
+      {
+        onText: (chunk) => answers.push(chunk),
+        onThinking: (chunk) => thoughts.push(chunk),
+      }
     )
     expect(answers).toEqual(["Answer"])
     expect(thoughts).toEqual(["Plan"])
   })
+  it("delivers proposed actions and ignores malformed ones", async () => {
+    const action = {
+      id: "a1",
+      kind: "event.save",
+      title: "Save Beach clean-up",
+      summary: "Adds it to your saved events.",
+      confirm_label: "Save event",
+      details: [],
+      status: "pending",
+      expires_at: "2026-12-18T12:15:00+06:00",
+      result: null,
+    }
+    const wire =
+      `event: action\ndata: ${JSON.stringify(action)}\n\n` +
+      'event: action\ndata: {"id":"broken"}\n\n' +
+      'event: delta\ndata: {"text":"Confirm the card."}\n\nevent: done\ndata: {}\n\n'
+    const fetcher = vi
+      .fn()
+      .mockResolvedValue(responseFrom([new TextEncoder().encode(wire)]))
+    vi.stubGlobal("fetch", fetcher)
+    const actions: unknown[] = []
+    await streamChat(
+      {
+        conversation_id: "c1",
+        turn_id: "t1",
+        content: "Save it",
+        create: true,
+        page_path: "/dashboard/volunteer-events",
+      },
+      new AbortController().signal,
+      { onText: () => {}, onAction: (item) => actions.push(item) }
+    )
+    expect(actions).toEqual([action])
+    expect(JSON.parse(fetcher.mock.calls[0][1].body).page_path).toBe(
+      "/dashboard/volunteer-events"
+    )
+  })
+
   it("decodes split UTF-8 SSE frames and delivers incremental text", async () => {
     const bytes = new TextEncoder().encode(
       'event: delta\r\ndata: {"text":"Hi བ"}\r\n\r\nevent: delta\ndata: {"text":"!"}\n\nevent: done\ndata: {}\n\n'
@@ -58,7 +98,7 @@ describe("Vimo streaming transport", () => {
     await streamChat(
       [{ role: "user", content: "hello" }],
       new AbortController().signal,
-      (chunk) => chunks.push(chunk)
+      { onText: (chunk) => chunks.push(chunk) }
     )
     expect(chunks).toEqual(["Hi བ", "!"])
     expect(fetcher.mock.calls[0][1].credentials).toBe("omit")
@@ -78,9 +118,7 @@ describe("Vimo streaming transport", () => {
     await streamChat(
       [{ role: "user", content: "hello" }],
       new AbortController().signal,
-      () => {},
-      undefined,
-      undefined,
+      { onText: () => {} },
       sessionId
     )
     expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual({
@@ -101,7 +139,7 @@ describe("Vimo streaming transport", () => {
       streamChat(
         [{ role: "user", content: "hello" }],
         new AbortController().signal,
-        vi.fn()
+        { onText: vi.fn() }
       )
     ).rejects.toMatchObject({
       status: 429,
@@ -122,7 +160,7 @@ describe("Vimo streaming transport", () => {
       streamChat(
         [{ role: "user", content: "hello" }],
         new AbortController().signal,
-        (chunk) => chunks.push(chunk)
+        { onText: (chunk) => chunks.push(chunk) }
       )
     ).rejects.toThrow("Please retry")
     expect(chunks).toEqual(["partial"])
@@ -145,7 +183,7 @@ describe("Vimo streaming transport", () => {
       streamChat(
         [{ role: "user", content: "hello" }],
         new AbortController().signal,
-        () => undefined
+        { onText: () => undefined }
       )
     ).rejects.toThrow("interrupted")
   })
@@ -162,7 +200,7 @@ describe("Vimo streaming transport", () => {
       streamChat(
         [{ role: "user", content: "hello" }],
         new AbortController().signal,
-        () => undefined
+        { onText: () => undefined }
       )
     ).rejects.toThrow("session changed")
     expect(getAccessToken()).toBe("newer-session")

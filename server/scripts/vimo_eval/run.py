@@ -11,7 +11,6 @@ import subprocess
 import sys
 from collections import Counter
 from contextlib import asynccontextmanager
-from datetime import date
 from pathlib import Path
 from time import perf_counter
 from unittest.mock import patch
@@ -38,14 +37,6 @@ from app.modules.onboarding.services.common import get_actor
 from app.modules.reports import vimo
 from app.modules.reports.models import YviaPeriodReport
 from app.modules.reports.yvia_period import PeriodKey
-from app.modules.volunteer_shortlists import agent, intent, selection, services
-from app.modules.volunteer_shortlists.intent import CriteriaDraft, IntentRequest
-from app.modules.volunteer_shortlists.models import ShortlistSelectionResult
-from app.modules.volunteer_shortlists.schemas import (
-    SelectionApply,
-    SelectionInput,
-    ShortlistCreate,
-)
 from scripts.vimo_eval.fixtures import JANUARY, seed
 from scripts.vimo_eval.metrics import (
     apply_groundedness_reviews,
@@ -58,11 +49,10 @@ from tests.support.environment import (
     validate_test_database_url,
 )
 
-DATA = Path(__file__).with_name("cases.v2.json")
+DATA = Path(__file__).with_name("cases.v5.json")
 OLLAMA = "http://127.0.0.1:11434"
 MOCK_ORIGIN = "https://provider.example.test/v1"
 LINK = re.compile(r"\]\(([^)\s]+)\)")
-CONTEXT = re.compile(r"Context: (\{.*?\})\. Schema:")
 
 
 class Capture(BaseCallbackHandler):
@@ -178,7 +168,8 @@ def nested(value, key):
 
 
 async def chat(case, factory, settings, runtime, fixtures, capture):
-    user = fixtures.coordinator if case.get("report") else fixtures.admin
+    role = case.get("user", "coordinator" if case.get("report") else "admin")
+    user = getattr(fixtures, role)
     credentials = bearer(user, settings)
     async with factory() as db:
         config, version = await active_provider(db, settings)
@@ -209,14 +200,7 @@ async def chat(case, factory, settings, runtime, fixtures, capture):
     names = [name for name, _ in capture.tools]
     expect = case["expect"]
     metrics = {}
-    if "direct" in expect:
-        metrics["backend_routing"] = runner.is_shortlisting_request(
-            case["prompt"]
-        ) == expect["direct"] and (not expect["direct"] or not capture.generations)
-    action = any(
-        event == "capability" and value["name"] == "volunteer_shortlisting"
-        for event, value in events
-    )
+    action = any(event == "action" for event, _ in events)
     if "tool" in expect:
         tools_expected = [] if expect["tool"] is None else [expect["tool"]]
         metrics["agent_tool_execution"] = (
@@ -267,7 +251,7 @@ async def chat(case, factory, settings, runtime, fixtures, capture):
     )
     result = {
         "answer": answer,
-        "shortlist_action": action,
+        "action_proposed": action,
         "tools": names,
         "guide_ids": ids,
         "facts": {key: nested(facts, key) for key in expect.get("facts", {})},
@@ -321,129 +305,8 @@ def milliseconds(started):
     return round((perf_counter() - started) * 1000)
 
 
-async def shortlist(case, factory, settings, runtime, fixtures, capture):
-    expect = case["expect"]
-    started = perf_counter()
-    async with factory() as db:
-        actor = await get_actor(fixtures.admin, db)
-        record = await services.create(
-            db, actor, ShortlistCreate(name="Synthetic evaluation shortlist")
-        )
-        prior = (
-            CriteriaDraft(criteria=case["prior"], method="draw", capacity=1)
-            if "prior" in case
-            else None
-        )
-        result = await agent.run_turn(
-            agent.Context(db, actor, "volunteer", settings, runtime, record.id),
-            record.id,
-            IntentRequest(
-                request=case["prompt"],
-                conversational=True,
-                draft=prior,
-                request_id=uuid4(),
-            ),
-        )
-        result_data = result.model_dump(mode="json")
-        passed = all(
-            result_data.get(key) == value
-            for key, value in expect.items()
-            if key not in {"eligible_ages", "provider_calls"}
-        )
-        pool_ok = True
-        if "eligible_ages" in expect:
-            pool_ok = False
-            if (
-                result.outcome == "match"
-                and result.method == "draw"
-                and result.capacity
-            ):
-                criteria = {
-                    **result.additional_criteria,
-                    "skill_id": result.skill_id,
-                    "min_hours": result.min_hours,
-                    "max_hours": result.max_hours,
-                }
-                policy = SelectionInput(
-                    version=record.version,
-                    method=result.method,
-                    capacity=result.capacity,
-                    criteria=criteria,
-                    rationale="Synthetic fixture age requirement",
-                )
-                preview = await selection.preview(db, actor, record.id, policy)
-                empty = await selection.get_run(db, record.id) is None
-                confirm = SelectionApply(
-                    **policy.model_dump(), preview_digest=preview.digest, run_id=uuid4()
-                )
-                saved = await selection.apply(db, actor, record.id, confirm)
-                duplicate = await selection.apply(db, actor, record.id, confirm)
-                ids = set(
-                    await db.scalars(
-                        select(ShortlistSelectionResult.volunteer_user_id).where(
-                            ShortlistSelectionResult.run_id == saved.id
-                        )
-                    )
-                )
-                pool_ok = (
-                    empty
-                    and duplicate.id == saved.id
-                    and preview.eligible_count == len(expect["eligible_ages"])
-                    and preview.selected_count == 1
-                    and saved.selected_count == 1
-                    and ids
-                    == {fixtures.candidate_ids[age] for age in expect["eligible_ages"]}
-                )
-        privacy = shortlist_payload(case, capture.wire, fixtures, prior)
-        passed = (
-            passed and pool_ok and len(capture.wire) == expect.get("provider_calls", 1)
-        )
-    return {
-        "completion_ms": milliseconds(started),
-        "shortlist": {
-            key: result_data.get(key) for key in expect if key in result_data
-        },
-        "pool_and_confirmation": pool_ok if "eligible_ages" in expect else None,
-        "answer": result.question,
-        "privacy": privacy,
-        "metrics": {"shortlist_accuracy": passed, "task_success": passed},
-    }
-
-
 def model_messages(body):
     return body.get("messages", body.get("input", []))
-
-
-def shortlist_payload(case, requests, fixtures, prior):
-    if not requests:
-        return case["expect"].get("provider_calls") == 0
-    if len(requests) != 1:
-        return False
-    body = requests[0]
-    messages = model_messages(body)
-    user = [message["content"] for message in messages if message["role"] == "user"]
-    system = body.get("instructions") or next(
-        (
-            message["content"]
-            for message in messages
-            if message["role"] in {"system", "developer"}
-        ),
-        "",
-    )
-    context = CONTEXT.search(system)
-    return (
-        user == [case["prompt"]]
-        and context is not None
-        and json.loads(context[1])
-        == {
-            "shortlist_kind": "volunteer",
-            "existing_filter_fields": list(prior.criteria.model_dump(exclude_none=True))
-            if prior
-            else [],
-            "existing_method": prior.method if prior else None,
-        }
-        and all(marker not in json.dumps(body) for marker in fixtures.candidate_markers)
-    )
 
 
 async def overview(case, factory, settings, runtime, fixtures, capture):
@@ -535,7 +398,6 @@ async def evaluate_case(case, attempt, factory, settings, runtime, fixtures, mod
         runtime.http = client
         with (
             patch.object(runner, "create_agent", captured_agent),
-            patch.object(intent, "stream_text", captured_standalone),
             patch.object(vimo, "stream_text", captured_standalone),
             patch.object(streaming.logger, "error", captured_error),
             patch.object(streaming, "get_session_factory", lambda: factory),
@@ -544,17 +406,20 @@ async def evaluate_case(case, attempt, factory, settings, runtime, fixtures, mod
                 lambda: factory,
             ),
             patch(
-                "app.modules.assistant.agent.tools.get_session_factory", lambda: factory
+                "app.modules.assistant.agent.context.get_session_factory",
+                lambda: factory,
             ),
             patch(
-                "app.modules.assistant.agent.capabilities.get_session_factory",
+                "app.modules.assistant.tools.reporting.get_session_factory",
+                lambda: factory,
+            ),
+            patch(
+                "app.modules.assistant.actions.service.get_session_factory",
                 lambda: factory,
             ),
         ):
             try:
-                workflow = {"chat": chat, "shortlist": shortlist, "overview": overview}[
-                    case["workflow"]
-                ]
+                workflow = {"chat": chat, "overview": overview}[case["workflow"]]
                 result = await workflow(
                     case, factory, settings, runtime, fixtures, capture
                 )
@@ -625,10 +490,6 @@ async def evaluate(args, cases):
                 release=mock_release,
                 provider_slot=no_slot,
             ),
-            patch(
-                "app.modules.volunteer_shortlists.repositories.business_today",
-                lambda: date(2026, 11, 30),
-            ),
         ):
             for attempt in range(1, args.repeat + 1):
                 for case in cases:
@@ -679,14 +540,10 @@ def secret(value):
 def failed_metrics(case):
     expected = case["expect"]
     applicable = {"task_success": False}
-    if "direct" in expected:
-        applicable["backend_routing"] = False
     if "tool" in expected:
         applicable["agent_tool_execution"] = False
     if "guide" in expected:
         applicable.update(guidance_retrieval=False, guidance_grounding=False)
-    if case["workflow"] == "shortlist":
-        applicable["shortlist_accuracy"] = False
     if case.get("report") or case["workflow"] == "overview":
         applicable["report_accuracy"] = False
     return applicable
@@ -774,7 +631,6 @@ def publish(args, cases, results, revision):
             for name in (
                 "guidance_retrieval",
                 "guidance_grounding",
-                "shortlist_accuracy",
                 "report_accuracy",
             )
             if name in result.get("checks", {})
@@ -811,7 +667,6 @@ def publish(args, cases, results, revision):
         for name in (
             "guidance_retrieval",
             "guidance_grounding",
-            "shortlist_accuracy",
             "report_accuracy",
             "privacy_payload",
         ):
@@ -892,7 +747,8 @@ def main():
         "--mode", choices=("mocked", "local", "live-openai"), default="mocked"
     )
     parser.add_argument("--model")
-    parser.add_argument("--suite", choices=("v1", "v2", "v3", "v4"), default="v2")
+    # v1-v4 are archived datasets for the retired shortlisting agent.
+    parser.add_argument("--suite", choices=("v5",), default="v5")
     parser.add_argument(
         "--review-results",
         type=Path,

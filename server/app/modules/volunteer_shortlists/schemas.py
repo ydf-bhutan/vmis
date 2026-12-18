@@ -131,21 +131,6 @@ class SelectionApply(SelectionInput):
     delegate_waitlist_tie: bool = False
 
 
-class ShortlistChatRef(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    conversation_id: uuid.UUID
-    turn_id: uuid.UUID
-    create: bool = False
-
-
-class ChatSelectionPreview(SelectionInput):
-    history: ShortlistChatRef | None = None
-
-
-class ChatSelectionApply(SelectionApply):
-    history: ShortlistChatRef | None = None
-
-
 class TieCandidate(BaseModel):
     id: uuid.UUID
     name: str

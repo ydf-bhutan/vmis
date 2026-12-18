@@ -81,6 +81,8 @@ Electricity and hardware costs were unmeasured. A production proxy, concurrent l
 
 ## Reproduce
 
+> **Current runner.** Since migration `20261218_0171` removed Vimo's shortlisting tool, the runner accepts only `--suite v5` ([dataset](../server/scripts/vimo_eval/cases.v5.json)), which covers guidance, personal, coordination, reporting and refusal cases. The `--suite v1` commands below record how these results were produced; they need a checkout from before that change (dataset files v1–v4 stay in the repository as archives). Substitute `--suite v5` to evaluate the current agent.
+
 From the repository root, create a dedicated evaluation database. The runner requires the exact database name `vmis_test_vimo_eval`, checks for an empty application fixture state, ignores ordinary application dotenv files, and rolls back after each case. Run serially against the evaluation database.
 
 ```powershell

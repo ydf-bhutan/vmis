@@ -17,7 +17,6 @@ from app.core.config import get_settings
 from app.modules.assistant.services import admission
 from app.modules.reports import vimo
 from app.modules.reports.yvia_period import PeriodKey
-from app.modules.volunteer_shortlists import agent, intent
 
 
 @pytest.mark.asyncio
@@ -76,7 +75,7 @@ async def test_shared_limits_and_stale_lease_release(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_chat_shortlist_and_draft_share_admission_and_release_slots(monkeypatch):
+async def test_chat_and_draft_share_admission_and_release_slots(monkeypatch):
     url = os.environ.get("TEST_VIMO_REDIS_URL")
     if not url:
         pytest.skip("Set TEST_VIMO_REDIS_URL to an isolated local Redis instance")
@@ -91,7 +90,7 @@ async def test_chat_shortlist_and_draft_share_admission_and_release_slots(monkey
     settings = get_settings().model_copy(
         update={"vimo_stream_namespace": namespace, "vimo_max_active_streams": 1}
     )
-    chat_user, report_user, shortlist_user = (uuid.uuid4() for _ in range(3))
+    chat_user, report_user = uuid.uuid4(), uuid.uuid4()
     key = PeriodKey(
         organization_id=uuid.uuid4(),
         date_from=date(2026, 1, 1),
@@ -101,9 +100,6 @@ async def test_chat_shortlist_and_draft_share_admission_and_release_slots(monkey
     provider_config = SimpleNamespace(model="fixture", provider="ollama")
     monkeypatch.setattr(
         vimo, "active_provider", AsyncMock(return_value=(provider_config, 1))
-    )
-    monkeypatch.setattr(
-        agent, "active_provider", AsyncMock(return_value=(provider_config, 1))
     )
     monkeypatch.setattr(vimo, "consume_request", AsyncMock())
     monkeypatch.setattr(vimo, "admitted_operation", lambda *_: nullcontext())
@@ -128,7 +124,6 @@ async def test_chat_shortlist_and_draft_share_admission_and_release_slots(monkey
         ),
     )
     started, closed = asyncio.Event(), asyncio.Event()
-    shortlist_calls = 0
 
     async def draft_provider(*_args, **_kwargs):
         started.set()
@@ -138,19 +133,10 @@ async def test_chat_shortlist_and_draft_share_admission_and_release_slots(monkey
         finally:
             closed.set()
 
-    async def shortlist_provider(*_args, **_kwargs):
-        nonlocal shortlist_calls
-        shortlist_calls += 1
-        if shortlist_calls == 1:
-            raise TimeoutError
-        yield '{"outcome":"clarify"}'
-
     monkeypatch.setattr(vimo, "stream_text", draft_provider)
-    monkeypatch.setattr(intent, "stream_text", shortlist_provider)
     async with (
         Redis.from_url(url, socket_timeout=2) as chat_redis,
         Redis.from_url(url, socket_timeout=2) as draft_redis,
-        Redis.from_url(url, socket_timeout=2) as shortlist_redis,
     ):
 
         async def draft():
@@ -166,27 +152,13 @@ async def test_chat_shortlist_and_draft_share_admission_and_release_slots(monkey
                 None,
             )
 
-        async def shortlist():
-            context = agent.Context(
-                AsyncMock(),
-                SimpleNamespace(user_id=shortlist_user),
-                "volunteer",
-                settings,
-                SimpleNamespace(redis=shortlist_redis, http=None),
-            )
-            return await agent.propose(
-                {"request": intent.IntentRequest(request="Find volunteers")},
-                SimpleNamespace(context=context),
-            )
-
         lease, _ = await admission.acquire(chat_redis, namespace, chat_user, 1)
         assert lease
         try:
-            for operation in (draft, shortlist):
-                with pytest.raises(HTTPException, match="Vimo is busy") as denied:
-                    await operation()
-                assert denied.value.status_code == 503
-            assert not started.is_set() and shortlist_calls == 0
+            with pytest.raises(HTTPException, match="Vimo is busy") as denied:
+                await draft()
+            assert denied.value.status_code == 503
+            assert not started.is_set()
         finally:
             await admission.release(chat_redis, lease)
         task = asyncio.create_task(draft())
@@ -195,13 +167,12 @@ async def test_chat_shortlist_and_draft_share_admission_and_release_slots(monkey
             assert (await admission.acquire(chat_redis, namespace, chat_user, 1))[
                 0
             ] is None
-            with pytest.raises(HTTPException, match="Vimo is busy"):
-                await shortlist()
         finally:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
         assert closed.is_set()
-        with pytest.raises(HTTPException, match="could not interpret"):
-            await shortlist()
-        assert (await shortlist())["proposal"].outcome == "clarify"
+        # The cancelled draft released its slot, so a chat can start again.
+        lease, _ = await admission.acquire(chat_redis, namespace, chat_user, 1)
+        assert lease
+        await admission.release(chat_redis, lease)
         assert await chat_redis.zcard(f"{namespace}:{{vimo-streams}}:active") == 0

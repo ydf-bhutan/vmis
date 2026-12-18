@@ -19,7 +19,7 @@ from app.integrations.object_storage.exceptions import (
     ObjectStorageError,
 )
 from app.modules.announcements.routers import router as announcements_router
-from app.modules.assistant.router import router as assistant_router
+from app.modules.assistant.routers import router as assistant_router
 from app.modules.assistant.services.runtime import AssistantRuntime
 from app.modules.auth.routers.auth import router as auth_router
 from app.modules.badge_rules.routers import router as badge_rules_router

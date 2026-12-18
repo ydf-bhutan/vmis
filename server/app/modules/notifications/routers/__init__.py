@@ -2,15 +2,14 @@ import asyncio
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from time import monotonic
-from typing import Literal, cast
+from typing import Literal
 
 from anyio import CancelScope
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.types import Receive, Scope, Send
 
@@ -25,6 +24,7 @@ from app.modules.notifications.models import (
 from app.modules.notifications.repositories import (
     inbox_statement,
     list_inbox,
+    mark_all_read,
     read,
     unread_count,
 )
@@ -103,17 +103,7 @@ async def read_all(
     user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
 ):
     async with mutation(db):
-        result = await db.execute(
-            update(NotificationReceipt)
-            .where(
-                NotificationReceipt.user_id == user.id,
-                NotificationReceipt.in_app.is_(True),
-                NotificationReceipt.read_at.is_(None),
-                NotificationReceipt.dismissed_at.is_(None),
-            )
-            .values(read_at=now())
-        )
-        changed = cast(CursorResult, result).rowcount
+        changed = await mark_all_read(db, user.id)
     return ApiResponse(data={"updated": changed})
 
 

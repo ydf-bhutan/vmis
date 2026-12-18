@@ -1,19 +1,17 @@
 import json
-import uuid
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from urllib.parse import urlsplit
 
 import httpx
 import pytest
-from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import SecretStr
 
 from app.core.config import get_settings
-from app.modules.assistant.agent import tools
 from app.modules.assistant.guidance import embeddings, index, qdrant, search
 from app.modules.assistant.guidance.catalog import GUIDES, ROUTES
+from app.modules.assistant.tools import guidance as guidance_tool
+from tests.support.vimo import fake_live_actor, make_context
 
 
 def test_guide_links_point_to_existing_pages():
@@ -207,43 +205,26 @@ def test_private_guidance_does_not_enable_arbitrary_plain_http_or_change_chat():
 
 @pytest.mark.asyncio
 async def test_guide_tool_rechecks_auth_and_falls_back_to_keyword_search(monkeypatch):
-    class Session:
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *_):
-            pass
-
-    actor = SimpleNamespace(id=uuid.uuid4())
-    authenticate = AsyncMock(return_value=actor)
     retrieve = AsyncMock(
         return_value=[
             {"id": "account.change_password", "title": "Change your password"}
         ]
     )
-    monkeypatch.setattr(tools, "get_session_factory", lambda: lambda: Session())
-    monkeypatch.setattr(tools, "get_current_user", authenticate)
-    monkeypatch.setattr(tools, "require_capability", AsyncMock())
     monkeypatch.setattr(
-        tools, "get_user_permission_codes", AsyncMock(return_value=set())
-    )
-    monkeypatch.setattr(
-        tools.embeddings,
+        guidance_tool.embeddings,
         "embed",
         AsyncMock(side_effect=embeddings.EmbeddingUnavailable()),
     )
-    monkeypatch.setattr(tools.search, "search_guides", retrieve)
-    credentials = HTTPAuthorizationCredentials(scheme="Bearer", credentials="synthetic")
+    monkeypatch.setattr(guidance_tool.search, "search_guides", retrieve)
     async with httpx.AsyncClient() as client:
-        tool = next(
-            t
-            for t in tools.create_capability_tools(credentials, get_settings(), client)
-            if t.name == "search_platform_guides"
-        )
+        context = make_context(http=client)
+        authenticate = fake_live_actor(monkeypatch, context)
+        tool = guidance_tool.build(context)
         output = json.loads(await tool.ainvoke({"query": "change password"}))
     assert output["guides"][0]["title"] == "Change your password"
     assert authenticate.await_count == 2
-    assert retrieve.await_args.args[3:] == (set(), None)
+    assert retrieve.await_args.args[3:] == (frozenset(), None)
+    assert context.evidence.guides
 
 
 @pytest.mark.asyncio
@@ -281,41 +262,24 @@ async def test_index_publishes_all_guides_in_catalog_order(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_revoked_permissions_are_rechecked_after_search(monkeypatch):
-    class Session:
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *_):
-            pass
-
-    actor = SimpleNamespace(id=uuid.uuid4())
-    phase = 0
-
-    async def authenticate(*_args):
-        nonlocal phase
-        phase += 1
-        return actor
-
-    async def permission(*_args):
-        return (
-            {"profile.read", "profile.update", "files.upload"} if phase == 1 else set()
-        )
-
-    monkeypatch.setattr(tools, "get_session_factory", lambda: lambda: Session())
-    monkeypatch.setattr(tools, "get_current_user", authenticate)
-    monkeypatch.setattr(tools, "get_user_permission_codes", permission)
-    monkeypatch.setattr(tools, "require_capability", AsyncMock())
+    context = make_context()
+    authenticate = fake_live_actor(
+        monkeypatch,
+        context,
+        lambda count: (
+            {"profile.read", "profile.update", "files.upload"} if count == 1 else set()
+        ),
+    )
     monkeypatch.setattr(
-        tools.search,
+        guidance_tool.embeddings,
+        "embed",
+        AsyncMock(side_effect=embeddings.EmbeddingUnavailable()),
+    )
+    monkeypatch.setattr(
+        guidance_tool.search,
         "search_guides",
         AsyncMock(return_value=[{"id": "profile.edit_photo"}]),
     )
-    credentials = HTTPAuthorizationCredentials(scheme="Bearer", credentials="synthetic")
-    tool = next(
-        t
-        for t in tools.create_capability_tools(credentials, get_settings())
-        if t.name == "search_platform_guides"
-    )
-    output = await tool.ainvoke({"query": "change photo"})
+    output = await guidance_tool.build(context).ainvoke({"query": "change photo"})
     assert "No reviewed guide" in output
-    assert phase == 2
+    assert authenticate.await_count == 2

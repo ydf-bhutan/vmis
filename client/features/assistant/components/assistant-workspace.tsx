@@ -2,7 +2,6 @@
 
 import {
   useEffect,
-  useCallback,
   useLayoutEffect,
   useRef,
   useState,
@@ -49,16 +48,10 @@ import {
 } from "@/components/ui/alert-dialog"
 import { useAssistantSession } from "./assistant-session"
 import { AssistantMarkdown } from "./assistant-markdown"
-import { AssistantShortlisting } from "./assistant-shortlisting"
+import { ActionCard } from "./action-card"
 import { VimoIcon } from "./vimo-icon"
 import { VimoReply, VimoThinking } from "./vimo-reply"
 import { ConversationHistory } from "./conversation-history"
-import {
-  shortlistProposal,
-  type ShortlistChatHandle,
-} from "@/features/volunteer-shortlisting/components/find-with-vimo"
-import { SelectionChatResult } from "@/features/volunteer-shortlisting/components/selection-chat-result"
-import { CriteriaList } from "@/features/volunteer-shortlisting/components/auto-selection"
 
 const reportLabels = {
   activity: "Activity reports",
@@ -66,6 +59,14 @@ const reportLabels = {
   upshift: "UPSHIFT",
   work_plan: "Annual Work Plan",
 }
+
+// Starter prompts for everyday tasks; Vimo explains when one is unavailable.
+const suggestions = [
+  "What's on my schedule this week?",
+  "How many service hours have I verified?",
+  "Find volunteer events I can join",
+  "How do I update my profile photo?",
+]
 
 export function AssistantWorkspace({
   compact = false,
@@ -84,8 +85,6 @@ export function AssistantWorkspace({
     setResetOpen,
     copiedId,
     setCopiedId,
-    shortlistContext,
-    setShortlistContext,
     reportContext,
     pageReportContext,
     setReportContext,
@@ -97,74 +96,14 @@ export function AssistantWorkspace({
         ? pageReportContext.context
         : reportContext.context
       : undefined
-  const shortlistChat = useRef<ShortlistChatHandle>(null)
-  const [pendingShortlistRequest, setPendingShortlistRequest] = useState<
-    string | null
-  >(null)
-  const [shortlistComposer, setShortlistComposer] = useState({
-    busy: false,
-    disabled: false,
-    active: false,
-    shortlistId: undefined as string | undefined,
-  })
-  const updateShortlistComposer = useCallback(
-    (state: {
-      busy: boolean
-      disabled: boolean
-      active: boolean
-      shortlistId: string | undefined
-    }) => {
-      setShortlistComposer(state)
-    },
-    []
-  )
   const [historyOpen, setHistoryOpen] = useState(false)
-  const [dismissedShortlisting, setDismissedShortlisting] = useState<{
-    conversationId: string
-    markerId: string | undefined
-  } | null>(null)
   const composer = useRef<HTMLTextAreaElement>(null)
-  const [shortlistComposerHost, setShortlistComposerHost] =
-    useState<HTMLDivElement | null>(null)
   const conversation = useRef<HTMLDivElement>(null)
   const followResponse = useRef(true)
   const olderAnchor = useRef<{ height: number; top: number } | null>(null)
   const lastContent = assistant.messages.at(-1)?.content
-  const shortlistMarker = assistant.messages.findLastIndex(
-    (message) =>
-      message.capability === "volunteer_shortlisting" &&
-      message.status === "complete"
-  )
-  const markerId = assistant.messages[shortlistMarker]?.id
-  const shortlistingDismissed =
-    !shortlistContext &&
-    dismissedShortlisting?.conversationId === assistant.conversationId &&
-    dismissedShortlisting.markerId === markerId
-  const replayId =
-    shortlistContext ??
-    assistant.messages.findLast((message) => message.shortlist)?.shortlist?.id
-  const replaySteps = assistant.messages.flatMap((message) =>
-    message.shortlist && message.shortlist.id === replayId
-      ? [message.shortlist]
-      : []
-  )
-  const lastRunIndex = replaySteps.findLastIndex((step) => !!step.run)
-  const replayIntent = replaySteps
-    .slice(lastRunIndex + 1)
-    .findLast((step) => !!step.intent)?.intent
-  const latestCriteriaStep = replaySteps
-    .slice(lastRunIndex + 1)
-    .findLast((step) => step.kind === "criteria")
-  const replayClarification = latestCriteriaStep?.clarification
-  const shortlistHistory = {
-    reference: assistant.shortlistReference,
-    saved: assistant.shortlistSaved,
-  }
   const composerBlocked =
     assistant.loading || assistant.loadError || assistant.respondingElsewhere
-  const shortlistActive = !activeReport && shortlistComposer.active
-  const shortlistBlocked =
-    !activeReport && (shortlistComposer.busy || shortlistComposer.disabled)
 
   useLayoutEffect(() => {
     const element = conversation.current
@@ -180,33 +119,23 @@ export function AssistantWorkspace({
       element.scrollTop = element.scrollHeight
   }, [assistant.messages.length, lastContent])
 
+  function submit(text: string) {
+    // The server turns known dashboard pages into context; others are ignored.
+    const pagePath = pathname.startsWith("/dashboard") ? pathname : undefined
+    if (assistant.send(text, { reportContext: activeReport, pagePath })) {
+      followResponse.current = true
+      return true
+    }
+    return false
+  }
   function send(event?: FormEvent<HTMLFormElement>) {
     event?.preventDefault()
-    if (shortlistActive && shortlistChat.current) {
-      if (shortlistChat.current.submit(prompt)) {
-        followResponse.current = true
-        setPrompt("")
-      }
-      return
-    }
-    if (assistant.send(prompt, undefined, activeReport)) {
-      setPendingShortlistRequest(prompt.trim())
-      followResponse.current = true
-      setPrompt("")
-    }
+    if (submit(prompt)) setPrompt("")
   }
   function reset() {
     olderAnchor.current = null
     followResponse.current = true
     assistant.reset()
-    setPendingShortlistRequest(null)
-    setShortlistContext(null)
-    setShortlistComposer({
-      busy: false,
-      disabled: false,
-      active: false,
-      shortlistId: undefined,
-    })
     setPrompt("")
     setCopiedId(null)
     setResetOpen(false)
@@ -224,19 +153,11 @@ export function AssistantWorkspace({
   function selectConversation(id: string) {
     olderAnchor.current = null
     assistant.selectConversation(id)
-    setPendingShortlistRequest(null)
-    setShortlistContext(null)
-    setShortlistComposer({
-      busy: false,
-      disabled: false,
-      active: false,
-      shortlistId: undefined,
-    })
     setCopiedId(null)
     followResponse.current = true
     setHistoryOpen(false)
   }
-  const conversationBusy = assistant.busy || shortlistBlocked
+  const conversationBusy = assistant.busy
 
   return (
     <section
@@ -315,9 +236,7 @@ export function AssistantWorkspace({
           aria-busy={assistant.busy || assistant.loading}
           className="min-h-0 flex-1 [scrollbar-width:none] overflow-y-auto overscroll-contain px-4 sm:px-7 [&::-webkit-scrollbar]:hidden"
         >
-          {(assistant.loading &&
-            !assistant.messages.length &&
-            !shortlistContext) ||
+          {(assistant.loading && !assistant.messages.length) ||
           assistant.loadError ? (
             <div
               className="mx-auto max-w-[760px] space-y-2 py-8 text-sm text-muted-foreground"
@@ -338,7 +257,7 @@ export function AssistantWorkspace({
                 </Button>
               )}
             </div>
-          ) : !assistant.messages.length && !shortlistContext ? (
+          ) : !assistant.messages.length ? (
             <div className="mx-auto flex min-h-full max-w-[720px] flex-col items-center justify-center py-6 text-center">
               <VimoIcon className={compact ? "size-12" : "size-14"} />
               <h2
@@ -352,8 +271,24 @@ export function AssistantWorkspace({
               <p className="mt-3 max-w-sm text-sm leading-6 text-muted-foreground">
                 {activeReport
                   ? "Ask a question about the selected reports."
-                  : "Get help using VMIS."}
+                  : "Ask about your events, service hours, notifications or how to use VMIS. I'll ask before changing anything."}
               </p>
+              {!activeReport && (
+                <div className="mt-5 flex max-w-xl flex-wrap justify-center gap-2">
+                  {suggestions.map((suggestion) => (
+                    <Button
+                      key={suggestion}
+                      variant="outline"
+                      size="sm"
+                      className="h-auto min-h-7 whitespace-normal"
+                      disabled={composerBlocked}
+                      onClick={() => submit(suggestion)}
+                    >
+                      {suggestion}
+                    </Button>
+                  ))}
+                </div>
+              )}
             </div>
           ) : (
             <div className="mx-auto max-w-[760px] space-y-7 py-8">
@@ -384,17 +319,15 @@ export function AssistantWorkspace({
               )}
               {assistant.messages.map((message) =>
                 message.role === "user" ? (
-                  message.hidden ? null : (
-                    <article
-                      key={message.id}
-                      aria-label="Your message"
-                      className="ml-auto max-w-[90%] sm:max-w-[80%]"
-                    >
-                      <div className="rounded-2xl rounded-tr-md bg-muted/70 px-4 py-3 text-sm leading-6 [overflow-wrap:anywhere] whitespace-pre-wrap">
-                        {message.content}
-                      </div>
-                    </article>
-                  )
+                  <article
+                    key={message.id}
+                    aria-label="Your message"
+                    className="ml-auto max-w-[90%] sm:max-w-[80%]"
+                  >
+                    <div className="rounded-2xl rounded-tr-md bg-muted/70 px-4 py-3 text-sm leading-6 [overflow-wrap:anywhere] whitespace-pre-wrap">
+                      {message.content}
+                    </div>
+                  </article>
                 ) : (
                   <VimoReply
                     key={message.id}
@@ -439,72 +372,16 @@ export function AssistantWorkspace({
                         {copiedId === message.id ? <Check /> : <Copy />}
                       </Button>
                     )}
-                    {message.shortlist?.run && (
-                      <SelectionChatResult
-                        id={message.shortlist.id}
-                        run={message.shortlist.run}
+                    {message.actions?.map((action) => (
+                      <ActionCard
+                        key={action.id}
+                        action={action}
+                        onChange={assistant.updateAction}
                       />
-                    )}
-                    {message.shortlist?.labels &&
-                      !(
-                        shortlistActive &&
-                        message.shortlist.id ===
-                          shortlistComposer.shortlistId &&
-                        latestCriteriaStep?.intent &&
-                        message.shortlist === latestCriteriaStep
-                      ) && <CriteriaList labels={message.shortlist.labels} />}
+                    ))}
                   </VimoReply>
                 )
               )}
-              {(shortlistContext ||
-                (shortlistMarker >= 0 && !shortlistingDismissed)) &&
-                !activeReport && (
-                  <AssistantShortlisting
-                    key={`${assistant.conversationId}:${shortlistContext ?? "general"}`}
-                    history={shortlistHistory}
-                    initialShortlistId={replayId}
-                    initialProposal={
-                      replayIntent ? shortlistProposal(replayIntent) : undefined
-                    }
-                    initialClarification={replayClarification}
-                    initialUnresolved={
-                      !!latestCriteriaStep && !latestCriteriaStep.intent
-                    }
-                    initialPreview={
-                      replaySteps.findLast((step) => step.kind !== "note")
-                        ?.policy
-                    }
-                    shownRunId={replaySteps[lastRunIndex]?.run?.id}
-                    initialRequest={
-                      !replayId &&
-                      pendingShortlistRequest ===
-                        assistant.messages[shortlistMarker - 1]?.content.trim()
-                        ? (pendingShortlistRequest ?? undefined)
-                        : undefined
-                    }
-                    chatRef={shortlistChat}
-                    onComposerState={updateShortlistComposer}
-                    onGeneralRequest={(text) => assistant.send(text)}
-                    composerHost={shortlistComposerHost}
-                    workspaceVisible={visible}
-                    busy={assistant.busy || shortlistBlocked}
-                    onDismiss={() => {
-                      setDismissedShortlisting({
-                        conversationId: assistant.conversationId,
-                        markerId,
-                      })
-                      setShortlistContext(null)
-                      setShortlistComposer({
-                        busy: false,
-                        disabled: false,
-                        active: false,
-                        shortlistId: undefined,
-                      })
-                      setPendingShortlistRequest(null)
-                      requestAnimationFrame(() => composer.current?.focus())
-                    }}
-                  />
-                )}
               {assistant.notice && (
                 <div
                   role="status"
@@ -549,7 +426,6 @@ export function AssistantWorkspace({
               </Button>
             </div>
           )}
-          <div ref={setShortlistComposerHost} className="mb-2 empty:hidden" />
           <form onSubmit={send} aria-label="Message the assistant">
             <Label htmlFor="assistant-message" className="sr-only">
               Your message
@@ -562,7 +438,7 @@ export function AssistantWorkspace({
                 onChange={(event) => setPrompt(event.target.value)}
                 placeholder="Ask Vimo…"
                 maxLength={2000}
-                disabled={assistant.busy || composerBlocked || shortlistBlocked}
+                disabled={assistant.busy || composerBlocked}
                 className="px-4 pt-4 text-base leading-6 md:text-sm"
                 onKeyDown={(event) => {
                   if (
@@ -594,9 +470,7 @@ export function AssistantWorkspace({
                     type="submit"
                     size="icon"
                     aria-label="Send"
-                    disabled={
-                      !prompt.trim() || composerBlocked || shortlistBlocked
-                    }
+                    disabled={!prompt.trim() || composerBlocked}
                   >
                     <ArrowUp />
                   </Button>

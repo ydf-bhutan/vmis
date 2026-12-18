@@ -2,9 +2,11 @@ import base64
 import json
 import uuid
 from datetime import datetime
+from typing import cast
 
 from fastapi import HTTPException
-from sqlalchemy import func, literal, or_, select, tuple_
+from sqlalchemy import func, literal, or_, select, tuple_, update
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import contains_eager
 
@@ -97,3 +99,18 @@ async def unread_count(db: AsyncSession, user_id: uuid.UUID) -> int:
         )
         or 0
     )
+
+
+async def mark_all_read(db: AsyncSession, user_id: uuid.UUID) -> int:
+    """Mark the caller's visible unread inbox items read; the caller commits."""
+    result = await db.execute(
+        update(Receipt)
+        .where(
+            Receipt.user_id == user_id,
+            Receipt.in_app.is_(True),
+            Receipt.read_at.is_(None),
+            Receipt.dismissed_at.is_(None),
+        )
+        .values(read_at=now())
+    )
+    return cast(CursorResult, result).rowcount

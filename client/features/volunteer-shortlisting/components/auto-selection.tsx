@@ -30,7 +30,6 @@ import {
   type SelectionPolicy,
   type SelectionPreview,
   type SelectionRun,
-  type ShortlistChatHistory,
 } from "../types"
 
 const criteriaNames: Record<string, string> = {
@@ -188,7 +187,6 @@ export function AutoSelection({
   draft,
   inline = false,
   onDismissDraft,
-  history,
   restoredPolicy,
   reviewRef,
   allowEvidenceRanking = true,
@@ -210,7 +208,6 @@ export function AutoSelection({
   }
   inline?: boolean
   onDismissDraft?: () => void
-  history?: ShortlistChatHistory
   restoredPolicy?: SelectionPolicy
   reviewRef?: Ref<SelectionReviewHandle>
   allowEvidenceRanking?: boolean
@@ -300,11 +297,7 @@ export function AutoSelection({
   }
   const preview = useMutation({
     mutationFn: async (policy: SelectionPolicy) => {
-      const reference = history?.reference()
-      const result = reference
-        ? await previewSelection(id, policy, reference)
-        : await previewSelection(id, policy)
-      if (reference) history?.saved(reference)
+      const result = await previewSelection(id, policy)
       return { policy, preview: result, runId: crypto.randomUUID() }
     },
     onSuccess: (result) => {
@@ -314,7 +307,6 @@ export function AutoSelection({
   })
   const apply = useMutation({
     mutationFn: async (run: NonNullable<typeof review>) => {
-      const reference = history?.reference(run.runId)
       const tie =
         tiePlaces || waitlistPlaces
           ? {
@@ -333,10 +325,8 @@ export function AutoSelection({
         run.policy,
         run.runId,
         run.preview.digest,
-        reference,
         tie
       )
-      if (reference) history?.saved(reference)
       return result
     },
     onSuccess: (result) => {

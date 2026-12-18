@@ -131,7 +131,6 @@ class Settings(BaseSettings):
     vimo_qdrant_url: str = "http://127.0.0.1:6333"
     vimo_qdrant_api_key: SecretStr | None = Field(default=None, repr=False)
     langfuse_enabled: bool = False
-    langfuse_shortlist_enabled: bool = False
     langfuse_public_key: SecretStr | None = Field(default=None, repr=False)
     langfuse_secret_key: SecretStr | None = Field(default=None, repr=False)
     langfuse_base_url: str = "https://cloud.langfuse.com"
