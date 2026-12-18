@@ -128,7 +128,14 @@ export function AssistantDockLayout({ children }: { children: ReactNode }) {
         minSize="44%"
         style={{ overflow: "visible" }}
       >
-        <div data-slot="dashboard-content" className="min-w-0">
+        {/* The full Vimo page fills what the header and any announcement leave. */}
+        <div
+          data-slot="dashboard-content"
+          className={cn(
+            "min-w-0",
+            onFullPage && "flex h-[calc(100dvh-3.5rem)] min-h-[420px] flex-col"
+          )}
+        >
           {children}
         </div>
       </ResizablePanel>
