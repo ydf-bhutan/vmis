@@ -18,6 +18,8 @@ async def test_login_persists_only_refresh_hash_and_resets_failed_attempts(
 ):
     user = make_user(failed_login_attempts=3)
     lookup = AsyncMock(return_value=user)
+    capture = AsyncMock()
+    monkeypatch.setattr(auth, "record", capture)
     monkeypatch.setattr(auth, "get_user_by_email_for_update", lookup)
     monkeypatch.setattr(password_attempts, "verify_password", lambda *_: True)
     access, refresh = await auth.login(
@@ -33,6 +35,13 @@ async def test_login_persists_only_refresh_hash_and_resets_failed_attempts(
     assert user.failed_login_attempts == 0
     assert user.last_login_at is not None
     assert decode_access_token(access, auth_settings) == user.id
+    capture.assert_awaited_once_with(
+        session_mock,
+        actor_user_id=user.id,
+        action="SIGN_IN",
+        entity_type="user",
+        entity_id=user.id,
+    )
     session_mock.commit.assert_awaited_once()
 
 
@@ -163,7 +172,10 @@ async def test_logout_revocation_is_idempotent(monkeypatch, session_mock, state)
         "get_refresh_session_for_update",
         AsyncMock(return_value=None if state == "missing" else record),
     )
+    capture = AsyncMock()
+    monkeypatch.setattr(auth, "record", capture)
     await auth.revoke_refresh(session_mock, "synthetic-refresh")
+    assert capture.await_count == (1 if state == "active" else 0)
     assert session_mock.commit.await_count == (1 if state == "active" else 0)
     if state == "active":
         assert record.revoked_at is not None
@@ -188,6 +200,8 @@ async def test_password_setup_consumes_token_and_invalidates_other_credentials(
         auth, "get_account_action_token_for_update", AsyncMock(return_value=action)
     )
     monkeypatch.setattr(auth, "hash_password", lambda _: "new-synthetic-hash")
+    capture = AsyncMock()
+    monkeypatch.setattr(auth, "record", capture)
     await auth.set_password_from_account_token(
         session_mock, "synthetic-account-token", "new-long-password"
     )
@@ -198,6 +212,14 @@ async def test_password_setup_consumes_token_and_invalidates_other_credentials(
     if purpose == "INVITATION":
         assert user.email_verified_at is not None
     assert session_mock.execute.await_count == 2
+    capture.assert_awaited_once_with(
+        session_mock,
+        actor_user_id=user.id,
+        action="INVITATION_ACCEPTED" if purpose == "INVITATION" else "PASSWORD_RESET",
+        entity_type="user",
+        entity_id=user.id,
+        changes={"sessions_revoked": True},
+    )
     session_mock.commit.assert_awaited_once()
 
 

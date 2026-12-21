@@ -1,5 +1,6 @@
 import uuid
 from datetime import timedelta
+from unittest.mock import MagicMock
 
 import pytest
 import pytest_asyncio
@@ -7,6 +8,8 @@ from sqlalchemy import func, select
 
 from app.modules.emails.models import EmailJob
 from app.modules.emails.repositories import claim_one
+from app.modules.emails.schemas import EmailEnqueue
+from app.modules.emails.services.queue import EmailService
 from app.modules.emails.services.templates import SuppressedEmail, render
 from app.modules.notifications.models import NotificationMessage, NotificationReceipt
 from app.modules.notifications.schemas import NotificationSend
@@ -16,8 +19,6 @@ from app.modules.notifications.services.notifications import NotificationService
 from app.modules.notifications.services.publisher import publish_email_jobs
 from app.modules.onboarding.models import WorkflowEvent
 from app.modules.onboarding.services.common import now
-from app.modules.permissions.models import Permission
-from app.modules.roles.models import Role, RolePermission
 from tests.support import email as emails
 from tests.support import onboarding as flows
 
@@ -33,17 +34,7 @@ pytestmark = flows.pytestmark
 
 @pytest_asyncio.fixture
 async def notifications(mail):
-    w = mail
-    role = await w["db"].scalar(
-        select(Role).where(Role.code == "TEST_LOCATION_MANAGER")
-    )
-    for code in ("notifications.send", "notifications.manage"):
-        permission = await w["db"].scalar(
-            select(Permission).where(Permission.code == code)
-        )
-        w["db"].add(RolePermission(role_id=role.id, permission_id=permission.id))
-    await w["db"].commit()
-    return w
+    return mail
 
 
 def payload(w, **values):
@@ -248,6 +239,66 @@ async def test_broker_reservation_claim_duplicates_and_recovery(notifications):
         owner=uuid.uuid4(),
         lease_seconds=120,
         max_attempts=5,
+    )
+
+
+async def test_regular_backlog_leaves_publication_capacity_for_verification(
+    notifications,
+):
+    w = notifications
+    service = EmailService(w["db"])
+    for offset in (0, 500):
+        await service.enqueue_many(
+            [
+                EmailEnqueue(
+                    recipient_email=f"bulk-{index}@example.com",
+                    template_name="TRANSACTIONAL",
+                    context={"subject": "Fixture", "text": "Synthetic backlog"},
+                    idempotency_key=f"backlog:{index}",
+                )
+                for index in range(offset, offset + 500)
+            ]
+        )
+    await w["db"].commit()
+    broker = MagicMock()
+    assert await publish_email_jobs(w["sessions"], w["settings"], broker) == 28
+    assert await publish_email_jobs(w["sessions"], w["settings"], broker) == 0
+    urgent = await service.enqueue(
+        EmailEnqueue(
+            recipient_email="verification@example.com",
+            template_name="EMAIL_VERIFICATION",
+            context={
+                "verification_id": str(uuid.uuid4()),
+                "user_id": str(uuid.uuid4()),
+            },
+            idempotency_key="backlog:urgent",
+        )
+    )
+    await w["db"].commit()
+    broker.reset_mock()
+    assert await publish_email_jobs(w["sessions"], w["settings"], broker) == 1
+    assert broker.send_task.call_args.kwargs["queue"].endswith(".email_critical")
+    assert broker.send_task.call_args.kwargs["args"][0] == str(urgent.id)
+    first_token = uuid.UUID(broker.send_task.call_args.kwargs["args"][1])
+    assert await claim_one(
+        w["db"],
+        urgent.id,
+        first_token,
+        owner=uuid.uuid4(),
+        lease_seconds=120,
+        max_attempts=5,
+    )
+    urgent.broker_lease_until = urgent.lease_expires_at = now() - timedelta(seconds=1)
+    await w["db"].commit()
+    assert await publish_email_jobs(w["sessions"], w["settings"], broker) == 1
+    next_token = uuid.UUID(broker.send_task.call_args.kwargs["args"][1])
+    assert next_token != first_token
+    owner = uuid.uuid4()
+    assert not await claim_one(
+        w["db"], urgent.id, first_token, owner=owner, lease_seconds=120, max_attempts=5
+    )
+    assert await claim_one(
+        w["db"], urgent.id, next_token, owner=owner, lease_seconds=120, max_attempts=5
     )
 
 

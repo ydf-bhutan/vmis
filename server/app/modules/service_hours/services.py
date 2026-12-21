@@ -8,6 +8,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.integrations.object_storage.exceptions import ObjectStorageError
+from app.modules.audit.capture import capture
 from app.modules.badge_rules.models.recognition_level import RecognitionLevel
 from app.modules.badge_rules.models.recognition_rule import RecognitionRule
 from app.modules.events.models.certificate import EventCertificate
@@ -21,6 +22,7 @@ from app.modules.files.constants import FileStatus
 from app.modules.files.models import File
 from app.modules.files.policies.access import FileActor
 from app.modules.files.services.files import FileService
+from app.modules.onboarding.services.common import mutation
 from app.modules.service_hours.contributions import coordinator_totals
 from app.modules.service_hours.models import (
     ServiceHourAction,
@@ -44,12 +46,26 @@ def record_read(row: ServiceHourRecord | None) -> ServiceHourRecordRead | None:
     return ServiceHourRecordRead.model_validate(row) if row else None
 
 
+def _credit_snapshot(record: ServiceHourRecord | None) -> dict[str, str] | None:
+    if record is None:
+        return None
+    hours = format(record.hours, ".2f")
+    return {
+        "hours": hours,
+        "verified_hours": hours if record.status == "VERIFIED" else "0.00",
+        "status": record.status,
+        "source": record.source,
+    }
+
+
 async def _action(
     db: AsyncSession,
     record: ServiceHourRecord,
     *,
     action: str,
-    actor_id: uuid.UUID | None,
+    actor_id: uuid.UUID,
+    before: dict[str, str] | None,
+    reason_code: str,
     note: str | None = None,
 ) -> None:
     db.add(
@@ -60,6 +76,24 @@ async def _action(
             hours=record.hours,
             note=note,
         )
+    )
+    audit_action = (
+        "PARTICIPANT_HOURS_REVOKED"
+        if action == "REJECTED" and before and before["status"] == "VERIFIED"
+        else f"PARTICIPANT_HOURS_{action}"
+    )
+    await capture(
+        db,
+        actor_user_id=actor_id,
+        action=audit_action,
+        entity_type="service_hour_record",
+        entity_id=record.id,
+        reason_code=reason_code,
+        changes={
+            "registration_id": str(record.registration_id),
+            "before": before,
+            "after": _credit_snapshot(record),
+        },
     )
 
 
@@ -83,6 +117,7 @@ async def verify_attendance_hours(
         .with_for_update()
     )
     now = datetime.now(UTC)
+    before = _credit_snapshot(record)
     if record is None:
         record = ServiceHourRecord(
             registration_id=registration.id,
@@ -114,7 +149,15 @@ async def verify_attendance_hours(
         record.reviewed_by_user_id = actor_id
         record.reviewed_at = now
         record.review_note = note
-    await _action(db, record, action="VERIFIED", actor_id=actor_id, note=note)
+    await _action(
+        db,
+        record,
+        action="VERIFIED",
+        actor_id=actor_id,
+        before=before,
+        reason_code="EVENT_CREDIT_FROM_PRESENT_ATTENDANCE",
+        note=note,
+    )
     await db.flush()
     await _award_automatic_hour_badges(db, registration.volunteer_user_id, now)
     return record
@@ -148,6 +191,7 @@ async def sync_session_attendance_hours(
         .with_for_update()
     )
     now = datetime.now(UTC)
+    before = _credit_snapshot(record)
     if total_hours <= 0:
         if record is None or record.status == "REJECTED":
             return record
@@ -156,7 +200,15 @@ async def sync_session_attendance_hours(
         record.reviewed_by_user_id = actor_id
         record.reviewed_at = now
         record.review_note = note
-        await _action(db, record, action="REJECTED", actor_id=actor_id, note=note)
+        await _action(
+            db,
+            record,
+            action="REJECTED",
+            actor_id=actor_id,
+            before=before,
+            reason_code="NO_PRESENT_SESSIONS",
+            note=note,
+        )
         await db.flush()
         await _lock_volunteer_credit(db, registration.volunteer_user_id)
         return record
@@ -193,7 +245,15 @@ async def sync_session_attendance_hours(
         record.reviewed_by_user_id = actor_id
         record.reviewed_at = now
         record.review_note = note
-    await _action(db, record, action="VERIFIED", actor_id=actor_id, note=note)
+    await _action(
+        db,
+        record,
+        action="VERIFIED",
+        actor_id=actor_id,
+        before=before,
+        reason_code="SESSION_CREDIT_RECALCULATED",
+        note=note,
+    )
     await db.flush()
     await _award_automatic_hour_badges(db, registration.volunteer_user_id, now)
     return record
@@ -216,6 +276,7 @@ async def reconcile_attendance_change(
         return
     if record.status == "VERIFIED":
         await _lock_volunteer_credit(db, registration.volunteer_user_id)
+    before = _credit_snapshot(record)
     record.status = "REJECTED"
     record.reviewed_by_user_id = actor_id
     record.reviewed_at = datetime.now(UTC)
@@ -227,6 +288,8 @@ async def reconcile_attendance_change(
         record,
         action="REJECTED",
         actor_id=actor_id,
+        before=before,
+        reason_code=f"ATTENDANCE_{action}",
         note=record.review_note,
     )
 
@@ -418,22 +481,25 @@ async def review_service_hours(
         raise HTTPException(404, "No submitted service hours were found")
     if record.status != "PENDING":
         raise HTTPException(409, "Only pending service hours can be reviewed")
-    now = datetime.now(UTC)
-    record.status = data.decision
-    record.reviewed_by_user_id = actor_id
-    record.reviewed_at = now
-    record.review_note = data.note
-    await _action(
-        db,
-        record,
-        action=data.decision,
-        actor_id=actor_id,
-        note=data.note,
-    )
-    if data.decision == "VERIFIED":
-        await db.flush()
-        await _award_automatic_hour_badges(db, registration.volunteer_user_id, now)
-    await db.commit()
+    async with mutation(db):
+        now = datetime.now(UTC)
+        before = _credit_snapshot(record)
+        record.status = data.decision
+        record.reviewed_by_user_id = actor_id
+        record.reviewed_at = now
+        record.review_note = data.note
+        await _action(
+            db,
+            record,
+            action=data.decision,
+            actor_id=actor_id,
+            before=before,
+            reason_code="MANUAL_HOURS_REVIEW",
+            note=data.note,
+        )
+        if data.decision == "VERIFIED":
+            await db.flush()
+            await _award_automatic_hour_badges(db, registration.volunteer_user_id, now)
     return record_read(record)  # type: ignore[return-value]
 
 

@@ -8,6 +8,7 @@ from app.core.config import Settings, get_settings
 from app.db.session import get_db
 from app.modules.emails.models import EmailJob
 from app.modules.emails.schemas import EmailJobRead, EmailQueueStats, JobStatus
+from app.modules.emails.services.settings import effective_email_settings
 from app.modules.onboarding.models import WorkflowEvent
 from app.modules.onboarding.services.common import (
     WorkflowActor,
@@ -89,7 +90,7 @@ async def stats(
             oldest_pending_at=oldest,
             outbox_counts=outbox_counts,
             oldest_undispatched_at=oldest_event,
-            email_enabled=settings.email_enabled,
+            email_enabled=(await effective_email_settings(db, settings)).email_enabled,
         )
     }
 

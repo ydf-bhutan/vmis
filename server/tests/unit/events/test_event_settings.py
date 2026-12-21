@@ -19,6 +19,11 @@ def _db(row=None):
     db = AsyncMock()
     db.add = Mock()
     db.get.return_value = row
+    db.execute.return_value = Mock(
+        one_or_none=Mock(return_value=None),
+        mappings=Mock(return_value=Mock(one_or_none=Mock(return_value=None))),
+    )
+    db.scalars.return_value = []
     return db
 
 
@@ -67,7 +72,11 @@ async def test_saving_bumps_the_version_and_audits_changed_fields():
     audit = db.add.call_args.args[0]
     assert isinstance(audit, AuditLog)
     assert audit.entity_type == "event_settings"
-    assert audit.changes == {"auto_finalize_after_days": 30}
+    assert audit.changes == {
+        "before": {"auto_finalize_after_days": 14},
+        "after": {"auto_finalize_after_days": 30},
+        "version": 2,
+    }
     db.commit.assert_awaited_once()
 
 
@@ -109,7 +118,13 @@ async def test_due_events_are_finalized_by_the_system_and_audited():
     assert event.status == "ARCHIVED" and event.archived_at >= before
     audit = db.add.call_args.args[0]
     assert audit.actor_user_id is None and audit.action == "FINALIZED"
-    assert audit.changes == {"automatic": True, "after_days": 7}
+    assert audit.actor_snapshot == {"name": "VMIS event finalization worker"}
+    assert audit.changes == {
+        "from": "COMPLETED",
+        "to": "ARCHIVED",
+        "automatic": True,
+        "after_days": 7,
+    }
     db.commit.assert_awaited_once()
 
     query = db.scalars.await_args.args[0]

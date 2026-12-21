@@ -12,7 +12,7 @@ from app.modules.coordinators.schemas.drafts import (
 )
 from app.modules.files.models import File
 from app.modules.files.services import FileService
-from app.modules.onboarding.models import AuditLog
+from app.modules.onboarding.services.audit_capture import record
 from app.modules.onboarding.services.common import (
     WorkflowActor,
     found,
@@ -68,14 +68,13 @@ async def start(db: AsyncSession, actor: WorkflowActor, kind: CoordinatorKind) -
             row = Draft(applicant_user_id=actor.user_id, kind=kind, data={})
             db.add(row)
             await db.flush()
-            db.add(
-                AuditLog(
-                    actor_user_id=actor.user_id,
-                    entity_type="coordinator_application_draft",
-                    entity_id=row.id,
-                    action="DRAFT_STARTED",
-                    changes={"kind": kind},
-                )
+            await record(
+                db,
+                actor_user_id=actor.user_id,
+                entity_type="coordinator_application_draft",
+                entity_id=row.id,
+                action="DRAFT_STARTED",
+                changes={"kind": kind},
             )
     return row
 
@@ -139,14 +138,13 @@ async def save(
         for field in FILE_PURPOSES:
             setattr(row, field, getattr(data, field))
         row.version += 1
-        db.add(
-            AuditLog(
-                actor_user_id=actor.user_id,
-                entity_type="coordinator_application_draft",
-                entity_id=row.id,
-                action="DRAFT_SAVED",
-                changes={"version": row.version, "step": row.step},
-            )
+        await record(
+            db,
+            actor_user_id=actor.user_id,
+            entity_type="coordinator_application_draft",
+            entity_id=row.id,
+            action="DRAFT_SAVED",
+            changes={"version": row.version, "step": row.step},
         )
         await db.flush()
     return row
@@ -163,13 +161,12 @@ async def discard(
                 409,
                 "This draft changed in another session. Reload it before discarding.",
             )
-        db.add(
-            AuditLog(
-                actor_user_id=actor.user_id,
-                entity_type="coordinator_application_draft",
-                entity_id=row.id,
-                action="DRAFT_DISCARDED",
-                changes={"kind": row.kind},
-            )
+        await record(
+            db,
+            actor_user_id=actor.user_id,
+            entity_type="coordinator_application_draft",
+            entity_id=row.id,
+            action="DRAFT_DISCARDED",
+            changes={"kind": row.kind},
         )
         await db.delete(row)

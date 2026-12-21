@@ -56,6 +56,8 @@ async def get_current_user(
         raise HTTPException(
             status.HTTP_401_UNAUTHORIZED, "Invalid bearer token"
         ) from exc
+    if request is not None:
+        request.state.audit_actor_id = user.id
     await admit_actor(request, str(user.id))
     return user
 

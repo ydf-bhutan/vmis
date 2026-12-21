@@ -203,7 +203,9 @@ async def resend_invitation(
     settings: Settings = Depends(get_settings),
 ) -> ApiResponse[AccessLinkRead]:
     await require_target(session, current_user, user_id)
-    result = await send_account_link(session, user_id, "INVITATION", settings, request)
+    result = await send_account_link(
+        session, user_id, "INVITATION", settings, request, actor_id=current_user.id
+    )
     return ApiResponse[AccessLinkRead](
         message="Invitation queued successfully", data=result
     )
@@ -218,7 +220,9 @@ async def send_recovery_link(
     settings: Settings = Depends(get_settings),
 ) -> ApiResponse[AccessLinkRead]:
     await require_target(session, current_user, user_id)
-    result = await send_account_link(session, user_id, "RECOVERY", settings, request)
+    result = await send_account_link(
+        session, user_id, "RECOVERY", settings, request, actor_id=current_user.id
+    )
     return ApiResponse[AccessLinkRead](
         message="Password recovery link queued successfully", data=result
     )

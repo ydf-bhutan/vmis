@@ -45,6 +45,7 @@ from app.modules.files.services.validation import (
     validate_request,
 )
 from app.modules.files.services.verification import verify_object
+from app.modules.onboarding.services.audit_capture import record
 
 
 class FileService:
@@ -584,6 +585,16 @@ class FileService:
         async with mutation(self.db):
             file = await self._file(file_id, actor, lock=True)
             response = await self._download(file)
+            if file.visibility.value == "PRIVATE":
+                await record(
+                    self.db,
+                    actor_user_id=actor.user_id,
+                    action="FILE_LINK_ISSUED",
+                    entity_type="file",
+                    entity_id=file.id,
+                    target={"name": file.purpose},
+                    changes={"type": file.purpose},
+                )
         audit("download_authorized", file_id, actor.user_id)
         return response
 
@@ -600,6 +611,25 @@ class FileService:
         if file is None or not await authorize(file):
             raise HTTPException(404, "File not found")
         result = await self._download(file, preview=preview)
+        if actor and file.purpose in {
+            "GUARDIAN_CONSENT",
+            "COORDINATOR_DOCUMENT",
+            "PORTFOLIO_EVIDENCE",
+            "PROGRAMME_REPORT_PDF",
+            "ORGANIZATION_REGISTRATION_CERTIFICATE",
+        }:
+            async with mutation(self.db):
+                await record(
+                    self.db,
+                    actor_user_id=actor.user_id,
+                    action="FILE_PREVIEW_LINK_ISSUED"
+                    if preview
+                    else "FILE_LINK_ISSUED",
+                    entity_type="file",
+                    entity_id=file.id,
+                    target={"name": file.purpose},
+                    changes={"type": file.purpose},
+                )
         audit("domain_download_authorized", file_id, actor.user_id if actor else None)
         return result
 

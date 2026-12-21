@@ -21,11 +21,17 @@ from app.integrations.object_storage.exceptions import (
 from app.modules.announcements.routers import router as announcements_router
 from app.modules.assistant.routers import router as assistant_router
 from app.modules.assistant.services.runtime import AssistantRuntime
+from app.modules.audit.request import audit_request
+from app.modules.audit.router import router as audit_router
+from app.modules.audit.settings_router import (
+    router as audit_retention_router,
+)
 from app.modules.auth.routers.auth import router as auth_router
 from app.modules.badge_rules.routers import router as badge_rules_router
 from app.modules.catalogs.routers import router as public_catalogs_router
 from app.modules.coordinators.routers import router as coordinators_router
 from app.modules.emails.routers import router as emails_router
+from app.modules.emails.routers.settings import router as email_settings_router
 from app.modules.event_types.routers import router as event_types_router
 from app.modules.events.routers import router as events_router
 from app.modules.events.routers.public import router as public_events_router
@@ -40,7 +46,6 @@ from app.modules.notifications.routers import router as notifications_router
 from app.modules.notifications.services.runtime import app_notification_workers
 from app.modules.occupations.routers import router as occupations_router
 from app.modules.onboarding.routers import router as onboarding_router
-from app.modules.onboarding.routers.audit import router as audit_router
 from app.modules.onboarding.routers.review_policy import router as review_policy_router
 from app.modules.organizations.routers import router as organizations_router
 from app.modules.permissions.routers import router as permissions_router
@@ -173,10 +178,12 @@ app.include_router(coordinators_router)
 app.include_router(volunteer_shortlists_router)
 app.include_router(public_coordinators_router)
 app.include_router(emails_router)
+app.include_router(email_settings_router)
 app.include_router(notifications_router)
 app.include_router(onboarding_router)
 app.include_router(review_policy_router)
 app.include_router(audit_router)
+app.include_router(audit_retention_router)
 app.include_router(health_router)
 app.include_router(roles_router)
 app.include_router(permissions_router)
@@ -192,6 +199,7 @@ async def credential_validation_error(request: Request, exc: RequestValidationEr
             "/api/v1/assistant",
             "/api/v1/admin/assistant-settings",
             "/api/v1/admin/notifications",
+            "/api/v1/admin/email-settings",
             "/api/v1/announcements",
             "/api/v1/resources",
             "/api/v1/testimonials",
@@ -209,6 +217,9 @@ async def credential_validation_error(request: Request, exc: RequestValidationEr
             },
         )
     return await request_validation_exception_handler(request, exc)
+
+
+app.middleware("http")(audit_request)
 
 
 @app.middleware("http")

@@ -19,6 +19,7 @@ from app.modules.coordinators.models import (
 from app.modules.coordinators.models import OrganizationCoordinatorAssignment as OCA
 from app.modules.emails.models import EmailJob
 from app.modules.onboarding.models import EmailVerification
+from app.modules.onboarding.services.audit_capture import account_snapshot
 from app.modules.onboarding.services.common import (
     WorkflowActor,
     emit,
@@ -99,18 +100,19 @@ async def _delete_unshared_drafts(
                 event = await get_event(db, event_id, lock=True)
                 if event is None or event.status != "DRAFT":
                     continue
+                await emit(
+                    db,
+                    actor,
+                    "event",
+                    event_id,
+                    "DELETED",
+                    data={"before": {"status": "DRAFT"}, "after": None},
+                    reason_code="CREATOR_ACCOUNT_DELETED",
+                )
                 await db.delete(event)
                 await db.flush()
         except IntegrityError:
             continue  # Related records keep it; it stays hidden but intact.
-        await emit(
-            db,
-            actor,
-            "event",
-            event_id,
-            "DELETED",
-            data={"status": "DRAFT", "reason": "creator_account_deleted"},
-        )
 
 
 async def delete_user(
@@ -179,6 +181,7 @@ async def _delete_locked(
                     409,
                     "End your active coordinator assignments before deleting your account",
                 )
+    snapshot = await account_snapshot(db, identifier)
     previous = user.status.value
     user.status = UserStatus.DEACTIVATED
     user.deleted_at = timestamp
@@ -229,9 +232,12 @@ async def _delete_locked(
         "DELETED",
         data={
             "previous_status": previous,
-            "reason": reason,
+            "before": {"status": previous},
+            "after": {"status": UserStatus.DEACTIVATED.value},
             "deleted_at": timestamp.isoformat(),
         },
+        reason_code="ACCOUNT_DELETED",
+        target=snapshot,
     )
 
 

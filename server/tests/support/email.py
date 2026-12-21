@@ -9,7 +9,6 @@ from app.modules.emails.schemas import EmailEnqueue
 from app.modules.emails.services import EmailService
 from app.modules.permissions.models import Permission
 from app.modules.roles.models import Role, RolePermission
-from app.seeders.email_permissions import EMAIL_PERMISSIONS
 from tests.support import onboarding as flows
 
 api = flows.api
@@ -52,12 +51,13 @@ async def mail(workflow):
         yield w["db"]
 
     w["sessions"] = sessions
-    for code in EMAIL_PERMISSIONS:
-        perm = await w["db"].scalar(select(Permission).where(Permission.code == code))
-        role = await w["db"].scalar(
-            select(Role).where(Role.code == "TEST_LOCATION_MANAGER")
-        )
-        w["db"].add(RolePermission(role_id=role.id, permission_id=perm.id))
+    perm = await w["db"].scalar(
+        select(Permission).where(Permission.code == "communication.manage")
+    )
+    role = await w["db"].scalar(
+        select(Role).where(Role.code == "TEST_LOCATION_MANAGER")
+    )
+    w["db"].add(RolePermission(role_id=role.id, permission_id=perm.id))
     await w["db"].commit()
     return w
 

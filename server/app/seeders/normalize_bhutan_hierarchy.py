@@ -12,7 +12,7 @@ from app.modules.locations.models import (
 )
 from app.modules.locations.services.common import conflict
 from app.modules.locations.services.deletion import audit_delete, require_unreferenced
-from app.modules.onboarding.models import AuditLog
+from app.modules.onboarding.services.audit_capture import record
 
 # Village nodes from early imports are never reinterpreted as Chiwogs. Thromdes are
 # supported again and are matched by the seeder rather than removed here.
@@ -60,7 +60,7 @@ async def normalize(session: AsyncSession, country: Country) -> dict[str, int]:
             )
         for row in leaves:
             await require_unreferenced(session, row)
-            audit_delete(
+            await audit_delete(
                 session,
                 row,
                 "location",
@@ -107,25 +107,24 @@ async def normalize(session: AsyncSession, country: Country) -> dict[str, int]:
             conflict(
                 "An unsupported Bhutan parent rule is in use; move its locations before normalization"
             )
-        session.add(
-            AuditLog(
-                actor_user_id=None,
-                action="LOCATION_PARENT_RULE_DELETED",
-                entity_type="location_type",
-                entity_id=rule.child_type_id,
-                changes={
-                    "parent_type_id": str(rule.parent_type_id),
-                    "child_type_id": str(rule.child_type_id),
-                    "reason": "Normalize Bhutan hierarchy",
-                },
-            )
+        await record(
+            session,
+            actor_user_id=None,
+            action="LOCATION_PARENT_RULE_DELETED",
+            entity_type="location_type",
+            entity_id=rule.child_type_id,
+            changes={
+                "parent_type_id": str(rule.parent_type_id),
+                "child_type_id": str(rule.child_type_id),
+                "reason": "Normalize Bhutan hierarchy",
+            },
         )
         await session.delete(rule)
         counts["rules_deleted"] += 1
     await session.flush()
     for type_row in obsolete:
         await require_unreferenced(session, type_row)
-        audit_delete(
+        await audit_delete(
             session,
             type_row,
             "location_type",

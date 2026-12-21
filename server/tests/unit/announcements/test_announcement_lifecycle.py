@@ -21,6 +21,11 @@ def actor(*permissions):
 def context(monkeypatch):
     db = AsyncMock()
     db.add = Mock()
+    db.execute.return_value = Mock(
+        one_or_none=Mock(return_value=None),
+        mappings=Mock(return_value=Mock(one_or_none=Mock(return_value=None))),
+    )
+    db.scalars.return_value = []
     row = SimpleNamespace(
         id=uuid.uuid4(),
         title="Community update",

@@ -369,6 +369,7 @@ async def test_review_reason_validation_is_authoritative(workflow, reason):
 async def test_admin_policy_applies_to_new_affiliations_and_service_eligibility(
     workflow,
 ):
+    from app.modules.audit.models import AuditOutbox
     from app.modules.volunteers.services.eligibility import calculate
 
     w = workflow
@@ -411,6 +412,12 @@ async def test_admin_policy_applies_to_new_affiliations_and_service_eligibility(
     await pending(w, org["id"])
     row = await membership(w)
     assert row["status"] == "ACTIVE"
+    audited = await w["db"].scalar(
+        select(AuditOutbox.payload).where(
+            AuditOutbox.payload["entity_id"].astext == row["id"]
+        )
+    )
+    assert audited["action"] == "APPROVED" and audited["changes"]["automatic"] is True
     # Event registration and other services invoke calculate directly with environment settings.
     result = await calculate(w["db"], w["settings"], w["users"]["volunteer"])
     assert (
@@ -502,6 +509,8 @@ async def test_consent_decisions_check_the_document_snapshot(workflow):
 
 
 async def test_decision_history_and_outbox_roll_back_together(workflow, monkeypatch):
+    from app.modules.audit.ingestion import drain_batch
+    from app.modules.audit.models import AuditLog, AuditOutbox
     from app.modules.organizations.services import memberships as service
 
     w = workflow
@@ -509,10 +518,14 @@ async def test_decision_history_and_outbox_roll_back_together(workflow, monkeypa
     await pending(w, org["id"])
     row = await membership(w)
 
-    async def fail(*args, **kwargs):
+    real_capture = service.capture
+
+    async def fail(db, **fields):
+        await real_capture(db, **fields)
+        await db.flush()
         raise RuntimeError("Injected outbox failure")
 
-    monkeypatch.setattr(service, "emit", fail)
+    monkeypatch.setattr(service, "capture", fail)
     with pytest.raises(RuntimeError, match="Injected outbox failure"):
         await flows.call(
             w,
@@ -525,6 +538,19 @@ async def test_decision_history_and_outbox_roll_back_together(workflow, monkeypa
     )
     assert detail["status"] == "PENDING" and detail["version"] == row["version"]
     assert [entry["action"] for entry in detail["actions"]] == ["SUBMITTED"]
+    db = w["db"]
+    staged_actions = await db.scalars(
+        select(AuditOutbox.payload["action"].astext).where(
+            AuditOutbox.payload["entity_id"].astext == row["id"]
+        )
+    )
+    assert staged_actions.all() == ["SUBMITTED"]
+    await db.commit()
+    await drain_batch(db)
+    actions = await db.scalars(
+        select(AuditLog.action).where(AuditLog.entity_id == uuid.UUID(row["id"]))
+    )
+    assert actions.all() == ["SUBMITTED"]
 
 
 @pytest.mark.parametrize(

@@ -3,7 +3,8 @@
 from sqlalchemy import select
 
 from app.main import app
-from app.modules.onboarding.models import AuditLog
+from app.modules.audit.ingestion import drain_batch
+from app.modules.audit.models import AuditLog, AuditOutbox
 from app.modules.onboarding.services.common import WorkflowActor, get_actor
 from app.modules.organizations.models import (
     Organization,
@@ -40,14 +41,20 @@ async def test_delete_unused_organization_retains_audit_history(files_api):
     assert response.status_code == 200, response.text
     assert response.json()["data"] is None
     assert await db.get(Organization, organization_id) is None
-    audit = await db.scalar(
-        select(AuditLog).where(
-            AuditLog.entity_type == "organization",
-            AuditLog.entity_id == organization_id,
-            AuditLog.action == "DELETED",
-        )
+    staged = await db.scalar(
+        select(AuditOutbox).where(
+            AuditOutbox.payload["entity_id"].astext == str(organization_id),
+            AuditOutbox.payload["action"].astext == "DELETED",
+        ),
     )
-    assert audit is not None
+    assert staged.payload["target_snapshot"]["name"] == "Synthetic deletion test"
+    assert await db.get(AuditLog, staged.id) is None
+    await db.commit()
+    await drain_batch(db)
+    event = await db.get(AuditLog, staged.id)
+    assert event.target_snapshot["name"] == "Synthetic deletion test"
+    assert event.changes["before"]["status"] == "ACTIVE"
+    assert event.changes["after"] is None
 
 
 async def test_referenced_organization_cannot_be_deleted(files_api):
@@ -67,3 +74,11 @@ async def test_referenced_organization_cannot_be_deleted(files_api):
     assert "related records" in response.json()["detail"]
     assert await db.get(Organization, organization_id) is not None
     assert await db.get(OrganizationMembership, membership_id) is not None
+    assert (
+        await db.scalar(
+            select(AuditOutbox.id).where(
+                AuditOutbox.payload["entity_id"].astext == str(organization_id)
+            )
+        )
+        is None
+    )

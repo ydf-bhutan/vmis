@@ -10,7 +10,7 @@ from app.core.config import Settings
 from app.modules.files.models import File
 from app.modules.files.services import FileService
 from app.modules.locations.models import Country
-from app.modules.onboarding.models import AuditLog
+from app.modules.onboarding.services.audit_capture import record
 from app.modules.onboarding.services.common import (
     WorkflowActor,
     found,
@@ -129,15 +129,16 @@ async def detail(db: AsyncSession, row: Draft) -> ProfileDraftRead:
     )
 
 
-def audit(db: AsyncSession, actor: WorkflowActor, row: Draft, action: str) -> None:
-    db.add(
-        AuditLog(
-            actor_user_id=actor.user_id,
-            entity_type="profile_setup_draft",
-            entity_id=row.id,
-            action=action,
-            changes={"version": row.version, "step": row.step},
-        )
+async def audit(
+    db: AsyncSession, actor: WorkflowActor, row: Draft, action: str
+) -> None:
+    await record(
+        db,
+        actor_user_id=actor.user_id,
+        entity_type="profile_setup_draft",
+        entity_id=row.id,
+        action=action,
+        changes={"version": row.version, "step": row.step},
     )
 
 
@@ -256,7 +257,7 @@ async def save(
         row.consent_file_id = data.consent_file_id
         row.version += 1
         await db.flush()
-        audit(db, actor, row, "DRAFT_SAVED")
+        await audit(db, actor, row, "DRAFT_SAVED")
     return row
 
 
@@ -486,7 +487,7 @@ async def finish(
                     )
                 ],
             ) from None
-        audit(db, actor, row, "DRAFT_COMPLETED")
+        await audit(db, actor, row, "DRAFT_COMPLETED")
         await db.delete(row)
         await db.flush()
         result = await portfolio_view(db, user, actor, settings)
@@ -578,5 +579,5 @@ async def discard(db: AsyncSession, actor: WorkflowActor, version: int) -> None:
                 409,
                 "This draft changed in another session. Reload it before discarding.",
             )
-        audit(db, actor, row, "DRAFT_DISCARDED")
+        await audit(db, actor, row, "DRAFT_DISCARDED")
         await db.delete(row)

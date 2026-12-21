@@ -153,6 +153,11 @@ async def test_delete_checks_permission_and_records_audit(monkeypatch):
     row = SimpleNamespace(id=identifier, status="ACTIVE", deleted_at=None)
     database = AsyncMock()
     database.add = Mock()
+    database.execute.return_value = Mock(
+        one_or_none=Mock(return_value=None),
+        mappings=Mock(return_value=Mock(one_or_none=Mock(return_value=None))),
+    )
+    database.scalars.return_value = []
     retrieve = AsyncMock(return_value=row)
     monkeypatch.setattr(service_module, "retrieve", retrieve)
     files = SimpleNamespace(db=database)

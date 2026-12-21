@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
 from app.modules.auth.services.security import hash_password
+from app.modules.onboarding.services.audit_capture import record
 from app.modules.roles.models import UserRole
 from app.modules.roles.repositories.roles import get_default_role
 from app.modules.users.models import User, UserProfile, UserStatus
@@ -43,6 +44,15 @@ async def register_applicant(
         user.roles.append(UserRole(role_id=role_id))
         session.add(user)
         try:
+            await session.flush()
+            await record(
+                session,
+                actor_user_id=None,
+                action="ACCOUNT_REGISTERED",
+                entity_type="user",
+                entity_id=user.id,
+                changes={"after": {"status": user.status.value}},
+            )
             await session.commit()
             break
         except IntegrityError as exc:

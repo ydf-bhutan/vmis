@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.events.models import Event, EventRegistration, EventSettings
 from app.modules.events.schemas.settings import EventSettingsRead, EventSettingsUpdate
-from app.modules.onboarding.models.audit_log import AuditLog
+from app.modules.onboarding.services.audit_capture import record
 from app.modules.onboarding.services.common import mutation
 from app.modules.users.repositories.users import undeleted_user_exists
 
@@ -70,24 +70,28 @@ async def update_event_settings(
             raise HTTPException(409, "Settings changed. Reload and try again.")
         if data.version != (0 if inserted else row.version):
             raise HTTPException(409, "Settings changed. Reload before saving.")
-        changed = {
-            field: getattr(data, field)
+        changed = [
+            field
             for field in ("auto_finalize_enabled", "auto_finalize_after_days")
             if getattr(row, field) != getattr(data, field)
-        }
+        ]
+        previous = {field: getattr(row, field) for field in changed}
         row.auto_finalize_enabled = data.auto_finalize_enabled
         row.auto_finalize_after_days = data.auto_finalize_after_days
         row.version = 1 if inserted else row.version + 1
         row.updated_at = datetime.now(UTC)
         row.updated_by_user_id = actor_id
-        db.add(
-            AuditLog(
-                actor_user_id=actor_id,
-                action="UPDATED",
-                entity_type="event_settings",
-                entity_id=uuid.UUID(int=1),
-                changes=changed,
-            )
+        await record(
+            db,
+            actor_user_id=actor_id,
+            action="UPDATED",
+            entity_type="event_settings",
+            entity_id=uuid.UUID(int=1),
+            changes={
+                "before": previous,
+                "after": {field: getattr(row, field) for field in changed},
+                "version": row.version,
+            },
         )
         result = _settings_read(row)
     return result
@@ -103,7 +107,7 @@ def unresolved_attendance_reviews():
     )
 
 
-def mark_finalized(
+async def mark_finalized(
     db: AsyncSession,
     event: Event,
     actor_id: uuid.UUID | None,
@@ -111,19 +115,24 @@ def mark_finalized(
     after_days: int | None = None,
 ) -> None:
     """Lock the event's records and audit who did it, in the caller's transaction."""
+    previous = event.status
     event.status = "ARCHIVED"
     event.archived_at = datetime.now(UTC)
-    changes: dict[str, object] = {"automatic": actor_id is None}
+    changes: dict[str, object] = {
+        "from": previous,
+        "to": event.status,
+        "automatic": actor_id is None,
+    }
     if after_days is not None:
         changes["after_days"] = after_days
-    db.add(
-        AuditLog(
-            actor_user_id=actor_id,
-            action="FINALIZED",
-            entity_type="event",
-            entity_id=event.id,
-            changes=changes,
-        )
+    await record(
+        db,
+        actor_user_id=actor_id,
+        action="FINALIZED",
+        system_name="VMIS event finalization worker" if actor_id is None else None,
+        entity_type="event",
+        entity_id=event.id,
+        changes=changes,
     )
 
 
@@ -154,6 +163,8 @@ async def finalize_due_events(db: AsyncSession, *, limit: int = 20) -> int:
         )
     )
     for event in due:
-        mark_finalized(db, event, None, after_days=settings.auto_finalize_after_days)
+        await mark_finalized(
+            db, event, None, after_days=settings.auto_finalize_after_days
+        )
     await db.commit()
     return len(due)

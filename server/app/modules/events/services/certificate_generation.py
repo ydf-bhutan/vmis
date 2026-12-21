@@ -141,7 +141,7 @@ async def generate_next_event_certificate(db: AsyncSession) -> bool:
     except Exception as error:  # noqa: BLE001 - preserve durable work without logging private input
         await db.refresh(request)
         request.generation_status = "FAILED"
-        audit_certificate_request(db, request, "issuance_failed", None)
+        await audit_certificate_request(db, request, "issuance_failed", None)
         logger.warning(
             "Event certificate signing failed for request %s (%s)",
             request.id,
@@ -257,7 +257,7 @@ async def _record_render_failure(
         request = await _request_for(db, row)
         if request is not None and request.generation_status != "FAILED":
             request.generation_status = "FAILED"
-            audit_certificate_request(db, request, "issuance_failed", None)
+            await audit_certificate_request(db, request, "issuance_failed", None)
     logger.warning(
         "Certificate PDF rendering failed for certificate %s (%s), attempt %s",
         certificate_id,
@@ -339,7 +339,7 @@ async def complete_finished_requests(db: AsyncSession) -> None:
     for request in requests:
         request.generation_status = "ISSUED"
         request.issued_at = now
-        audit_certificate_request(db, request, "issued", None)
+        await audit_certificate_request(db, request, "issued", None)
     await db.commit()
 
 

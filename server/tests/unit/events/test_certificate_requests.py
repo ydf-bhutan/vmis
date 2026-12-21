@@ -34,7 +34,7 @@ async def test_admin_can_request_certificates_for_an_event_they_created(monkeypa
         certificate_requests, "_flag_missing_checkouts_for_review", AsyncMock()
     )
     monkeypatch.setattr(certificate_requests, "_request_summary", summary)
-    monkeypatch.setattr(certificate_requests, "audit_certificate_request", MagicMock())
+    monkeypatch.setattr(certificate_requests, "audit_certificate_request", AsyncMock())
 
     await certificate_requests.submit_certificate_request(
         db, event.id, actor_id, "Recognize verified volunteer service."

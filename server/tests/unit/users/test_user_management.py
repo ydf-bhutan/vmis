@@ -128,6 +128,8 @@ def test_invitation_rejects_invalid_phone() -> None:
 
 @pytest.mark.asyncio
 async def test_create_user_sends_invitation(monkeypatch: pytest.MonkeyPatch) -> None:
+    capture = AsyncMock()
+    monkeypatch.setattr("app.modules.users.services.management.record", capture)
     role = Role(
         id=uuid.uuid4(),
         code="USER",
@@ -304,6 +306,8 @@ async def test_create_user_rejects_inactive_role(
 async def test_update_user_updates_profile_and_role(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    capture = AsyncMock()
+    monkeypatch.setattr("app.modules.users.services.management.record", capture)
     target = managed_user()
     current = managed_user()
     replacement_role = Role(
@@ -345,6 +349,7 @@ async def test_update_user_updates_profile_and_role(
     )
 
     assert result.email == "updated@example.com"
+    assert capture.await_args.kwargs["changes"]["after"]["email"] == result.email
     assert result.full_name == "Updated Person"
     assert "qualification" not in result.model_dump()
     assert [role.id for role in result.roles] == [replacement_role.id]
@@ -412,6 +417,8 @@ async def test_get_user_returns_not_found(monkeypatch: pytest.MonkeyPatch) -> No
 async def test_activate_and_deactivate_user(
     new_status: UserStatus, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    capture = AsyncMock()
+    monkeypatch.setattr("app.modules.users.services.management.record", capture)
     target = managed_user(UserStatus.PENDING)
     current = managed_user()
     session = AsyncMock()
@@ -422,6 +429,10 @@ async def test_activate_and_deactivate_user(
     )
 
     result = await set_user_status(session, target.id, new_status, current)
+    assert capture.await_args.kwargs["changes"] == {
+        "before": {"status": "PENDING"},
+        "after": {"status": new_status.value},
+    }
 
     assert result.status == new_status
     session.commit.assert_awaited_once()

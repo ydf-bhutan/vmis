@@ -163,6 +163,7 @@ class Settings(BaseSettings):
     notification_batch_size: int = Field(100, ge=1, le=500)
     notification_publish_lease_seconds: int = Field(120, ge=30, le=1800)
     notification_max_inflight: int = Field(32, ge=1, le=1000)
+    email_critical_inflight_reserve: int = Field(default=4, ge=0, le=999)
     notification_retention_days: int = Field(180, ge=7, le=3650)
     notification_max_streams_per_user: int = Field(5, ge=1, le=20)
     notification_max_streams: int = Field(250, ge=1, le=5000)
@@ -182,6 +183,8 @@ class Settings(BaseSettings):
     db_pool_size: int = Field(5, ge=1, le=100)
     db_max_overflow: int = Field(5, ge=0, le=100)
     email_worker_in_app: bool = True
+    email_settings_encryption_keys: SecretStr | None = Field(default=None, repr=False)
+    email_smtp_auth: Literal["PASSWORD", "IP_RELAY"] = "PASSWORD"
     email_smtp_host: str = Field(
         default="smtp.gmail.com",
         validation_alias=AliasChoices("EMAIL_SMTP_HOST", "SMTP_HOST"),
@@ -217,6 +220,8 @@ class Settings(BaseSettings):
     email_retry_max_seconds: int = Field(default=3600, ge=30, le=86400)
     email_rate_per_minute: int = Field(default=20, ge=1, le=1000)
     email_daily_limit: int = Field(default=400, ge=1, le=100000)
+    email_critical_rate_reserve: int = Field(default=0, ge=0, le=999)
+    email_critical_daily_reserve: int = Field(default=0, ge=0, le=99999)
 
     @field_validator("email_smtp_host", "email_from_name")
     @classmethod
@@ -267,20 +272,52 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def email_configuration(self) -> "Settings":
+        return self.validate_email_configuration()
+
+    def validate_email_configuration(self) -> "Settings":
+        if self.email_settings_encryption_keys:
+            try:
+                for key in self.email_settings_encryption_keys.get_secret_value().split(
+                    ","
+                ):
+                    Fernet(key.strip())
+            except (ValueError, TypeError):
+                raise ValueError(
+                    "Email settings require valid encryption keys"
+                ) from None
+        if (
+            self.email_critical_rate_reserve >= self.email_rate_per_minute
+            or self.email_critical_daily_reserve >= self.email_daily_limit
+        ):
+            raise ValueError(
+                "Reserved email capacity must be below the respective total limits"
+            )
         if self.email_job_lease_seconds <= self.email_smtp_timeout_seconds * 2:
             raise ValueError("Email lease must exceed twice the overall SMTP timeout")
         if self.email_retry_max_seconds < self.email_retry_base_seconds:
             raise ValueError("Email retry maximum must cover the base delay")
+        if self.email_smtp_auth == "IP_RELAY" and (
+            self.email_smtp_host != "smtp-relay.gmail.com"
+            or (self.email_smtp_security, self.email_smtp_port) != ("STARTTLS", 587)
+        ):
+            raise ValueError(
+                "Google IP relay requires smtp-relay.gmail.com with STARTTLS/587"
+            )
         if self.email_enabled and (
-            not self.email_smtp_username
-            or not self.email_from_address
-            or not self.email_smtp_password
-            or not self.email_smtp_password.get_secret_value().strip()
+            not self.email_from_address
+            or (
+                self.email_smtp_auth == "PASSWORD"
+                and (
+                    not self.email_smtp_username
+                    or not self.email_smtp_password
+                    or not self.email_smtp_password.get_secret_value().strip()
+                )
+            )
         ):
             raise ValueError(
                 "Enabled email requires SMTP username, app password and From address"
             )
-        if self.email_smtp_host == "smtp.gmail.com" and (
+        if self.email_smtp_host in {"smtp.gmail.com", "smtp-relay.gmail.com"} and (
             self.email_smtp_security,
             self.email_smtp_port,
         ) not in {

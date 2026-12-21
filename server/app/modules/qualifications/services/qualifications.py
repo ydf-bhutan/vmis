@@ -59,7 +59,16 @@ async def delete(db: AsyncSession, actor: WorkflowActor, identifier: uuid.UUID) 
     actor.require("qualifications.delete")
     async with mutation(db):
         row = found(await repo.get(db, identifier, lock=True), "Qualification")
+        target = {"name": row.name}
+        before = {"is_active": row.is_active}
         await db.delete(row)
-        # Flush before emitting history; RESTRICT FKs preserve referenced profiles.
         await db.flush()
-        await emit(db, actor, "qualification", identifier, "DELETED")
+        await emit(
+            db,
+            actor,
+            "qualification",
+            identifier,
+            "DELETED",
+            data={"before": before, "after": None},
+            target=target,
+        )

@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.audit.capture import capture, target_snapshot
 from app.modules.coordinators.services.scope import (
     area_descendants,
     organization_scope,
@@ -26,7 +27,11 @@ from app.modules.onboarding.services.common import (
     now,
 )
 from app.modules.organizations import repositories as repo
-from app.modules.organizations.models import Organization, OrganizationType
+from app.modules.organizations.models import (
+    Organization,
+    OrganizationRegistrationRequest,
+    OrganizationType,
+)
 from app.modules.organizations.schemas import (
     OrganizationCreate,
     OrganizationTypeCreate,
@@ -38,6 +43,17 @@ from app.modules.organizations.services.details import (
     validate_details,
 )
 from app.modules.organizations.services.logos import attach_logo
+
+
+def audit_identity(
+    row: Organization | OrganizationRegistrationRequest, name: str
+) -> dict[str, str | None]:
+    return {
+        "name": name,
+        "organization_type_id": str(row.organization_type_id),
+        "location_id": str(row.location_id) if row.location_id else None,
+        "country_id": str(row.country_id) if row.country_id else None,
+    }
 
 
 async def validate_fields(
@@ -104,7 +120,16 @@ async def create(
         db.add(row)
         await db.flush()
         await emit(
-            db, actor, "organization", row.id, "CREATED", data={"status": "ACTIVE"}
+            db,
+            actor,
+            "organization",
+            row.id,
+            "CREATED",
+            data={"status": "ACTIVE"},
+            recorder=capture,
+            audit_changes={
+                "after": {**audit_identity(row, row.name), "status": row.status}
+            },
         )
     return row
 
@@ -148,6 +173,7 @@ async def update(
                 )
         if "logo_file_id" in values and values["logo_file_id"] != row.logo_file_id:
             await attach_logo(files, actor, values["logo_file_id"])
+        before = audit_identity(row, row.name)
         previous_certificate = row.registration_certificate_file_id
         changes(row, values)
         validate_details(row)
@@ -170,6 +196,8 @@ async def update(
             raise HTTPException(
                 409, "Organization identity conflicts with an existing organization"
             )
+        after = audit_identity(row, row.name)
+        changed_identity = [key for key in before if before[key] != after[key]]
         await emit(
             db,
             actor,
@@ -177,6 +205,11 @@ async def update(
             row.id,
             "UPDATED",
             data={"fields": sorted(values)},
+            recorder=capture,
+            audit_changes={
+                "before": {key: before[key] for key in changed_identity},
+                "after": {key: after[key] for key in changed_identity},
+            },
         )
     return row
 
@@ -216,6 +249,7 @@ async def set_status(
             row.id,
             target,
             data={"from": previous, "to": target},
+            recorder=capture,
         )
     return row
 
@@ -226,6 +260,8 @@ async def delete(db: AsyncSession, actor: WorkflowActor, identifier: uuid.UUID) 
         row = found(
             await repo.get(db, Organization, identifier, lock=True), "Organization"
         )
+        target = await target_snapshot(db, "organization", identifier)
+        before = {**audit_identity(row, row.name), "status": row.status}
         await db.delete(row)
         # RESTRICT foreign keys protect current and historical references.
         try:
@@ -240,7 +276,17 @@ async def delete(db: AsyncSession, actor: WorkflowActor, identifier: uuid.UUID) 
                     "Cannot delete this Organization / Institution because it has related records that must be retained.",
                 ) from exc
             raise
-        await emit(db, actor, "organization", identifier, "DELETED")
+        await emit(
+            db,
+            actor,
+            "organization",
+            identifier,
+            "DELETED",
+            data={"before": {"status": before["status"]}, "after": None},
+            target=target,
+            recorder=capture,
+            audit_changes={"before": before, "after": None},
+        )
 
 
 async def create_type(
@@ -251,7 +297,21 @@ async def create_type(
         row = OrganizationType(**data.model_dump())
         db.add(row)
         await db.flush()
-        await emit(db, actor, "organization_type", row.id, "CREATED")
+        await emit(
+            db,
+            actor,
+            "organization_type",
+            row.id,
+            "CREATED",
+            recorder=capture,
+            audit_changes={
+                "after": {
+                    "code": row.code,
+                    "name": row.name,
+                    "is_active": row.is_active,
+                }
+            },
+        )
     return row
 
 
@@ -264,10 +324,24 @@ async def delete_type(
             await repo.get(db, OrganizationType, identifier, lock=True),
             "Organization type",
         )
+        target = {"name": row.name}
+        before = {"is_active": row.is_active}
         await db.delete(row)
-        # Proposals and organizations retain RESTRICT references, including history.
         await db.flush()
-        await emit(db, actor, "organization_type", identifier, "DELETED")
+        await emit(
+            db,
+            actor,
+            "organization_type",
+            identifier,
+            "DELETED",
+            data={"before": before, "after": None},
+            target=target,
+            recorder=capture,
+            audit_changes={
+                "before": {**before, "name": row.name, "code": row.code},
+                "after": None,
+            },
+        )
 
 
 async def update_type(
@@ -282,7 +356,10 @@ async def update_type(
             await repo.get(db, OrganizationType, identifier, lock=True),
             "Organization type",
         )
+        before = {"code": row.code, "name": row.name, "is_active": row.is_active}
         changes(row, data.model_dump(exclude_unset=True))
+        after = {"code": row.code, "name": row.name, "is_active": row.is_active}
+        changed_identity = [key for key in before if before[key] != after[key]]
         await emit(
             db,
             actor,
@@ -290,6 +367,11 @@ async def update_type(
             row.id,
             "UPDATED",
             data={"fields": sorted(data.model_fields_set)},
+            recorder=capture,
+            audit_changes={
+                "before": {key: before[key] for key in changed_identity},
+                "after": {key: after[key] for key in changed_identity},
+            },
         )
     return row
 
@@ -314,6 +396,7 @@ async def set_type_active(
             raise HTTPException(
                 409, "Organization type is used by an active organization"
             )
+        previous = row.is_active
         row.is_active = active
         await emit(
             db,
@@ -321,5 +404,10 @@ async def set_type_active(
             "organization_type",
             row.id,
             "ACTIVATED" if active else "DEACTIVATED",
+            recorder=capture,
+            audit_changes={
+                "before": {"is_active": previous},
+                "after": {"is_active": active},
+            },
         )
     return row

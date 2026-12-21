@@ -9,7 +9,7 @@ from app.modules.coordinators.services.scope import area_scope, organization_sco
 from app.modules.files.services import FileService
 from app.modules.locations.models import Location, LocationType
 from app.modules.locations.repositories.location_repository import ancestors
-from app.modules.onboarding.models import AuditLog
+from app.modules.onboarding.services.audit_capture import record
 from app.modules.onboarding.services.common import WorkflowActor, found, mutation, now
 from app.modules.organizations.models import Organization
 from app.shared import PaginationParams, paginate_statement
@@ -183,16 +183,20 @@ async def update_routing(db: AsyncSession, actor: WorkflowActor, data: RoutingUp
             raise HTTPException(
                 409, "Report routing changed. Reload the settings and try again."
             )
+        previous_mode = row.mode
         row.mode = data.mode
         row.version += 1
-        db.add(
-            AuditLog(
-                actor_user_id=actor.user_id,
-                entity_type="programme_report_routing",
-                entity_id=UUID(int=1),
-                action="UPDATED",
-                changes={"mode": row.mode, "version": row.version},
-            )
+        await record(
+            db,
+            actor_user_id=actor.user_id,
+            entity_type="programme_report_routing",
+            entity_id=UUID(int=1),
+            action="UPDATED",
+            changes={
+                "before": {"mode": previous_mode},
+                "after": {"mode": row.mode},
+                "version": row.version,
+            },
         )
         result = {"mode": row.mode, "version": row.version}
     return result
@@ -216,7 +220,7 @@ async def waiting_report(db: AsyncSession, actor: WorkflowActor, report_id: UUID
     )
 
 
-def forward_report(
+async def forward_report(
     db: AsyncSession,
     actor: WorkflowActor,
     row: ProgrammeReport,
@@ -225,14 +229,13 @@ def forward_report(
     row.status = "WITH_ADMIN"
     row.forwarded_at = now()
     row.forwarded_in_id = summary_id
-    db.add(
-        AuditLog(
-            actor_user_id=actor.user_id,
-            entity_type="programme_report",
-            entity_id=row.id,
-            action="FORWARDED",
-            changes={},
-        )
+    await record(
+        db,
+        actor_user_id=actor.user_id,
+        entity_type="programme_report",
+        entity_id=row.id,
+        action="FORWARDED",
+        changes={},
     )
 
 
@@ -321,15 +324,14 @@ async def submit(
         db.add(row)
         await db.flush()
         for source in sources:
-            forward_report(db, actor, source, row.id)
-        db.add(
-            AuditLog(
-                actor_user_id=actor.user_id,
-                entity_type="programme_report",
-                entity_id=row.id,
-                action="SUBMITTED",
-                changes={"status": status},
-            )
+            await forward_report(db, actor, source, row.id)
+        await record(
+            db,
+            actor_user_id=actor.user_id,
+            entity_type="programme_report",
+            entity_id=row.id,
+            action="SUBMITTED",
+            changes={"status": status},
         )
         return (await serialize(db, [row]))[0]
 

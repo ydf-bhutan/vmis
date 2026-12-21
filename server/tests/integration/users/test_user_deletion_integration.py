@@ -227,7 +227,9 @@ async def test_delete_retains_profile_history_and_revokes_all_credentials(deleti
         )
     )
     assert audit.actor_user_id == w["users"]["admin"]
-    assert audit.changes["reason"] == user.deletion_reason
+    assert audit.reason_code == "ACCOUNT_DELETED"
+    assert audit.changes["before"] == {"status": "ACTIVE"}
+    assert audit.target_snapshot["email"] == user.email
     with pytest.raises(HTTPException) as refresh_error:
         await rotate_refresh(w["db"], "user-delete-test-refresh", w["settings"])
     assert refresh_error.value.status_code == 401

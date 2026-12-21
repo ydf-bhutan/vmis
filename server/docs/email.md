@@ -63,8 +63,9 @@ shutdown/reload; database leases recover interrupted deliveries. The former
 `EMAIL_WORKER_IN_APP` setting is retained for configuration compatibility and no
 longer controls startup.
 
-For separate workers in deployment, set `NOTIFICATIONS_WORKER_IN_APP=false` and
-start a worker plus one Beat scheduler in supervised processes/containers:
+In production, supervise the dedicated worker groups and Beat described in the
+[deployment guide](../../docs/DEPLOYMENT.md#email-settings-and-google-workspace).
+The standalone command without a group can support local development:
 
 ```powershell
 uv run python -m app.scripts.notification_worker
@@ -73,8 +74,8 @@ uv run python -m app.scripts.notification_worker --beat
 
 `EMAIL_ENABLED=false` pauses SMTP while in-app processing continues. The legacy
 `app.scripts.email_worker` command forwards to the shared worker. `--email-only`
-consumes only email queues and still needs a dispatcher/Beat. `--once` submits one
-reconciliation task and exits; a running worker must consume it. Allow shutdown
+consumes only email queues and still needs a dispatcher and Beat. `--once` submits
+reconciliation and maintenance tasks before exiting. Allow shutdown
 time greater than the SMTP timeout. Windows uses solo workers for development;
 production workers use Linux prefork. Do not run Beat with the managed API scheduler.
 
@@ -153,18 +154,18 @@ open database transaction. SMTP connections are reused but each handles one mess
 at a time, with parallelism provided by separate pooled connections.
 
 Exponential retry delay starts at 30 seconds, includes jitter and is capped at 3600
-seconds, with five attempts by default. Authentication failure fails the job and
-pauses that worker's delivery for five minutes. Operational failures use fixed error
+seconds, with five attempts by default. Authentication or Google sender throttling
+defers the job and pauses that sender across replicas. The next retry uses a single
+probe lease. Operational failures use fixed error
 codes rather than remote SMTP replies, which can contain addresses or secrets.
 SMTP timeouts bound the whole connect/auth/send attempt to 30 seconds; the lease
 default is 120 seconds and must exceed twice that timeout.
 
 All replicas share PostgreSQL quota reservations keyed by SMTP host and login
-mailbox. An advisory transaction lock serializes reservation checks for that sender.
+mailbox, or by From address for IP relay. An advisory transaction lock serializes reservation checks for that sender.
 Defaults allow 20 attempts in a rolling minute and 400 in a rolling 24 hours; denied
-jobs defer until capacity is available and do not consume an attempt. Reservations
-also pause delivery polling for that sender until capacity returns, avoiding repeated
-updates across a large backlog. Reservations
+jobs defer until capacity is available without consuming a job attempt. The regular
+email worker cannot spend reserved account-email capacity. Reservations
 count unsuccessful sends conservatively and are cleaned after 48 hours. Use the
 same canonical login account and database on every replica. External mail activity
 is outside this budget, so leave capacity for it.
@@ -183,7 +184,9 @@ delivery is not guaranteed**. Google does not promise deduplication by Message-I
 
 ## Administration and monitoring
 
-Admin role seeding grants `emails.read` and `emails.manage`:
+The communication role grant includes the job inspection and recovery permissions
+below. SMTP configuration and quota settings require the separate `email_delivery.manage`
+permission and are available under **Settings → Email Settings**.
 
 | Operation | Permission | Behavior |
 | --- | --- | --- |
@@ -191,6 +194,9 @@ Admin role seeding grants `emails.read` and `emails.manage`:
 | GET /api/v1/admin/emails/stats | emails.read | Counts, oldest queued/outbox timestamps and delivery-enabled flag. |
 | POST /api/v1/admin/emails/{job_id}/retry | emails.manage | FAILED only; resets attempts/backoff and rechecks validity before sending. |
 | POST /api/v1/admin/emails/{job_id}/cancel | emails.manage | PENDING/FAILED only. PROCESSING/SENT cannot be recalled; 409. |
+| GET/PUT /api/v1/admin/email-settings | email_delivery.manage | Read or save versioned sender settings. Passwords are write-only. |
+| GET /api/v1/admin/email-settings/quota | email_delivery.manage | Worker reservations, queue totals, sender pause and ready critical-email age. |
+| POST /api/v1/admin/email-settings/reset | email_delivery.manage | Remove the stored overrides and restore deployment defaults. |
 
 There is no public arbitrary-send API and no hard-delete job API. Retry/cancel actions
 are audited. Failed jobs remain available for operator inspection and retry after

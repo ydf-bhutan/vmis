@@ -2,15 +2,25 @@ import uuid
 from datetime import timedelta
 
 import pytest
+from cryptography.fernet import Fernet
+from pydantic import SecretStr
 from sqlalchemy import func, select
 
+from app.core.config import get_settings
 from app.integrations.email.base import EmailDeliveryError
+from app.main import app
 from app.modules.emails import repositories
-from app.modules.emails.models import EmailJob, EmailSendReservation
+from app.modules.emails.models import (
+    EmailJob,
+    EmailSenderPause,
+    EmailSendReservation,
+    EmailSettings,
+)
 from app.modules.emails.schemas import EmailEnqueue
 from app.modules.emails.services import EmailService
 from app.modules.emails.services.dispatch import dispatch_batch
-from app.modules.emails.services.quota import reserve
+from app.modules.emails.services.quota import reserve, sender_scope
+from app.modules.emails.services.settings import effective_email_settings
 from app.modules.emails.services.worker import EmailWorker
 from app.modules.onboarding.models import WorkflowEvent
 from app.modules.onboarding.services.common import now
@@ -18,6 +28,70 @@ from app.modules.onboarding.services.email_verification import token_for
 from app.modules.users.models import User
 from tests.support import onboarding as flows
 from tests.support.email import FakeMail, enqueue
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(
+    not flows.file_tests.geography_tests.TEST_URL,
+    reason="Requires migrated disposable PostgreSQL",
+)
+async def test_email_settings_are_permissioned_versioned_and_encrypted(
+    mail, monkeypatch
+):
+    w = mail
+    base = w["settings"].model_copy(
+        update={
+            "email_settings_encryption_keys": SecretStr(Fernet.generate_key().decode())
+        }
+    )
+    monkeypatch.setitem(app.dependency_overrides, get_settings, lambda: base)
+    path = "/admin/email-settings"
+    await flows.call(w, "GET", path, as_user="volunteer", expected=403)
+    await flows.call(w, "GET", f"{path}/quota", as_user="volunteer", expected=403)
+    current = await flows.call(w, "GET", path)
+    draft = {
+        key: value
+        for key, value in current.items()
+        if key.startswith("email_") or key in {"version", "notification_max_inflight"}
+    }
+    password = "synthetic-new-smtp-secret"
+    draft.update(
+        email_smtp_username="updated@example.com",
+        email_from_address="updated@example.com",
+        smtp_password=password,
+    )
+    changed = await flows.call(w, "PUT", path, draft)
+    assert changed["source"] == "saved" and changed["password_source"] == "saved"
+    assert password not in str(changed)
+    stored = await w["db"].get(EmailSettings, 1)
+    assert (
+        stored is not None
+        and stored.smtp_password
+        and password.encode() not in stored.smtp_password
+    )
+    effective = await effective_email_settings(w["db"], base)
+    assert effective.email_from_address == "updated@example.com"
+    assert (
+        effective.email_smtp_password
+        and effective.email_smtp_password.get_secret_value() == password
+    )
+    await flows.call(w, "PUT", path, draft, expected=409)
+    await flows.call(
+        w,
+        "PUT",
+        path,
+        {**draft, "version": changed["version"], "email_smtp_host": "localhost"},
+        expected=422,
+    )
+    quota = await flows.call(w, "GET", f"{path}/quota")
+    assert quota["windows"][1]["limit"] == effective.email_daily_limit
+    restored = await flows.call(
+        w, "POST", f"{path}/reset", {"version": changed["version"]}
+    )
+    assert (
+        restored["source"] == "environment"
+        and restored["email_from_address"] == base.email_from_address
+    )
 
 
 @pytest.mark.asyncio
@@ -100,7 +174,7 @@ async def test_transient_error_backoff_then_retry(mail):
     not flows.file_tests.geography_tests.TEST_URL,
     reason="Requires migrated disposable PostgreSQL",
 )
-async def test_auth_errors_fail_safely_pause_and_admin_retry(mail, caplog):
+async def test_auth_errors_pause_sender_across_workers_and_preserve_jobs(mail, caplog):
     w = mail
     identifier = await enqueue(w)
     worker = EmailWorker(
@@ -109,11 +183,17 @@ async def test_auth_errors_fail_safely_pause_and_admin_retry(mail, caplog):
         FakeMail(EmailDeliveryError("SMTP_AUTH_ERROR", False)),
     )
     await worker.tick()
-    assert (await w["db"].get(EmailJob, identifier)).status == "FAILED"
-    assert worker.pause_until > now()
+    row = await w["db"].get(EmailJob, identifier)
+    assert row.status == "PENDING" and row.attempts == 0
+    pause = await w["db"].get(EmailSenderPause, sender_scope(w["settings"]))
+    assert pause is not None and pause.retry_at > now()
+    second = await enqueue(w, "smtp-pause:second")
+    healthy_transport = FakeMail()
+    another = EmailWorker(w["sessions"], w["settings"], healthy_transport)
+    await another.tick()
+    assert not healthy_transport.messages
+    assert (await w["db"].get(EmailJob, second)).attempts == 0
     assert "test-only-app-password" not in caplog.text
-    response = await flows.call(w, "POST", f"/admin/emails/{identifier}/retry")
-    assert response["status"] == "PENDING" and response["attempts"] == 0
     await flows.call(w, "POST", f"/admin/emails/{identifier}/retry", expected=409)
     cancelled = await flows.call(w, "POST", f"/admin/emails/{identifier}/cancel")
     assert cancelled["status"] == "CANCELLED"
@@ -146,11 +226,33 @@ async def test_quota_deferral_does_not_consume_attempts(mail):
         and row.last_error_code == "RATE_LIMITED"
     )
     assert not sender.messages
-    assert worker.pause_until > now() and (await worker.tick())["claimed"] == 0
+    assert row.available_at > now() and (await worker.tick())["claimed"] == 0
     assert (
         await w["db"].scalar(select(func.count()).select_from(EmailSendReservation))
         == 1
     )
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(
+    not flows.file_tests.geography_tests.TEST_URL,
+    reason="Requires migrated disposable PostgreSQL",
+)
+async def test_regular_backlog_cannot_spend_reserved_quota(mail):
+    w = mail
+    settings = w["settings"].model_copy(
+        update={
+            "email_rate_per_minute": 3,
+            "email_critical_rate_reserve": 1,
+            "email_daily_limit": 3,
+            "email_critical_daily_reserve": 1,
+        }
+    )
+    assert await reserve(w["db"], settings) is None
+    assert await reserve(w["db"], settings) is None
+    assert await reserve(w["db"], settings) > now()
+    assert await reserve(w["db"], settings, critical=True) is None
+    assert await reserve(w["db"], settings, critical=True) > now()
 
 
 @pytest.mark.asyncio
@@ -259,8 +361,14 @@ async def test_review_mail_fanout_and_revalidation(mail):
     recipients = {job.recipient_user_id for job in jobs}
     assert w["users"]["applicant"] in recipients
     assert w["users"]["other_applicant"] not in recipients
-    assert w["users"]["admin"] in recipients
-    await flows.call(w, "POST", f"/admin/volunteer-consents/{consent['id']}/verify", {})
+    assert w["users"]["admin"] not in recipients
+    await flows.call(
+        w,
+        "POST",
+        f"/admin/volunteer-consents/{consent['id']}/verify",
+        {},
+        as_user="applicant",
+    )
     sender = FakeMail()
     worker = EmailWorker(w["sessions"], w["settings"], sender)
     for job in jobs:

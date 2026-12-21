@@ -145,13 +145,18 @@ async def _issue(
         )
         identifier = uuid.uuid4()
         token = token_for(identifier, settings)
+        from app.modules.emails.services.settings import effective_email_settings
+
+        email_settings = await effective_email_settings(db, settings)
         challenge = EmailVerification(
             id=identifier,
             user_id=user.id,
             email=user.email,
             token_hash=hash_code(identifier, token, settings),
             expires_at=now()
-            + timedelta(seconds=min(settings.email_verification_ttl_seconds, 600)),
+            + timedelta(
+                seconds=min(email_settings.email_verification_ttl_seconds, 600)
+            ),
         )
         db.add(challenge)
         db.add(
@@ -244,7 +249,7 @@ async def _confirm(
             )
             await emit(db, actor, "user", user.id, "EMAIL_VERIFIED", recipient=user.id)
             if request is not None and not enabled(user):
-                tokens = create_login_session(db, user, request, settings)
+                tokens = await create_login_session(db, user, request, settings)
     # Failed-attempt counters must commit before returning an error; raising
     # inside mutation() would roll them back and permit unlimited guesses.
     if failure:

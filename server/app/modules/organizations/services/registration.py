@@ -1,10 +1,12 @@
 import uuid
+from typing import Any
 
 from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
+from app.modules.audit.capture import capture
 from app.modules.coordinators.services.scope import area_descendants
 from app.modules.files.services import FileService
 from app.modules.onboarding.services.common import (
@@ -37,6 +39,7 @@ from app.modules.organizations.services.details import (
 from app.modules.organizations.services.logos import attach_logo
 from app.modules.organizations.services.organizations import (
     active_organization,
+    audit_identity,
     validate_fields,
 )
 from app.shared.workflow_schemas import ActionRead
@@ -110,15 +113,8 @@ async def review_scope(
         )
 
 
-async def history(
-    db: AsyncSession,
-    actor: WorkflowActor,
-    row: Request,
-    action: str,
-    comment: str | None = None,
-    previous: str | None = None,
-) -> None:
-    snapshot = {
+def review_snapshot(row: Request) -> dict[str, Any]:
+    return {
         **{
             name: str(getattr(row, name))
             if name == "registration_certificate_file_id" and getattr(row, name)
@@ -126,7 +122,6 @@ async def history(
             for name in DETAIL_FIELDS
         },
         "status": row.status,
-        "from": previous,
         "logo_file_id": str(row.logo_file_id) if row.logo_file_id else None,
         "supporting_file_id": str(row.supporting_file_id)
         if row.supporting_file_id
@@ -134,13 +129,29 @@ async def history(
         "organization_type_id": str(row.organization_type_id),
         "location_id": str(row.location_id) if row.location_id else None,
     }
+
+
+async def history(
+    db: AsyncSession,
+    actor: WorkflowActor,
+    row: Request,
+    action: str,
+    comment: str | None = None,
+    previous: str | None = None,
+    *,
+    snapshot: dict[str, Any] | None = None,
+    audit_changes: dict[str, Any] | None = None,
+) -> None:
     db.add(
         Action(
             request_id=row.id,
             actor_user_id=actor.user_id,
             action=action,
             comment=comment,
-            snapshot=snapshot,
+            snapshot={
+                **(review_snapshot(row) if snapshot is None else snapshot),
+                "from": previous,
+            },
             created_at=now(),
         )
     )
@@ -158,6 +169,8 @@ async def history(
             if row.approved_organization_id
             else None,
         },
+        recorder=capture,
+        audit_changes=audit_changes,
     )
     if action in {"SUBMITTED", "RESUBMITTED"}:
         from app.modules.onboarding.models import WorkflowEvent
@@ -237,7 +250,8 @@ async def edit(
             and data.logo_file_id != row.logo_file_id
         ):
             await attach_logo(files, actor, data.logo_file_id)
-        await history(db, actor, row, "UPDATED")  # preserve previous document reference
+        snapshot = review_snapshot(row)
+        before = audit_identity(row, row.organization_name)
         previous_certificate = row.registration_certificate_file_id
         changes(row, data.model_dump(exclude_unset=True))
         validate_details(row, require_status=True)
@@ -253,6 +267,20 @@ async def edit(
             row.country_id = await validate_fields(
                 db, row.organization_type_id, row.location_id, row.country_id
             )
+        after = audit_identity(row, row.organization_name)
+        changed_identity = [key for key in before if before[key] != after[key]]
+        await history(
+            db,
+            actor,
+            row,
+            "UPDATED",
+            snapshot=snapshot,
+            audit_changes={
+                "fields": sorted(data.model_fields_set),
+                "before": {key: before[key] for key in changed_identity},
+                "after": {key: after[key] for key in changed_identity},
+            },
+        )
     return row
 
 
@@ -356,6 +384,14 @@ async def review(
                     org.id,
                     "CREATED_FROM_REQUEST",
                     data={"request_id": str(row.id)},
+                    recorder=capture,
+                    audit_changes={
+                        "request_id": str(row.id),
+                        "after": {
+                            **audit_identity(org, org.name),
+                            "status": org.status,
+                        },
+                    },
                 )
             row.approved_organization_id = org.id
             from app.modules.coordinators.models import (

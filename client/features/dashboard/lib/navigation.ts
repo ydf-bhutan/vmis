@@ -489,6 +489,21 @@ export const navigationGroups: NavigationGroup[] = [
     icon: Settings2,
     items: [
       {
+        label: "Audit Log Settings",
+        href: "/dashboard/audit-log-settings",
+        icon: FileClock,
+        permissions: ["audit_logs.retention.manage"],
+        description: "Manage audit retention and review cleanup runs.",
+      },
+      {
+        label: "Email Settings",
+        href: "/dashboard/email-settings",
+        icon: Settings2,
+        permissions: ["email_delivery.manage"],
+        description: "Configure SMTP, sending limits, and review queue health.",
+        aliases: ["SMTP", "Email quota", "Email delivery"],
+      },
+      {
         label: "Vimo Settings",
         href: "/dashboard/assistant-settings",
         icon: Settings2,

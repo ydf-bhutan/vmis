@@ -81,6 +81,8 @@ const dashboardPages: DashboardPage[] = [
     edit: "Edit shortlist",
   },
   { route: "/dashboard/assistant-settings", title: "Vimo Settings" },
+  { route: "/dashboard/audit-log-settings", title: "Audit Log Settings" },
+  { route: "/dashboard/email-settings", title: "Email Settings" },
   { route: "/dashboard/feedback", title: "Feedback" },
   {
     route: publicCoordinatorProfileBase,

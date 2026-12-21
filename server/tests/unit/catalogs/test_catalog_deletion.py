@@ -53,6 +53,17 @@ def test_organization_foreign_keys_preserve_related_records():
     assert all(fk.ondelete == "RESTRICT" for fk in references)
 
 
+def audit_database():
+    db = AsyncMock()
+    db.add = Mock()
+    db.execute.return_value = Mock(
+        one_or_none=Mock(return_value=None),
+        mappings=Mock(return_value=Mock(one_or_none=Mock(return_value=None))),
+    )
+    db.scalars.return_value = []
+    return db
+
+
 def actor(*permissions):
     return WorkflowActor(uuid.uuid4(), frozenset(permissions), frozenset(), False)
 
@@ -79,8 +90,7 @@ async def test_delete_requires_dedicated_permission_before_data_access(
 async def test_delete_locks_record_and_commits_audit_and_outbox(
     module, remove, model, permission, entity, monkeypatch
 ):
-    db = AsyncMock()
-    db.add = Mock()
+    db = audit_database()
     row = model(id=uuid.uuid4(), name="Unused catalog entry")
     getter = AsyncMock(return_value=row)
     monkeypatch.setattr(module.repo, "get", getter)
@@ -125,8 +135,7 @@ async def test_missing_record_is_404(
 async def test_reference_conflict_rolls_back_without_emitting_history(
     module, remove, model, permission, entity, monkeypatch
 ):
-    db = AsyncMock()
-    db.add = Mock()
+    db = audit_database()
     row = model(id=uuid.uuid4(), name="Referenced catalog entry")
     monkeypatch.setattr(module.repo, "get", AsyncMock(return_value=row))
     original = Exception("synthetic foreign-key conflict")
@@ -145,8 +154,7 @@ async def test_reference_conflict_rolls_back_without_emitting_history(
 async def test_audit_failure_rolls_back_the_deletion(
     module, remove, model, permission, entity, monkeypatch
 ):
-    db = AsyncMock()
-    db.add = Mock()
+    db = audit_database()
     row = model(id=uuid.uuid4(), name="Unused catalog entry")
     monkeypatch.setattr(module.repo, "get", AsyncMock(return_value=row))
     db.flush.side_effect = [None, RuntimeError("synthetic audit failure")]

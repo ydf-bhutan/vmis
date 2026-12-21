@@ -15,6 +15,8 @@ from PIL import Image
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
+from app.modules.audit.ingestion import drain_batch
+from app.modules.audit.models import AuditOutbox
 from app.modules.badge_rules.models import RecognitionLevel, RecognitionRule
 from app.modules.coordinators.models.area_assignment import (
     AdministrativeAreaCoordinatorAssignment,
@@ -228,7 +230,7 @@ async def test_admin_can_grant_and_revoke_event_coordinator_access(events):
         as_user="volunteer",
         expected=404,
     )
-    await flows.call(w, "POST", f"{path}/coordinator-contributions", grant)
+    assignment = await flows.call(w, "POST", f"{path}/coordinator-contributions", grant)
     assert (await flows.call(w, "GET", path, as_user="volunteer"))["can_co_manage"]
     await flows.call(w, "GET", f"{path}/participants", as_user="volunteer")
     await flows.call(
@@ -238,6 +240,16 @@ async def test_admin_can_grant_and_revoke_event_coordinator_access(events):
         {**grant, "manages_event": False},
     )
     await flows.call(w, "GET", path, as_user="volunteer", expected=404)
+    await db.commit()
+    await drain_batch(db)
+    [revoked] = await flows.call(
+        w,
+        "GET",
+        f"/admin/audit-logs?target_id={assignment['id']}&action=EVENT_MANAGEMENT_REVOKED",
+    )
+    assert revoked["changes"]["before"]["manages_event"] is True
+    assert revoked["changes"]["after"]["manages_event"] is False
+    assert revoked["target"]["scope"]["event_id"] == event["id"]
 
 
 async def test_coordinator_contributions_review_and_overlap(events):
@@ -545,6 +557,199 @@ async def test_coordinator_contributions_review_and_overlap(events):
         float(totals["coordinator"]),
         float(totals["combined"]),
     ) == (2, 3, 3)
+
+
+async def test_contribution_audit_keeps_private_review_text_in_domain_history(events):
+    db = events["db"]
+    published = await published_event(events)
+    event_id = published["id"]
+    participant_id = events["users"]["volunteer"]
+    participant = await db.get(User, participant_id)
+    role = await db.scalar(select(Role).where(Role.code == "CLUSTER_COORDINATOR"))
+    await assign_account_role(db, participant_id, role)
+    event = await db.get(Event, uuid.UUID(event_id))
+    event.start_at = datetime.now(UTC) - timedelta(hours=4)
+    event.end_at = event.start_at + timedelta(hours=2)
+    event.registration_closes_at = event.start_at - timedelta(hours=1)
+    start, end = event.start_at.isoformat(), event.end_at.isoformat()
+    await db.commit()
+    path = f"/events/{event_id}/coordinator-contributions"
+    own = f"/me/service-hours/contributions/{event_id}"
+    assignment = await flows.call(events, "POST", path, {"email": participant.email})
+    submission = {
+        "version": assignment["version"],
+        "description": "Private contribution description",
+        "intervals": [{"start": start, "end": end}],
+    }
+    submitted = await flows.call(events, "PUT", own, submission, as_user="volunteer")
+    assert (
+        await flows.call(events, "PUT", own, submission, as_user="volunteer")
+        == submitted
+    )
+    review = f"{path}/{participant_id}"
+    for decision in ("CHANGES_REQUESTED", "REJECTED"):
+        reviewed = await flows.call(
+            events,
+            "PATCH",
+            review,
+            {
+                "version": submitted["version"],
+                "decision": decision,
+                "feedback": "Private coordinator review",
+            },
+        )
+        if decision == "CHANGES_REQUESTED":
+            submission["version"] = reviewed["version"]
+            submitted = await flows.call(
+                events, "PUT", own, submission, as_user="volunteer"
+            )
+    await drain_batch(db)
+    audit = await flows.call(
+        events, "GET", f"/admin/audit-logs?target_id={assignment['id']}"
+    )
+    assert [row["action"] for row in reversed(audit)] == [
+        "CONTRIBUTOR_ASSIGNED",
+        "CONTRIBUTION_SUBMITTED",
+        "CONTRIBUTION_CHANGES_REQUESTED",
+        "CONTRIBUTION_RESUBMITTED",
+        "CONTRIBUTION_REJECTED",
+    ]
+    rejected = audit[0]
+    assert rejected["outcome"] == "succeeded"
+    assert rejected["target"]["name"] == "Volunteer Test"
+    assert rejected["target"]["scope"]["event_name"] == published["title"]
+    assert rejected["changes"]["before"]["status"] == "PENDING"
+    assert rejected["changes"]["after"]["hours"] == "2.00"
+    assert "Private contribution description" not in str(audit)
+    assert "Private coordinator review" not in str(audit)
+    assert start not in str(audit)
+
+
+@pytest.mark.parametrize("decision", ["VERIFIED", "REJECTED"])
+async def test_participant_hours_review_stages_private_history_atomically(
+    events, monkeypatch, decision
+):
+    from app.modules.service_hours import services as hours
+    from app.modules.service_hours.models import ServiceHourAction, ServiceHourRecord
+
+    db = events["db"]
+    published = await published_event(events)
+    event = await db.get(Event, uuid.UUID(published["id"]))
+    event.start_at = datetime.now(UTC) - timedelta(hours=4)
+    event.end_at = event.start_at + timedelta(hours=2)
+    event.registration_closes_at = event.start_at - timedelta(hours=1)
+    registration = EventRegistration(
+        event_id=event.id,
+        volunteer_user_id=events["users"]["volunteer"],
+        attendance_status="PRESENT",
+    )
+    db.add(registration)
+    await db.flush()
+    record = ServiceHourRecord(
+        event_id=event.id,
+        volunteer_user_id=registration.volunteer_user_id,
+        registration_id=registration.id,
+        hours=1,
+        status="PENDING",
+        source="MANUAL",
+    )
+    db.add(record)
+    await db.flush()
+    event_id, registration_id, record_id = event.id, registration.id, record.id
+    await db.commit()
+    path = f"/events/{event_id}/participants/{registration_id}/service-hours"
+    audit_path = f"/admin/audit-logs?target_id={record_id}"
+    payload = {"decision": decision, "note": "Private assessment note"}
+    await flows.call(events, "PATCH", path, payload, as_user="volunteer", expected=403)
+
+    original = hours.capture
+
+    async def fail_after_staging(db, **fields):
+        await original(db, **fields)
+        await db.flush()
+        raise RuntimeError("injected audit staging failure")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(hours, "capture", fail_after_staging)
+        with pytest.raises(RuntimeError, match="injected audit staging failure"):
+            await flows.call(events, "PATCH", path, payload)
+    assert (await db.get(ServiceHourRecord, record_id)).status == "PENDING"
+    assert not await db.scalar(
+        select(AuditOutbox.id).where(
+            AuditOutbox.payload["entity_id"].astext == str(record_id)
+        )
+    )
+    assert not await db.scalar(
+        select(ServiceHourAction.id).where(
+            ServiceHourAction.service_hour_record_id == record_id
+        )
+    )
+    await flows.call(events, "PATCH", path, payload)
+    await flows.call(events, "PATCH", path, payload, expected=409)
+    assert await flows.call(events, "GET", audit_path) == []
+    action = await db.scalar(
+        select(ServiceHourAction).where(
+            ServiceHourAction.service_hour_record_id == record_id
+        )
+    )
+    assert action.note == payload["note"]
+    event = await db.get(Event, event_id)
+    event.title = "Renamed after review"
+    await db.commit()
+    await drain_batch(db)
+    [entry] = await flows.call(events, "GET", audit_path)
+    assert entry["action"] == f"PARTICIPANT_HOURS_{decision}"
+    assert entry["outcome"] == "succeeded"
+    assert entry["target"]["name"] == "Volunteer Test"
+    assert entry["target"]["scope"]["event_name"] == published["title"]
+    assert entry["changes"]["before"]["status"] == "PENDING"
+    assert entry["changes"]["after"]["status"] == decision
+    assert payload["note"] not in str(entry)
+
+
+async def test_event_credit_adjustment_and_attendance_share_one_credit_audit(events):
+    from app.modules.service_hours.models import ServiceHourRecord
+
+    db = events["db"]
+    published = await published_event(events)
+    event = await db.get(Event, uuid.UUID(published["id"]))
+    event.start_at = datetime.now(UTC) - timedelta(hours=4)
+    event.end_at = event.start_at + timedelta(hours=2)
+    event.registration_closes_at = event.start_at - timedelta(hours=1)
+    registration = EventRegistration(
+        event_id=event.id, volunteer_user_id=events["users"]["volunteer"]
+    )
+    db.add(registration)
+    await db.commit()
+    path = f"/events/{event.id}"
+    attendance = f"{path}/participants/{registration.id}/attendance"
+    await flows.call(events, "PUT", f"{path}/service-hours", {"service_hours": "1.25"})
+    await flows.call(events, "PUT", f"{path}/service-hours", {"service_hours": "1.25"})
+    await flows.call(events, "PATCH", attendance, {"action": "PRESENT"})
+    await flows.call(events, "PATCH", attendance, {"action": "PRESENT"})
+    await flows.call(events, "PATCH", attendance, {"action": "ABSENT"})
+    await flows.call(events, "PATCH", attendance, {"action": "ABSENT"})
+    record = await db.scalar(
+        select(ServiceHourRecord).where(
+            ServiceHourRecord.registration_id == registration.id
+        )
+    )
+    await db.commit()
+    await drain_batch(db)
+    entries = await flows.call(
+        events, "GET", f"/admin/audit-logs?target_id={record.id}"
+    )
+    assert [row["action"] for row in reversed(entries)] == [
+        "PARTICIPANT_HOURS_VERIFIED",
+        "PARTICIPANT_HOURS_REVOKED",
+    ]
+    assert entries[0]["changes"]["before"]["verified_hours"] == "1.25"
+    assert entries[0]["changes"]["after"]["verified_hours"] == "0.00"
+    [adjustment] = await flows.call(
+        events, "GET", "/admin/audit-logs?action=EVENT_SERVICE_HOURS_UPDATED"
+    )
+    assert adjustment["changes"]["before"]["service_hours"] == "2.00"
+    assert adjustment["changes"]["after"]["service_hours"] == "1.25"
 
 
 async def test_daily_attendance_hours_cannot_be_replaced_by_event_override(events):

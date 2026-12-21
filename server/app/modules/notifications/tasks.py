@@ -5,22 +5,26 @@ import logging
 import time
 import uuid
 
-from celery.signals import worker_process_shutdown, worker_shutdown
+from celery.signals import worker_init, worker_process_shutdown, worker_shutdown
 from redis.asyncio import Redis
-from sqlalchemy import update
+from redis.exceptions import LockNotOwnedError
 
 from app.core.config import get_settings
 from app.db.session import close_database_connection, get_session_factory
 from app.integrations.celery import celery_app
 from app.integrations.email import SMTPTransport
+from app.modules.audit.capture import correlation
 from app.modules.emails import repositories
-from app.modules.emails.models import EmailJob
+from app.modules.emails.services.logging import configure_email_logging
+from app.modules.emails.services.quota import oldest_ready_critical
+from app.modules.emails.services.settings import effective_email_settings
 from app.modules.emails.services.worker import EmailWorker
 from app.modules.notifications.services.dispatch import dispatch_batch
 from app.modules.notifications.services.publisher import (
     publish_email_jobs,
     publish_signals,
 )
+from app.modules.notifications.services.scheduler import RUN_LEASE_SECONDS
 from app.modules.onboarding.services.common import now
 
 logger = logging.getLogger("vmis.notifications")
@@ -28,6 +32,11 @@ _runner = None
 _mail_worker = None
 _next_cleanup = 0.0
 CLEANUP_INTERVAL_SECONDS = 600
+
+
+@worker_init.connect
+def configure_worker_email_logging(**kwargs):
+    configure_email_logging()
 
 
 def run(coroutine):
@@ -38,10 +47,29 @@ def run(coroutine):
 
 
 async def tick():
+    settings = get_settings()
+    sessions = get_session_factory()
+    async with sessions() as db:
+        await dispatch_batch(db, settings, verification_only=True)
+        email_settings = await effective_email_settings(db, settings)
+
+    async def fanout():
+        async with sessions() as db:
+            await dispatch_batch(db, settings, verification_only=False)
+        await publish_signals(sessions, settings)
+
+    results = await asyncio.gather(
+        fanout(),
+        publish_email_jobs(sessions, email_settings, celery_app),
+        return_exceptions=True,
+    )
+    if any(isinstance(result, BaseException) for result in results):
+        raise RuntimeError("Unable to publish notification work")
+
+
+async def maintenance():
     global _next_cleanup
     settings = get_settings()
-    if not settings.notifications_enabled:
-        return
     sessions = get_session_factory()
     async with sessions() as db:
         from app.modules.announcements.services.announcements import publish_due
@@ -59,9 +87,6 @@ async def tick():
         await finalize_due_events(db)
         await send_upcoming_attendance_scan_reminders(db)
         await reconcile_certificates(db)
-        await dispatch_batch(db, settings)
-    await publish_email_jobs(sessions, settings, celery_app)
-    await publish_signals(sessions, settings)
     from app.modules.files.services.image_variants import publish_image_variant_jobs
 
     try:
@@ -73,20 +98,58 @@ async def tick():
 
         await cleanup(sessions, settings)
         _next_cleanup = time.monotonic() + CLEANUP_INTERVAL_SECONDS
+
+
+async def run_scheduled(queue: str, work):
+    settings = get_settings()
+    if queue not in {"audit", "audit_ingest"} and not settings.notifications_enabled:
+        return
+    namespace = settings.notification_namespace
     redis = Redis.from_url(
         settings.redis_url.get_secret_value(),
         socket_connect_timeout=2,
         socket_timeout=2,
     )
+    lock = redis.lock(
+        f"{namespace}:{queue}:running", timeout=RUN_LEASE_SECONDS, blocking=False
+    )
     try:
-        async with redis.pipeline(transaction=True) as pipeline:
-            pipeline.delete(f"{settings.notification_namespace}:tick-scheduled")
-            pipeline.set(
-                f"{settings.notification_namespace}:tick-healthy",
+        if not await lock.acquire():
+            return
+        try:
+            await redis.delete(f"{namespace}:{queue}:scheduled")
+            await work()
+            key = {
+                "notifications": "tick-healthy",
+                "maintenance": "maintenance-healthy",
+                "audit": "audit-cleanup-healthy",
+                "audit_ingest": "audit-ingest-healthy",
+            }[queue]
+            await redis.set(
+                f"{namespace}:{key}",
                 "1",
                 ex=settings.notifications_reconcile_health_seconds,
             )
-            await pipeline.execute()
+            if queue == "notifications":
+                try:
+                    if await redis.set(
+                        f"{namespace}:email:backlog-check", "1", nx=True, ex=60
+                    ):
+                        current = now()
+                        async with get_session_factory()() as db:
+                            oldest = await oldest_ready_critical(db, current)
+                        if oldest and (current - oldest).total_seconds() >= 60:
+                            logger.warning(
+                                "critical_email_backlog age_seconds=%d",
+                                int((current - oldest).total_seconds()),
+                            )
+                except Exception:  # noqa: BLE001 - Metrics failure must not change dispatch state.
+                    logger.warning("email_backlog_check_unavailable")
+        finally:
+            try:
+                await lock.release()
+            except LockNotOwnedError:
+                logger.warning("notification_schedule_lease_lost queue=%s", queue)
     finally:
         await redis.aclose()
 
@@ -95,7 +158,7 @@ async def tick():
 @celery_app.task(name="vmis.notifications.tick")
 def notification_tick():
     try:
-        run(tick())
+        run(run_scheduled("notifications", tick))
     except Exception:  # noqa: BLE001 - Replace sensitive driver/provider errors before Celery logs them.
         # Keep database/provider messages, credentials and private context out of Celery logs.
         raise RuntimeError(
@@ -103,33 +166,32 @@ def notification_tick():
         ) from None
 
 
+@celery_app.task(name="vmis.notifications.maintenance", bind=True)
+def notification_maintenance(self):
+    token = correlation.set(
+        uuid.UUID(self.request.id) if self.request.id else uuid.uuid4()
+    )
+    try:
+        run(run_scheduled("maintenance", maintenance))
+    except Exception:  # noqa: BLE001 - Keep storage and database errors out of task logs.
+        raise RuntimeError(
+            "Notification maintenance failed; durable work is retained"
+        ) from None
+    finally:
+        correlation.reset(token)
+
+
 async def deliver(identifier: uuid.UUID, token: uuid.UUID):
     global _mail_worker
-    settings = get_settings()
-    if not settings.email_enabled:
-        return
-    if _mail_worker is None:
-        _mail_worker = EmailWorker(
-            get_session_factory(), settings, SMTPTransport(settings)
-        )
-    if _mail_worker.pause_until > now():
-        async with get_session_factory()() as db:
-            await db.execute(
-                update(EmailJob)
-                .where(
-                    EmailJob.id == identifier,
-                    EmailJob.broker_token == token,
-                    EmailJob.status == "PENDING",
-                )
-                .values(
-                    available_at=_mail_worker.pause_until,
-                    broker_token=None,
-                    broker_lease_until=None,
-                )
-            )
-            await db.commit()
-        return
-    async with get_session_factory()() as db:
+    sessions = get_session_factory()
+    async with sessions() as db:
+        settings = await effective_email_settings(db, get_settings())
+        if not settings.email_enabled:
+            return
+        if _mail_worker is None or _mail_worker.settings != settings:
+            if _mail_worker is not None:
+                await _mail_worker.transport.close()
+            _mail_worker = EmailWorker(sessions, settings, SMTPTransport(settings))
         claimed = await repositories.claim_one(
             db,
             identifier,

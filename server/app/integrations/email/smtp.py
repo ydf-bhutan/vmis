@@ -26,12 +26,13 @@ class SMTPTransport:
             self.slots.put_nowait(None)
 
     def client(self) -> SMTP:
+        authenticated = self.settings.email_smtp_auth == "PASSWORD"
         return SMTP(
             hostname=self.settings.email_smtp_host,
             port=self.settings.email_smtp_port,
-            username=str(self.settings.email_smtp_username),
+            username=self.settings.email_smtp_username if authenticated else None,
             password=self.settings.email_smtp_password.get_secret_value()
-            if self.settings.email_smtp_password
+            if authenticated and self.settings.email_smtp_password
             else None,
             use_tls=self.settings.email_smtp_security == "TLS",
             start_tls=self.settings.email_smtp_security == "STARTTLS",
@@ -63,6 +64,16 @@ class SMTPTransport:
                     any(r.code < 500 for r in error.recipients),
                 ) from None
             if isinstance(error, SMTPResponseException):
+                # Classify stable enhanced codes without logging provider replies.
+                if self.settings.email_smtp_host in {
+                    "smtp.gmail.com",
+                    "smtp-relay.gmail.com",
+                }:
+                    reply = str(error.message)
+                    if "5.4.5" in reply:
+                        raise EmailDeliveryError("SMTP_DAILY_LIMIT") from None
+                    if error.code == 421 and "4.7." in reply:
+                        raise EmailDeliveryError("SMTP_THROTTLED") from None
                 raise EmailDeliveryError(
                     "SMTP_TEMPORARY" if error.code < 500 else "SMTP_REJECTED",
                     error.code < 500,

@@ -388,7 +388,7 @@ async def test_approval_creates_official_org_and_resolves_linked_applications(
     db.add = Mock()
     reviewer = actor("organizations.requests.approve")
     row = proposal()
-    org = SimpleNamespace(id=uuid.uuid4())
+    organization_id = uuid.uuid4()
     linked = SimpleNamespace(id=uuid.uuid4(), organization_id=None)
     db.scalars.return_value.all = Mock(return_value=[linked])
     monkeypatch.setattr(service.repo, "get", AsyncMock(return_value=row))
@@ -396,14 +396,18 @@ async def test_approval_creates_official_org_and_resolves_linked_applications(
     monkeypatch.setattr(service, "review_scope", AsyncMock())
     monkeypatch.setattr(service, "validate_fields", AsyncMock())
     monkeypatch.setattr(service.repo, "duplicate", AsyncMock(return_value=None))
-    monkeypatch.setattr(service, "Organization", lambda **_: org)
+    monkeypatch.setattr(
+        service,
+        "Organization",
+        lambda **values: SimpleNamespace(id=organization_id, status="ACTIVE", **values),
+    )
     monkeypatch.setattr(service, "emit", AsyncMock())
     monkeypatch.setattr(service, "history", AsyncMock())
 
     await service.review(db, reviewer, get_settings(), row.id, "APPROVED", None)
 
-    assert row.approved_organization_id == org.id
-    assert linked.organization_id == org.id
+    assert row.approved_organization_id == organization_id
+    assert linked.organization_id == organization_id
     assert db.add.call_count == 2
     db.commit.assert_awaited_once()
 

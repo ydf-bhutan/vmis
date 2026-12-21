@@ -34,6 +34,14 @@ class WorkflowEvent(Base):
     )
     __table_args__ = (
         Index(
+            "ix_workflow_verification_dispatch",
+            "created_at",
+            "id",
+            postgresql_where=text(
+                "processed_at IS NULL AND topic = 'email.VERIFICATION_REQUESTED'"
+            ),
+        ),
+        Index(
             "ix_workflow_events_retention",
             "created_at",
             postgresql_where=text("processed_at IS NOT NULL"),

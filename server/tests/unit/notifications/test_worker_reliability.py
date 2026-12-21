@@ -30,13 +30,18 @@ class BrokerRedis:
     def __init__(self):
         self.waiting = 0
         self.marker = False
+        self.running = False
+
+    def exists(self, key):
+        assert key == "vmis:notifications:running"
+        return self.running
 
     def llen(self, key):
         assert key == "vmis:celery:vmis.notifications"
         return self.waiting
 
     def set(self, key, value, *, nx, ex):
-        assert key == "vmis:tick-scheduled" and nx and ex > 0
+        assert key == "vmis:notifications:scheduled" and nx and ex > 0
         if self.marker:
             return None
         self.marker = True
@@ -77,7 +82,7 @@ def test_stopped_worker_cannot_grow_the_queue():
 
 def test_running_tick_is_not_duplicated():
     redis, celery = BrokerRedis(), MagicMock()
-    redis.marker = True
+    redis.running = True
     assert not scheduler.enqueue_tick(redis, celery, settings())
     celery.send_task.assert_not_called()
 

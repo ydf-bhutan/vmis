@@ -14,7 +14,7 @@ from app.modules.locations.services.common import (
     lock_country,
     mutation,
 )
-from app.modules.onboarding.models import AuditLog
+from app.modules.onboarding.services.audit_capture import record
 
 Resource = Literal["countries", "types", "areas"]
 MODELS: dict[Resource, type[Country] | type[LocationType] | type[Location]] = {
@@ -57,7 +57,7 @@ async def require_unreferenced(session: AsyncSession, row) -> None:
         )
 
 
-def audit_delete(
+async def audit_delete(
     session: AsyncSession,
     row,
     entity: str,
@@ -80,18 +80,17 @@ def audit_delete(
         for key in fields
         if (value := getattr(row, key, None)) is not None
     }
-    session.add(
-        AuditLog(
-            actor_user_id=actor_id,
-            action=f"{entity.upper()}_DELETED",
-            entity_type=entity,
-            entity_id=row.id,
-            changes={
-                "before": before,
-                "after": None,
-                **({"reason": reason} if reason else {}),
-            },
-        )
+    await record(
+        session,
+        actor_user_id=actor_id,
+        action=f"{entity.upper()}_DELETED",
+        entity_type=entity,
+        entity_id=row.id,
+        changes={
+            "before": before,
+            "after": None,
+            **({"reason": reason} if reason else {}),
+        },
     )
 
 
@@ -120,7 +119,7 @@ async def remove(
             LABELS[resource].title(),
         )
         await require_unreferenced(session, row)
-        audit_delete(
+        await audit_delete(
             session,
             row,
             {"countries": "country", "types": "location_type", "areas": "location"}[

@@ -15,7 +15,11 @@ from app.integrations.email.base import EmailDeliveryError, EmailTransport
 from app.modules.emails import repositories
 from app.modules.emails.models import EmailJob, EmailSendReservation
 from app.modules.emails.services.dispatch import dispatch_batch
-from app.modules.emails.services.quota import reserve
+from app.modules.emails.services.quota import (
+    EmailLeaseLost,
+    record_sender_result,
+    reserve,
+)
 from app.modules.emails.services.templates import SuppressedEmail, render
 from app.modules.onboarding.models import WorkflowEvent
 from app.modules.onboarding.services.common import now
@@ -30,7 +34,6 @@ class EmailWorker:
     ):
         self.sessions, self.settings, self.transport = sessions, settings, transport
         self.owner = uuid.uuid4()
-        self.pause_until = now()
         self.next_cleanup = now()
 
     async def finish(
@@ -111,12 +114,17 @@ class EmailWorker:
                 )
                 if not job:
                     return
-                attempts = job.attempts
+                attempts, critical = job.attempts, job.priority >= 2
                 message = await render(db, job, self.settings)
             async with self.sessions() as db:
-                wait_until = await reserve(db, self.settings)
+                wait_until = await reserve(
+                    db,
+                    self.settings,
+                    critical=critical,
+                    job_id=identifier,
+                    owner=self.owner,
+                )
             if wait_until:
-                self.pause_until = max(self.pause_until, wait_until)
                 await self.finish(
                     identifier,
                     "PENDING",
@@ -130,9 +138,22 @@ class EmailWorker:
         except SuppressedEmail as error:
             await self.finish(identifier, "CANCELLED", str(error))
             return
+        except EmailLeaseLost:
+            return
         except EmailDeliveryError as error:
-            if error.code == "SMTP_AUTH_ERROR":
-                self.pause_until = max(self.pause_until, now() + timedelta(minutes=5))
+            async with self.sessions() as db:
+                retry_at = await record_sender_result(
+                    db, self.settings, identifier, error.code
+                )
+            if retry_at:
+                await self.finish(
+                    identifier,
+                    "PENDING",
+                    error.code,
+                    available_at=retry_at,
+                    refund_attempt=True,
+                )
+                return
             if error.retryable and attempts < self.settings.email_max_attempts:
                 delay = min(
                     self.settings.email_retry_max_seconds,
@@ -158,6 +179,8 @@ class EmailWorker:
             await self.finish(identifier, "FAILED", "INVALID_MESSAGE")
             return
         await self.finish(identifier, "SENT")
+        async with self.sessions() as db:
+            await record_sender_result(db, self.settings, identifier, None)
 
     async def tick(self) -> dict[str, int]:
         if not self.settings.email_enabled:
@@ -173,8 +196,6 @@ class EmailWorker:
             self.next_cleanup = now() + timedelta(hours=1)
         async with self.sessions() as db:
             dispatched = await dispatch_batch(db, self.settings)
-        if self.pause_until > now():
-            return {"dispatched": dispatched, "claimed": 0}
         async with self.sessions() as db:
             claimed = await repositories.claim(
                 db,

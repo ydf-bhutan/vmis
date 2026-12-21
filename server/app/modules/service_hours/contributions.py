@@ -10,6 +10,7 @@ from pydantic import AwareDatetime, BaseModel, Field, model_validator
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.audit.capture import capture
 from app.modules.coordinators.services.scope import (
     area_scope,
     organization_scope,
@@ -304,7 +305,24 @@ async def coordinator_totals(
     ).quantize(Decimal("0.01"))
 
 
-def append_history(db: AsyncSession, record: Contribution, actor_id: uuid.UUID) -> None:
+def _audit_state(record: Contribution) -> dict[str, str | bool | int]:
+    return {
+        "status": record.status,
+        "version": record.version,
+        "manages_event": record.manages_event,
+        "hours": format(duration(contribution_windows(record)), ".2f"),
+        "interval_count": len(record.intervals),
+    }
+
+
+async def append_history(
+    db: AsyncSession,
+    record: Contribution,
+    actor_id: uuid.UUID,
+    *,
+    action: str,
+    before: dict[str, str | bool | int] | None = None,
+) -> None:
     db.add(
         CoordinatorServiceAction(
             contribution_id=record.id,
@@ -318,6 +336,14 @@ def append_history(db: AsyncSession, record: Contribution, actor_id: uuid.UUID) 
                 "manages_event": record.manages_event,
             },
         )
+    )
+    await capture(
+        db,
+        actor_user_id=actor_id,
+        action=action,
+        entity_type="coordinator_service_contribution",
+        entity_id=record.id,
+        changes={"before": before, "after": _audit_state(record)},
     )
 
 
@@ -365,9 +391,18 @@ async def assign_contributor(
         raise HTTPException(409, "The event creator already coordinates this event.")
     if existing is not None:
         if manages_event is not None and existing.manages_event != manages_event:
+            before = _audit_state(existing)
             existing.manages_event = manages_event
             existing.version += 1
-            append_history(db, existing, actor_id)
+            await append_history(
+                db,
+                existing,
+                actor_id,
+                before=before,
+                action="EVENT_MANAGEMENT_GRANTED"
+                if manages_event
+                else "EVENT_MANAGEMENT_REVOKED",
+            )
             await db.commit()
         return existing
     if manages_event is False:
@@ -394,7 +429,7 @@ async def assign_contributor(
     )
     db.add(record)
     await db.flush()
-    append_history(db, record, actor_id)
+    await append_history(db, record, actor_id, action="CONTRIBUTOR_ASSIGNED")
     await db.commit()
     return record
 
@@ -467,6 +502,7 @@ async def change_contribution(
         raise HTTPException(
             409, "This contribution has changed. Reload it before trying again."
         )
+    before = _audit_state(record)
     record.status, record.intervals, record.description, record.feedback = (
         status,
         intervals,
@@ -474,7 +510,15 @@ async def change_contribution(
         feedback,
     )
     record.version += 1
-    append_history(db, record, actor_id)
+    if isinstance(data, ContributionSubmission):
+        action = (
+            "CONTRIBUTION_RESUBMITTED"
+            if before["status"] == "CHANGES_REQUESTED"
+            else "CONTRIBUTION_SUBMITTED"
+        )
+    else:
+        action = f"CONTRIBUTION_{status}"
+    await append_history(db, record, actor_id, action=action, before=before)
     if status == "VERIFIED" and on_verified is not None:
         await db.flush()
         await on_verified(db, user_id)

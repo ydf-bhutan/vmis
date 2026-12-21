@@ -59,6 +59,11 @@ def context(monkeypatch):
     )
     db = AsyncMock()
     db.add = Mock()
+    db.execute.return_value = Mock(
+        one_or_none=Mock(return_value=None),
+        mappings=Mock(return_value=Mock(one_or_none=Mock(return_value=None))),
+    )
+    db.scalars.return_value = []
     db.scalar.return_value = 0
     lookup = AsyncMock(return_value=event)
     owner = AsyncMock()
@@ -150,7 +155,10 @@ async def test_review_records_decision_and_resolves_latest_request(
     assert latest.reviewed_by_user_id == actor_id
     assert older.status == "PENDING"
     assert (event.published_at is not None) is (decision == "APPROVE")
-    db.add.assert_called_once()
+    decision_row, audit = (call.args[0] for call in db.add.call_args_list)
+    assert decision_row.approval_request_id == latest.id
+    assert audit.action == f"EVENT_{latest.status}"
+    assert audit.changes["to"] == status
     db.commit.assert_awaited_once()
 
 
@@ -205,7 +213,7 @@ async def test_completed_event_records_can_be_finalized(context):
         event_id,
         actor_id,
     )
-    assert audit.changes == {"automatic": False}
+    assert audit.changes == {"from": "COMPLETED", "to": "ARCHIVED", "automatic": False}
     db.commit.assert_awaited_once()
 
 

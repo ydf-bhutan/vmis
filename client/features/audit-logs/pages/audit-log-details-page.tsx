@@ -1,141 +1,346 @@
 "use client"
 
-import type { ReactNode } from "react"
+import { useId, type ReactNode } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
 import { useQuery } from "@tanstack/react-query"
-import { ArrowLeft, FileClock } from "lucide-react"
+import { ArrowLeft, ArrowUpRight, Clock3, FileClock } from "lucide-react"
 import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
+import { StatusBadge } from "@/components/ui/status-badge"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
-import { auditQueryKeys, getAuditLog } from "../api/audit-logs-api"
+import { useCurrentUser } from "@/features/users/hooks/use-current-user"
+import { getAuditLog, type RecordedAuditLog } from "../api/audit-logs-api"
+import { formatAuditLabel } from "../lib/format-audit-label"
 
-function Detail({ label, children }: { label: string; children: ReactNode }) {
+const utcTime = new Intl.DateTimeFormat(undefined, {
+  dateStyle: "medium",
+  timeStyle: "medium",
+  timeZone: "UTC",
+})
+const nilId = "00000000-0000-0000-0000-000000000000"
+
+function Detail({ label, children }: { label: string; children?: ReactNode }) {
   return (
-    <div>
-      <dt className="mb-1 text-xs text-muted-foreground">{label}</dt>
-      <dd className="text-sm [overflow-wrap:anywhere] break-words">
-        {children}
-      </dd>
+    <div className="min-w-0 space-y-0.5">
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="text-sm wrap-anywhere">{children ?? "Unavailable"}</dd>
     </div>
+  )
+}
+
+function Identifier({ value }: { value?: string | null }) {
+  return value ? (
+    <span className="font-mono text-xs wrap-anywhere">{value}</span>
+  ) : (
+    "Unavailable"
+  )
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  const headingId = useId()
+  return (
+    <section aria-labelledby={headingId} className="min-w-0 space-y-3">
+      <h2 id={headingId} className="text-sm font-semibold">
+        {title}
+      </h2>
+      {children}
+    </section>
+  )
+}
+
+function nameForActor(actor: RecordedAuditLog["actor"]) {
+  return actor.type === "unknown" ? "Unknown actor" : actor.name
+}
+
+function IdentityDetails({ log }: { log: RecordedAuditLog }) {
+  const { actor, target, entity_id: entityId, entity_type: entityType } = log
+  const targetIsAccount = ["user", "user_account"].includes(entityType)
+  return (
+    <div className="grid gap-4 sm:grid-cols-2 sm:gap-0">
+      <Section title="Actor">
+        <div className="space-y-3 sm:pr-5">
+          <div className="min-w-0">
+            <p className="font-medium wrap-anywhere">{nameForActor(actor)}</p>
+            {actor.type !== "unknown" && actor.email && (
+              <p className="text-sm wrap-anywhere text-muted-foreground">
+                {actor.email}
+              </p>
+            )}
+          </div>
+          {actor.type !== "unknown" && (
+            <dl className="space-y-2.5">
+              {actor.type === "user" && !actor.email && (
+                <Detail label="Account email" />
+              )}
+              <Detail label="Actor type">
+                <span className="capitalize">{actor.type}</span>
+              </Detail>
+              {(actor.id || actor.type === "user") && (
+                <Detail label="User ID">
+                  <Identifier value={actor.id} />
+                </Detail>
+              )}
+              {actor.roles.length > 0 && (
+                <Detail label="Roles">{actor.roles.join(", ")}</Detail>
+              )}
+            </dl>
+          )}
+        </div>
+      </Section>
+      <div className="min-w-0 border-t pt-4 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-5">
+        <Section title="Target">
+          <div className="min-w-0">
+            <p className="font-medium wrap-anywhere">
+              {target.name === "Unavailable" ? (
+                <span className="capitalize">
+                  {formatAuditLabel(entityType)}
+                </span>
+              ) : (
+                target.name
+              )}
+            </p>
+            {target.name !== "Unavailable" && (
+              <p className="text-sm text-muted-foreground capitalize">
+                {formatAuditLabel(entityType)}
+              </p>
+            )}
+            {target.email && (
+              <p className="text-sm wrap-anywhere text-muted-foreground">
+                {target.email}
+              </p>
+            )}
+          </div>
+          <dl className="space-y-2.5">
+            {target.name === "Unavailable" && <Detail label="Recorded name" />}
+            {targetIsAccount && !target.email && (
+              <Detail label="Account email" />
+            )}
+            {entityId !== nilId && (
+              <Detail label="Record ID">
+                <Identifier value={entityId} />
+              </Detail>
+            )}
+            {target.source_unavailable && (
+              <Detail label="Original record">Unavailable</Detail>
+            )}
+            {Object.entries(target.scope).map(([key, value]) => (
+              <Detail key={key} label={formatAuditLabel(key)}>
+                {value}
+              </Detail>
+            ))}
+          </dl>
+          {target.live_user_url && (
+            <Button
+              nativeButton={false}
+              render={<Link href={target.live_user_url} />}
+              variant="outline"
+              size="sm"
+            >
+              Open user account <ArrowUpRight aria-hidden="true" />
+            </Button>
+          )}
+        </Section>
+      </div>
+    </div>
+  )
+}
+
+function asSnapshot(value: unknown): Record<string, unknown> | undefined {
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    return value as Record<string, unknown>
+  }
+  return undefined
+}
+
+function changeValue(value: unknown): string {
+  if (value === undefined) return "Unavailable"
+  if (value === null) return "None"
+  if (Array.isArray(value))
+    return value.length ? value.map(changeValue).join(", ") : "None"
+  if (typeof value === "boolean") return value ? "Yes" : "No"
+  return typeof value === "object" ? JSON.stringify(value) : String(value)
+}
+
+function RecordedChanges({
+  changes,
+}: {
+  changes: RecordedAuditLog["changes"]
+}) {
+  const before = asSnapshot(changes.before)
+  const after = asSnapshot(changes.after)
+  const fields = [
+    ...new Set([...Object.keys(before ?? {}), ...Object.keys(after ?? {})]),
+  ]
+  const notes = Object.entries(changes).filter(
+    ([key]) => fields.length === 0 || (key !== "before" && key !== "after")
+  )
+
+  return (
+    <Section title="Recorded changes">
+      {fields.length > 0 && (
+        <Table responsive className="w-full table-fixed">
+          <TableHeader>
+            <TableRow>
+              <TableHead>Field</TableHead>
+              <TableHead>Before</TableHead>
+              <TableHead>After</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {fields.map((field) => (
+              <TableRow key={field}>
+                <TableCell
+                  mobile="title"
+                  className="font-medium wrap-anywhere whitespace-normal"
+                >
+                  {formatAuditLabel(field)}
+                </TableCell>
+                <TableCell
+                  mobile="wide"
+                  mobileLabel="Before"
+                  className="wrap-anywhere whitespace-normal"
+                >
+                  {changeValue(
+                    changes.before === null ? null : before?.[field]
+                  )}
+                </TableCell>
+                <TableCell
+                  mobile="wide"
+                  mobileLabel="After"
+                  className="wrap-anywhere whitespace-normal"
+                >
+                  {changeValue(changes.after === null ? null : after?.[field])}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+      {notes.length > 0 && (
+        <dl className="grid gap-3 sm:grid-cols-2">
+          {notes.map(([key, value]) => (
+            <Detail key={key} label={formatAuditLabel(key)}>
+              {changeValue(value)}
+            </Detail>
+          ))}
+        </dl>
+      )}
+      {!fields.length && !notes.length && (
+        <p className="text-sm text-muted-foreground">
+          No changes recorded for this event.
+        </p>
+      )}
+    </Section>
   )
 }
 
 export function AuditLogDetailsPage() {
   const { logId } = useParams<{ logId: string }>()
   const access = usePermissions()
+  const userId = useCurrentUser().data?.id
   const allowed = access.can("audit_logs.read")
   const query = useQuery({
-    queryKey: auditQueryKeys.detail(logId),
+    queryKey: ["audit-logs", userId, "detail", logId],
     queryFn: ({ signal }) => getAuditLog(logId, signal),
-    enabled: allowed,
+    enabled: allowed && Boolean(userId),
   })
   const log = query.data
-  const reason = log?.changes?.reason
 
   return (
-    <main className="mx-auto w-full max-w-[900px] p-5 sm:p-7 lg:p-10">
+    <main className="mx-auto w-full max-w-[900px] min-w-0 space-y-4 p-5 sm:p-7 lg:p-8">
       <Button
         nativeButton={false}
         render={<Link href="/dashboard/audit-logs" />}
         variant="outline"
         size="sm"
-        className="mb-5 gap-2"
       >
-        <ArrowLeft className="size-3.5" />
-        Back to audit logs
+        <ArrowLeft aria-hidden="true" /> Back to audit logs
       </Button>
+      <PageTitle icon={FileClock}>Audit Event Details</PageTitle>
       {access.isLoading ? (
-        <p role="status">Checking access…</p>
+        <p role="status" className="text-sm text-muted-foreground">
+          Checking access…
+        </p>
       ) : !allowed ? (
-        <p role="alert">You need permission to view audit logs.</p>
+        <p role="alert" className="text-sm">
+          You need permission to view audit logs.
+        </p>
       ) : query.isPending ? (
-        <p role="status">Loading audit event…</p>
+        <p role="status" className="text-sm text-muted-foreground">
+          Loading audit event…
+        </p>
       ) : query.isError ? (
-        <div>
+        <div className="space-y-3">
           <p role="alert" className="text-sm text-destructive">
             {query.error.message}
           </p>
-          <Button
-            variant="outline"
-            className="mt-3"
-            onClick={() => void query.refetch()}
-          >
+          <Button variant="outline" onClick={() => void query.refetch()}>
             Retry
           </Button>
         </div>
-      ) : log ? (
-        <>
-          <PageTitle icon={FileClock}>Audit Event Details</PageTitle>
-          <p className="mt-1 mb-5 text-sm text-muted-foreground">
-            This recorded event remains available after the affected account is
-            deleted.
-          </p>
-          <section
-            aria-label="Audit event details"
-            className="space-y-6 rounded-xl border border-border bg-card p-4 sm:p-5"
+      ) : (
+        log && (
+          <article
+            aria-label="Recorded audit event"
+            className="divide-y rounded-lg border bg-card"
           >
-            <dl className="grid gap-5 sm:grid-cols-2">
-              <Detail label="Timestamp">
-                <time dateTime={log.timestamp}>
-                  {new Date(log.timestamp).toLocaleString()}
-                </time>
-              </Detail>
-              <Detail label="Action">{log.action}</Detail>
-              <Detail label="Administrator / Actor">
-                {log.actor.name}
-                {log.actor.email ? (
-                  <p className="mt-1 text-muted-foreground">
-                    {log.actor.email}
-                  </p>
-                ) : null}
-              </Detail>
-              <Detail label="Affected record">
-                {log.target.name}
-                {log.target.email ? (
-                  <p className="mt-1 text-muted-foreground">
-                    {log.target.email}
-                  </p>
-                ) : null}
-              </Detail>
-              <Detail label="Record ID">{log.target.id}</Detail>
-              <Detail label="Record type">{log.target.type}</Detail>
-            </dl>
-            {typeof reason === "string" ? (
-              <div className="border-t pt-4">
-                <h2 className="mb-2 font-medium">
-                  {log.action === "DELETED" ? "Deletion reason" : "Reason"}
+            <div className="space-y-2 px-4 py-4 sm:px-5">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                <h2 className="min-w-0 font-semibold wrap-anywhere">
+                  {formatAuditLabel(log.action)}
                 </h2>
-                <p className="text-sm [overflow-wrap:anywhere] whitespace-pre-wrap">
-                  {reason}
-                </p>
+                <StatusBadge className="capitalize">{log.outcome}</StatusBadge>
               </div>
-            ) : null}
-            <div>
-              <h2 className="mb-3 text-sm font-medium">Recorded changes</h2>
-              <dl className="space-y-4">
-                {Object.entries(log.changes ?? {})
-                  .filter(([key]) => key !== "reason")
-                  .map(([key, value]) => (
-                    <Detail key={key} label={key.replaceAll("_", " ")}>
-                      {typeof value === "string"
-                        ? value
-                        : JSON.stringify(value)}
-                    </Detail>
-                  ))}
-              </dl>
-              {!Object.keys(log.changes ?? {}).length ? (
-                <p className="text-sm text-muted-foreground">
-                  No additional changes were recorded.
-                </p>
-              ) : null}
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground">
+                <span className="inline-flex items-center gap-1.5">
+                  <Clock3 aria-hidden="true" className="size-4 shrink-0" />
+                  <time dateTime={log.created_at} className="tabular-nums">
+                    {utcTime.format(new Date(log.created_at))} UTC
+                  </time>
+                </span>
+                {log.reason_code && (
+                  <span className="wrap-anywhere">
+                    Reason code{" "}
+                    <span className="font-mono text-xs text-foreground">
+                      {log.reason_code}
+                    </span>
+                  </span>
+                )}
+              </div>
             </div>
-          </section>
-          <p className="mt-3 text-xs text-muted-foreground">
-            Audit events are read-only.
-          </p>
-        </>
-      ) : null}
+            <div className="space-y-4 px-4 py-4 sm:px-5">
+              <IdentityDetails log={log} />
+              <p className="text-xs text-muted-foreground">
+                Identities shown were captured at the time of the event.
+              </p>
+            </div>
+            <div className="px-4 py-4 sm:px-5">
+              <RecordedChanges changes={log.changes ?? {}} />
+            </div>
+            <div className="px-4 py-4 sm:px-5">
+              <Section title="Correlation">
+                <dl className="grid gap-3 sm:grid-cols-2">
+                  <Detail label="Event ID">
+                    <Identifier value={log.id} />
+                  </Detail>
+                  <Detail label="Request or job ID">
+                    <Identifier value={log.correlation_id} />
+                  </Detail>
+                </dl>
+              </Section>
+            </div>
+          </article>
+        )
+      )}
     </main>
   )
 }

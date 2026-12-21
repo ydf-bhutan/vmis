@@ -1,3 +1,4 @@
+import uuid
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -26,17 +27,21 @@ def recovery(settings, monkeypatch):
     queue = AsyncMock()
     monkeypatch.setattr(password_recovery, "get_user_by_email_for_update", lookup)
     monkeypatch.setattr(password_recovery, "queue_account_link", queue)
-    return settings, admit, lookup, queue
+    capture = AsyncMock()
+    monkeypatch.setattr(password_recovery, "record", capture)
+    return settings, admit, lookup, queue, capture
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("eligible", [True, False])
 async def test_recovery_queues_only_for_eligible_account(recovery, eligible):
-    settings, admit, lookup, queue = recovery
-    session = AsyncMock()
+    settings, admit, lookup, queue, capture = recovery
+    session = AsyncMock(get=AsyncMock(return_value=None))
     request = make_request()
     lookup.return_value = (
-        SimpleNamespace(status=UserStatus.ACTIVE, email_verified_at=True)
+        SimpleNamespace(
+            id=uuid.uuid4(), status=UserStatus.ACTIVE, email_verified_at=True
+        )
         if eligible
         else None
     )
@@ -47,6 +52,16 @@ async def test_recovery_queues_only_for_eligible_account(recovery, eligible):
         is None
     )
     assert queue.await_count == int(eligible)
+    if eligible:
+        capture.assert_awaited_once_with(
+            session,
+            actor_user_id=None,
+            action="PASSWORD_RECOVERY_QUEUED",
+            entity_type="user",
+            entity_id=lookup.return_value.id,
+        )
+    else:
+        capture.assert_not_awaited()
     lookup.assert_awaited_once_with(session, "person@example.org")
     admit.assert_awaited_once_with(
         request, "recovery_recipient", "person@example.org", silent=True
@@ -56,23 +71,26 @@ async def test_recovery_queues_only_for_eligible_account(recovery, eligible):
 
 @pytest.mark.asyncio
 async def test_recovery_cooldown_and_unavailable_limiter_do_not_queue(recovery):
-    settings, admit, lookup, queue = recovery
-    session = AsyncMock()
+    settings, admit, lookup, queue, capture = recovery
+    session = AsyncMock(get=AsyncMock(return_value=None))
     admit.return_value = False
     await password_recovery.request_password_recovery(
         session, settings, "person@example.org", make_request()
     )
     lookup.assert_not_awaited()
     queue.assert_not_awaited()
+    capture.assert_not_awaited()
 
 
 @pytest.mark.asyncio
 async def test_recovery_route_requires_action_bound_turnstile(recovery, monkeypatch):
-    settings, _, lookup, _ = recovery
+    settings, _, lookup, _, _ = recovery
     lookup.return_value = None
     app = FastAPI()
     app.include_router(auth.router)
-    app.dependency_overrides[get_db] = lambda: AsyncMock()
+    app.dependency_overrides[get_db] = lambda: AsyncMock(
+        get=AsyncMock(return_value=None)
+    )
     app.dependency_overrides[get_settings] = lambda: settings
     provider = MagicMock()
     provider.__aenter__.return_value.post = AsyncMock()
@@ -99,7 +117,7 @@ async def test_recovery_route_requires_action_bound_turnstile(recovery, monkeypa
 
 @pytest.mark.asyncio
 async def test_set_password_requires_matching_turnstile(recovery, monkeypatch):
-    settings, _, _, _ = recovery
+    settings, _, _, _, _ = recovery
     app = FastAPI()
     app.include_router(auth.router)
     app.dependency_overrides[get_db] = lambda: AsyncMock()

@@ -30,6 +30,7 @@ from sqlalchemy.orm import load_only, selectinload
 
 from app.core.config import Settings, get_settings
 from app.modules.announcements.services.sanitizer import sanitize_html
+from app.modules.audit.capture import capture
 from app.modules.coordinators.services.scope import (
     area_descendants,
     area_scope,
@@ -139,7 +140,7 @@ from app.modules.locations.models.location_type import LocationType
 from app.modules.notifications.models import NotificationMessage
 from app.modules.notifications.schemas import NotificationSend
 from app.modules.notifications.services.notifications import NotificationService
-from app.modules.onboarding.models.audit_log import AuditLog
+from app.modules.onboarding.services.audit_capture import record
 from app.modules.onboarding.services.common import WorkflowActor, emit, mutation
 from app.modules.organizations.models import OrganizationMembership
 from app.modules.organizations.models.organization import Organization
@@ -1573,7 +1574,7 @@ async def send_upcoming_attendance_scan_reminders(
     due_events = list(
         (
             await db.execute(
-                select(Event.id, Event.title)
+                select(Event.id, Event.title, Event.start_at)
                 .where(
                     Event.status == "OPEN",
                     Event.published_at.is_not(None),
@@ -1591,7 +1592,7 @@ async def send_upcoming_attendance_scan_reminders(
         ).all()
     )
     queued = 0
-    for event_id, title in due_events:
+    for event_id, title, starts_at in due_events:
         recipient_ids = list(
             await db.scalars(
                 select(EventRegistration.volunteer_user_id).where(
@@ -1621,6 +1622,7 @@ async def send_upcoming_attendance_scan_reminders(
             action_path=f"/dashboard/volunteer-events/{event_id}",
             email_subject=f"Reminder: {title} is coming up",
             email_body=f"This is a reminder that {title} starts within the next 24 hours.",
+            expires_at=starts_at,
             idempotency_key=f"event-attendance-scan-reminder-24h:{event_id}",
         )
         async for _ in NotificationService(db).send_many(data, recipients()):
@@ -3071,6 +3073,7 @@ async def update_event_service_hours(
         raise HTTPException(
             409, "Event service hours cannot change after volunteer hours are verified"
         )
+    previous_hours = event.service_hours
     event.service_hours = data.service_hours
     present_registrations = (
         await db.scalars(
@@ -3087,6 +3090,22 @@ async def update_event_service_hours(
     ).all()
     for registration in present_registrations:
         await verify_attendance_hours(db, event, registration, actor_id)
+    if previous_hours != event.service_hours:
+        await capture(
+            db,
+            actor_user_id=actor_id,
+            action="EVENT_SERVICE_HOURS_UPDATED",
+            entity_type="event",
+            entity_id=event.id,
+            changes={
+                "before": {
+                    "service_hours": format(previous_hours, ".2f")
+                    if previous_hours is not None else None
+                },
+                "after": {"service_hours": format(event.service_hours, ".2f")},
+                "count": len(present_registrations),
+            },
+        )
     await db.commit()
     saved = await get_event(db, event.id)
     assert saved is not None
@@ -3510,8 +3529,15 @@ async def delete_event_report_draft(
     if report.status != "DRAFT":
         raise HTTPException(409, "Only a draft report can be deleted")
     async with mutation(db):
+        await emit(
+            db,
+            actor,
+            "event_report",
+            report.id,
+            "delete_draft",
+            data={"before": {"status": report.status}, "after": None},
+        )
         await db.delete(report)
-        await emit(db, actor, "event_report", report.id, "delete_draft")
 
 
 async def _require_event_report_contributor_scope(
@@ -4854,6 +4880,14 @@ async def review_event_change_request(
             comment=data.comment,
         )
     )
+    await record(
+        db,
+        actor_user_id=actor_id,
+        action=f"EVENT_CHANGE_{action}",
+        entity_type="event",
+        entity_id=event.id,
+        changes={"request_id": str(request.id), "from": "PENDING", "to": action},
+    )
     if action == "APPROVED":
         recipient_ids = list(
             await db.scalars(
@@ -5017,14 +5051,13 @@ async def close_event_registration(
     scheduled = event.registration_closes_at
     event.registration_scheduled_closes_at = scheduled
     event.registration_closes_at = now
-    db.add(
-        AuditLog(
-            actor_user_id=actor_id,
-            action="REGISTRATION_CLOSED",
-            entity_type="event",
-            entity_id=event.id,
-            changes={"scheduled_closes_at": scheduled.isoformat()},
-        )
+    await record(
+        db,
+        actor_user_id=actor_id,
+        action="REGISTRATION_CLOSED",
+        entity_type="event",
+        entity_id=event.id,
+        changes={"scheduled_closes_at": scheduled.isoformat()},
     )
     await db.commit()
     saved = await get_event(db, event_id)
@@ -5053,14 +5086,13 @@ async def reopen_event_registration(
         )
     event.registration_closes_at = scheduled
     event.registration_scheduled_closes_at = None
-    db.add(
-        AuditLog(
-            actor_user_id=actor_id,
-            action="REGISTRATION_REOPENED",
-            entity_type="event",
-            entity_id=event.id,
-            changes={"registration_closes_at": scheduled.isoformat()},
-        )
+    await record(
+        db,
+        actor_user_id=actor_id,
+        action="REGISTRATION_REOPENED",
+        entity_type="event",
+        entity_id=event.id,
+        changes={"registration_closes_at": scheduled.isoformat()},
     )
     await db.commit()
     saved = await get_event(db, event_id)
@@ -5106,6 +5138,18 @@ async def review_event(
     event.status = "OPEN" if action == "APPROVED" else "REJECTED"
     if action == "APPROVED":
         event.published_at = now
+    await record(
+        db,
+        actor_user_id=actor_id,
+        action=f"EVENT_{action}",
+        entity_type="event",
+        entity_id=event.id,
+        changes={
+            "request_id": str(request.id),
+            "from": "PENDING_APPROVAL",
+            "to": event.status,
+        },
+    )
     decision_label = "approved" if action == "APPROVED" else "rejected"
     notification_body = f'YDF {decision_label} your event "{event.title}".'
     if action == "APPROVED":
@@ -5211,7 +5255,7 @@ async def archive_event(
             409,
             "Resolve attendance records requiring coordinator review before finalizing",
         )
-    mark_finalized(db, event, actor_id)
+    await mark_finalized(db, event, actor_id)
     await db.commit()
     saved = await get_event(db, event_id)
     assert saved is not None
@@ -5311,6 +5355,14 @@ async def delete_event(
             "This event has registration history or event records and cannot be deleted",
         )
     try:
+        await record(
+            db,
+            actor_user_id=actor_id,
+            action="DELETED",
+            entity_type="event",
+            entity_id=event.id,
+            changes={"before": {"status": event.status}, "after": None},
+        )
         await db.delete(event)
         await db.commit()
     except IntegrityError:

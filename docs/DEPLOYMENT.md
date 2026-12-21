@@ -86,7 +86,7 @@ client with a synthetic account, including sign-in, cookie refresh on reload,
 and email verification. Rebuild when a `NEXT_PUBLIC_*` value changes.
 
 Use the primary public domain for `NEXT_PUBLIC_SITE_URL` and redirect alternate
-domains to it. Keep Vercel’s system environment variables enabled so the app
+domains to it. Keep Vercelâ€™s system environment variables enabled so the app
 can identify preview and staging deployments. Previews and builds without a
 valid production site origin send `X-Robots-Tag: noindex, nofollow`.
 
@@ -97,9 +97,9 @@ Check a public event or resource URL and confirm that an account route sends
 `X-Robots-Tag: noindex, nofollow`.
 
 For event sharing, use **Share event** on an open event available to all
-volunteers. Verify that the public `/events/<id>` page includes the event’s
+volunteers. Verify that the public `/events/<id>` page includes the eventâ€™s
 Open Graph title and points to its `/events/<id>/share-image` preview. The
-preview uses the uploaded banner or the event’s built-in design.
+preview uses the uploaded banner or the eventâ€™s built-in design.
 
 ## 3. Initialize Vimo guidance
 
@@ -161,7 +161,7 @@ in the deployment environment.
 
 Apply migration `20261214_0153` before deploying the API. The password attempt columns are additive. Existing account locks retain their original deadlines. The [security policy table](SECURITY.md#api-admission-and-credential-attempts) lists the route coverage, initial rates, bursts and outage decisions.
 
-**Ingress.** Next.js uses the absolute `NEXT_PUBLIC_API_BASE_URL` to call the API directly from browsers. The checked-in client has no API rewrite. In the documented topology, Coolify routes HTTPS for the API through its selected ingress to Uvicorn on port 8000. Inspect the running project to identify Caddy or Traefik and the exact peer IP each replica actually observes. Keep port 8000 unpublished and restrict origin-network membership. Configure the edge to discard untrusted incoming forwarding headers and set or safely append its observed client IP and scheme. If a CDN or load balancer is present, accept its headers only from its configured network and verify the full chain. Set `FORWARDED_ALLOW_IPS` to comma-separated literal IPs of the required trusted proxy hops. Production validates the format. A proxy address change requires updating trust before promotion. Run the checks against the real origin path. [Coolify proxy guide](https://coolify.io/docs/core/networking/proxy/overview) · [Uvicorn forwarding behavior](https://uvicorn.dev/deployment/#proxies-and-forwarded-headers)
+**Ingress.** Next.js uses the absolute `NEXT_PUBLIC_API_BASE_URL` to call the API directly from browsers. The checked-in client has no API rewrite. In the documented topology, Coolify routes HTTPS for the API through its selected ingress to Uvicorn on port 8000. Inspect the running project to identify Caddy or Traefik and the exact peer IP each replica actually observes. Keep port 8000 unpublished and restrict origin-network membership. Configure the edge to discard untrusted incoming forwarding headers and set or safely append its observed client IP and scheme. If a CDN or load balancer is present, accept its headers only from its configured network and verify the full chain. Set `FORWARDED_ALLOW_IPS` to comma-separated literal IPs of the required trusted proxy hops. Production validates the format. A proxy address change requires updating trust before promotion. Run the checks against the real origin path. [Coolify proxy guide](https://coolify.io/docs/core/networking/proxy/overview) Â· [Uvicorn forwarding behavior](https://uvicorn.dev/deployment/#proxies-and-forwarded-headers)
 
 The limiter reads only Uvicorn's resolved ASGI client address. IPv4-mapped IPv6 maps to IPv4, and IPv6 uses a /64 so IPv6 privacy-address rotation stays within the same budget. A missing, malformed or scoped address uses a shared unknown-source budget. Confirm that unrelated clients map to distinct sources, clients on one NAT share a source and a supplied `X-Forwarded-For` or `X-Real-IP` cannot change an untrusted caller's source. Verify CORS and `Retry-After` using the actual browser origin. Apply ingress request-size, slow-client and connection bounds separately from application request admission.
 
@@ -250,14 +250,28 @@ a running email worker, and Redis. The existing email queue sends reset links
 that expire after 30 minutes. Configure trusted proxy forwarding so the API
 receives the client's IP for request limits.
 
-Current worker entry points from `server/`:
+Production Compose runs separate notification, maintenance, audit, critical-email and regular-email workers, plus one Beat scheduler. Apply migration `20261220_0174`, replace the maintenance worker, then start the dedicated audit worker and refresh Beat before deploying the API. Confirm the audit worker is healthy and check the ingestion status after rollout. Keep the audit worker and Beat on during an API rollback until queued evidence drains. See [audit history and retention](AUDIT_LOGGING.md). For a supervised deployment without Compose, run these from `server/`:
 
 ```sh
-uv run python -m app.scripts.notification_worker
+uv run python -m app.scripts.notification_worker --queue-group dispatch
+uv run python -m app.scripts.notification_worker --queue-group maintenance
+uv run python -m app.scripts.notification_worker --queue-group audit
+uv run python -m app.scripts.notification_worker --queue-group critical
+uv run python -m app.scripts.notification_worker --queue-group regular
 uv run python -m app.scripts.notification_worker --beat
 ```
 
-The compatibility email entry point forwards to the same worker CLI. `--once` publishes a reconciliation tick and exits; it is not a guarantee every job was synchronously delivered. The same durable tick publishes due announcements, so deployments using scheduled announcements must supervise the worker and Beat even when email delivery is not needed. See [notifications](../server/docs/notifications.md) and [announcements](../server/docs/announcements.md).
+The compatibility email entry point forwards to the same worker CLI. `--once` submits reconciliation and maintenance tasks asynchronously. Scheduled announcements, event finalization, certificates, and file jobs require the maintenance worker and Beat even when email delivery is paused. See [notifications](../server/docs/notifications.md) and [announcements](../server/docs/announcements.md).
+
+### Email settings and Google Workspace
+
+Deploy migration `20261220_0172` before starting the new workers. Admins receive `email_delivery.manage` and can delegate it through role management. Open **Settings â†’ Email Settings** to configure delivery, the sending address, SMTP, rolling limits and reservations, retry rules, and verification code lifetime. Saved settings take effect on the next dispatch or send attempt. Messages already being sent may finish using the prior configuration. Existing queued jobs keep their scheduled retry times.
+
+Set `EMAIL_SETTINGS_ENCRYPTION_KEYS` to a dedicated Fernet key using the deployment secret manager across API and workers. For key rotation, provide comma-separated keys with the new key first, restart the services, and save a replacement SMTP password before retiring the previous key. Keep the key backed up separately from PostgreSQL. Saved passwords are write-only in the API. Resetting from the page restores the running deployment's environment defaults. To bootstrap entirely from the UI, deploy with `EMAIL_ENABLED=false` and then enable delivery when the sender is configured.
+
+Google Workspace supports `smtp.gmail.com` with STARTTLS on port 587 or implicit TLS on port 465. For IP-authenticated Workspace relay, use `smtp-relay.gmail.com`, **Google Workspace IP relay**, and STARTTLS on port 587. Configure the relay in Google Admin to require TLS and restrict it to the server's outbound IP and allowed sender addresses. A deployment-defined SMTP host can also be used with its deployment port and TLS mode. [Google Workspace SMTP configuration](https://knowledge.workspace.google.com/admin/gmail/send-email-from-a-printer-scanner-or-app) Â· [Google Workspace relay settings](https://knowledge.workspace.google.com/admin/gmail/advanced/route-outgoing-smtp-relay-messages-through-google)
+
+Compose starts with 20 send attempts per minute and 400 per rolling 24 hours, with 5/minute and 80/24 hours reserved for account messages. Keep your VMIS limits under the actual Workspace quota and monitor provider usage separately. The settings page shows VMIS reservations, queue counts, sender pause details, and the oldest ready account message. Alert on `email_sender_paused` and `critical_email_backlog` in the worker logs. Confirm delivery to a controlled inbox through Google Workspace before release. [Google Workspace sending limits](https://knowledge.workspace.google.com/admin/gmail/gmail-sending-limits-in-google-workspace)
 
 ## Release checks to establish, not claimed results
 
@@ -300,7 +314,7 @@ rewraps the secret with the first key. Keep earlier keys available while any
 stored secret or usable backup still requires them. The migration rejects
 downgrade while authenticator state exists.
 
-Users enroll under **Account settings → Security** and save the recovery codes
+Users enroll under **Account settings â†’ Security** and save the recovery codes
 outside VMIS. A recovery code plus the password can restore sign-in or disable
 the old factor so a replacement can be enrolled. Support operators must verify
 identity using an approved account recovery process when both factors and all
@@ -310,6 +324,6 @@ recovery codes are lost. There is no application-level support reset.
 
 For a test deployment, set `VMIS_SEED_PRESENTATION_EVENTS=true` in Coolify and deploy. The database release creates the remaining same-day [Demo] events using Asia/Thimphu time. An existing active administrator, an active event type, and SDGs 3, 4, 11, and 13 are required. Set `VMIS_SEED_REFERENCE_DATA=true` for the same release if the reference catalogs are missing. Set the presentation flag back to false after the release succeeds. Repeating the seed on the same day leaves existing demo events and registrations intact.
 
-To test attendance, completion and finalizing without waiting for events to run, run `uv run python -m app.scripts.seed_test_events --apply` from `server/` against a development or UAT database. It creates published "[Test]" events that start in one hour, are in progress, have ended with attendance to mark, and have ended with attendance to review. It registers up to five enrolled volunteers (`--volunteers` sets the number, 0–50). `--owner-email` picks the owning account; the default is an administrator. Each run adds a new set. It refuses to run when `APP_ENV=production`.
+To test attendance, completion and finalizing without waiting for events to run, run `uv run python -m app.scripts.seed_test_events --apply` from `server/` against a development or UAT database. It creates published "[Test]" events that start in one hour, are in progress, have ended with attendance to mark, and have ended with attendance to review. It registers up to five enrolled volunteers (`--volunteers` sets the number, 0â€“50). `--owner-email` picks the owning account; the default is an administrator. Each run adds a new set. It refuses to run when `APP_ENV=production`.
 
 The seed creates genuine published events and does not create volunteer registrations or attendance. Volunteers must satisfy the configured participation requirements, register, and have their attendance recorded or reviewed before submitting feedback. The regular notification worker and scheduler finalize attendance after an event ends.

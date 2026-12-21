@@ -8,6 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.core.rate_limit import admit_identity, delay_recovery_response
 from app.modules.auth.services.account_links import queue_account_link
+from app.modules.emails.services.settings import effective_email_settings
+from app.modules.onboarding.services.audit_capture import record
 from app.modules.users.models import UserStatus
 from app.modules.users.repositories.users import get_user_by_email_for_update
 
@@ -19,7 +21,10 @@ UNAVAILABLE = "Password recovery is temporarily unavailable. Contact your VMIS a
 async def request_password_recovery(
     session: AsyncSession, settings: Settings, email: str, request: Request
 ) -> None:
-    if not settings.email_enabled or settings.turnstile_secret_key is None:
+    if (
+        settings.turnstile_secret_key is None
+        or not (await effective_email_settings(session, settings)).email_enabled
+    ):
         raise HTTPException(503, UNAVAILABLE)
 
     email = email.lower()
@@ -31,6 +36,13 @@ async def request_password_recovery(
                 # Leave existing links usable until expiry or a successful password reset.
                 await queue_account_link(
                     session, user, "RECOVERY", settings, timedelta(minutes=30)
+                )
+                await record(
+                    session,
+                    actor_user_id=None,
+                    action="PASSWORD_RECOVERY_QUEUED",
+                    entity_type="user",
+                    entity_id=user.id,
                 )
             await session.commit()
         except SQLAlchemyError:

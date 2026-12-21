@@ -60,6 +60,8 @@ export const dashboardPageShapes: Record<string, readonly string[]> = {
   "onboarding-settings": [""],
   "report-routing": [""],
   "assistant-settings": [""],
+  "email-settings": [""],
+  "audit-log-settings": [""],
   "portfolio-review-settings": [""],
   "event-settings": [""],
   feedback: ["", "respond", ":id"],
@@ -177,6 +179,10 @@ export function dashboardRouteAccess(pathname: string): RouteAccess | null {
       return { all: ["reports.configure_routing"] }
     case "assistant-settings":
       return { all: ["assistant.settings.read"] }
+    case "audit-log-settings":
+      return { all: ["audit_logs.retention.manage"] }
+    case "email-settings":
+      return { all: ["email_delivery.manage"] }
     case "portfolio-review-settings":
       return { all: ["portfolio_records.settings.read"] }
     case "event-settings":

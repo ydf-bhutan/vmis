@@ -32,7 +32,7 @@ from app.modules.files.models import File
 from app.modules.files.policies.access import FileActor
 from app.modules.files.services.files import FileService
 from app.modules.locations.models import Location, LocationType
-from app.modules.onboarding.models import AuditLog
+from app.modules.onboarding.services.audit_capture import record
 from app.modules.organizations.models import Organization
 from app.modules.roles.models import Role
 from app.modules.roles.repositories.roles import audience_role_available
@@ -364,14 +364,13 @@ async def update(
         if row.status == "PUBLISHED" and set(changed) - {"pin"}:
             row.edited_at = stamp
         row.updated_at = stamp
-        service.db.add(
-            AuditLog(
-                actor_user_id=actor.user_id,
-                action="announcement_updated",
-                entity_type="announcement",
-                entity_id=row.id,
-                changes={"fields": changed},
-            )
+        await record(
+            service.db,
+            actor_user_id=actor.user_id,
+            action="announcement_updated",
+            entity_type="announcement",
+            entity_id=row.id,
+            changes={"fields": changed},
         )
     return await retrieve(service.db, identifier)
 
@@ -383,14 +382,13 @@ async def remove(service: FileService, actor: FileActor, identifier: uuid.UUID) 
         row.deleted_at = now()
         row.deleted_by_user_id = actor.user_id
         row.updated_by_user_id = actor.user_id
-        service.db.add(
-            AuditLog(
-                actor_user_id=actor.user_id,
-                action="announcement_deleted",
-                entity_type="announcement",
-                entity_id=row.id,
-                changes={"status": row.status},
-            )
+        await record(
+            service.db,
+            actor_user_id=actor.user_id,
+            action="announcement_deleted",
+            entity_type="announcement",
+            entity_id=row.id,
+            changes={"status": row.status},
         )
 
 

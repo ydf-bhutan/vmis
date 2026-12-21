@@ -46,7 +46,7 @@ DB_POOL_SIZE=5
 DB_MAX_OVERFLOW=5
 ```
 
-These are examples, not exported application credentials. `REDIS_URL` is treated as a secret. The API starts a managed dispatch worker, plus a separate email worker when EMAIL_ENABLED is true, and a bounded reconciliation scheduler. If a managed worker exits, the API logs `notification_worker_exited` and restarts it with a delay of up to 60 seconds. Starting Redis is an explicit setup step; API startup does not provision Docker infrastructure. Stop/reload the API to stop/restart its children. A parent watcher exits orphan workers after a forced parent termination; unfinished database leases remain recoverable.
+These are examples. `REDIS_URL` is treated as a secret. The development API starts separate dispatch, maintenance, critical-email, and regular-email workers plus a bounded scheduler. Email workers remain available for settings changes while sending is paused. If a managed worker exits, the API logs `notification_worker_exited` and restarts it with a delay of up to 60 seconds. Start Redis separately. Stop or reload the API to stop or restart its children. A parent watcher exits orphan workers after a forced parent termination, and unfinished database leases remain recoverable.
 
 In-app processing remains enabled when EMAIL_ENABLED is false. Requested email jobs stay durably pending until delivery is enabled, except categories disabled by recipient preferences. EMAIL_ENABLED pauses transport; NOTIFICATIONS_ENABLED pauses reconciliation. Own-inbox history APIs remain readable. No registration/account API waits for SMTP.
 
@@ -57,15 +57,19 @@ The old EMAIL_WORKER_IN_APP setting and old runtime import are legacy compatibil
 Set `NOTIFICATIONS_WORKER_IN_APP=false` in API deployment and supervise these processes separately:
 
 ```powershell
-uv run python -m app.scripts.notification_worker
+uv run python -m app.scripts.notification_worker --queue-group dispatch
+uv run python -m app.scripts.notification_worker --queue-group maintenance
+uv run python -m app.scripts.notification_worker --queue-group audit
+uv run python -m app.scripts.notification_worker --queue-group critical
+uv run python -m app.scripts.notification_worker --queue-group regular
 uv run python -m app.scripts.notification_worker --beat
 ```
 
-Only one Beat scheduler should run per namespace. Beat and the development scheduler queue a reconciliation only when none is waiting or running, so a stopped worker cannot fill Redis. A failed reconciliation is retried by the schedule. Multiple worker replicas are supported by PostgreSQL reservations/leases and Celery acknowledgements. Use separate `vmis.notifications`, `vmis.email_critical`, and `vmis.email` queues when deployment requires dedicated capacity. The critical queue contains account links and verification; the publisher also selects critical jobs before normal jobs. In-flight publication is bounded across replicas, and broker prefetch is one per worker slot.
+Run one Beat scheduler per namespace. Dispatch and maintenance have independent running leases. Scheduled retries recover failed reconciliation, and PostgreSQL reservations preserve jobs across broker or worker failures. Account links and verification use `vmis.email_critical` and have reserved publication capacity, dedicated workers, and reserved sender quota. Other email uses `vmis.email`. Maintenance processes certificates, due events and announcements, retention, and file work independently of email dispatch. [Email settings deployment](../../docs/DEPLOYMENT.md#email-settings-and-google-workspace)
 
 Windows uses solo workers as a tested local-development convenience. Celery does not officially support native Windows; supported production uses Linux workers with prefork concurrency. The standalone CLI chooses solo on Windows and prefork on Linux; worker concurrency is configurable. Avoid using thread pools with these tasks: each worker process reuses one async event loop, database pool and SMTP transport. Budget total PostgreSQL connections across API and worker replicas.
 
-`uv run python -m app.scripts.email_worker` forwards to the Celery worker command for compatibility. `--once` now submits one reconciliation task and exits; it does not synchronously send or drain the queue. A worker must be running. Deploy Beat separately when embedded API scheduling is disabled.
+`uv run python -m app.scripts.email_worker` forwards to the Celery worker command for compatibility. `--once` submits separate reconciliation and maintenance tasks and exits. Workers drain both queues asynchronously. Deploy Beat separately when embedded API scheduling is disabled.
 
 ## Reuse from any module
 

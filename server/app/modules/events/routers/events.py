@@ -121,6 +121,7 @@ from app.modules.files.routers.dependencies import (
 from app.modules.files.schemas import DownloadResponse
 from app.modules.files.services.files import FileService
 from app.modules.files.services.validation import content_disposition
+from app.modules.onboarding.services.audit_capture import record_access
 from app.modules.onboarding.services.common import (
     WorkflowActor,
     require_actor_permission,
@@ -760,6 +761,14 @@ async def export_event_feedback(
         has_comment=has_comment,
         sort_by=sort_by,
     )
+    await record_access(
+        session,
+        actor.id,
+        "EVENT_FEEDBACK_EXPORTED",
+        "event",
+        event_id,
+        {"format": file_format, "type": view},
+    )
     return Response(
         content=content,
         media_type="text/csv; charset=utf-8"
@@ -1151,6 +1160,14 @@ async def export_event_participants(
         attendance_status=attendance_status,
         registration_status=registration_status,
         session_id=session_id,
+    )
+    await record_access(
+        session,
+        actor.id,
+        "EVENT_PARTICIPANTS_EXPORTED",
+        "event",
+        event_id,
+        {"format": file_format},
     )
     selected_session = next(
         (item for item in event.sessions if item.id == session_id), None
@@ -2026,6 +2043,14 @@ async def export_event_report(
     # Reports are exported as the Y-VIA Word template; open it in Word or
     # Google Docs to save a PDF.
     filename, content = await service.export_event_report(session, event_id, actor.id)
+    await record_access(
+        session,
+        actor.id,
+        "EVENT_REPORT_EXPORTED",
+        "event",
+        event_id,
+        {"format": file_format},
+    )
     media_type = (
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     )

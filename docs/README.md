@@ -9,6 +9,7 @@ Read only the guide relevant to the task. [Current implementation status](PROJEC
 | Frontend / backend edits          | [Client instructions](../client/AGENTS.md) / [server instructions](../server/AGENTS.md), then the nearest feature README/domain                          |
 | Architecture                      | [Architecture](ARCHITECTURE.md)                                                                                                                          |
 | Permissions, review or deletion   | [Business rules](BUSINESS_RULES.md), [security](SECURITY.md), [permission model](PERMISSIONS.md)                                                         |
+| Audit logging and retention        | [Audit history and operations](AUDIT_LOGGING.md), [module rollout tracker](AUDIT_COVERAGE_PLAN.md)                                                       |
 | Accounts, profiles and portfolios | [Portfolio boundaries](PORTFOLIOS.md)                                                                                                                    |
 | Memberships and guardian evidence | [Membership review](MEMBERSHIP_REVIEW.md)                                                                                                                |
 | Skills and achievements           | [Evidence/review guide](SKILLS_AND_ACHIEVEMENTS.md)                                                                                                      |

@@ -7,6 +7,8 @@ from fastapi import HTTPException
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.audit.ingestion import drain_batch
+from app.modules.audit.models import AuditLog, AuditOutbox
 from app.modules.event_types.models import EventType
 from app.modules.events.models import Event
 from app.modules.roles.models import Role, UserRole
@@ -105,11 +107,38 @@ async def test_concurrent_assignment_and_review(integration_engine):
                 .order_by(CoordinatorServiceAction.version)
             )
             assert list(statuses) == ["ASSIGNED", "PENDING", "VERIFIED"]
+            staged = (
+                await db.scalars(
+                    select(AuditOutbox.id).where(
+                        AuditOutbox.payload["entity_id"].astext == str(first)
+                    )
+                )
+            ).all()
+            assert len(staged) == 3
+            assert not (
+                await db.scalars(select(AuditLog.id).where(AuditLog.entity_id == first))
+            ).all()
+            await db.commit()
+            await drain_batch(db)
+            assert set(
+                await db.scalars(select(AuditLog.action).where(AuditLog.id.in_(staged)))
+            ) == {
+                "CONTRIBUTOR_ASSIGNED",
+                "CONTRIBUTION_SUBMITTED",
+                "CONTRIBUTION_VERIFIED",
+            }
     finally:
         async with AsyncSession(integration_engine) as db, db.begin():
             records = select(CoordinatorServiceContribution.id).where(
                 CoordinatorServiceContribution.event_id == event_id
             )
+            await db.execute(
+                delete(AuditOutbox).where(
+                    AuditOutbox.payload["target_snapshot"]["event_id"].astext
+                    == str(event_id)
+                )
+            )
+            await db.execute(delete(AuditLog).where(AuditLog.entity_id.in_(records)))
             await db.execute(
                 delete(CoordinatorServiceAction).where(
                     CoordinatorServiceAction.contribution_id.in_(records)
