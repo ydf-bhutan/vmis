@@ -20,14 +20,14 @@ const slides = [
   {
     eyebrow: "Volunteerism with integrity",
     cardTitle: "Shared purpose",
-    title: ["Serve with purpose.", "Grow together."],
+    title: ["Be The Change.", "Lead With Purpose.", "Serve With Heart."],
     description:
       "Y-VIA brings young people together for community service, civic responsibility and meaningful participation.",
     image: siteImages.hero.volunteersGroup,
     alt: "Y-VIA volunteers gathered outdoors in Bhutan",
   },
   {
-    eyebrow: "Nurture a Tree",
+    eyebrow: "Nurture A Tree",
     cardTitle: "Climate action",
     title: ["Plant for today.", "Protect tomorrow."],
     description:
@@ -380,7 +380,7 @@ export function HeroSection() {
                 size="lg"
                 nativeButton={false}
                 role="link"
-                render={<Link href="#upcoming-events" />}
+                render={<Link href="/events" />}
                 className="mt-5 min-h-11 bg-primary-button px-5 text-base text-primary-button-foreground hover:bg-primary-button-hover"
               >
                 Explore opportunities

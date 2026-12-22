@@ -10,9 +10,6 @@ export function RoyalGuidanceSection() {
         className="bg-[#f5f1e9] px-4 pt-12 pb-16 text-[#29231d] sm:px-6 sm:pt-14 sm:pb-20 lg:px-8 lg:pt-20 lg:pb-24"
       >
         <div className="mx-auto mb-8 max-w-4xl text-center sm:mb-12">
-          <p className="mb-4 text-sm font-medium text-[#b54a00] sm:text-base">
-            Royal guidance
-          </p>
           <h2
             id="royal-guidance-title"
             className="text-3xl leading-tight font-semibold tracking-tight sm:text-4xl lg:text-[2.75rem]"

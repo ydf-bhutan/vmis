@@ -4,7 +4,7 @@ import { siteImages } from "@/lib/site-images"
 const programmes: {
   category: string
   title: string
-  description: string
+  description: string | string[]
   image: StaticImageData
   alt: string
 }[] = [
@@ -19,8 +19,10 @@ const programmes: {
   {
     category: "Health & wellbeing",
     title: "Walk the Talk",
-    description:
-      "Young people work with partner organizations / institutions as Health Ambassadors, raising awareness of non-communicable diseases through peer education and community outreach.",
+    description: [
+      "Walk the Talk is a youth-led health advocacy initiative under YDF’s Health and Wellbeing pillar. It provides a platform for young people to become champions of health by raising awareness, promoting healthy lifestyles, and advocating for positive health behaviours within their schools and communities.",
+      "Through awareness campaigns, peer engagement, community outreach and advocacy activities, the programme empowers young people to take the lead in addressing health issues, influencing positive behaviour change and building healthier, more informed communities.",
+    ],
     image: siteImages.programmes.walkTheTalk,
     alt: "Walk the Talk health campaign participants and Y-VIA volunteers gathered around a campaign banner",
   },
@@ -81,9 +83,14 @@ export function ProgrammesSection() {
               <h3 className="mt-2 text-2xl font-semibold tracking-tight">
                 {programme.title}
               </h3>
-              <p className="mt-3 text-sm leading-7 sm:text-base">
-                {programme.description}
-              </p>
+              <div className="mt-3 space-y-3 text-sm leading-7 sm:text-base">
+                {(Array.isArray(programme.description)
+                  ? programme.description
+                  : [programme.description]
+                ).map((paragraph) => (
+                  <p key={paragraph}>{paragraph}</p>
+                ))}
+              </div>
             </article>
           ))}
         </div>
