@@ -19,7 +19,7 @@ const values = [
   },
   {
     number: "04",
-    title: "Respectful and safe spaces for all",
+    title: "Maintain Respectful and safe Spaces for all",
     description:
       "Maintain respectful and safe spaces for all youth. Respect peers and the community, and support participation with care.",
   },

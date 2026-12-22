@@ -4,7 +4,7 @@ import { siteImages } from "@/lib/site-images"
 const programmes: {
   title: string
   category: string
-  description: string
+  description: string | string[]
   image: StaticImageData
   alt: string
 }[] = [
@@ -19,8 +19,10 @@ const programmes: {
   {
     title: "Walk the Talk",
     category: "Health & wellbeing",
-    description:
-      "Creating awareness and advocacy on non-communicable diseases (NCDs) through partnership with relevant organisations, while empowering young people as Health Ambassadors to lead peer education, community outreach and healthy lifestyle promotion.",
+    description: [
+      "Walk the Talk is a youth-led health advocacy initiative under YDF’s Health and Wellbeing pillar. It provides a platform for young people to become champions of health by raising awareness, promoting healthy lifestyles, and advocating for positive health behaviours within their schools and communities.",
+      "Through awareness campaigns, peer engagement, community outreach and advocacy activities, the programme empowers young people to take the lead in addressing health issues, influencing positive behaviour change and building healthier, more informed communities.",
+    ],
     image: siteImages.programmes.walkTheTalk,
     alt: "Y-VIA volunteers gathered for a health programme",
   },
@@ -79,9 +81,14 @@ export function AboutProgrammesSection() {
               <h3 className="mt-2 text-2xl font-semibold tracking-tight">
                 {programme.title}
               </h3>
-              <p className="mt-3 text-sm leading-7 text-[#625950]">
-                {programme.description}
-              </p>
+              <div className="mt-3 space-y-3 text-sm leading-7 text-[#625950]">
+                {(Array.isArray(programme.description)
+                  ? programme.description
+                  : [programme.description]
+                ).map((paragraph) => (
+                  <p key={paragraph}>{paragraph}</p>
+                ))}
+              </div>
             </article>
           ))}
         </div>
