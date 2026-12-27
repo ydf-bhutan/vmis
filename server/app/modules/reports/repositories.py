@@ -230,11 +230,7 @@ async def activity_summary(
           (SELECT count(*) FROM scoped_events WHERE approval_status='PENDING') pending_events,
           (SELECT count(*) FROM scoped_events) total_events,
           (SELECT count(*) FROM event_reports rep JOIN scoped_events e ON e.id=rep.event_id
-            WHERE rep.status='SUBMITTED' AND (
-              (:scope_role='ADMIN' AND rep.workflow_stage='ADMIN_REVIEW')
-              OR (:scope_role='DZONGKHAG_COORDINATOR' AND rep.workflow_stage='DZONGKHAG_REVIEW')
-              OR (:scope_role='CLUSTER_COORDINATOR')
-            )) pending_reports,
+            WHERE rep.status='RETURNED') pending_reports,
           (SELECT count(*) FROM registrations) registrations,
           (SELECT count(*) FROM registrations WHERE attendance_status='PRESENT' AND (NOT attendance_review_required OR attendance_review_resolved)) attendance,
           (SELECT count(DISTINCT volunteer_user_id) FROM registrations
@@ -274,9 +270,9 @@ async def activity_report_evidence(
           EXISTS (SELECT 1 FROM event_report_files f WHERE f.report_id=rep.id) AS has_annex,
           nullif(trim(regexp_replace(rep.event_summary, '<[^>]+>', '', 'g')), '') IS NOT NULL AS has_summary,
           nullif(trim(regexp_replace(rep.activity_key_outcomes, '<[^>]+>', '', 'g')), '') IS NOT NULL AS has_outcomes,
-          CASE WHEN rep.status='APPROVED' THEN left(rep.activity_key_outcomes, 1800) END AS outcomes,
-          CASE WHEN rep.status='APPROVED' THEN left(rep.challenges_risks, 1800) END AS challenges,
-          CASE WHEN rep.status='APPROVED' THEN left(rep.upcoming_plans, 1800) END AS upcoming_plans
+          CASE WHEN rep.status IN ('SUBMITTED','APPROVED') THEN left(rep.activity_key_outcomes, 1800) END AS outcomes,
+          CASE WHEN rep.status IN ('SUBMITTED','APPROVED') THEN left(rep.challenges_risks, 1800) END AS challenges,
+          CASE WHEN rep.status IN ('SUBMITTED','APPROVED') THEN left(rep.upcoming_plans, 1800) END AS upcoming_plans
         FROM events e LEFT JOIN event_reports rep ON rep.event_id=e.id AND (
           :scope_role='ADMIN' OR rep.status<>'DRAFT' OR rep.submitted_by_user_id=:scope_user_id
         )
@@ -940,9 +936,9 @@ async def overview(
             ),
             AttentionItem(
                 key="pending-reports",
-                label="Reports awaiting review",
+                label="Event reports returned for changes",
                 count=int(summary["pending_reports"]),
-                href="/dashboard/reports/submissions",
+                href="/dashboard/events/reports",
             ),
         ],
         options=ReportOptions(
@@ -1185,13 +1181,13 @@ async def rows(
             and row.get("status") == "SUBMITTED"
             and row.get("workflow_stage") == "ADMIN_REVIEW"
         ):
-            return ["APPROVE", "RETURN"]
+            return ["RETURN"]
         if (
             scope.role == "DZONGKHAG_COORDINATOR"
             and row.get("status") == "SUBMITTED"
             and row.get("workflow_stage") == "DZONGKHAG_REVIEW"
         ):
-            return ["FORWARD", "RETURN"]
+            return ["RETURN"]
         if scope.role == "CLUSTER_COORDINATOR" and row.get("status") == "RETURNED":
             return ["RESUBMIT"]
         return []

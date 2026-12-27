@@ -3,7 +3,11 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.modules.permissions.catalog import DEFINITIONS, capabilities_for
+from app.modules.permissions.catalog import (
+    DEFINITIONS,
+    PERMISSION_GROUPS,
+    capabilities_for,
+)
 
 
 class PermissionCapability(BaseModel):
@@ -32,6 +36,9 @@ class PermissionRead(BaseModel):
 
     @model_validator(mode="after")
     def use_reviewed_metadata(self) -> "PermissionRead":
+        # Existing installations may still have the previous group labels.
+        if self.code in {"events.attendance", "events.lifecycle"}:
+            self.name = self.description = PERMISSION_GROUPS[self.code][1]
         definition = DEFINITIONS.get(self.code)
         if definition:
             self.name = definition["name"]

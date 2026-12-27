@@ -32,6 +32,12 @@ export type EventDetailsTabsContext = {
   reportAvailable: boolean
   reportQuery: ReturnType<typeof useEventReport>
   canSubmitReport: boolean
+  resetReportEditor: () => void
+  canManageReport: boolean
+  reviseReport: (
+    input: import("@/features/events/api/events-api").ReportRevision
+  ) => void
+  revisionPending: boolean
   reportSummaryValue: string
   reportResultsValue: string
   reportAdditionalFields: Record<string, string>

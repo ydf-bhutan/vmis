@@ -72,13 +72,18 @@ export function exportReportRows(
 export function transitionReport(
   reportId: string,
   action: "FORWARD" | "RETURN" | "APPROVE" | "RESUBMIT",
-  comment?: string
+  comment?: string,
+  submittedAt?: string
 ) {
   return authenticatedApiRequest(
     `/api/v1/admin/reports/${encodeURIComponent(reportId)}/transition`,
     {
       method: "POST",
-      body: JSON.stringify({ action, ...(comment ? { comment } : {}) }),
+      body: JSON.stringify({
+        action,
+        ...(comment ? { comment } : {}),
+        submitted_at: submittedAt,
+      }),
     }
   )
 }

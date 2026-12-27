@@ -134,6 +134,7 @@ class ReportRow(BaseModel):
 
 
 class ReportTransitionInput(BaseModel):
+    submitted_at: datetime | None = None
     action: Literal["FORWARD", "RETURN", "APPROVE", "RESUBMIT"]
     comment: str | None = Field(default=None, max_length=2000)
 

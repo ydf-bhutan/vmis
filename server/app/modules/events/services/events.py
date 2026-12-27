@@ -106,6 +106,7 @@ from app.modules.events.schemas import (
     EventReportInput,
     EventReportListRead,
     EventReportRead,
+    EventReportSummary,
     EventReviewInput,
     EventServiceHoursInput,
     EventSessionAttendanceRead,
@@ -114,7 +115,10 @@ from app.modules.events.schemas import (
     EventSessionQrCodes,
     EventSubmissionPolicy,
     EventVolunteerDetailRead,
+    EventWaitlistPromotionInput,
+    EventWaitlistPromotionRead,
 )
+from app.modules.events.schemas.event import EventReportRevisionInput
 from app.modules.events.services.certificate_designs import (
     INTRO as CERTIFICATE_INTRO,
 )
@@ -286,6 +290,7 @@ def _participant_read(registration: EventRegistration) -> EventRegistrationRead:
         attendance_status=registration.attendance_status,
         attendance_review_required=registration.attendance_review_required,
         registered_at=registration.registered_at,
+        waitlisted_at=registration.waitlisted_at,
         cancelled_at=registration.cancelled_at,
         cancellation_reason=registration.cancellation_reason,
         check_in_at=registration.check_in_at,
@@ -727,23 +732,35 @@ async def register_for_event(
 
 
 async def _promote_next_waitlisted(
-    db: AsyncSession, event: Event, settings: Settings
-) -> None:
+    db: AsyncSession,
+    event: Event,
+    settings: Settings,
+    *,
+    promotion_limit: int = 1,
+    examined_limit: int | None = None,
+) -> int:
     now = datetime.now(UTC)
+    examined = 0
+    promoted = 0
     while True:
+        if examined_limit is not None and examined >= examined_limit:
+            return promoted
         registration = await db.scalar(
             select(EventRegistration)
+            .join(User, User.id == EventRegistration.volunteer_user_id)
             .where(
+                User.deleted_at.is_(None),
                 EventRegistration.event_id == event.id,
                 EventRegistration.status == "WAITLISTED",
                 EventRegistration.waitlisted_at.is_not(None),
             )
             .order_by(EventRegistration.waitlisted_at, EventRegistration.id)
             .limit(1)
-            .with_for_update()
+            .with_for_update(of=EventRegistration)
         )
         if registration is None:
-            return
+            return promoted
+        examined += 1
         uid = registration.volunteer_user_id
         basis = None
         if await _volunteer_audience_matches(db, event, uid):
@@ -787,7 +804,133 @@ async def _promote_next_waitlisted(
             ),
             [uid],
         )
-        return
+        await db.flush()
+        promoted += 1
+        if promoted >= promotion_limit:
+            return promoted
+
+
+async def promote_waitlist_prefix(
+    db: AsyncSession,
+    event_id: uuid.UUID,
+    actor_id: uuid.UUID,
+    selection: EventWaitlistPromotionInput,
+    *,
+    settings: Settings | None = None,
+) -> EventWaitlistPromotionRead:
+    event = await get_event(db, event_id, lock=True)
+    if event is None:
+        raise HTTPException(404, "Event not found")
+    await require_event_management_access(db, event, actor_id)
+    if (
+        event.status != "OPEN"
+        or event.cancelled_at is not None
+        or not event.published_at
+        or not event.start_at
+        or event.start_at <= datetime.now(UTC)
+    ):
+        raise HTTPException(409, "Waitlist promotion is unavailable for this event")
+    count = selection.count
+    prefix = (
+        await db.execute(
+            select(EventRegistration.id, func.count().over())
+            .join(User, User.id == EventRegistration.volunteer_user_id)
+            .where(
+                EventRegistration.event_id == event_id,
+                EventRegistration.status == "WAITLISTED",
+                EventRegistration.waitlisted_at.is_not(None),
+                User.deleted_at.is_(None),
+            )
+            .order_by(EventRegistration.waitlisted_at, EventRegistration.id)
+            .limit(count + 1)
+        )
+    ).all()
+    if (
+        len(prefix) < count
+        or prefix[0][0] != selection.first_id
+        or prefix[0][1] != selection.expected_total
+    ):
+        raise HTTPException(409, "The waitlist changed. Review the queue again.")
+    registered = await db.scalar(
+        select(func.count(EventRegistration.id)).where(
+            EventRegistration.event_id == event.id,
+            EventRegistration.status == "REGISTERED",
+        )
+    )
+    registered = registered or 0
+    increase = selection.increase_capacity
+    if increase:
+        if (
+            event.capacity != increase.expected_capacity
+            or registered != increase.expected_registered
+        ):
+            raise HTTPException(
+                409, "Capacity or registrations changed. Review the waitlist again."
+            )
+        if any(
+            request.request_type == "CHANGE" and request.status == "PENDING"
+            for request in event.approval_requests
+        ):
+            raise HTTPException(
+                409, "Resolve the pending event changes before increasing capacity."
+            )
+        if event.approval_status == "APPROVED":
+            raise HTTPException(
+                409, "Request a capacity increase through Edit event for approval."
+            )
+        if registered + count > 50000:
+            raise HTTPException(409, "Event capacity cannot exceed 50,000.")
+    available = (
+        count
+        if event.capacity is None or increase
+        else min(count, max(0, event.capacity - registered))
+    )
+    promoted = (
+        await _promote_next_waitlisted(
+            db,
+            event,
+            settings or get_settings(),
+            promotion_limit=available,
+            examined_limit=count,
+        )
+        if available
+        else 0
+    )
+    # Grow only for eligible registrations that need a new place.
+    if (
+        increase
+        and event.capacity is not None
+        and registered + promoted > event.capacity
+    ):
+        previous_capacity = event.capacity
+        event.capacity = registered + promoted
+        db.add(
+            AuditLog(
+                actor_user_id=actor_id,
+                action="WAITLIST_CAPACITY_INCREASED",
+                entity_type="event",
+                entity_id=event.id,
+                changes={
+                    "previous_capacity": previous_capacity,
+                    "capacity": event.capacity,
+                    "promoted_count": promoted,
+                },
+            )
+        )
+    # A confirmed increase may continue even when this batch fills the event.
+    next_id = (
+        prefix[count][0]
+        if len(prefix) > count
+        and (
+            increase or event.capacity is None or registered + promoted < event.capacity
+        )
+        else None
+    )
+    result = EventWaitlistPromotionRead(
+        promoted_count=promoted, next_id=next_id, capacity=event.capacity
+    )
+    await db.commit()
+    return result
 
 
 async def cancel_my_registration(
@@ -2245,17 +2388,32 @@ async def _record_attendance_scan(
 
     now = datetime.now(UTC)
     schedule = session if session is not None else event
+    volunteer_checkout = self_scan and not check_in
     if (
-        event.status not in {"OPEN", "FULL"}
+        (
+            event.status not in {"OPEN", "FULL"}
+            and not (volunteer_checkout and event.status == "COMPLETED")
+        )
         or schedule.start_at is None
         or schedule.end_at is None
-        or not schedule.start_at <= now <= schedule.end_at
     ):
-        raise HTTPException(
-            409, "Attendance scanning is available during session hours"
-        )
+        raise HTTPException(409, "Attendance scanning is unavailable for this event")
+    opens_at = schedule.start_at
+    if self_scan:
+        opens_at -= timedelta(minutes=30 if check_in else 60)
+    closes_at = schedule.end_at + timedelta(hours=3 if volunteer_checkout else 0)
+    if not opens_at <= now <= closes_at:
+        raise HTTPException(409, "Outside the attendance scanning window")
+    # Completion flags missing check-outs for review. A late scan still needs review.
+    pending_checkout = (
+        volunteer_checkout
+        and now >= schedule.end_at
+        and attendance is not None
+        and attendance.check_in_at is not None
+        and attendance.attendance_status == "NOT_MARKED"
+    )
     if attendance is not None and (
-        attendance.attendance_review_required
+        (attendance.attendance_review_required and not pending_checkout)
         or (
             attendance.attendance_status != "NOT_MARKED"
             if session is not None
@@ -2547,6 +2705,10 @@ async def _lock_certificate_templates(db: AsyncSession) -> None:
     await db.execute(select(func.pg_advisory_xact_lock(0x564D495343455254)))
 
 
+def _revision_action(report: EventReport) -> str | None:
+    return "WITHDRAW" if report.status == "SUBMITTED" else None
+
+
 def event_report_read(report: EventReport) -> EventReportRead:
     return EventReportRead.model_validate(
         {
@@ -2575,6 +2737,10 @@ def event_report_read(report: EventReport) -> EventReportRead:
             "expenditure": report.expenditure,
             "balance": report.funds_raised + report.funds_received - report.expenditure,
             "submitted_at": report.submitted_at,
+            "last_edited_at": report.last_edited_at,
+            "resubmitted_at": report.resubmitted_at,
+            "revision_action": _revision_action(report),
+            "is_revision": bool(report.returned_from_stage or report.resubmitted_at),
             "status": report.status,
             "workflow_stage": report.workflow_stage,
             "review_comment": report.review_comment,
@@ -3217,6 +3383,168 @@ async def submit_event_feedback(
     return event_feedback_read(saved)
 
 
+def _report_changes(previous: dict, updated: dict) -> list[dict[str, str]]:
+    # Only expose editable report values. Never include storage or user identifiers.
+    fields = (
+        "event_summary",
+        "activity_partners",
+        "activity_key_outcomes",
+        "initiative_name",
+        "initiative_objective",
+        "initiative_outcome",
+        "initiative_value_addition",
+        "initiative_status",
+        "initiative_ydf_alignment",
+        "results_challenges",
+        "challenges_risks",
+        "opportunities",
+        "funds_raised",
+        "funds_received",
+        "expenditure",
+        "upcoming_plans",
+        "testimonials",
+        "media_links",
+    )
+    changes = []
+    for field in fields:
+        before = str(previous.get(field) or "")
+        after = str(updated.get(field) or "")
+        if before != after:
+            changes.append({"field": field, "previous": before, "updated": after})
+
+    def files(version: dict) -> dict[str, str]:
+        return {
+            item["id"]: item["original_filename"]
+            for item in version.get("attachments", [])
+        }
+
+    old_files, new_files = files(previous), files(updated)
+    if old_files != new_files:
+        changes.append(
+            {
+                "field": "attachments",
+                "previous": "\n".join(sorted(old_files.values())),
+                "updated": "\n".join(sorted(new_files.values())),
+            }
+        )
+    return changes
+
+
+async def _report_with_activity(
+    db: AsyncSession, report: EventReport, *, include_details: bool
+) -> EventReportRead:
+    from app.modules.events.schemas.event import EventReportActivity
+
+    result = event_report_read(report)
+    actions = ("submit", "resubmit", "return")
+    rows = (
+        await db.execute(
+            select(AuditLog.action, AuditLog.created_at, AuditLog.actor_user_id)
+            .where(
+                AuditLog.entity_type == "event_report",
+                AuditLog.entity_id == report.id,
+                AuditLog.action.in_(actions),
+            )
+            .order_by(AuditLog.created_at, AuditLog.id)
+        )
+    ).all()
+    entries = [(row.action, row.created_at, row.actor_user_id) for row in rows]
+    recorded = {row.action for row in rows}
+    # Draft edits are never part of a submitted version.
+    versions: list[dict] = []
+    if include_details and recorded.intersection({"resubmit", "return"}):
+        versions = list(
+            await db.scalar(
+                select(EventReport.submission_history).where(
+                    EventReport.id == report.id
+                )
+            )
+            or []
+        )
+        if report.status != "DRAFT":
+            versions.append(result.model_dump(mode="json"))
+
+    if "submit" not in recorded and (
+        report.status != "DRAFT" or report.returned_from_stage
+    ):
+        original = EventReport.submission_history[0]
+        first_at, first_by = (
+            await db.execute(
+                select(
+                    original["submitted_at"].astext,
+                    original["submitted_by_user_id"].astext,
+                ).where(EventReport.id == report.id)
+            )
+        ).one()
+        if first_at and first_by:
+            entries.append(
+                ("submit", datetime.fromisoformat(first_at), uuid.UUID(first_by))
+            )
+        elif (
+            not report.resubmitted_at
+            and report.status != "DRAFT"
+            and "resubmit" not in recorded
+        ):
+            entries.append(("submit", report.submitted_at, report.submitted_by_user_id))
+    actor_ids = {actor for _, _, actor in entries if actor}
+    if not entries:
+        return result
+    actors = {
+        row.id: row
+        for row in await db.execute(
+            select(
+                User.id,
+                User.email,
+                func.coalesce(
+                    func.nullif(func.trim(UserProfile.full_name), ""),
+                    func.nullif(
+                        func.trim(
+                            func.concat_ws(
+                                " ", UserProfile.first_name, UserProfile.last_name
+                            )
+                        ),
+                        "",
+                    ),
+                ).label("display_name"),
+            )
+            .outerjoin(UserProfile, UserProfile.user_id == User.id)
+            .where(User.id.in_(actor_ids), User.deleted_at.is_(None))
+        )
+    }
+    # Each submission has one snapshot. A return belongs to the preceding submission.
+    # Avoid attributing details to the wrong revision if legacy history is incomplete.
+    if len(versions) != sum(
+        action in {"submit", "resubmit"} for action, _, _ in entries
+    ):
+        versions = []
+    index = -1
+    for action, at, actor in sorted(entries, key=lambda item: item[1]):
+        if action in {"submit", "resubmit"}:
+            index += 1
+        reason = None
+        changes = None
+        if versions and index >= 0:
+            if action == "return":
+                reason = versions[index].get("review_comment")
+            elif action == "resubmit" and index > 0:
+                changes = _report_changes(versions[index - 1], versions[index])
+        result.activity.append(
+            EventReportActivity.model_validate(
+                {
+                    "action": action,
+                    "occurred_at": at,
+                    "actor_name": actors[actor].display_name
+                    if actor in actors
+                    else None,
+                    "actor_email": actors[actor].email if actor in actors else None,
+                    "reason": reason,
+                    "changes": changes,
+                }
+            )
+        )
+    return result
+
+
 async def read_event_report(
     db: AsyncSession, event_id: uuid.UUID, actor_id: uuid.UUID
 ) -> EventReportRead | None:
@@ -3224,11 +3552,39 @@ async def read_event_report(
     if event is None:
         raise HTTPException(404, "Event not found")
     is_admin, can_review = await event_visibility_context(db, actor_id)
-    await require_event_visible(
-        db, event, actor_id, is_admin=is_admin, can_review=can_review, read_only=True
-    )
+    reviewer = await repo.can_review_report(db, actor_id, event_id)
+    if not reviewer:
+        await require_event_visible(
+            db,
+            event,
+            actor_id,
+            is_admin=is_admin,
+            can_review=can_review,
+            read_only=True,
+        )
     report = await repo.get_event_report(db, event_id)
-    return event_report_read(report) if report else None
+    if not report:
+        return None
+    include_details = (
+        reviewer
+        or is_admin
+        or actor_id in {report.submitted_by_user_id, event.created_by_user_id}
+        or bool(await repo.co_managed_event_ids(db, actor_id, [event.id]))
+    )
+    result = await _report_with_activity(db, report, include_details=include_details)
+    result.can_return = reviewer and report.status == "SUBMITTED"
+    return result
+
+
+async def event_report_summary(
+    db: AsyncSession, actor_id: uuid.UUID, search: str | None, scope: str
+) -> EventReportSummary:
+    from app.modules.permissions.repositories import get_user_permission_codes
+
+    permissions = await get_user_permission_codes(db, actor_id)
+    return EventReportSummary.model_validate(
+        await repo.event_report_summary(db, actor_id, set(permissions), search, scope)
+    )
 
 
 async def list_event_reports(
@@ -3237,17 +3593,27 @@ async def list_event_reports(
     actor_id: uuid.UUID,
     search: str | None = None,
     event_status: str | None = None,
+    report_status: str | None = None,
+    scope: str = "all",
 ) -> tuple[list[EventReportListRead], PaginationMeta]:
-    is_admin, _ = await event_visibility_context(db, actor_id)
+    from app.modules.permissions.repositories import get_user_permission_codes
+
+    permissions = await get_user_permission_codes(db, actor_id)
     reports, meta = await repo.list_event_reports(
         db,
         pagination,
         actor_id=actor_id,
-        is_admin=is_admin,
+        permissions=set(permissions),
         search=search,
+        report_status=report_status,
         event_status=event_status,
+        scope=scope,
     )
-    submitter_ids = {report.submitted_by_user_id for report in reports}
+    submitter_ids = {
+        row["submitted_by_user_id"]
+        for row in reports
+        if row["report_status"] not in {"DRAFT", "NOT_SUBMITTED"}
+    }
     submitters: dict[uuid.UUID, str] = {}
     if submitter_ids:
         result = await db.execute(
@@ -3256,27 +3622,33 @@ async def list_event_reports(
             .where(User.id.in_(submitter_ids))
         )
         submitters = {row.id: row.full_name or row.email for row in result}
-    return (
-        [
-            EventReportListRead(
-                report_id=report.id,
-                event_id=report.event_id,
-                event_title=report.event.title,
-                event_type_name=report.event.event_type.name,
-                event_start_at=report.event.start_at,
-                event_end_at=report.event.end_at,
-                timezone_name=report.event.timezone_name,
-                event_status=report.event.status,
-                submitted_by_user_id=report.submitted_by_user_id,
-                submitted_by_name=submitters.get(
-                    report.submitted_by_user_id, "Unknown user"
-                ),
-                submitted_at=report.submitted_at,
+    items = []
+    for row in reports:
+        values = dict(row)
+        managed = values.pop("managed")
+        reviewer = values.pop("reviewer")
+        status = values["report_status"]
+        submitted = status not in {"DRAFT", "NOT_SUBMITTED"}
+        can_open = bool(
+            managed or (submitted and ("events.manage_all" in permissions or reviewer))
+        )
+        if not submitted:
+            values.update(
+                submitted_at=None, submitted_by_user_id=None, review_comment=None
             )
-            for report in reports
-        ],
-        meta,
-    )
+        if not can_open:
+            values.update(
+                report_id=None, review_comment=None, submitted_by_user_id=None
+            )
+        items.append(
+            EventReportListRead(
+                **values,
+                can_open=can_open,
+                can_return=bool(reviewer and status == "SUBMITTED"),
+                submitted_by_name=submitters.get(values["submitted_by_user_id"]),
+            )
+        )
+    return items, meta
 
 
 async def export_event_report(
@@ -3286,9 +3658,16 @@ async def export_event_report(
     if event is None:
         raise HTTPException(404, "Event not found")
     is_admin, can_review = await event_visibility_context(db, actor_id)
-    await require_event_visible(
-        db, event, actor_id, is_admin=is_admin, can_review=can_review, read_only=True
-    )
+    reviewer = await repo.can_review_report(db, actor_id, event_id)
+    if not reviewer:
+        await require_event_visible(
+            db,
+            event,
+            actor_id,
+            is_admin=is_admin,
+            can_review=can_review,
+            read_only=True,
+        )
     report = await repo.get_event_report(db, event_id)
     if report is None:
         raise HTTPException(404, "Event report not found")
@@ -3318,12 +3697,10 @@ async def export_event_report(
     )
 
 
-async def save_event_report(
-    db: AsyncSession,
-    event_id: uuid.UUID,
-    data: EventReportInput,
-    actor_id: uuid.UUID,
-) -> EventReportRead:
+async def _report_editor(
+    db: AsyncSession, event_id: uuid.UUID, actor: WorkflowActor
+) -> Event:
+    actor_id = actor.user_id
     event = await get_event(db, event_id, lock=True)
     if event is None:
         raise HTTPException(404, "Event not found")
@@ -3350,18 +3727,146 @@ async def save_event_report(
     if not completed:
         raise HTTPException(409, "The event report is available after completion")
 
-    from app.modules.onboarding.services.common import active_roles
-
-    roles = await active_roles(db, actor_id)
     if not co_manages:
-        await _require_event_report_contributor_scope(db, event_id, actor_id, roles)
+        await _require_event_report_contributor_scope(
+            db, event_id, actor_id, set(actor.roles)
+        )
+    return event
 
-    report = await repo.get_event_report(db, event_id)
+
+async def archive_submission(db: AsyncSession, report: EventReport) -> None:
+    # Private snapshots never enter the audit log or the regular read response.
+    await db.refresh(report, attribute_names=["submission_history"])
+    snapshot = event_report_read(report).model_dump(mode="json")
+    report.submission_history = [*report.submission_history, snapshot]
+
+
+async def notify_report_reviewers(
+    db: AsyncSession, report: EventReport, title: str, action: str
+) -> None:
+    from sqlalchemy import text
+
+    from app.modules.coordinators.eligibility import (
+        assignment_in_term,
+        effective_role_code,
+    )
+    from app.modules.coordinators.models.area_assignment import (
+        AdministrativeAreaCoordinatorAssignment as Assignment,
+    )
+
+    now = datetime.now(UTC)
+    district = report.workflow_stage == "DZONGKHAG_REVIEW"
+    role = "DZONGKHAG_COORDINATOR" if district else "ADMIN"
+    query = (
+        select(distinct(User.id))
+        .join(UserRole, UserRole.user_id == User.id)
+        .join(Role, Role.id == UserRole.role_id)
+        .join(RolePermission, RolePermission.role_id == Role.id)
+        .join(Permission, Permission.id == RolePermission.permission_id)
+        .where(
+            User.status == UserStatus.ACTIVE,
+            User.deleted_at.is_(None),
+            Role.is_active.is_(True),
+            Role.code == role,
+            Permission.is_active.is_(True),
+            Permission.code.in_(permission_groups_for("reports.read")),
+            UserRole.expires_at.is_(None) | (UserRole.expires_at > now),
+        )
+    )
+    if district:
+        query = query.join(Assignment, Assignment.user_id == User.id).where(
+            assignment_in_term(Assignment, now),
+            effective_role_code(Role.code, User.id, now, correlate=(User, Role))
+            == role,
+            Assignment.administrative_area_id.in_(
+                text(
+                    "SELECT dzongkhag_id FROM event_reporting_dzongkhags WHERE event_id = :event_id"
+                ).bindparams(event_id=report.event_id)
+            ),
+        )
+    recipients = list(await db.scalars(query))
+    if not recipients:
+        return
+    heading, message = {
+        "withdraw": (
+            "Event report withdrawn",
+            "The coordinator withdrew the report for editing.",
+        ),
+        "resubmit": (
+            "Event report resubmitted",
+            "The revised report is ready for review.",
+        ),
+    }[action]
+    await _notify_recipients(
+        db,
+        NotificationSend(
+            type=f"EVENT_REPORT_{action.upper()}",
+            category="EVENT",
+            title=heading,
+            body=f"{title}: {message}",
+            channels=["IN_APP"],
+            recipient_ids=[recipients[0]],
+            action_path=f"/dashboard/events/{report.event_id}?tab=report",
+            idempotency_key=f"event-report:{report.id}:{action}:{report.submitted_at.isoformat()}",
+        ),
+        recipients,
+    )
+
+
+async def revise_event_report(
+    db: AsyncSession,
+    event_id: uuid.UUID,
+    data: EventReportRevisionInput,
+    actor: WorkflowActor,
+) -> EventReportRead:
+    async with mutation(db):
+        event = await _report_editor(db, event_id, actor)
+        report = await repo.get_event_report(db, event_id, lock=True)
+        if report is None:
+            raise HTTPException(404, "Event report not found")
+        if (
+            data.submitted_at != report.submitted_at
+            or _revision_action(report) != data.action
+        ):
+            raise HTTPException(
+                409, "The report changed. Refresh and check its review status."
+            )
+        action = "withdraw"
+        await notify_report_reviewers(db, report, event.title, action)
+        await archive_submission(db, report)
+        report.change_requested_at = None
+        report.returned_from_stage = report.workflow_stage
+        report.status = "DRAFT"
+        report.workflow_stage = "DRAFT"
+        await emit(
+            db, actor, "event_report", report.id, action, data={"status": report.status}
+        )
+    return await _report_with_activity(db, report, include_details=True)
+
+
+async def save_event_report(
+    db: AsyncSession,
+    event_id: uuid.UUID,
+    data: EventReportInput,
+    actor: WorkflowActor,
+) -> EventReportRead:
+    event = await _report_editor(db, event_id, actor)
+    actor_id = actor.user_id
+    roles = actor.roles
+    report = await repo.get_event_report(db, event_id, lock=True)
     if report is not None and report.status in {"SUBMITTED", "APPROVED"}:
         raise HTTPException(
             409,
-            "A submitted report cannot be changed unless it is returned",
+            "Approved reports are locked."
+            if report.status == "APPROVED"
+            else "Reopen the submitted report before editing.",
         )
+    revision = bool(
+        report and (report.status == "RETURNED" or report.returned_from_stage)
+    )
+    if report and report.status == "RETURNED":
+        await archive_submission(db, report)
+    now = datetime.now(UTC)
     current_file_ids = (
         {link.file_id for link in report.attachments} if report else set()
     )
@@ -3456,7 +3961,8 @@ async def save_event_report(
         report.funds_raised = data.funds_raised
         report.funds_received = data.funds_received
         report.expenditure = data.expenditure
-        report.submitted_at = now
+        if data.workflow_action == "SUBMIT" or not revision:
+            report.submitted_at = now
         if data.workflow_action == "SAVE_DRAFT":
             report.status = "DRAFT"
             report.workflow_stage = "DRAFT"
@@ -3484,10 +3990,25 @@ async def save_event_report(
                 EventReportFile(file_id=file.id, uploaded_by_user_id=actor_id)
             )
 
-    await db.commit()
+    report.last_edited_at = now
+    action = "save_draft" if report.status == "DRAFT" else "submit"
+    async with mutation(db):
+        if revision and report.status == "SUBMITTED":
+            action = "resubmit"
+            report.resubmitted_at = now
+            await notify_report_reviewers(db, report, event.title, action)
+        await emit(
+            db,
+            actor,
+            "event_report",
+            report.id,
+            action,
+            occurred_at=now,
+            data={"status": report.status},
+        )
     saved = await repo.get_event_report(db, event_id)
     assert saved is not None
-    return event_report_read(saved)
+    return await _report_with_activity(db, saved, include_details=True)
 
 
 async def delete_event_report_draft(
@@ -3507,8 +4028,10 @@ async def delete_event_report_draft(
         raise HTTPException(404, "Event report not found")
     if report.submitted_by_user_id != actor.user_id:
         raise HTTPException(404, "Event report not found")
-    if report.status != "DRAFT":
-        raise HTTPException(409, "Only a draft report can be deleted")
+    if report.status != "DRAFT" or report.returned_from_stage:
+        raise HTTPException(
+            409, "Only a draft that has never been submitted can be deleted"
+        )
     async with mutation(db):
         await db.delete(report)
         await emit(db, actor, "event_report", report.id, "delete_draft")
@@ -3678,6 +4201,7 @@ def event_read(
     participated_count: int = 0,
     absent_count: int = 0,
     attendance_review_count: int = 0,
+    creator_credit_eligible: bool | None = None,
     gender_counts: dict[str, int] | None = None,
     present_gender_counts: dict[str, int] | None = None,
     feedback_questions_locked: bool = False,
@@ -3734,6 +4258,7 @@ def event_read(
             "participated_count": participated_count,
             "absent_count": absent_count,
             "attendance_review_count": attendance_review_count,
+            "creator_credit_eligible": creator_credit_eligible,
             "female_count": gender_counts.get("FEMALE", 0),
             "male_count": gender_counts.get("MALE", 0),
             "other_count": gender_counts.get("OTHER", 0),

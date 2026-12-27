@@ -7,6 +7,8 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.events.models import EventReport
+from app.modules.notifications.schemas import NotificationSend
+from app.modules.notifications.services.notifications import NotificationService
 from app.modules.onboarding.services.common import WorkflowActor, emit, mutation
 from app.modules.reports.repositories import ReportScope
 
@@ -55,6 +57,7 @@ async def transition_report(
     comment: str | None,
     actor: WorkflowActor,
     scope: ReportScope,
+    submitted_at: datetime | None = None,
 ) -> EventReport:
     report = await db.scalar(
         select(EventReport).where(EventReport.id == report_id).with_for_update()
@@ -66,20 +69,21 @@ async def transition_report(
         raise HTTPException(422, "A return reason of at least 3 characters is required")
 
     previous = report.status
-    if action == "FORWARD":
-        if scope.role != "DZONGKHAG_COORDINATOR" or (
-            report.status != "SUBMITTED" or report.workflow_stage != "DZONGKHAG_REVIEW"
-        ):
-            raise HTTPException(409, "This report is not awaiting Dzongkhag review")
-        report.workflow_stage = "ADMIN_REVIEW"
-    elif action == "APPROVE":
-        if scope.role != "ADMIN" or (
-            report.status != "SUBMITTED" or report.workflow_stage != "ADMIN_REVIEW"
-        ):
-            raise HTTPException(409, "This report is not awaiting Administrator review")
-        report.status = "APPROVED"
-        report.workflow_stage = "COMPLETE"
-    elif action == "RETURN":
+    if action in {"FORWARD", "APPROVE"}:
+        raise HTTPException(
+            409, "Submitted event reports are complete without approval."
+        )
+    if action == "RETURN":
+        from app.modules.events.repositories import can_review_report
+
+        if not await can_review_report(db, actor.user_id, report.event_id):
+            raise HTTPException(
+                403, "Only the assigned reviewer can return this report."
+            )
+        if submitted_at is not None and submitted_at != report.submitted_at:
+            raise HTTPException(
+                409, "The report has changed. Refresh before returning it."
+            )
         expected = "ADMIN_REVIEW" if scope.role == "ADMIN" else "DZONGKHAG_REVIEW"
         if report.status != "SUBMITTED" or report.workflow_stage != expected:
             raise HTTPException(409, "This report is not awaiting your review")
@@ -90,21 +94,48 @@ async def transition_report(
             report.status != "RETURNED" or report.submitted_by_user_id != actor.user_id
         ):
             raise HTTPException(409, "Only the report owner can resubmit it")
+        from app.modules.events.models import Event
+        from app.modules.events.services.events import (
+            archive_submission,
+            notify_report_reviewers,
+        )
+
+        await archive_submission(db, report)
         report.status = "SUBMITTED"
         report.workflow_stage = report.returned_from_stage or "DZONGKHAG_REVIEW"
         report.returned_from_stage = None
         reason = None
 
+        report.submitted_at = report.resubmitted_at = datetime.now(UTC)
+        title = await db.scalar(select(Event.title).where(Event.id == report.event_id))
+        await notify_report_reviewers(db, report, title or "Event", "resubmit")
+    report.change_requested_at = None
+    if action != "RESUBMIT":
+        report.first_review_at = report.first_review_at or datetime.now(UTC)
     report.review_comment = reason
     report.reviewed_by_user_id = actor.user_id
     report.reviewed_at = datetime.now(UTC)
     async with mutation(db):
+        if action == "RETURN":
+            await NotificationService(db).send(
+                NotificationSend(
+                    type="EVENT_REPORT_RETURN",
+                    category="EVENT",
+                    title="Event report returned for corrections",
+                    body="Open the report to review the reason and make corrections.",
+                    channels=["IN_APP"],
+                    recipient_ids=[report.submitted_by_user_id],
+                    action_path=f"/dashboard/events/{report.event_id}?tab=report",
+                    idempotency_key=f"event-report:{report.id}:return:{report.submitted_at.isoformat()}",
+                )
+            )
         await emit(
             db,
             actor,
             "event_report",
             report.id,
             action.lower(),
+            occurred_at=report.reviewed_at,
             recipient=report.submitted_by_user_id,
             data={"previous_status": previous, "status": report.status},
         )

@@ -77,6 +77,7 @@ export type EventRecord = {
   participated_count: number
   absent_count: number
   attendance_review_count: number
+  creator_credit_eligible?: boolean | null
   female_count?: number
   male_count?: number
   other_count?: number
@@ -298,7 +299,8 @@ export type EventParticipant = {
   gender: string | null
   avatar_file_id: string | null
   avatar_url: string | null
-  status: "REGISTERED" | "CANCELLED"
+  status: "REGISTERED" | "WAITLISTED" | "CANCELLED"
+  waitlisted_at?: string | null
   /** STAFF: an administrator, coordinator or staff role taking part. */
   participation_basis?: "VOLUNTEER" | "STAFF"
   attendance_status: "NOT_MARKED" | "PRESENT" | "ABSENT"
@@ -336,7 +338,25 @@ export type EventAttachmentDownload = {
   expires_at: string
 }
 export type EventReportAttachment = EventAttachment
+export type ReportRevision = {
+  action: "WITHDRAW"
+  submitted_at: string
+}
+export type EventReportActivity = {
+  action: "submit" | "resubmit" | "return"
+  reason: string | null
+  changes: { field: string; previous: string; updated: string }[] | null
+  occurred_at: string
+  actor_name: string | null
+  actor_email: string | null
+}
 export type EventReportRecord = {
+  can_return?: boolean
+  activity?: EventReportActivity[]
+  last_edited_at?: string | null
+  resubmitted_at?: string | null
+  revision_action?: ReportRevision["action"] | null
+  is_revision?: boolean
   id: string
   event_id: string
   submitted_by_user_id: string
@@ -365,8 +385,23 @@ export type EventReportRecord = {
   review_comment: string | null
   attachments: EventReportAttachment[]
 }
+export type EventReportScope = "mine" | "all"
+
+export type EventReportSummary = {
+  total: number
+  not_submitted: number
+  draft: number
+  submitted: number
+  returned: number
+}
 export type EventReportListRecord = {
-  report_id: string
+  can_edit: boolean
+  can_open: boolean
+  can_return: boolean
+  report_status: EventReportRecord["status"] | "NOT_SUBMITTED"
+  location: string | null
+  review_comment: string | null
+  report_id: string | null
   event_id: string
   event_title: string
   event_type_name: string
@@ -374,9 +409,9 @@ export type EventReportListRecord = {
   event_end_at: string | null
   timezone_name: string
   event_status: EventStatus
-  submitted_by_user_id: string
-  submitted_by_name: string
-  submitted_at: string
+  submitted_by_user_id: string | null
+  submitted_by_name: string | null
+  submitted_at: string | null
 }
 export type EventFeedbackRecord = {
   id: string
@@ -487,8 +522,17 @@ export const eventKeys = {
     [...eventRootKey, "change-request", id, userId] as const,
   report: (id: string, userId: string) =>
     [...eventRootKey, "report", id, userId] as const,
-  reports: (userId: string, page: number, search: string, status: string) =>
-    [...eventRootKey, "reports", userId, page, search, status] as const,
+  reportTracker: [...eventRootKey, "reports"] as const,
+  reportSummary: (userId: string, search: string, scope: EventReportScope) =>
+    [...eventRootKey, "reports", userId, "summary", search, scope] as const,
+  reports: (
+    userId: string,
+    page: number,
+    search: string,
+    status: string,
+    scope: EventReportScope
+  ) =>
+    [...eventRootKey, "reports", userId, page, search, status, scope] as const,
   feedback: (
     id: string,
     userId: string,
@@ -711,10 +755,26 @@ export async function getEventReport(id: string, signal?: AbortSignal) {
     )
   ).data
 }
+export async function getEventReportSummary(
+  search: string,
+  scope: EventReportScope,
+  signal?: AbortSignal
+) {
+  const params = new URLSearchParams()
+  if (search.trim()) params.set("search", search.trim())
+  params.set("scope", scope)
+  return (
+    await authenticatedApiRequest<ApiResponse<EventReportSummary>>(
+      `/api/v1/events/reports/summary?${params}`,
+      { signal }
+    )
+  ).data
+}
 export async function getEventReports(
   page: number,
   search: string,
   status: string,
+  scope: EventReportScope,
   signal?: AbortSignal
 ) {
   const params = new URLSearchParams({
@@ -722,7 +782,8 @@ export async function getEventReports(
     page_size: "20",
   })
   if (search.trim()) params.set("search", search.trim())
-  if (status !== "ALL") params.set("event_status", status)
+  if (status !== "ALL") params.set("report_status", status)
+  params.set("scope", scope)
   return authenticatedApiRequest<PaginatedApiResponse<EventReportListRecord>>(
     `/api/v1/events/reports?${params}`,
     { signal }
@@ -941,6 +1002,14 @@ export async function saveEventReport(
     )
   ).data
 }
+export async function reviseEventReport(id: string, input: ReportRevision) {
+  return (
+    await authenticatedApiRequest<ApiResponse<EventReportRecord>>(
+      `/api/v1/events/${encodeURIComponent(id)}/report/revision`,
+      { method: "POST", body: JSON.stringify(input) }
+    )
+  ).data
+}
 export async function deleteEventReportDraft(id: string) {
   await authenticatedApiRequest<void>(
     `/api/v1/events/${encodeURIComponent(id)}/report`,
@@ -1031,6 +1100,61 @@ export async function cancelMyEventRegistration(id: string, reason?: string) {
     { method: "DELETE", body: JSON.stringify(reason ? { reason } : {}) }
   )
 }
+export async function promoteEventWaitlist(
+  id: string,
+  selection: {
+    count: number
+    first_id: string
+    expected_total: number
+    increase_capacity?: {
+      expected_capacity: number
+      expected_registered: number
+    }
+  }
+) {
+  let promoted = 0
+  let increase = selection.increase_capacity
+  let capacity: number | null = null
+  let firstId: string | null = selection.first_id
+  for (let offset = 0; offset < selection.count && firstId; offset += 100) {
+    try {
+      const response: ApiResponse<{
+        promoted_count: number
+        next_id: string | null
+        capacity: number | null
+      }> = await authenticatedApiRequest(
+        `/api/v1/events/${encodeURIComponent(id)}/waitlist/promote`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            count: Math.min(100, selection.count - offset),
+            first_id: firstId,
+            expected_total: selection.expected_total - offset,
+            increase_capacity: increase,
+          }),
+        }
+      )
+      promoted += response.data.promoted_count
+      capacity = response.data.capacity
+      if (increase && capacity !== null) {
+        increase = {
+          expected_capacity: capacity,
+          expected_registered:
+            increase.expected_registered + response.data.promoted_count,
+        }
+      }
+      firstId = response.data.next_id
+    } catch (error) {
+      if (!offset) throw error
+      throw new Error(
+        `Earlier batches registered ${promoted} volunteers. Review the refreshed queue before continuing.`,
+        { cause: error }
+      )
+    }
+  }
+  return { promoted_count: promoted, capacity }
+}
+
 export async function getEventParticipants(
   id: string,
   page: number,

@@ -336,7 +336,7 @@ export function CoordinatorContributions({
               {Number(creatorHours).toLocaleString()} h{" "}
               {creatorCredited
                 ? "credited automatically"
-                : "credited automatically when the event ends"}
+                : "credited once the event ends, all attendance records are resolved, and at least one participant is confirmed present."}
             </p>
           </div>
         )}

@@ -433,6 +433,12 @@ export const navigationGroups: NavigationGroup[] = [
         reportRole: "any",
       },
       {
+        label: "Event reports",
+        href: "/dashboard/events/reports",
+        icon: CalendarDays,
+        permissions: ["events.read"],
+      },
+      {
         label: "Report submissions",
         href: "/dashboard/reports/documents",
         icon: FileText,

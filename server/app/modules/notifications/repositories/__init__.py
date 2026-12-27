@@ -44,6 +44,57 @@ def read(row: Receipt) -> NotificationRead:
     )
 
 
+async def read_inbox_rows(
+    db: AsyncSession, rows: list[Receipt]
+) -> list[NotificationRead]:
+    # Resolve old event-report destinations without rewriting message fingerprints.
+    items = [read(row) for row in rows]
+    legacy: dict[int, uuid.UUID] = {}
+    for index, row in enumerate(rows):
+        message = row.message
+        if (
+            message.action_path != "/dashboard/reports/documents"
+            or message.type
+            not in {
+                "EVENT_REPORT_WITHDRAW",
+                "EVENT_REPORT_RESUBMIT",
+                "EVENT_REPORT_REQUEST_CHANGES",
+            }
+        ):
+            continue
+        parts = message.idempotency_key.split(":", 3)
+        if (
+            len(parts) != 4
+            or parts[0] != "event-report"
+            or message.type != f"EVENT_REPORT_{parts[2].upper()}"
+        ):
+            continue
+        try:
+            legacy[index] = uuid.UUID(parts[1])
+        except ValueError:
+            continue
+    if legacy:
+        from app.modules.events.models import EventReport
+
+        events = dict(
+            (
+                await db.execute(
+                    select(EventReport.id, EventReport.event_id).where(
+                        EventReport.id.in_(set(legacy.values()))
+                    )
+                )
+            ).all()
+        )
+        for index, report_id in legacy.items():
+            event_id = events.get(report_id)
+            items[index].action_path = (
+                f"/dashboard/events/{event_id}?tab=report"
+                if event_id
+                else "/dashboard/events/reports"
+            )
+    return items
+
+
 async def list_inbox(
     db: AsyncSession,
     user_id: uuid.UUID,
@@ -83,7 +134,7 @@ async def list_inbox(
         if more
         else None
     )
-    return [read(row) for row in rows], {
+    return await read_inbox_rows(db, rows), {
         "next_cursor": next_cursor,
         "has_more": more,
         "limit": limit,

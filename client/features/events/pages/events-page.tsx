@@ -272,6 +272,9 @@ function EventsContent() {
         DELETE: "Event deleted.",
       }
       toast.success(messages[variables.kind])
+      if (variables.kind === "ARCHIVE") {
+        void queryClient.invalidateQueries({ queryKey: ["service-hours"] })
+      }
       if (variables.kind === "DELETE" && records.length === 1 && page > 1)
         setPage(page - 1)
       await queryClient.invalidateQueries({ queryKey: eventKeys.all })
@@ -1278,9 +1281,10 @@ function EventsContent() {
       disabled={
         Boolean(action) || mutation.isPending || eventsQuery.isPlaceholderData
       }
-      onComplete={() =>
-        queryClient.invalidateQueries({ queryKey: eventKeys.all })
-      }
+      onComplete={() => {
+        void queryClient.invalidateQueries({ queryKey: ["service-hours"] })
+        return queryClient.invalidateQueries({ queryKey: eventKeys.all })
+      }}
     >
       {content}
     </CatalogBulkProvider>

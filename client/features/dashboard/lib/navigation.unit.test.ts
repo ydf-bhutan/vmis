@@ -254,17 +254,24 @@ describe("workspace navigation", () => {
         .map((item) => item.label)
 
     expect(
-      itemsFor("ADMIN", "reports.receive_all", "reports.configure_routing")
-    ).toEqual(["Programme reports", "Report submissions"])
+      itemsFor(
+        "ADMIN",
+        "events.read",
+        "reports.receive_all",
+        "reports.configure_routing"
+      )
+    ).toEqual(["Programme reports", "Event reports", "Report submissions"])
     expect(
       itemsFor(
         "DZONGKHAG_COORDINATOR",
+        "events.read",
         "reports.receive_district",
         "reports.configure_routing"
       )
-    ).toEqual(["Programme reports", "Report submissions"])
-    expect(itemsFor("CLUSTER_COORDINATOR", "reports.submit_cluster")).toEqual([
+      ).toEqual(["Programme reports", "Event reports", "Report submissions"])
+    expect(itemsFor("CLUSTER_COORDINATOR", "events.read", "reports.submit_cluster")).toEqual([
       "Programme reports",
+      "Event reports",
       "Report submissions",
     ])
     expect(itemsFor("CLUSTER_COORDINATOR")).toEqual(["Programme reports"])

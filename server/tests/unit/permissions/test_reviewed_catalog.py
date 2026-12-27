@@ -28,6 +28,16 @@ from app.modules.roles.repositories.roles import get_permissions_by_ids
 from app.seeders.seed_rbac import PERMISSIONS, ROLE_PERMISSIONS
 
 
+def test_finalization_belongs_to_attendance_without_cancel_or_delete():
+    assert "events.archive" in GROUP_OPERATIONS["events.attendance"]
+    assert GROUP_OPERATIONS["events.lifecycle"] == {"events.cancel", "events.delete"}
+    for role in ("CLUSTER_COORDINATOR", "DZONGKHAG_COORDINATOR"):
+        grants = effective_permissions(DEFAULT_GRANTS[role])
+        assert {"events.archive", "checkins.record", "hours.verify"} <= grants
+        assert not {"events.cancel", "events.delete", "events.manage_all"} & grants
+    assert "events.archive" not in effective_permissions(DEFAULT_GRANTS["VOLUNTEER"])
+
+
 def test_catalog_defines_grants_and_covers_supported_operations():
     assert set(PERMISSIONS) == set(GROUP_OPERATIONS)
     assert set().union(*GROUP_OPERATIONS.values()) == DEFINITIONS.keys() - RETIRED_CODES

@@ -983,6 +983,7 @@ async def change_report_status(
         data.comment,
         actor,
         scope,
+        submitted_at=data.submitted_at,
     )
     return ApiResponse(
         message="Report workflow updated",
