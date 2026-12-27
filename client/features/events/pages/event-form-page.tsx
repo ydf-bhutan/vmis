@@ -74,6 +74,7 @@ import {
 } from "@/features/events/lib/event-rich-text-limits"
 import {
   eventFormError,
+  showScheduleConflict,
   EventFormFieldError,
 } from "@/features/events/lib/event-form-errors"
 import { getMeetingLinkDetails } from "@/features/events/lib/meeting-link"
@@ -835,6 +836,7 @@ function EventFormEditor({
       router.push(`/dashboard/events?created=${encodeURIComponent(record.id)}`)
     },
     onError: (cause) => {
+      showScheduleConflict(cause)
       const mapped = eventFormError(cause)
       if (mapped) {
         setFieldErrors(mapped.fields)
@@ -1315,7 +1317,7 @@ function EventFormEditor({
         }
       } else {
         setError(message)
-        if (!silent) toast.error(message)
+        if (!silent && !showScheduleConflict(cause)) toast.error(message)
       }
       return null
     }

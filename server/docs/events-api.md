@@ -252,6 +252,14 @@ The event creator with active reporting scope or an active co-manager can edit r
 
 The UI exposes the report form after the event's end time and presents existing report contents and downloadable evidence to event viewers.
 
+## Scheduling commitments
+
+Revision `20261227_0173` adds `minimum_gap_minutes` to Event Settings (default 60, whole minutes 0–1440). Zero permits adjacent events. Overlaps are always blocked. Compare each session separately, using Asia/Thimphu for the calendar date of the earlier end and later start. Different dates require no extra gap.
+
+Creators, assigned event managers and registered volunteers share a schedule. Pending publication reserves time. Drafts, rejected or cancelled events, withdrawn registrations and waitlists do not. Publication, approval, schedule changes, manager assignment, registration and waitlist promotion check conflicts under a transaction-scoped per-person lock. A pending edit retains the published schedule until approval, when the proposal is checked again. Existing registrations lock schedule edits. Settings changes apply to new commitments without cancelling existing ones.
+
+Conflicts return HTTP 409. Registration errors use `SCHEDULE_CONFLICT`. When a place opens, conflicting waitlist entries are cancelled and notified in-app. Automatic promotion continues in join order. Manual promotion respects the selected prefix and increases capacity only for actual promotions.
+
 ## Volunteer registration and attendance
 
 `GET /api/v1/events/opportunities` requires `activities.read`, including for new applicants. It returns upcoming published events within the caller's audience while registration is open or the caller has an active registration. `audience=ALL` includes national and matching targeted events. `audience=ORGANIZATION` matches any active organization membership. `audience=DESIGNATED` includes matching organization, Dzongkhag and individual targets. Optional `search` matches event title, description and event type. The optional `participation_format` filter accepts `IN_PERSON`, `VIRTUAL`, or `HYBRID` and applies before pagination on both opportunities and saved events. Each item includes `audience_matches`, `is_saved`, `current_user_registered`, and `current_user_waitlisted`.

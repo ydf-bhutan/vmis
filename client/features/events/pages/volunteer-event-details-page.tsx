@@ -1,5 +1,7 @@
 "use client"
 
+import { showScheduleConflict } from "@/features/events/lib/event-form-errors"
+
 import { EventBannerBackground } from "@/features/events/components/event-banner-background"
 import { EventShareButton } from "@/features/events/components/event-share-button"
 import { eventSharePath } from "@/features/events/lib/event-share"
@@ -327,6 +329,7 @@ function VolunteerEventDetailsContent({
           return
         }
       }
+      if (showScheduleConflict(error)) return
       toast.error(error.message)
     },
   })

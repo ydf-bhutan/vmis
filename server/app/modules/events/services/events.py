@@ -131,6 +131,7 @@ from app.modules.events.services.certificate_designs import (
 from app.modules.events.services.report_export import (
     build_event_report_docx,
 )
+from app.modules.events.services.scheduling import check_coordinators, schedule_conflict
 from app.modules.events.services.settings import mark_finalized
 from app.modules.files.constants import GENERAL_PRIVATE_IMAGE, FileStatus
 from app.modules.files.models.file import File
@@ -686,6 +687,10 @@ async def register_for_event(
     if is_full and not join_waitlist:
         raise HTTPException(409, "This event is full")
     join_waitlist = join_waitlist and is_full
+    if not join_waitlist:
+        conflict = await schedule_conflict(db, event.id, event, user_id, personal=True)
+        if conflict:
+            raise HTTPException(409, conflict)
     if registration:
         registration.status = "WAITLISTED" if join_waitlist else "REGISTERED"
         registration.participation_basis = basis
@@ -768,12 +773,32 @@ async def _promote_next_waitlisted(
                 basis = await _require_participant(db, event, uid, settings)
             except HTTPException:
                 basis = None
-        if basis is None:
+        conflict = None
+        if basis is not None:
+            conflict = await schedule_conflict(db, event.id, event, uid)
+        if basis is None or conflict:
             registration.status = "CANCELLED"
             registration.cancelled_at = now
             registration.waitlisted_at = None
+            if conflict:
+                await _notify_recipients(
+                    db,
+                    NotificationSend(
+                        type="EVENT_WAITLIST_CONFLICT",
+                        category="EVENT",
+                        title="Waitlist place skipped",
+                        body=f'You were removed from the waitlist for "{event.title}" because another event conflicts with the schedule.',
+                        recipient_ids=[uid],
+                        channels=["IN_APP"],
+                        action_path="/dashboard/my-participation",
+                        idempotency_key=f"waitlist-conflict:{registration.id}:{now.isoformat()}",
+                    ),
+                    [uid],
+                )
             registration.cancellation_reason = (
-                "No longer eligible when a place became available"
+                "Schedule conflict"
+                if conflict
+                else ("No longer eligible when a place became available")
             )
             await db.flush()
             continue
@@ -4858,7 +4883,11 @@ async def _notify_recipients(
 
 
 async def _validate_published_edit(
-    db: AsyncSession, event: Event, data: EventDraftInput, now: datetime
+    db: AsyncSession,
+    event: Event,
+    data: EventDraftInput,
+    now: datetime,
+    actor_id: uuid.UUID,
 ) -> None:
     if data.start_at is None or data.start_at <= now:
         raise HTTPException(409, "Set a future start time for the published event")
@@ -4869,6 +4898,12 @@ async def _validate_published_edit(
         )
     )
     if not registered_count:
+        current = _event_change_current_values(event)
+        if any(
+            not _same_event_field(field, current[field], getattr(data, field))
+            for field in ("start_at", "end_at", "sessions", "timezone_name")
+        ):
+            await check_coordinators(db, event, actor_id, data)
         return
     if data.capacity is not None and data.capacity < registered_count:
         raise HTTPException(
@@ -4956,7 +4991,7 @@ async def update_draft(
             raise HTTPException(
                 409, "Resolve the pending event change request before editing again"
             )
-        await _validate_published_edit(db, event, data, now)
+        await _validate_published_edit(db, event, data, now, actor_id)
         protected_changes = (
             _changed_approval_fields(event, data)
             if event.approval_status == "APPROVED"
@@ -5348,7 +5383,7 @@ async def review_event_change_request(
                 else request.submitted_by_user_id,
             ),
         )
-        await _validate_published_edit(db, event, proposal, now)
+        await _validate_published_edit(db, event, proposal, now, actor_id)
         try:
             await _apply_input(
                 db,
@@ -5484,6 +5519,7 @@ async def publish_event(
     _validate_publish_ready(event)
     now = datetime.now(UTC)
     _validate_publication_window(event, now, lead=MINIMUM_START_LEAD)
+    await check_coordinators(db, event, actor_id)
     if policy.submission_mode == "APPROVAL_REQUIRED":
         request = EventApprovalRequest(
             event_id=event.id,
@@ -5614,6 +5650,7 @@ async def review_event(
         )
         _validate_publish_ready(event)
         _validate_publication_window(event, datetime.now(UTC))
+        await check_coordinators(db, event, actor_id)
     now = datetime.now(UTC)
     request.status = action
     request.reviewed_by_user_id = actor_id

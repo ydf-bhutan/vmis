@@ -1,5 +1,25 @@
+import { toast } from "sonner"
 import { ApiError } from "@/lib/api/http"
 import type { EventField } from "@/features/events/components/event-form/event-form-types"
+
+export function showScheduleConflict(error: unknown) {
+  if (!(error instanceof ApiError) || error.code !== "SCHEDULE_CONFLICT")
+    return false
+  const path = error.relatedPath
+  toast.error(error.message, {
+    duration: 10000,
+    action: path
+      ? {
+          label:
+            path === "/dashboard/my-participation"
+              ? "View my participation"
+              : "View event",
+          onClick: () => window.open(path, "_blank", "noopener,noreferrer"),
+        }
+      : undefined,
+  })
+  return true
+}
 
 export type EventFormErrors = Partial<Record<EventField, string>>
 

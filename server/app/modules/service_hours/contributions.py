@@ -423,6 +423,15 @@ async def assign_contributor(
     )
     if manages_event is not None and user_id == event.created_by_user_id:
         raise HTTPException(409, "The event creator already coordinates this event.")
+    if manages_event and (existing is None or not existing.manages_event):
+        from app.modules.events.services.scheduling import schedule_conflict
+
+        await db.refresh(event, attribute_names=["sessions"])
+        conflict = await schedule_conflict(
+            db, event.id, event, user_id, personal=user_id == actor_id
+        )
+        if conflict:
+            raise HTTPException(409, conflict)
     if existing is not None:
         if manages_event is not None and existing.manages_event != manages_event:
             existing.manages_event = manages_event

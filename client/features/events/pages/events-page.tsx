@@ -1,4 +1,6 @@
 "use client"
+
+import { showScheduleConflict } from "@/features/events/lib/event-form-errors"
 import {
   BulkSelectionCell,
   BulkSelectionHead,
@@ -280,6 +282,7 @@ function EventsContent() {
       await queryClient.invalidateQueries({ queryKey: eventKeys.all })
     },
     onError: (error, variables) => {
+      showScheduleConflict(error)
       const message =
         error instanceof Error
           ? error.message

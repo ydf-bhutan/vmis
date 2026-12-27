@@ -1493,6 +1493,7 @@ export async function reopenEventRegistration(id: string) {
 }
 export type EventSettings = {
   auto_finalize_enabled: boolean
+  minimum_gap_minutes: number
   auto_finalize_after_days: number
   version: number
   updated_at: string | null
@@ -1500,7 +1501,10 @@ export type EventSettings = {
 
 export type EventSettingsUpdate = Pick<
   EventSettings,
-  "auto_finalize_enabled" | "auto_finalize_after_days" | "version"
+  | "auto_finalize_enabled"
+  | "auto_finalize_after_days"
+  | "minimum_gap_minutes"
+  | "version"
 >
 
 export async function getEventSettings(signal?: AbortSignal) {

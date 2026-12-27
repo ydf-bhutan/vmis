@@ -1,5 +1,7 @@
 "use client"
 
+import { showScheduleConflict } from "@/features/events/lib/event-form-errors"
+
 import { ListToolbar } from "@/components/list-toolbar"
 import { SearchField } from "@/components/search-field"
 import {
@@ -171,6 +173,7 @@ function VolunteerEventsContent() {
           return
         }
       }
+      if (showScheduleConflict(error)) return
       toast.error(error.message || "Could not update your registration.")
     },
   })

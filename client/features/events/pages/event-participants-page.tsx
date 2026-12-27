@@ -1688,8 +1688,8 @@ function EventParticipantsContent({
               {promotionDisabled && !promotion.isPending
                 ? "The waitlist or available places changed. Review the queue again."
                 : increase
-                  ? `Event capacity will increase from ${increase.expected_capacity} to ${proposedCapacity} if everyone qualifies. The first ${selectedCount === 1 ? "volunteer" : selectedCount + " volunteers"} on the waitlist will be registered and notified. Anyone who no longer qualifies will be removed without adding a place.`
-                  : `Up to ${Math.min(places, selectedCount)} of the first ${selectedCount} will be registered in order and notified. Volunteers who no longer qualify will be removed from the queue.`}
+                  ? `Event capacity will increase from ${increase.expected_capacity} to ${proposedCapacity} if everyone qualifies. The first ${selectedCount === 1 ? "volunteer" : selectedCount + " volunteers"} on the waitlist will be registered and notified. Anyone who is ineligible or has a schedule conflict will be removed without adding a place.`
+                  : `Up to ${Math.min(places, selectedCount)} of the first ${selectedCount} will be registered in order and notified. Volunteers who are ineligible or have a schedule conflict will be removed from the queue.`}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
