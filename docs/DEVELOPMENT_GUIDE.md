@@ -2,7 +2,7 @@
 
 ## Prerequisites and configuration
 
-Use Node.js 22 and the declared pnpm 12.6.0 convention for `client/`. Backend targets Python 3.12 (`>=3.12` supported by manifest), uv and a compatible PostgreSQL release; setup examples use PostgreSQL 17. Redis, private S3-compatible storage and SMTP are additional configurable dependencies, not all provisioned by the repository.
+Use Node.js 22 and the declared pnpm 12.31.0 convention for `client/`. Backend targets Python 3.12 (`>=3.12` supported by manifest), uv and a compatible PostgreSQL release; setup examples use PostgreSQL 17. Redis, private S3-compatible storage and SMTP are additional configurable dependencies, not all provisioned by the repository.
 
 Start with [client README](../client/README.md), [server setup](../server/README.md), and the [docs index](README.md). Inspect `.env.example` and [Settings](../server/app/core/config.py); keep actual environment files private. Never overwrite an existing `.env` simply to initialize an example.
 

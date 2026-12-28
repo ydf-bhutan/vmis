@@ -16,15 +16,16 @@ test("a new volunteer account verifies its email and opens the profile", async (
   await fillPassword(page, /^Password(?:\s*\*)?$/)
   await fillPassword(page, /^Confirm password(?:\s*\*)?$/)
   await page.getByRole("checkbox", { name: /I agree/ }).check()
-  const [created, challenge] = await Promise.all([
+  const [created, session] = await Promise.all([
     apiResponse(page, "POST", "/auth/register"),
-    apiResponse(page, "POST", "/auth/email-verification/request"),
+    apiResponse(page, "POST", "/auth/email-verification/session"),
     page.getByRole("button", { name: "Create account", exact: true }).click(),
   ])
   expect(created.status()).toBe(201)
-  const { verification_id: id } = await dataFrom<{ verification_id: string }>(
-    challenge
-  )
+  // Signing in straight after registration returns the first challenge.
+  const {
+    challenge: { verification_id: id },
+  } = await dataFrom<{ challenge: { verification_id: string } }>(session)
 
   // Recover the code with the disposable signing key instead of sending email.
   const digest = createHmac("sha256", signingKey)

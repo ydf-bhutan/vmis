@@ -8,7 +8,7 @@ The current application is a Next.js client and modular FastAPI server with Post
 | ---------------------- | ---------------------------------------------------------------------------------------------------------- |
 | Frontend runtime       | Next.js 16.2.6, React/React DOM 19.2.4, TypeScript 5.9.3                                                   |
 | UI and server state    | Tailwind 4.3.3, shadcn base-nova/Base UI 1.8.0, TanStack Query 5.104.0, Zod 4.6.5                          |
-| Client tooling         | pnpm 12.6.0; ESLint/Prettier; Lucide, Sonner, Framer Motion, Lenis, d3-geo, libphonenumber-js |
+| Client tooling         | pnpm 12.31.0; ESLint/Prettier; Lucide, Sonner, Framer Motion, Lenis, d3-geo, libphonenumber-js |
 | Backend runtime        | Python 3.12 target (`.python-version`); manifest permits >=3.12; FastAPI 0.141.1, Uvicorn 0.53.0           |
 | Validation/persistence | Pydantic 2.13.5, settings 2.15.0, SQLAlchemy 2.0.54, asyncpg 0.31.0, Alembic 1.20.0                        |
 | Integrations           | boto3 1.43.99; aiosmtplib 5.1.3; Celery 5.6.3; Redis Python 6.4.0; local compose Redis 8-alpine            |

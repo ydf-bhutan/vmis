@@ -54,7 +54,7 @@ test("the dashboard frame survives session restoration and workspace navigation"
 test("clearing membership search wins while the old server request is pending", async ({
   page,
 }, testInfo) => {
-  await signIn(page, testInfo, "member")
+  await signIn(page, testInfo, "affiliate")
   await page.goto("/dashboard/my-organizations")
   const membership = page.getByRole("link", {
     name: `E2E Community School ${runId()}`,

@@ -1,6 +1,7 @@
 import {
   expect,
   type APIRequestContext,
+  type Locator,
   type Page,
   type TestInfo,
 } from "@playwright/test"
@@ -9,6 +10,7 @@ type Actor =
   | "profile"
   | "volunteer"
   | "member"
+  | "affiliate"
   | "viewer"
   | "staff"
   | "coordinator"
@@ -89,12 +91,34 @@ export async function fillPassword(
   }
 }
 
+/** Reload the audit history until the background worker has added a record. */
+export async function openAuditHistory(
+  page: Page,
+  record: Locator,
+  search = ""
+) {
+  await expect(async () => {
+    await page.goto("/dashboard/audit-logs")
+    await page.getByRole("textbox", { name: "Search audit logs" }).fill(search)
+    await expect(record).toBeVisible({ timeout: 5_000 })
+  }).toPass({ timeout: 30_000 })
+}
+
 export async function signIn(
   page: Page,
   testInfo: TestInfo,
   actor: Actor,
   password?: string
 ) {
+  if (actor === "staff") {
+    // Staff earn hours for completed events, so a badge can interrupt any page.
+    const celebration = page.getByRole("dialog", { name: "Congratulations!" })
+    await page.addLocatorHandler(celebration, async () => {
+      await celebration
+        .getByRole("button", { name: "Keep going", exact: true })
+        .click()
+    })
+  }
   await page.goto("/login")
   await page
     .getByLabel("Email", { exact: true })

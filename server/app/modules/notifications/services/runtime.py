@@ -76,12 +76,15 @@ class ManagedWorker:
         self.delay = WORKER_CHECK_SECONDS
 
     def start(self) -> None:
+        flags = 0
+        if sys.platform == "win32":
+            flags = subprocess.CREATE_NO_WINDOW
         self.started_at = time.monotonic()
         self.process = subprocess.Popen(
             self.args,
             cwd=self.root,
             env=self.env,
-            creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+            creationflags=flags,
         )
 
     def check(self) -> None:

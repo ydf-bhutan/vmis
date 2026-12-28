@@ -38,7 +38,9 @@ test("password change invalidates a second session and replaces the old password
     ])
     expect(blocked.status()).toBe(401)
     await signIn(page, info, "security", replacement)
-    await page.getByRole("button", { name: "Open account menu" }).click()
+    await page
+      .getByRole("button", { name: accountEmail(info, "security") })
+      .click()
     const [logout] = await Promise.all([
       apiResponse(page, "POST", "/auth/logout"),
       page.getByRole("menuitem", { name: "Log out" }).click(),

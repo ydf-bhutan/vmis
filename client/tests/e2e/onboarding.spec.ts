@@ -1,7 +1,14 @@
 import { readFile } from "node:fs/promises"
 import { expect, test } from "@playwright/test"
 
-import { apiResponse, dataFrom, requestAs, runId, signIn } from "./support"
+import {
+  apiResponse,
+  dataFrom,
+  openAuditHistory,
+  requestAs,
+  runId,
+  signIn,
+} from "./support"
 
 test("an applicant sees their pending affiliation become active after staff approval", async ({
   page,
@@ -49,16 +56,14 @@ test("an applicant sees their pending affiliation become active after staff appr
         .click(),
     ])
     expect(approved.status()).toBe(200)
-    await staffPage.goto("/dashboard/audit-logs")
-    await staffPage
-      .getByRole("textbox", { name: "Search audit logs" })
-      .fill(membership.id)
+    await openAuditHistory(
+      staffPage,
+      staffPage.getByRole("row").filter({ hasText: /Approved/i }),
+      membership.id
+    )
     const exportAudit = staffPage.getByRole("button", {
       name: "Export Page (CSV)",
     })
-    await expect(
-      staffPage.getByRole("row").filter({ hasText: /Approved/i })
-    ).toBeVisible()
     const [auditCsv] = await Promise.all([
       staffPage.waitForEvent("download"),
       exportAudit.click(),

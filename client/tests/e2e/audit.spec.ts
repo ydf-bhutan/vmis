@@ -1,6 +1,12 @@
 import { expect, test } from "@playwright/test"
 
-import { accountEmail, apiResponse, requestAs, signIn } from "./support"
+import {
+  accountEmail,
+  apiResponse,
+  openAuditHistory,
+  requestAs,
+  signIn,
+} from "./support"
 
 test("staff preview retention, save a schedule, and inspect a recorded sign-in", async ({
   page,
@@ -41,14 +47,14 @@ test("staff preview retention, save a schedule, and inspect a recorded sign-in",
   ])
   expect(paused.status()).toBe(200)
 
-  await page.goto("/dashboard/audit-logs")
-  await page
+  const retentionUpdate = page
     .getByRole("button", {
       name: "View audit event: AUDIT_RETENTION_UPDATED",
       exact: true,
     })
     .first()
-    .click()
+  await openAuditHistory(page, retentionUpdate)
+  await retentionUpdate.click()
   const updatedPolicy = page.getByRole("region", {
     name: "Recorded changes",
     exact: true,

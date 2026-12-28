@@ -216,7 +216,7 @@ test("badge and approved event certificates can be downloaded and verified", asy
     ])
     expect(eventDownload.suggestedFilename()).toMatch(/\.pdf$/)
     const certificate = await dataFrom<{
-      certificate_number: string
+      certificate_code: string
       verification_url: string
     }>(
       await requestAs(other.request, "GET", `${base}/certificate/me`, volunteer)
@@ -230,7 +230,7 @@ test("badge and approved event certificates can be downloaded and verified", asy
       volunteerPage.getByText("Valid certificate", { exact: true })
     ).toBeVisible()
     await expect(
-      volunteerPage.getByText(certificate.certificate_number, { exact: true })
+      volunteerPage.getByText(certificate.certificate_code, { exact: true })
     ).toBeVisible()
   } finally {
     await other.close()

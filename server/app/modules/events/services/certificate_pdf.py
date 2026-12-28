@@ -35,8 +35,10 @@ async def render_certificate_pdfs(
 def _render_on_proactor_loop(
     documents: list[str], landscape: bool
 ) -> list[bytes | BaseException]:
-    with asyncio.Runner(loop_factory=asyncio.ProactorEventLoop) as runner:
-        return runner.run(_render_with_chromium(documents, landscape))
+    if sys.platform == "win32":
+        with asyncio.Runner(loop_factory=asyncio.ProactorEventLoop) as runner:
+            return runner.run(_render_with_chromium(documents, landscape))
+    raise RuntimeError("The Proactor event loop is only available on Windows")
 
 
 async def _render_one(browser: Browser, document: str, landscape: bool) -> bytes:

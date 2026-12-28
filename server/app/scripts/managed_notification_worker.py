@@ -9,7 +9,7 @@ from app.integrations.celery import celery_app
 
 
 def parent_alive(pid: int) -> bool:
-    if os.name == "nt":
+    if sys.platform == "win32":
         import ctypes
         from ctypes import wintypes
 

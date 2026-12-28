@@ -109,6 +109,7 @@ async def seed_scenarios(run_id: str, password: str, projects: list[str]) -> Non
                     "profile",
                     "volunteer",
                     "member",
+                    "affiliate",
                     "viewer",
                     "staff",
                     "coordinator",
@@ -247,6 +248,14 @@ async def seed_scenarios(run_id: str, password: str, projects: list[str]) -> Non
                             status="ACTIVE",
                             joined_at=now,
                         ),
+                        # "member" leaves this organization during the suite, so
+                        # tests that need a lasting membership use "affiliate".
+                        OrganizationMembership(
+                            user_id=actors["affiliate"],
+                            organization_id=org.id,
+                            status="ACTIVE",
+                            joined_at=now,
+                        ),
                         OrganizationMembership(
                             user_id=actors["applicant"],
                             organization_id=org.id,
@@ -292,6 +301,7 @@ async def serve_browser_api(port: int) -> None:
     import uvicorn
 
     from app.db.session import get_session_factory
+    from app.modules.audit.ingestion import drain_batch
     from app.modules.events.services.certificate_generation import (
         reconcile_certificates,
     )
@@ -302,8 +312,17 @@ async def serve_browser_api(port: int) -> None:
                 await reconcile_certificates(db)
             await asyncio.sleep(1)
 
-    # Exercise the same durable reconciler without requiring Redis or SMTP in E2E.
-    worker = asyncio.create_task(generate_certificates())
+    async def record_audit_events():
+        while True:
+            async with get_session_factory()() as db:
+                await drain_batch(db)
+            await asyncio.sleep(1)
+
+    # Exercise the same durable workers without requiring Redis or SMTP in E2E.
+    workers = [
+        asyncio.create_task(generate_certificates()),
+        asyncio.create_task(record_audit_events()),
+    ]
     try:
         await uvicorn.Server(
             uvicorn.Config(
@@ -311,9 +330,10 @@ async def serve_browser_api(port: int) -> None:
             )
         ).serve()
     finally:
-        worker.cancel()
-        with suppress(asyncio.CancelledError):
-            await worker
+        for worker in workers:
+            worker.cancel()
+            with suppress(asyncio.CancelledError):
+                await worker
 
 
 def main() -> None:

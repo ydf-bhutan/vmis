@@ -8,6 +8,8 @@ export default defineConfig({
     environment: "jsdom",
     environmentOptions: { jsdom: { url: "https://client.vmis.test/" } },
     setupFiles: ["./tests/setup.ts"],
+    // Multi-step form tests can pass the 5 s default on shared CI runners.
+    testTimeout: 20_000,
     clearMocks: true,
     restoreMocks: true,
     unstubEnvs: true,
