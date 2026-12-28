@@ -55,9 +55,7 @@ beforeEach(() => {
     ),
     http.get(`${origin}/lookups/users`, () =>
       HttpResponse.json({
-        data: [
-          { id: "person", name: "Pema Dorji" },
-        ],
+        data: [{ id: "person", name: "Pema Dorji" }],
         meta,
       })
     ),
@@ -161,7 +159,7 @@ it("loads more users on scroll and keeps previous results selectable", async () 
   expect(await screen.findByRole("option", { name: /Sonam/ })).toBeVisible()
   expect(screen.getByRole("option", { name: /Pema Dorji/ })).toBeVisible()
   expect(requestedPage).toBe("2")
-  await user.click(screen.getByRole("option", { name: /Pema Dorji/ }))
+  await user.click(await screen.findByRole("option", { name: /Pema Dorji/ }))
   expect(
     screen.getByRole("combobox", { name: "Existing user" })
   ).toHaveTextContent("Pema Dorji")
@@ -246,7 +244,7 @@ it("searches users and Organizations / Institutions inside each dropdown", async
   )
   expect(await screen.findByRole("option", { name: /Purna Bdr/ })).toBeVisible()
   expect(userSearch).toBe("purna")
-  await user.click(screen.getByRole("option", { name: /Purna Bdr/ }))
+  await user.click(await screen.findByRole("option", { name: /Purna Bdr/ }))
   await user.click(
     screen.getByRole("combobox", { name: "Organization / Institution" })
   )

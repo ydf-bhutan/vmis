@@ -110,7 +110,7 @@ describe("paginated organization combobox", () => {
       await screen.findByRole("option", { name: organizations[0].name })
       await waitFor(() => expect(logoRequests).toContain(organizations[0].id))
       await user.click(
-        screen.getByRole("option", { name: organizations[0].name })
+        await screen.findByRole("option", { name: organizations[0].name })
       )
       expect(
         screen.getByRole("combobox", { name: "Organization / Institution" })
@@ -143,7 +143,7 @@ describe("paginated organization combobox", () => {
     await screen.findByRole("option", { name: organizations[20].name })
     expect(screen.getByText("Page 2 of 3")).toBeVisible()
     await user.click(
-      screen.getByRole("option", { name: organizations[20].name })
+      await screen.findByRole("option", { name: organizations[20].name })
     )
     await waitFor(() =>
       expect(screen.queryByRole("option")).not.toBeInTheDocument()

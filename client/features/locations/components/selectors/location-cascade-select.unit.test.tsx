@@ -152,7 +152,9 @@ describe("LocationCascadeSelect", () => {
     expect(
       await screen.findByRole("option", { name: "Genekha · Gewog" })
     ).toBeVisible()
-    await user.click(screen.getByRole("option", { name: "Thimphu Thromde" }))
+    await user.click(
+      await screen.findByRole("option", { name: "Thimphu Thromde" })
+    )
     await user.click(await screen.findByRole("combobox", { name: "Demkhong" }))
     await user.click(await screen.findByRole("option", { name: "Motithang" }))
     await waitFor(() =>

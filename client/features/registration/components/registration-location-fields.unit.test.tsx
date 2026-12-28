@@ -96,7 +96,9 @@ describe("registration location fields", () => {
     ).toBeVisible()
     await user.click(jurisdiction)
     expect(await screen.findByRole("option", { name: "Genekha" })).toBeVisible()
-    await user.click(screen.getByRole("option", { name: "Thimphu Thromde" }))
+    await user.click(
+      await screen.findByRole("option", { name: "Thimphu Thromde" })
+    )
     const subdivision = screen.getByRole("combobox", { name: /Demkhong/ })
     expect(subdivision).toBeEnabled()
     await user.click(subdivision)
