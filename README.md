@@ -1,78 +1,160 @@
-# VMIS — Volunteer Management Information System
+# VMIS: Volunteer Management Information System
 
-VMIS is being developed for the Bhutan Youth Development Fund (YDF) and Young Volunteers in Action (Y-VIA). It supports account, affiliation, consent, coordinator, profile/portfolio, event and programme-administration workflows.
+[![Client CI](https://github.com/ydf-bhutan/vmis/actions/workflows/client-ci.yml/badge.svg)](https://github.com/ydf-bhutan/vmis/actions/workflows/client-ci.yml)
+[![Server tests](https://github.com/ydf-bhutan/vmis/actions/workflows/server-ci.yml/badge.svg)](https://github.com/ydf-bhutan/vmis/actions/workflows/server-ci.yml)
+[![Browser E2E](https://github.com/ydf-bhutan/vmis/actions/workflows/e2e.yml/badge.svg)](https://github.com/ydf-bhutan/vmis/actions/workflows/e2e.yml)
 
-See [current implementation status](docs/PROJECT_STATUS.md) for delivered features and remaining boundaries. Vimo supports configurable streamed general chat; VMIS record tools, verified-hour accounting and automatic programme award issuance remain separate work. Deployment and acceptance require independent verification.
+VMIS is the volunteer platform of the Bhutan Youth Development Fund (YDF) and Young Volunteers In Action (Y-VIA). Volunteers use it to find events and build a record of their service. Coordinators and administrators use it to manage participation, attendance, approvals and reporting.
 
-## Documentation and agent entry points
+[Features](#features) · [Tech stack](#tech-stack) · [Architecture](#architecture) · [Getting started](#getting-started) · [Testing](#testing) · [Deployment](#deployment) · [Documentation](#documentation) · [Contributing](#contributing)
 
-- [Knowledge base and task reading paths](docs/README.md)
-- [Product context](docs/PROJECT_CONTEXT.md) · [Architecture](docs/ARCHITECTURE.md) · [Codebase map](docs/CODEBASE_MAP.md)
-- [Business rules](docs/BUSINESS_RULES.md) · [Features](docs/FEATURES.md) · [Security](docs/SECURITY.md)
-- [Development](docs/DEVELOPMENT_GUIDE.md) · [Database](docs/DATABASE.md) · [API](docs/API.md) · [Testing](docs/TESTING.md) · [Deployment](docs/DEPLOYMENT.md)
-- [Client guide](client/README.md) · [Server setup](server/README.md) · [Runnable API collection](server/vmis-api-docs/README.md)
-- [Root AGENTS.md](AGENTS.md), [client instructions](client/AGENTS.md), [server instructions](server/AGENTS.md); adjacent CLAUDE files import the same scoped guidance.
+## Features
 
-## Repository
+- **Accounts and access:** registration, email verification, invitations, session management, and configurable roles and permissions.
+- **Volunteer onboarding:** profiles, Organization / Institution memberships, guardian consent and coordinator applications.
+- **Events:** drafting, approval, registration, QR check-in, attendance, feedback, service hours, certificates and reports.
+- **Portfolios and recognition:** evidence-backed skills and achievements, badge rules and testimonials.
+- **Programme reporting:** role-specific dashboards, programme reports and document exports.
+- **Communication:** announcements, in-app notifications and queued email delivery.
+- **Administration:** locations, categories and frameworks, the Resource Library, email settings and audit history.
+- **Vimo:** an AI assistant that answers platform questions and works within the signed-in user's permissions.
 
-| Directory            | Responsibility                                                                                    |
-| -------------------- | ------------------------------------------------------------------------------------------------- |
-| `client/`            | Next.js 16.2.6 / React 19.2.4 / TypeScript, Tailwind, shadcn/Base UI, TanStack Query, Zod         |
-| `server/`            | Python 3.12+, FastAPI/Pydantic, async SQLAlchemy/PostgreSQL, Alembic, private storage and workers |
-| `docs/`              | Cross-cutting product/architecture/rules/status and coding-agent navigation                       |
-| `.github/workflows/` | Client and backend test/check workflows                                                           |
+See the [feature inventory](docs/FEATURES.md) for source locations and [current status](docs/PROJECT_STATUS.md) for known limits.
 
-Dependency declarations and locks, not this overview, govern exact versions. Use **pnpm** for the client and **uv** for the server. Current server catalogs have separate domain packages; old resources-package references in historical documents are not current imports.
+## Tech stack
 
-## Local setup
+| Layer | Technologies |
+| --- | --- |
+| Frontend | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, shadcn/ui on Base UI, TanStack Query, Zod |
+| Backend | Python 3.12+, FastAPI, Pydantic, SQLAlchemy 2 (async), Alembic |
+| Data and storage | PostgreSQL 17, Redis, private S3-compatible object storage |
+| Background work | Celery workers and Celery Beat |
+| AI assistant | LangChain, LangGraph, Qdrant, Ollama embeddings |
+| Testing | Vitest, React Testing Library, MSW, Playwright, pytest |
+| Tooling | pnpm, uv, ESLint, Prettier, Ruff, mypy, Docker Compose, GitHub Actions |
 
-Install Node.js 22/pnpm, Python 3.12+/uv and a compatible PostgreSQL server. Configure an approved local database and private environment values using examples and the [server database guide](server/README.md#local-database-setup). Do not overwrite existing environment files or copy credentials into documentation.
+Exact versions are set in [client/package.json](client/package.json) and [server/pyproject.toml](server/pyproject.toml).
 
-In `client/`:
+## Architecture
 
-```sh
-pnpm install --frozen-lockfile
-pnpm dev
+```mermaid
+flowchart LR
+    B["Browser"] --> W["Next.js client"]
+    B -->|"REST and event streams"| A["FastAPI API"]
+    B -->|"Presigned transfers"| S[("Private object storage")]
+    A --> P[("PostgreSQL")]
+    A --> R[("Redis")]
+    A --> S
+    A --> M["AI model provider"]
+    R --> C["Celery workers"]
+    C --> P
+    C --> E["SMTP provider"]
 ```
 
-In `server/`, after configuration and confirmation of the intended target:
+The API enforces permissions, ownership and assignment scope. PostgreSQL holds the durable state for business records, email jobs and audit events, while Redis carries work signals. Read the [architecture guide](docs/ARCHITECTURE.md) for the request, storage and worker flows.
+
+## Project structure
+
+```text
+vmis/
+├── client/               Next.js web application
+├── server/               FastAPI API, workers, migrations and seeders
+│   ├── docs/             Backend domain guides
+│   └── vmis-api-docs/    Runnable Bruno API collection
+├── docs/                 Product, architecture and operations guides
+├── decisions/            Architecture decision records
+├── deploy/               Production environment template and Redis image
+├── .github/workflows/    Continuous integration
+├── compose.test.yml      Disposable services for tests
+└── compose.production.yml  Production backend stack
+```
+
+The [codebase map](docs/CODEBASE_MAP.md) lists each frontend feature and backend domain.
+
+## Getting started
+
+### Prerequisites
+
+- Node.js 22 and [pnpm](https://pnpm.io/installation)
+- Python 3.12 or newer and [uv](https://docs.astral.sh/uv/)
+- PostgreSQL 17
+- Docker, for local Redis
+
+### 1. Clone the repository
 
 ```sh
+git clone git@github.com:ydf-bhutan/vmis.git
+cd vmis
+```
+
+### 2. Start the API
+
+[Create a local database](server/README.md#local-database-setup), then copy `server/.env.example` to `server/.env` and fill in the [required settings](server/README.md#configuration).
+
+```sh
+cd server
 uv sync --locked
+docker compose -f compose.notifications.yml up -d redis
 uv run alembic upgrade head
 uv run python -m app.seeders.seed_rbac
 uv run uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Migrations/seeds mutate that target. Country/Bhutan/organization reference seeds and optional Redis/storage/email setup are described in [development](docs/DEVELOPMENT_GUIDE.md), [onboarding](server/docs/onboarding.md), [storage](server/docs/storage.md) and [notifications](server/docs/notifications.md).
+Migrations and seeders change the database in `DATABASE_URL`, so check that it points to your local database first. Registration also needs the [reference data](server/README.md#reference-data).
 
-Frontend: localhost:3000. Backend generated API documentation: localhost:8000/docs. Static public content can render independently; authenticated registration/management need the backend, and uploads/delivery need their configured integrations.
+### 3. Start the client
 
-## Development checks
-
-From `client/`: `pnpm typecheck`, targeted ESLint/Prettier, `pnpm build`, and the Vitest auth unit suite. From `server/`: Ruff and mypy, then the isolated pytest unit suite.
+In a second terminal:
 
 ```sh
-# From client/
-pnpm test:unit
-pnpm test:integration
-pnpm test:coverage
-
-# From server/
-uv run pytest tests/unit -q
-uv run pytest tests/unit --cov --cov-report=term-missing --cov-report=html
+cd client
+pnpm install --frozen-lockfile
+pnpm dev
 ```
 
-See the [frontend test guide](client/tests/README.md), [backend test guide](server/tests/README.md), and [testing overview](docs/TESTING.md) for placement, focused runs, coverage, fixtures and execution limits. Server unit, HTTP/database integration, concurrency, migration, contract and provider tests are organized by suite/domain. [Frontend auth integration](client/tests/integration/auth/README.md) uses real components/hooks/transport with MSW; [backend auth integration](server/tests/integration/auth/README.md) exercises HTTP and migrated PostgreSQL. [Playwright E2E](client/tests/e2e/README.md) currently has scaffolding only; selecting that empty suite fails. Database/provider tests require explicit disposable infrastructure and must never use application data.
+| Service | Address |
+| --- | --- |
+| Web application | http://localhost:3000 |
+| API reference | http://localhost:8000/docs |
+| API readiness | http://localhost:8000/health/ready |
 
-## Known configuration limits
+Use `localhost` for both applications. Mixing it with `127.0.0.1` breaks the browser session. File uploads, email delivery and Vimo each need [extra configuration](server/README.md#optional-services).
 
-Client CI uses pnpm and runs unit/integration auth coverage, lint, typecheck and build. Server CI runs all organized unit tests, test-infrastructure Ruff checks and scoped auth/authorization coverage, plus a separate auth HTTP/PostgreSQL integration job. Other database domains and live providers are not covered by that job. Both workflows include the development branch. Local Redis and [disposable test services](compose.test.yml) are supplied; a complete production deployment has not been verified. See [testing limitations](docs/TESTING.md) for suite prerequisites and skipped integration boundaries.
+## Testing
 
-Existing implementation reports and the [AI research proposal](VMIS_AI_FEATURE_RESEARCH_AND_RECOMMENDATIONS.md) retain historical scope/validation and should not be confused with current source or fresh test results.
+| From | Command | Runs |
+| --- | --- | --- |
+| `client/` | `pnpm test` | Unit and integration tests |
+| `client/` | `pnpm lint` and `pnpm typecheck` | Static checks |
+| `client/` | `pnpm test:e2e --project chromium` | Browser journeys against a real API and disposable database |
+| `server/` | `uv run pytest tests/unit -q` | Unit tests, with no external services |
+| `server/` | `uv run ruff check app alembic tests` and `uv run mypy app` | Static checks |
+
+Integration, migration and provider suites need disposable services. Never point them at application data. The [testing guide](docs/TESTING.md) covers the setup.
+
+## Deployment
+
+The supported setup runs the client on Vercel and the backend stack on Coolify from [compose.production.yml](compose.production.yml). Start with the [deployment guide](docs/DEPLOYMENT.md). A [single Linux server design](docs/PRODUCTION_DEPLOYMENT_PLAN.md) is proposed but not yet built.
+
+## Documentation
+
+| Topic | Guide |
+| --- | --- |
+| All documentation | [Documentation index](docs/README.md) |
+| Applications | [Client](client/README.md) · [Server](server/README.md) |
+| Product | [Context](docs/PROJECT_CONTEXT.md) · [Business rules](docs/BUSINESS_RULES.md) · [Permissions](docs/PERMISSIONS.md) |
+| Engineering | [Development](docs/DEVELOPMENT_GUIDE.md) · [API](docs/API.md) · [Database](docs/DATABASE.md) · [Decisions](decisions/README.md) |
+| Operations | [Deployment](docs/DEPLOYMENT.md) · [Security](docs/SECURITY.md) · [Audit logging](docs/AUDIT_LOGGING.md) |
 
 ## Contributing
 
-Read applicable agent instructions and existing feature/domain patterns. Use installed shadcn controls for frontend work; enforce backend permissions, scope and transaction rules. Preserve unrelated changes, update meaningful documentation/contracts, and report exact validation limits. Keep secrets/private environment files out of Git. Commit/push only when authorized by the task.
+1. Create a branch from `main`.
+2. Follow the [development guide](docs/DEVELOPMENT_GUIDE.md) and the conventions for the [client](client/AGENTS.md) or [server](server/AGENTS.md).
+3. Add or update tests, and update the relevant guide when a contract or workflow changes.
+4. Run the checks for the area you changed, then open a pull request.
 
-No repository license file was found during the assessment.
+Never commit `.env` files, credentials or personal data. Report security problems privately to the maintainers rather than in a public issue.
+
+## License
+
+This repository has no license file. Contact the maintainers before reusing the code or assets.

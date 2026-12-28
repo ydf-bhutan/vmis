@@ -89,7 +89,6 @@ export TEST_DATABASE_URL='postgresql+asyncpg://vmis_test:vmis_test@127.0.0.1:554
 export TEST_VIMO_REDIS_URL='redis://127.0.0.1:56379/0'
 export VMIS_TEST_QDRANT_URL='http://127.0.0.1:16335'
 uv run pytest -p no:cacheprovider tests/unit/assistant tests/unit/reports \
-  tests/unit/volunteers/test_shortlist_vimo_privacy.py \
   tests/unit/volunteers/test_shortlist_filter_permissions.py \
   tests/integration/assistant tests/integration/volunteers/test_shortlist_selection.py \
   tests/integration/reports/test_ydf_reports.py -q -rs

@@ -26,7 +26,7 @@ pnpm build
 pnpm start
 ```
 
-`pnpm start` serves a previous build. `pnpm format` rewrites TS/TSX; prefer targeted formatting. There is no package `test` script.
+`pnpm start` serves a previous build. `pnpm format` rewrites TS/TSX; prefer targeted formatting. `pnpm test` runs the unit and integration suites.
 
 From `server/`:
 
@@ -79,7 +79,7 @@ See [API](API.md), [TESTING](TESTING.md), [CODEBASE_MAP](CODEBASE_MAP.md). Docum
 | Settings or DB startup fails                          | Working directory, approved environment example/config, PostgreSQL availability; do not print secrets                                           |
 | Email remains queued                                  | Durable job status, broker/worker configuration, EMAIL_ENABLED and sender quotas; queued is not delivered                                       |
 | Browser upload fails                                  | Exact signed headers, no API credentials, URL origin, storage CORS/ETag exposure, purpose/size/state; preserve/retry the form safely            |
-| Build cannot fetch fonts                              | `next/font/google` network dependency; report blocked network separately from a TypeScript/code failure                                         |
+| Build cannot fetch fonts                              | Fonts are bundled through Fontsource packages; confirm the frozen install completed                                         |
 | Tailwind/Turbopack names a locked generated directory | Inspect the exact path/source scanning exclusions; avoid indiscriminate cache/profile deletion                                                  |
 | Documentation differs from code                       | Prefer source for implemented behaviour, record requirement discrepancy and update the correct guide                                            |
 

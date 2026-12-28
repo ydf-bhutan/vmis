@@ -1,125 +1,125 @@
-﻿# VMIS Client
+# VMIS client
 
-The public frontend for the Volunteer Management Information System (VMIS), supporting YDF and Y-VIA's volunteer platform in Bhutan.
+The VMIS web application, covering the public site, registration and the role-based dashboard. It is built with Next.js and uses the [VMIS API](../server/README.md).
 
-[Repository overview](../README.md) · [Backend documentation](../server/README.md)
+[Repository overview](../README.md) · [Documentation index](../docs/README.md) · [Client conventions](AGENTS.md)
 
-## Current functionality
+## Tech stack
 
-- Responsive public landing/about/coordinator/resources pages using supplied local content; district map statistics are explicitly mock.
-- Integrated login/refresh/logout, guest onboarding, backend-derived permissions and dashboard session gate.
-- Multi-step volunteer/applicant/coordinator registration, email verification, profile/affiliation/consent/application APIs and private uploads.
-- Administrative users/RBAC, organizations/proposals/appointments, memberships/consents, scoped volunteer directory and audit access.
-- Geography, reference/framework catalogs and recognition-rule configuration with actual API consumers.
-- Own profile/security/avatar and in-app notifications/preferences/SSE.
-- Vimo assistant with streamed model responses and memory-only conversations.
+| Area | Technologies |
+| --- | --- |
+| Framework | Next.js 16 (App Router), React 19, TypeScript 5 |
+| Interface | Tailwind CSS 4, shadcn/ui on Base UI (`base-nova`), Lucide icons |
+| Data and forms | TanStack Query, Zod |
+| Charts, calendar and canvas | Recharts, Schedule-X, Konva |
+| Testing | Vitest, React Testing Library, MSW, Playwright |
+| Quality | ESLint, Prettier |
 
-Use [current status](../docs/PROJECT_STATUS.md) for implemented features and remaining boundaries, and [feature navigation](../docs/FEATURES.md) for source locations. Recognition rules are distinct from automatic programme award issuance.
-
-## Technology
-
-| Tool              | Version / role                                      |
-| ----------------- | --------------------------------------------------- |
-| Next.js           | 16.2.6, App Router                                  |
-| React / React DOM | 19.2.4                                              |
-| TypeScript        | 5                                                   |
-| Tailwind CSS      | 4                                                   |
-| shadcn/ui         | Base UI components, `base-nova` style               |
-| TanStack Query    | Query caching, API request lifecycle, and mutations |
-| Lucide React      | Icons                                               |
-| next-themes       | Theme provider                                      |
-| ESLint / Prettier | Linting and formatting                              |
-
-Dependency declarations are in [package.json](package.json); resolved versions are recorded in [pnpm-lock.yaml](pnpm-lock.yaml).
+Versions are set in [package.json](package.json) and locked in [pnpm-lock.yaml](pnpm-lock.yaml).
 
 ## Getting started
 
-Use Node.js 22 and pnpm. From the repository root:
+You need Node.js 22 and pnpm. From `client/`:
 
 ```sh
-cd client
 pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open http://localhost:3000. Static public content can render without a backend, but authenticated workflows and registration catalogs require the configured FastAPI/PostgreSQL service. Document uploads additionally require private storage; mail delivery needs the appropriate worker/broker/SMTP configuration.
+Open http://localhost:3000. Sign-in, registration and the dashboard need the [API running locally](../server/README.md#getting-started).
 
-Configure NEXT_PUBLIC_API_BASE_URL using `.env.example` and your local environment file without overwriting existing configuration. It is the API origin, embedded at build time, and must contain no secrets. Development defaults to localhost:8000; authenticated workflows require the backend.
+## Configuration
+
+Copy [.env.example](.env.example) to `.env.local` to change the defaults. These values are compiled into the browser bundle at build time, so they must never contain secrets.
+
+| Variable | Purpose |
+| --- | --- |
+| `NEXT_PUBLIC_API_BASE_URL` | API origin. Development uses `http://localhost:8000` by default. |
+| `NEXT_PUBLIC_SITE_URL` | Canonical HTTPS origin. Set it only for the public production site. |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Public site key for Cloudflare Turnstile |
+
+The API's `CORS_ORIGINS` must include the client's exact origin.
 
 ## Commands
 
-Run these from `client/`:
-
-| Command                 | Purpose                                                |
-| ----------------------- | ------------------------------------------------------ |
-| `pnpm dev`              | Start the development server                           |
-| `pnpm build`            | Create a production build                              |
-| `pnpm start`            | Serve an existing production build                     |
-| `pnpm lint`             | Run ESLint                                             |
-| `pnpm typecheck`        | Run TypeScript without emitting files                  |
-| `pnpm format`           | Rewrite TypeScript and TSX files with Prettier         |
-| `pnpm test:unit`        | Run colocated unit tests, currently covering auth      |
-| `pnpm test:watch`       | Watch the Vitest unit and integration projects         |
-| `pnpm test:coverage`    | Run Vitest with scoped auth/transport coverage         |
-| `pnpm test:integration` | Run auth feature integration tests with MSW            |
-| `pnpm test:e2e`         | Select Playwright journeys; currently scaffolding only |
-
-For local production verification, run `pnpm build` followed by `pnpm start`.
-
-## Running tests
-
-After `pnpm install --frozen-lockfile`, run from `client/`:
-
-```sh
-pnpm test:unit
-pnpm test:unit features/auth/components/login-form.unit.test.tsx
-pnpm test:integration
-pnpm test:watch
-pnpm test:coverage
-```
-
-Unit tests use Vitest, React Testing Library and synthetic dependencies; no running backend is required. Colocate `*.unit.test.ts(x)` with the relevant feature. Place `*.integration.test.ts(x)` under `tests/integration/`, grouped by feature. Coverage reports are written to `coverage/` (open `coverage/index.html`); the scope currently covers auth and the authenticated request wrapper, not the entire application.
-
-Shared setup, query providers and strict MSW interception are documented in [tests/README.md](tests/README.md). [Auth integration scenarios](tests/integration/auth/README.md) cover real forms, query hooks and transport with synthetic HTTP responses; no backend is required. Playwright discovers only `tests/e2e/**/*.spec.ts`; follow [tests/e2e/README.md](tests/e2e/README.md) for browser installation, a production build, and an isolated HTTPS backend before running `pnpm test:e2e`. E2E currently contains scaffolding only, so selecting that empty suite fails rather than reporting passed tests. Existing verification scripts under `scripts/` retain their own fixture/live requirements. See [TESTING.md](../docs/TESTING.md) for CI and known validation limits.
+| Command | Purpose |
+| --- | --- |
+| `pnpm dev` | Start the development server |
+| `pnpm build` | Create a production build |
+| `pnpm start` | Serve an existing production build |
+| `pnpm lint` | Run ESLint |
+| `pnpm typecheck` | Check types |
+| `pnpm format` | Rewrite TypeScript files with Prettier |
+| `pnpm test` | Run unit and integration tests |
+| `pnpm test:unit` | Run unit tests |
+| `pnpm test:integration` | Run integration tests |
+| `pnpm test:watch` | Rerun tests as files change |
+| `pnpm test:coverage` | Measure coverage for authentication and the API transport |
+| `pnpm test:e2e` | Run Playwright browser tests |
 
 ## Project structure
 
-- `app/`: thin App Router pages/layouts, providers, metadata and global tokens.
-- `components/`: shared composition; `components/ui/`: installed shadcn/Base UI primitives.
-- `features/`: feature APIs/types/schemas/hooks/components/pages, including administrative, registration, public and Vimo families.
-- `lib/api/`: transport, authenticated refresh/retry and response types.
-- `tests/`: shared Vitest setup, query providers and MSW helpers; `tests/integration/`: feature integration suites; `tests/e2e/`: Playwright journeys and prerequisites. Unit tests stay beside their source.
-- `hooks/`, `assets/`, `public/`, `scripts/`: shared hooks, supplied/imported/static assets and validation entry points.
+```text
+client/
+├── app/            Routes, layouts, metadata and global styles
+├── components/     Shared components
+│   └── ui/         shadcn/Base UI primitives
+├── features/       Feature modules: API, hooks, schemas, components and pages
+├── hooks/          Shared React hooks
+├── lib/            Shared helpers
+│   └── api/        HTTP transport, session refresh and response types
+├── public/         Static assets
+├── scripts/        Standalone verification scripts
+└── tests/          Integration tests, browser tests and shared test setup
+```
 
-Use the [codebase map](../docs/CODEBASE_MAP.md) and relevant existing feature README before changing a subsystem.
+Routes stay thin and compose pages from `features/<feature>/`. Unit tests sit beside the code they cover.
 
-## UI development
+### Feature guides
 
-Use shadcn/ui components for frontend work. The project is already configured; add components from this directory with the installed CLI:
+| Area | Guides |
+| --- | --- |
+| Dashboard | [Dashboard](features/dashboard/README.md) · [Management pages](features/management/README.md) · [Categories and frameworks](features/catalog-management/README.md) |
+| People | [Account](features/account/README.md) · [Registration](features/registration/README.md) · [Portfolios](features/portfolios/README.md) · [Skills and achievements](features/portfolio-records/README.md) · [Memberships](features/organization-memberships/README.md) |
+| Content | [Announcements](features/announcements/README.md) · [Notifications](features/notifications/README.md) · [Resource Library](features/resources/README.md) · [Badges](features/badges/README.md) |
+| Geography | [Locations](features/locations/README.md) · [Dzongkhag map data](features/dzongkhags/data/README.md) |
+| Assistant | [Vimo](features/assistant/README.md) |
+
+## Working with the API
+
+- Use `authenticatedApiRequest` for private requests. It adds the access token and refreshes the session when needed.
+- The access token stays in memory and the refresh token is an HttpOnly cookie. Do not store either one in local storage.
+- Uploads go directly to object storage through presigned URLs. Never send VMIS credentials to a storage host.
+- `Can` and `PermissionGate` control what the interface shows. The API makes the actual access decision.
+
+See the [architecture guide](../docs/ARCHITECTURE.md) and [API conventions](../docs/API.md).
+
+## Interface components
+
+Add missing primitives with the shadcn CLI:
 
 ```sh
-pnpm exec shadcn add input
+pnpm exec shadcn add <component>
 ```
 
-Import components through the configured `@/` alias:
+Use the design tokens in [app/globals.css](app/globals.css). Layout, form and accessibility conventions are in [AGENTS.md](AGENTS.md).
 
-```tsx
-import { Button } from "@/components/ui/button"
-```
+## Testing
 
-Keep shared UI in `components/` and feature-specific components, API functions, hooks, and types inside `features/<feature>/`. Routes and layouts stay in `app/`; they compose feature components rather than owning API logic. Keep the API transport in `lib/api/`. Follow the existing design tokens in `app/globals.css`. Read [AGENTS.md](AGENTS.md) and the installed Next.js guides it references before changing framework-dependent code.
+Unit and integration tests use synthetic data and need no running API. Browser tests start the client and API themselves, but need a disposable PostgreSQL database.
 
-## Configuration and integration
+- [Test conventions](tests/README.md)
+- [Integration tests](tests/integration/README.md)
+- [Browser test setup](tests/e2e/README.md)
 
-`NEXT_PUBLIC_API_BASE_URL` is the public FastAPI origin, for example `https://api.example.com`. It is embedded into the browser bundle at build time and must not contain credentials or secrets. Configure the backend `CORS_ORIGINS` to include the exact frontend origin and keep `REFRESH_COOKIE_SECURE=true` in HTTPS deployments. The access token stays in JavaScript memory only; the refresh token is an HttpOnly cookie managed by the API. Do not persist access tokens in local storage or TanStack Query persistence.
+## Deployment
 
-Ordinary private feature APIs should use `authenticatedApiRequest`, built on the shared `apiRequest` transport. It sends credentials for the refresh cookie, disables HTTP caching for API responses, and converts unsuccessful responses to `ApiError`. Global TanStack Query defaults retry network/server failures a limited number of times and disable mutation retries. Feature overrides differ: management excludes selected 4xx statuses rather than every 4xx response. Inspect the relevant query options before assuming retry behaviour. Newer private keys include account identity; older families are not uniform. Presigned storage PUT and bearer SSE intentionally use separate transports; inspect [architecture](../docs/ARCHITECTURE.md) before replacing them.
+The client deploys to Vercel with [vercel.json](vercel.json). Follow the [frontend deployment steps](../docs/DEPLOYMENT.md#2-deploy-the-frontend-in-vercel).
 
-Successful backend payload types live in `lib/api/types.ts`: `ApiResponse<T>` matches `{ success, message, data }`, and `PaginatedApiResponse<T>` matches `{ success, message, data: T[], meta }` including the backend's page counts and navigation flags. The current-user endpoint includes effective permission codes. Use `Can` for conditional UI and `PermissionGate` in a route layout or around protected content; set `mode="any"` when any listed permission is sufficient. Frontend checks control presentation only: protected API operations must continue to enforce permissions on the server.
+## Troubleshooting
 
-## Troubleshooting and CI
-
-- **Fonts:** `app/layout.tsx` uses `next/font/local` with locked Inter and Geist Mono assets from Fontsource. Font compilation works without Google Fonts access.
-- **Links do not open a feature:** many anchors represent planned sections or workflows; those destinations are not implemented yet.
-- **Frozen install fails:** check that `package.json` and `pnpm-lock.yaml` agree. After intentional dependency changes, update and commit the lockfile.
-- **CI:** [client-ci.yml](../.github/workflows/client-ci.yml) uses frozen pnpm installs, tests, lint, typecheck and build. Inspect the failing job/log before changing dependencies.
+| Problem | What to check |
+| --- | --- |
+| The session is lost on refresh | Use `localhost` for both the client and the API, and check `CORS_ORIGINS`. |
+| Requests fail in development | Confirm the API is ready at http://localhost:8000/health/ready. |
+| A frozen install fails | `package.json` and `pnpm-lock.yaml` disagree. Run `pnpm install` and commit the lockfile if the change is intended. |

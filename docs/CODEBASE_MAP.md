@@ -15,7 +15,7 @@ Use this map to find authoritative code; avoid reading generated output, depende
 | [client/components.json](../client/components.json)           | shadcn registry/style/aliases                                                            |
 | [client/lib/api](../client/lib/api)                           | HTTP errors, envelopes and authenticated transport                                       |
 | [client/hooks](../client/hooks)                               | Shared media/reduced-motion utilities                                                    |
-| [client/assets](../client/assets), [public](../client/public) | Supplied/imported assets and directly served map/resource files                          |
+| [client/public](../client/public) | Directly served images, map and resource files                          |
 | [server/app/main.py](../server/app/main.py)                   | Router registry, middleware and application lifespan                                     |
 | [server/app/core](../server/app/core)                         | Settings and health routes                                                               |
 | [server/app/db](../server/app/db)                             | Base, model registration, async engine/session and historical migration compatibility    |
@@ -85,7 +85,6 @@ All names refer to directories under [server/app/modules](../server/app/modules)
 - [API collection](../server/vmis-api-docs): runnable Bruno requests. Older guides mention Postman exports, but no `server/postman/` directory is present in this checkout.
 - [Local Redis compose](../server/compose.notifications.yml): notification support only, not a full app deployment.
 - [.github/workflows](../.github/workflows): client pnpm checks/build and backend unit/selected database integration jobs; execution status requires separate verification.
-- [AI research](../VMIS_AI_FEATURE_RESEARCH_AND_RECOMMENDATIONS.md): proposal source for future work, not actual service contracts.
 
 ## Where to extend
 

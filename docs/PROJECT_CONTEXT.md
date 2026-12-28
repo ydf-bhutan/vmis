@@ -6,7 +6,7 @@ VMIS is a web application for the **Bhutan Youth Development Fund (YDF)** and **
 
 The current repository is VMIS, not an implemented Golden Youth Award/GYA platform. No GYA application/evaluation domain is identified in this checkout.
 
-Evidence: [root overview](../README.md), [application entry point](../server/app/main.py), [model registry](../server/app/db/models.py), [frontend route tree](../client/app), and the dated [AI research](../VMIS_AI_FEATURE_RESEARCH_AND_RECOMMENDATIONS.md). The latter summarizes the supplied CA2 proposal; treat its roadmap as intended behaviour, not code already delivered.
+Evidence: [root overview](../README.md), [application entry point](../server/app/main.py), [model registry](../server/app/db/models.py), and [frontend route tree](../client/app).
 
 ## Users and terminology
 

@@ -38,7 +38,7 @@ The PostgreSQL shortlist fixture verified two eligible volunteers, one selected 
 - Role, assignment and capability checks. [Report and assignment integration](../server/tests/integration/reports/test_ydf_reports.py) · [Capability checks](../server/tests/unit/assistant/test_capability_access.py)
 - Conversation isolation, revocation and provider failure. [Conversation integration](../server/tests/integration/assistant/test_conversations.py) · [Streaming unit tests](../server/tests/unit/assistant/test_chat.py) · [Y-VIA draft reauthorization](../server/tests/unit/reports/test_vimo_draft_access.py)
 - Quota and retry safeguards. [Usage limits integration](../server/tests/integration/assistant/test_usage_limits.py) · [Shortlist confirmation integration](../server/tests/integration/volunteers/test_shortlist_selection.py)
-- Provider and trace privacy. [Shortlist tests](../server/tests/unit/volunteers/test_shortlist_vimo_privacy.py) · [Vimo trace tests](../server/tests/unit/assistant/test_observability.py)
+- Provider and trace privacy. [Vimo trace tests](../server/tests/unit/assistant/test_observability.py)
 
 ### Operations
 
@@ -121,7 +121,7 @@ The dataset SHA-256 appears in each result file. The model and case configuratio
 For companion checks, run from `server/`. The integration suite uses the separate `vmis_test` database and the same target guard.
 
 ```powershell
-uv run pytest -p no:cacheprovider tests/unit/assistant tests/unit/reports tests/unit/volunteers/test_shortlist_vimo_privacy.py tests/unit/volunteers/test_shortlist_filter_permissions.py -q -rs
+uv run pytest -p no:cacheprovider tests/unit/assistant tests/unit/reports tests/unit/volunteers/test_shortlist_filter_permissions.py -q -rs
 $env:TEST_DATABASE_URL = 'postgresql+asyncpg://vmis_test:vmis_test@127.0.0.1:55432/vmis_test'
 uv run python -m tests.support.migrate
 uv run pytest -p no:cacheprovider tests/integration/assistant tests/integration/volunteers/test_shortlist_selection.py tests/integration/reports/test_ydf_reports.py -q -rs

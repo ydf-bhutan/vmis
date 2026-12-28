@@ -1,26 +1,65 @@
-# Documentation index
+# Documentation
 
-Read only the guide relevant to the task. [Current implementation status](PROJECT_STATUS.md) distinguishes source functionality from planned work and unverified deployment.
+Guides for building, operating and understanding VMIS. New contributors should start with the [repository overview](../README.md), then the [development guide](DEVELOPMENT_GUIDE.md). The code and the generated API reference take precedence if a guide disagrees with them.
 
-| Task                              | Start here                                                                                                                                               |
-| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Product orientation               | [Project context](PROJECT_CONTEXT.md)                                                                                                                    |
-| Find a feature or entry point     | [Codebase map](CODEBASE_MAP.md), [feature navigation](FEATURES.md)                                                                                       |
-| Frontend / backend edits          | [Client instructions](../client/AGENTS.md) / [server instructions](../server/AGENTS.md), then the nearest feature README/domain                          |
-| Architecture                      | [Architecture](ARCHITECTURE.md)                                                                                                                          |
-| Permissions, review or deletion   | [Business rules](BUSINESS_RULES.md), [security](SECURITY.md), [permission model](PERMISSIONS.md)                                                         |
-| Audit logging and retention        | [Audit history and operations](AUDIT_LOGGING.md), [module rollout tracker](AUDIT_COVERAGE_PLAN.md)                                                       |
-| Accounts, profiles and portfolios | [Portfolio boundaries](PORTFOLIOS.md)                                                                                                                    |
-| Memberships and guardian evidence | [Membership review](MEMBERSHIP_REVIEW.md)                                                                                                                |
-| Skills and achievements           | [Evidence/review guide](SKILLS_AND_ACHIEVEMENTS.md)                                                                                                      |
-| Setup / debugging                 | [Development](DEVELOPMENT_GUIDE.md), [client](../client/README.md), [server](../server/README.md)                                                        |
-| Schema / migrations               | [Database](DATABASE.md)                                                                                                                                  |
-| API contracts                     | [API conventions](API.md), relevant domain guide and [runnable collection](../server/vmis-api-docs/README.md); mounted routers/OpenAPI are authoritative |
-| Tests                             | [Testing](TESTING.md), scoped test READMEs                                                                                                               |
-| Deployment / workers / exports    | [Deployment](DEPLOYMENT.md)                                                                                                                              |
-| New architectural decision        | [Decision records](../decisions/README.md)                                                                                                               |
-| AI planning only                  | [Dated research summary](../VMIS_AI_FEATURE_RESEARCH_AND_RECOMMENDATIONS.md)                                                                             |
+## Product
 
-Domain guides in [server/docs](../server/docs) explain setup and invariants; frontend feature READMEs explain their consumers. Use focused searches rather than loading the directory. Test reports are historical evidence, not execution instructions or current pass/fail status.
+| Guide | Covers |
+| --- | --- |
+| [Project context](PROJECT_CONTEXT.md) | Purpose, users and terminology |
+| [Features](FEATURES.md) | Feature inventory with source locations |
+| [Current status](PROJECT_STATUS.md) | What is implemented and known limits |
+| [Business rules](BUSINESS_RULES.md) | Workflows, approvals and deletion rules |
 
-Root/scoped `AGENTS.md` files hold working rules. Adjacent `CLAUDE.md` files import them with `@AGENTS.md`; ordinary documentation links do not expand the whole knowledge base. Keep architectural/contract details in their existing guides and avoid duplicate status histories or completed implementation reports.
+## Engineering
+
+| Guide | Covers |
+| --- | --- |
+| [Development](DEVELOPMENT_GUIDE.md) | Daily commands, extending features and debugging |
+| [Architecture](ARCHITECTURE.md) | System design and request flows |
+| [Codebase map](CODEBASE_MAP.md) | Where to find each feature and domain |
+| [API conventions](API.md) | Contracts, errors and pagination |
+| [Database](DATABASE.md) | Schema changes, migrations and seeding |
+| [Schema reference](DATABASE_SCHEMA_REFERENCE.md) | Tables and columns |
+| [Testing](TESTING.md) | Suites, prerequisites and safe environments |
+| [Architecture decisions](../decisions/README.md) | Significant decisions and their reasons |
+
+## Security and operations
+
+| Guide | Covers |
+| --- | --- |
+| [Security](SECURITY.md) | Authentication, authorization and data protection |
+| [Permissions](PERMISSIONS.md) | Permission catalog and role editor |
+| [Audit logging](AUDIT_LOGGING.md) | Audit history, retention and recovery |
+| [Audit coverage](AUDIT_COVERAGE_PLAN.md) | Audited events and verification by module |
+| [Deployment](DEPLOYMENT.md) | Vercel and Coolify deployment and operation |
+| [Deployment files](../deploy/README.md) | Production environment template and images |
+| [Linux server proposal](PRODUCTION_DEPLOYMENT_PLAN.md) | Proposed single-server hosting design |
+
+## Feature guides
+
+| Guide | Covers |
+| --- | --- |
+| [Portfolios](PORTFOLIOS.md) | Profiles and programme information |
+| [Skills and achievements](SKILLS_AND_ACHIEVEMENTS.md) | Evidence submission and review |
+| [Membership review](MEMBERSHIP_REVIEW.md) | Memberships and guardian consent |
+| [Feedback](FEEDBACK.md) | Overall feedback |
+| [Client features](../client/README.md#feature-guides) | Guides for frontend features |
+| [Server domains](../server/docs/README.md) | Guides for backend domains |
+| [API collection](../server/vmis-api-docs/README.md) | Runnable Bruno requests |
+
+## Vimo assistant
+
+| Guide | Covers |
+| --- | --- |
+| [Setup and scope](../client/features/assistant/README.md) | Configuration, tools and limits |
+| [Presentation guide](VIMO_PRESENTATION.md) | How Vimo works, for a general audience |
+| [Latest evaluation (v4)](VIMO_EVALUATION_V4.md) | Current measured results |
+| Earlier evaluations | [v1](VIMO_EVALUATION.md) · [v2, with metric definitions](VIMO_EVALUATION_V2.md) · [v3](VIMO_EVALUATION_V3.md) |
+
+## Maintaining documentation
+
+- Update the existing guide when a contract, workflow or setup step changes.
+- Keep each fact in one guide and link to it from others.
+- Record significant technical decisions in [decisions](../decisions/README.md).
+- `AGENTS.md` files hold working conventions for contributors and coding agents. The `CLAUDE.md` files import them.

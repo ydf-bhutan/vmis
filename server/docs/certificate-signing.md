@@ -81,7 +81,7 @@ Start the notification reconciliation worker and scheduler. The worker generates
 
 ## References
 
-- [VMIS deployment guide](../../../docs/DEPLOYMENT.md)
+- [VMIS deployment guide](../../docs/DEPLOYMENT.md)
 - [Cryptography Ed25519 documentation](https://cryptography.io/en/latest/hazmat/primitives/asymmetric/ed25519/)
 - [Cryptography key serialization documentation](https://cryptography.io/en/stable/hazmat/primitives/asymmetric/serialization/)
 

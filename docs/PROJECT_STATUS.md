@@ -16,7 +16,7 @@ and a public feed of eligible published stories; see the [workflow guide](../ser
 | Events                            | Authoring/approval, calendar, audience-scoped registration, roster/bulk attendance, QR check-in/out, attendance review, feedback and event reports | [Current event contract](../server/docs/events-api.md)                                                              |
 | Event certificates and exports    | Versioned certificate designs, participation certificate HTML/PDF and report DOCX export                                                           | Chromium runtime requirement; [deployment](DEPLOYMENT.md#event-document-exports)                                    |
 | Catalogs, geography and resources | Separate reference/framework catalogs, location hierarchy, aggregate network endpoints, private/public Resource Library                            | Public resources require explicit public visibility and Active status                                               |
-| Private files                     | Staging uploads, integrity checks, promotion, scoped downloads and cleanup                                                                         | Malware scanning is `NOT_CONFIGURED`; provider availability unverified                                              |
+| Private files                     | Staging uploads, integrity checks, promotion, scoped downloads and cleanup                                                                         | Production requires ClamAV scanning; provider availability unverified                                              |
 | Notifications and email           | SQL-backed messages/jobs, inbox/preferences, SSE, Celery and SMTP integration                                                                      | Queued/SMTP accepted does not mean delivered; [notification guide](../server/docs/notifications.md)                 |
 | Audit                             | Worker-backed audit history across all modules, search/detail, permissioned CSV export and retention | Worker-only database grants are opt-in and unverified in production; [audit guide](AUDIT_LOGGING.md) |
 | Role-based reports                 | Role-specific dashboards, scoped event-report workflow, attendance insights, search/pagination and PDF/Excel/CSV export                            | No approved periodic schedule or deadline model; [reports guide](../server/docs/reports.md)                         |
@@ -26,7 +26,7 @@ and a public feed of eligible published stories; see the [workflow guide](../ser
 
 ## Remaining boundaries
 
-Verified service-hour accounting, automatic programme award issuance, public CV/portfolio publication, broader programme analytics and a GYA application/evaluation module are not established by the current domains. Dashboard/backup placeholders do not establish implemented workflows. See [feature navigation](FEATURES.md) for source links.
+Public CV/portfolio publication, broader programme analytics and a GYA application/evaluation module are not established by the current domains. Dashboard/backup placeholders do not establish implemented workflows. See [feature navigation](FEATURES.md) for source links.
 
 Production deployment, real provider delivery, current database revision and acceptance are unverified. Consent/eligibility, retention and future programme policies require approved requirements. Inspect scope, age/date, email-change and audit behavior in the relevant implementation rather than treating older assessment findings as current bugs.
 
