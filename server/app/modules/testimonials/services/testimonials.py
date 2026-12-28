@@ -6,7 +6,7 @@ from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.onboarding.models import AuditLog
+from app.modules.onboarding.services.audit_capture import record
 from app.modules.onboarding.services.common import WorkflowActor, lock_users
 from app.modules.testimonials import repositories as repo
 from app.modules.testimonials.models import Testimonial, TestimonialStatusEvent
@@ -181,14 +181,13 @@ async def create_on_behalf(
                 to_status=status,
             )
         )
-        db.add(
-            AuditLog(
-                actor_user_id=actor.user_id,
-                action="testimonial_added",
-                entity_type="testimonial",
-                entity_id=row.id,
-                changes={"status": status, "consent_confirmed": True},
-            )
+        await record(
+            db,
+            actor_user_id=actor.user_id,
+            action="testimonial_added",
+            entity_type="testimonial",
+            entity_id=row.id,
+            changes={"status": status, "consent_confirmed": True},
         )
         identifier = row.id
     return await retrieve(db, identifier)
@@ -204,14 +203,13 @@ async def remove(db: AsyncSession, actor: WorkflowActor, identifier: uuid.UUID) 
             return
         row.deleted_at = datetime.now(UTC)
         row.deleted_by_user_id = actor.user_id
-        db.add(
-            AuditLog(
-                actor_user_id=actor.user_id,
-                action="testimonial_deleted",
-                entity_type="testimonial",
-                entity_id=row.id,
-                changes={"status": row.status},
-            )
+        await record(
+            db,
+            actor_user_id=actor.user_id,
+            action="testimonial_deleted",
+            entity_type="testimonial",
+            entity_id=row.id,
+            changes={"status": row.status},
         )
 
 

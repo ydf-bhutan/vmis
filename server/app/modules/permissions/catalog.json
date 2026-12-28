@@ -2,9 +2,29 @@
   "version": 1,
   "permissions": [
     {
+      "code": "audit_logs.export",
+      "name": "Export audit logs",
+      "description": "Export a filtered page of restricted audit records. Requires audit history access.",
+      "module": "audit_logs",
+      "module_name": "Audit history",
+      "category": "Settings & Catalogs",
+      "active": true,
+      "risk": "sensitive"
+    },
+    {
+      "code": "audit_logs.retention.manage",
+      "name": "Manage audit log retention",
+      "description": "Preview and manage scheduled audit log deletion.",
+      "module": "audit_logs",
+      "module_name": "Audit history",
+      "category": "Settings & Catalogs",
+      "active": true,
+      "risk": "destructive"
+    },
+    {
       "code": "audit_logs.read",
       "name": "View audit history",
-      "description": "Read retained audit history and deletion reasons.",
+      "description": "Read audit outcomes and historical identities.",
       "module": "audit_logs",
       "module_name": "Audit history",
       "category": "People & access",
@@ -1782,6 +1802,16 @@
       "risk": "standard"
     },
     {
+      "code": "email_delivery.manage",
+      "name": "Manage email delivery settings",
+      "description": "View sender quotas and configure application-wide SMTP credentials and delivery settings.",
+      "module": "email_delivery",
+      "module_name": "Email settings",
+      "category": "Settings & Catalogs",
+      "active": true,
+      "risk": "sensitive"
+    },
+    {
       "code": "onboarding.settings.read",
       "name": "Read membership and consent settings",
       "description": "Configure review routing and consent requirements.",
@@ -2638,12 +2668,26 @@
       "risk": "standard"
     },
     {
+      "id": "audit_logs.export",
+      "name": "Export audit logs",
+      "codes": ["audit_logs.export"],
+      "description": "Export a filtered page of restricted audit records. Requires audit history access.",
+      "risk": "sensitive"
+    },
+    {
+      "id": "audit_logs.retention.manage",
+      "name": "Manage audit log retention",
+      "codes": ["audit_logs.retention.manage"],
+      "description": "Preview and manage scheduled audit log deletion.",
+      "risk": "destructive"
+    },
+    {
       "id": "audit_logs.read",
       "name": "View audit history",
       "codes": [
         "audit_logs.read"
       ],
-      "description": "Read retained audit history and deletion reasons.",
+      "description": "Read audit outcomes and historical identities.",
       "risk": "standard"
     },
     {
@@ -3078,6 +3122,13 @@
       ],
       "description": "Retry failed jobs and cancel queued jobs; does not permit arbitrary recipient sending.",
       "risk": "standard"
+    },
+    {
+      "id": "email_delivery.manage",
+      "name": "Manage email delivery settings",
+      "codes": ["email_delivery.manage"],
+      "description": "View sender quotas and configure application-wide SMTP credentials and delivery settings.",
+      "risk": "sensitive"
     },
     {
       "id": "onboarding.settings.read",

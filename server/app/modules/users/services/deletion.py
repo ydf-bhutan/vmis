@@ -8,6 +8,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.audit.capture import account_snapshot, capture
 from app.modules.auth.models import AuthSession
 from app.modules.auth.repositories.account_actions import (
     invalidate_account_action_tokens,
@@ -57,6 +58,7 @@ async def _end_coordinator_assignments(
                 assignment_id,
                 "DEACTIVATED",
                 data={"type": assignment_type, "reason": "account_deleted"},
+                recorder=capture,
             )
 
 
@@ -99,18 +101,20 @@ async def _delete_unshared_drafts(
                 event = await get_event(db, event_id, lock=True)
                 if event is None or event.status != "DRAFT":
                     continue
+                await emit(
+                    db,
+                    actor,
+                    "event",
+                    event_id,
+                    "DELETED",
+                    data={"before": {"status": "DRAFT"}, "after": None},
+                    reason_code="CREATOR_ACCOUNT_DELETED",
+                    recorder=capture,
+                )
                 await db.delete(event)
                 await db.flush()
         except IntegrityError:
             continue  # Related records keep it; it stays hidden but intact.
-        await emit(
-            db,
-            actor,
-            "event",
-            event_id,
-            "DELETED",
-            data={"status": "DRAFT", "reason": "creator_account_deleted"},
-        )
 
 
 async def delete_user(
@@ -179,6 +183,7 @@ async def _delete_locked(
                     409,
                     "End your active coordinator assignments before deleting your account",
                 )
+    snapshot = await account_snapshot(db, identifier)
     previous = user.status.value
     user.status = UserStatus.DEACTIVATED
     user.deleted_at = timestamp
@@ -229,9 +234,13 @@ async def _delete_locked(
         "DELETED",
         data={
             "previous_status": previous,
-            "reason": reason,
+            "before": {"status": previous},
+            "after": {"status": UserStatus.DEACTIVATED.value},
             "deleted_at": timestamp.isoformat(),
         },
+        reason_code="ACCOUNT_DELETED",
+        target=snapshot,
+        recorder=capture,
     )
 
 

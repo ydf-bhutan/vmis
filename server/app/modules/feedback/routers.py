@@ -19,6 +19,7 @@ from app.modules.feedback.schemas import (
     FeedbackSubmissionSummary,
     QualitativeAnswerRead,
 )
+from app.modules.onboarding.services.audit_capture import record_access
 from app.modules.onboarding.services.common import (
     WorkflowActor,
     get_actor,
@@ -273,7 +274,6 @@ async def export_feedback(
     actor: WorkflowActor = Depends(require_actor_permission("feedback.export")),
     db: AsyncSession = Depends(get_db),
 ):
-    del actor
     rows = await repo.all_filtered_submissions(
         db,
         limit=MAX_EXPORT_SUBMISSIONS + 1,
@@ -295,6 +295,14 @@ async def export_feedback(
     else:
         content = await run_in_threadpool(services.tabular_csv, headers, export_rows)
         media_type = "text/csv; charset=utf-8"
+    await record_access(
+        db,
+        actor.user_id,
+        "FEEDBACK_EXPORTED",
+        "feedback_export",
+        uuid.UUID(int=1),
+        {"count": len(rows), "format": format, "type": view},
+    )
     return Response(
         content=content,
         media_type=media_type,

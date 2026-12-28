@@ -4,7 +4,7 @@ from fastapi import HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.onboarding.models import AuditLog
+from app.modules.onboarding.services.audit_capture import record
 from app.modules.permissions.catalog import PERMISSION_GROUPS
 from app.modules.permissions.models import Permission
 from app.modules.permissions.repositories.permissions import (
@@ -141,6 +141,24 @@ async def create_role(
     ]
     session.add(role)
     try:
+        if actor is not None:
+            await session.flush()
+            await record(
+                session,
+                actor_user_id=actor.id,
+                action="ROLE_CREATED",
+                entity_type="role",
+                entity_id=role.id,
+                changes={
+                    "after": {
+                        "name": role.name,
+                        "code": role.code,
+                        "permissions": sorted(
+                            permission.code for permission in permissions
+                        ),
+                    }
+                },
+            )
         await session.commit()
     except IntegrityError as exc:
         await session.rollback()
@@ -175,6 +193,10 @@ async def update_role(
         )
     permissions = await _validated_permissions(session, data.permission_ids)
     await _require_delegation(session, actor, role, permissions)
+    previous = {
+        "name": role.name,
+        "permissions": sorted(grant.permission.code for grant in role.permissions),
+    }
     role.name = data.name
     role.description = data.description
     permission_by_id = {item.permission_id: item for item in role.permissions}
@@ -186,6 +208,24 @@ async def update_role(
     ]
     assert {item.permission_id for item in role.permissions} == selected
     try:
+        if actor is not None:
+            await record(
+                session,
+                actor_user_id=actor.id,
+                action="ROLE_UPDATED",
+                entity_type="role",
+                entity_id=role.id,
+                target={"name": role.name},
+                changes={
+                    "before": previous,
+                    "after": {
+                        "name": role.name,
+                        "permissions": sorted(
+                            permission.code for permission in permissions
+                        ),
+                    },
+                },
+            )
         await session.commit()
     except IntegrityError as exc:
         await session.rollback()
@@ -211,7 +251,20 @@ async def set_role_status(
             status.HTTP_409_CONFLICT, "System roles cannot change status"
         )
     await _require_delegation(session, actor, role)
+    previous = role.is_active
     role.is_active = is_active
+    if actor is not None and previous != is_active:
+        await record(
+            session,
+            actor_user_id=actor.id,
+            action="ROLE_STATUS_UPDATED",
+            entity_type="role",
+            entity_id=role.id,
+            changes={
+                "before": {"is_active": previous},
+                "after": {"is_active": is_active},
+            },
+        )
     await session.commit()
     counts = await count_role_users(session, [role.id])
     return role_read(role, counts.get(role.id, 0))
@@ -232,17 +285,16 @@ async def update_role_permissions(
     previous_codes = {grant.permission.code for grant in role.permissions}
     next_codes = {permission.code for permission in permissions}
     if actor is not None and previous_codes != next_codes:
-        session.add(
-            AuditLog(
-                actor_user_id=actor.id,
-                action="ROLE_PERMISSIONS_UPDATED",
-                entity_type="role",
-                entity_id=role.id,
-                changes={
-                    "added": sorted(next_codes - previous_codes),
-                    "removed": sorted(previous_codes - next_codes),
-                },
-            )
+        await record(
+            session,
+            actor_user_id=actor.id,
+            action="ROLE_PERMISSIONS_UPDATED",
+            entity_type="role",
+            entity_id=role.id,
+            changes={
+                "added": sorted(next_codes - previous_codes),
+                "removed": sorted(previous_codes - next_codes),
+            },
         )
     existing = {item.permission_id: item for item in role.permissions}
     role.permissions = [
@@ -270,6 +322,24 @@ async def delete_role(
             "This role cannot be deleted because it is currently assigned to one "
             "or more users. Reassign those users to another role before deleting "
             "this role.",
+        )
+    if actor is not None:
+        await record(
+            session,
+            actor_user_id=actor.id,
+            action="ROLE_DELETED",
+            entity_type="role",
+            entity_id=role.id,
+            changes={
+                "before": {
+                    "name": role.name,
+                    "code": role.code,
+                    "permissions": sorted(
+                        grant.permission.code for grant in role.permissions
+                    ),
+                },
+                "after": None,
+            },
         )
     await session.delete(role)
     try:

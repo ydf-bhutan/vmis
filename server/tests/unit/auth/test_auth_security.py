@@ -84,7 +84,10 @@ def test_password_version_handles_same_second_and_stale_refresh(settings, monkey
 @pytest.mark.asyncio
 async def test_refresh_rotates_stored_hash_and_issues_access_token(
     settings: Settings,
+    monkeypatch,
 ) -> None:
+    capture = AsyncMock()
+    monkeypatch.setattr("app.modules.auth.services.auth.capture", capture)
     old_token = new_refresh_token()
     user = User(
         email_verified_at=datetime.now(UTC),
@@ -105,6 +108,7 @@ async def test_refresh_rotates_stored_hash_and_issues_access_token(
 
     access, new_token = await rotate_refresh(session, old_token, settings)
 
+    capture.assert_awaited_once()
     assert new_token != old_token
     assert auth_session.token_hash == hash_refresh_token(new_token)
     assert decode_access_token(access, settings) == user.id

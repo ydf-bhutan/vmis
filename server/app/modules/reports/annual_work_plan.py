@@ -12,10 +12,11 @@ from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
 from openpyxl import load_workbook
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 
+from app.modules.audit.capture import capture
 from app.modules.events.models import Event
 from app.modules.onboarding.services.common import WorkflowActor, emit, mutation
 from app.modules.reports.models import AnnualWorkPlan
@@ -60,6 +61,7 @@ class PlanInput(BaseModel):
 
 
 class PlanView(PlanInput):
+    _source_id: UUID | None = PrivateAttr(default=None)
     statuses: list[str] = Field(default_factory=list)
 
 
@@ -86,10 +88,12 @@ def _view(row: AnnualWorkPlan | None) -> PlanView:
         return PlanView()
     data = PlanInput.model_validate({**row.content, "version": row.version})
     today = business_today()
-    return PlanView(
+    view = PlanView(
         **data.model_dump(),
         statuses=[action_status(action, today) for action in data.actions],
     )
+    view._source_id = row.id
+    return view
 
 
 async def read_plan(db, actor: WorkflowActor, year: int) -> PlanView:
@@ -169,7 +173,15 @@ async def save_plan(db, actor: WorkflowActor, year: int, data: PlanInput) -> Pla
             row.content = content
             row.version += 1
         await db.flush()
-        await emit(db, actor, "annual_work_plan", row.id, "save", data={"year": year})
+        await emit(
+            db,
+            actor,
+            "annual_work_plan",
+            row.id,
+            "save",
+            data={"year": year},
+            recorder=capture,
+        )
     return _view(row)
 
 

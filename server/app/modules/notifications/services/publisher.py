@@ -7,7 +7,8 @@ from redis.asyncio import Redis
 from sqlalchemy import func, or_, select, update
 
 from app.core.config import Settings
-from app.modules.emails.models import EmailJob
+from app.modules.emails.models import EmailJob, EmailSenderPause
+from app.modules.emails.services.quota import sender_scope
 from app.modules.notifications.models import NotificationReceipt
 from app.modules.onboarding.services.common import now
 
@@ -17,34 +18,51 @@ async def publish_email_jobs(sessions, settings: Settings, celery) -> int:
         return 0
     current = now()
     async with sessions() as db:
+        pause = await db.get(EmailSenderPause, sender_scope(settings))
+        if pause and pause.retry_at > current:
+            return 0
         # All publishers share a short reservation lock; no network operation occurs here.
         await db.execute(select(func.pg_advisory_xact_lock(90721021)))
-        inflight = await db.scalar(
-            select(func.count())
-            .select_from(EmailJob)
-            .where(EmailJob.broker_lease_until > current)
-        )
-        capacity = max(0, settings.notification_max_inflight - (inflight or 0))
-        rows = list(
-            await db.scalars(
-                select(EmailJob)
-                .where(
-                    or_(
-                        EmailJob.status == "PENDING",
-                        (EmailJob.status == "PROCESSING")
-                        & (EmailJob.lease_expires_at <= current),
-                    ),
-                    EmailJob.available_at <= current,
-                    or_(
-                        EmailJob.broker_lease_until.is_(None),
-                        EmailJob.broker_lease_until <= current,
-                    ),
-                )
-                .order_by(EmailJob.priority.desc(), EmailJob.available_at, EmailJob.id)
-                .limit(min(capacity, settings.notification_batch_size))
-                .with_for_update(skip_locked=True)
+        inflight, normal = (
+            await db.execute(
+                select(func.count(), func.count().filter(EmailJob.priority < 2))
+                .select_from(EmailJob)
+                .where(EmailJob.broker_lease_until > current)
             )
+        ).one()
+        capacity = max(0, settings.notification_max_inflight - inflight)
+        normal_cap = settings.notification_max_inflight - min(
+            settings.email_critical_inflight_reserve,
+            settings.notification_max_inflight - 1,
         )
+        statement = select(EmailJob)
+        due = (
+            statement.where(
+                or_(
+                    EmailJob.status == "PENDING",
+                    (EmailJob.status == "PROCESSING")
+                    & (EmailJob.lease_expires_at <= current),
+                ),
+                EmailJob.available_at <= current,
+                or_(
+                    EmailJob.broker_lease_until.is_(None),
+                    EmailJob.broker_lease_until <= current,
+                ),
+            )
+            .order_by(EmailJob.priority.desc(), EmailJob.available_at, EmailJob.id)
+            .with_for_update(skip_locked=True)
+        )
+        limit = min(
+            capacity, settings.notification_batch_size, 1 if pause else capacity
+        )
+        rows = list(await db.scalars(due.where(EmailJob.priority >= 2).limit(limit)))
+        room_for_normal = min(limit - len(rows), max(0, normal_cap - normal))
+        if room_for_normal:
+            rows.extend(
+                await db.scalars(
+                    due.where(EmailJob.priority < 2).limit(room_for_normal)
+                )
+            )
         tasks = []
         for row in rows:
             row.broker_token = uuid.uuid4()
@@ -55,7 +73,7 @@ async def publish_email_jobs(sessions, settings: Settings, celery) -> int:
         await db.commit()
     # If Redis fails or a process dies here, the database reservation expires and
     # the next tick republishes. Old messages cannot claim a newer token.
-    for identifier, token, priority in tasks:
+    for index, (identifier, token, priority) in enumerate(tasks):
         from starlette.concurrency import run_in_threadpool
 
         try:
@@ -73,9 +91,14 @@ async def publish_email_jobs(sessions, settings: Settings, celery) -> int:
                 await db.execute(
                     update(EmailJob)
                     .where(
-                        EmailJob.id == identifier,
-                        EmailJob.broker_token == token,
-                        EmailJob.status == "PENDING",
+                        EmailJob.id.in_([job_id for job_id, _, _ in tasks[index:]]),
+                        EmailJob.broker_token.in_(
+                            [task_token for _, task_token, _ in tasks[index:]]
+                        ),
+                        or_(
+                            EmailJob.status == "PENDING",
+                            EmailJob.lease_expires_at <= current,
+                        ),
                     )
                     .values(broker_token=None, broker_lease_until=None)
                 )
@@ -101,7 +124,6 @@ async def publish_signals(sessions, settings: Settings) -> int:
                     )
                     .order_by(NotificationReceipt.created_at)
                     .limit(settings.notification_batch_size)
-                    .with_for_update(skip_locked=True)
                 )
             )
             if not rows:

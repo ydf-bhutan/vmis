@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import pytest
 import pytest_asyncio
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 
 from app.core.config import get_settings
 from app.modules.auth.services.security import create_access_token
@@ -327,15 +328,14 @@ async def test_owner_delete_enforces_auth_permission_and_ownership(api_client, a
 async def test_owner_delete_rolls_back_when_audit_cannot_be_written(
     api_client, actors, monkeypatch
 ):
-    from app.modules.onboarding.models import AuditLog
     from app.modules.testimonials.services import testimonials as service
 
     row = await submit(api_client, actors.owner)
 
-    def invalid_audit(**values):
-        return AuditLog(**{**values, "actor_user_id": uuid.uuid4()})
+    async def invalid_audit(db, **values):
+        raise IntegrityError("INSERT INTO audit_logs", {}, Exception("synthetic"))
 
-    monkeypatch.setattr(service, "AuditLog", invalid_audit)
+    monkeypatch.setattr(service, "record", invalid_audit)
     response = await api_client.delete(
         f"{OWN}/{row['id']}", headers=actors.owner.headers
     )

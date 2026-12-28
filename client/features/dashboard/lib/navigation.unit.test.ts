@@ -151,6 +151,8 @@ describe("workspace navigation", () => {
     )!
     expect(settings.label).toBe("Settings")
     expect(settings.items.map((item) => item.href)).toEqual([
+      "/dashboard/audit-log-settings",
+      "/dashboard/email-settings",
       "/dashboard/assistant-settings",
       "/dashboard/onboarding-settings",
       "/dashboard/event-settings",

@@ -9,9 +9,10 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy.dialects import postgresql
 
+from app.modules.audit.models import AuditOutbox
+from app.modules.audit.schemas import AuditEvent
 from app.modules.events.schemas.event import EventCancelInput, EventReviewInput
 from app.modules.events.services import events as service
-from app.modules.onboarding.models.audit_log import AuditLog
 
 
 @pytest.mark.asyncio
@@ -29,6 +30,7 @@ async def test_protected_history_query_constructs_for_event_list():
 
 @pytest.fixture
 def context(monkeypatch):
+    monkeypatch.setattr(service, "check_coordinators", AsyncMock())
     event_id, actor_id = uuid.uuid4(), uuid.uuid4()
     now = datetime.now(UTC)
     event = SimpleNamespace(
@@ -59,6 +61,11 @@ def context(monkeypatch):
     )
     db = AsyncMock()
     db.add = Mock()
+    db.execute.return_value = Mock(
+        one_or_none=Mock(return_value=None),
+        mappings=Mock(return_value=Mock(one_or_none=Mock(return_value=None))),
+    )
+    db.scalars.return_value = []
     db.scalar.return_value = 0
     lookup = AsyncMock(return_value=event)
     owner = AsyncMock()
@@ -150,7 +157,12 @@ async def test_review_records_decision_and_resolves_latest_request(
     assert latest.reviewed_by_user_id == actor_id
     assert older.status == "PENDING"
     assert (event.published_at is not None) is (decision == "APPROVE")
-    db.add.assert_called_once()
+    decision_row, audit = (call.args[0] for call in db.add.call_args_list)
+    assert isinstance(audit, AuditOutbox)
+    audit = AuditEvent.model_validate(audit.payload)
+    assert decision_row.approval_request_id == latest.id
+    assert audit.action == f"EVENT_{latest.status}"
+    assert audit.changes["to"] == status
     db.commit.assert_awaited_once()
 
 
@@ -199,13 +211,14 @@ async def test_completed_event_records_can_be_finalized(context):
     assert event.status == "ARCHIVED"
     assert event.archived_at is not None
     audit = db.add.call_args.args[0]
-    assert isinstance(audit, AuditLog)
+    assert isinstance(audit, AuditOutbox)
+    audit = AuditEvent.model_validate(audit.payload)
     assert (audit.action, audit.entity_id, audit.actor_user_id) == (
         "FINALIZED",
         event_id,
         actor_id,
     )
-    assert audit.changes == {"automatic": False}
+    assert audit.changes == {"from": "COMPLETED", "to": "ARCHIVED", "automatic": False}
     db.commit.assert_awaited_once()
 
 
@@ -332,14 +345,22 @@ async def test_live_edit_and_change_review_preserve_reserved_capacity(
     monkeypatch.setattr(service, "_event_change_current_values", lambda _: current)
     proposed = SimpleNamespace(**{**current, "capacity": 9})
     with pytest.raises(HTTPException, match="cover all 10"):
-        await service._validate_published_edit(db, event, proposed, now)
+        await service._validate_published_edit(
+            db, event, proposed, now, event.created_by_user_id
+        )
     proposed.capacity = 10
-    await service._validate_published_edit(db, event, proposed, now)
+    await service._validate_published_edit(
+        db, event, proposed, now, event.created_by_user_id
+    )
     proposed.capacity = None
-    await service._validate_published_edit(db, event, proposed, now)
+    await service._validate_published_edit(
+        db, event, proposed, now, event.created_by_user_id
+    )
     proposed.start_at = event.start_at + timedelta(hours=1)
     with pytest.raises(HTTPException, match="Start date and time"):
-        await service._validate_published_edit(db, event, proposed, now)
+        await service._validate_published_edit(
+            db, event, proposed, now, event.created_by_user_id
+        )
 
 
 def test_unlimited_event_is_ready_for_publication(context):

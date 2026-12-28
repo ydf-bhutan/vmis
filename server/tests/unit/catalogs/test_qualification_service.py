@@ -30,6 +30,11 @@ async def test_deactivation_commits_with_audit_and_outbox(monkeypatch):
     row = Qualification(id=uuid.uuid4(), name="Certificate", is_active=True)
     db = AsyncMock()
     db.add = Mock()
+    db.execute.return_value = Mock(
+        one_or_none=Mock(return_value=None),
+        mappings=Mock(return_value=Mock(one_or_none=Mock(return_value=None))),
+    )
+    db.scalars.return_value = []
     monkeypatch.setattr(qualifications.repo, "get", AsyncMock(return_value=row))
 
     result = await qualifications.set_active(

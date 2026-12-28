@@ -10,6 +10,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
+from app.modules.audit.capture import capture
 from app.modules.event_types.models.event_type import EventType
 from app.modules.events import repositories as repo
 from app.modules.events.models import (
@@ -32,7 +33,6 @@ from app.modules.events.services.events import (
 )
 from app.modules.notifications.schemas import NotificationSend
 from app.modules.notifications.services.notifications import NotificationService
-from app.modules.onboarding.models.audit_log import AuditLog
 from app.modules.permissions.repositories import get_user_permission_codes
 from app.modules.service_hours.models import ServiceHourRecord
 from app.modules.users.models import User, UserProfile
@@ -242,21 +242,25 @@ async def _legacy_certificate_count(db: AsyncSession, event_id: uuid.UUID) -> in
     )
 
 
-def audit_certificate_request(
+async def audit_certificate_request(
     db: AsyncSession,
     request: Request,
     action: str,
     actor_id: uuid.UUID | None,
     **changes,
 ) -> None:
-    db.add(
-        AuditLog(
-            actor_user_id=actor_id,
-            action=action,
-            entity_type="event_certificate_request",
-            entity_id=request.id,
-            changes={"event_id": str(request.event_id), **changes},
-        )
+    await capture(
+        db,
+        actor_user_id=actor_id,
+        action=action,
+        system_name="VMIS certificate issuance worker" if actor_id is None else None,
+        outcome="failed" if action == "issuance_failed" else "succeeded",
+        reason_code="CERTIFICATE_ISSUANCE_FAILED"
+        if action == "issuance_failed"
+        else None,
+        entity_type="event_certificate_request",
+        entity_id=request.id,
+        changes={"event_id": str(request.event_id), **changes},
     )
 
 
@@ -338,7 +342,9 @@ async def submit_certificate_request(
     )
     db.add(request)
     await db.flush()
-    audit_certificate_request(db, request, "request", actor_id, recipient_count=count)
+    await audit_certificate_request(
+        db, request, "request", actor_id, recipient_count=count
+    )
     await db.commit()
     return await _request_summary(db, request.id)
 
@@ -417,7 +423,7 @@ async def issue_event_certificates_directly(
     db.add(request)
     await db.flush()
     _snapshot_recipients(db, request, candidates)
-    audit_certificate_request(
+    await audit_certificate_request(
         db, request, "direct_issue", actor_id, recipient_count=len(candidates)
     )
     await db.commit()
@@ -518,7 +524,7 @@ async def decide_certificate_request(
         body += f" Reason: {rejection_reason}"
     else:
         body += " Certificate issuance has started."
-    audit_certificate_request(
+    await audit_certificate_request(
         db, request, label, actor_id, recipient_count=len(candidates)
     )
     await NotificationService(db).send(
@@ -561,6 +567,6 @@ async def retry_approved_issuance(
             .values(pdf_attempts=0, pdf_retry_at=datetime.now(UTC))
             .execution_options(synchronize_session=False)
         )
-        audit_certificate_request(db, request, "retry", actor_id)
+        await audit_certificate_request(db, request, "retry", actor_id)
         await db.commit()
     return await _request_summary(db, request_id)

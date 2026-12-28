@@ -16,6 +16,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.core.config import Settings
 from app.modules.notifications.services.scheduler import (
+    SCHEDULED_QUEUES,
     enqueue_tick,
     scheduler_redis,
 )
@@ -51,7 +52,10 @@ async def schedule(stop: asyncio.Event, settings: Settings):
     try:
         while not stop.is_set():
             try:
-                await run_in_threadpool(enqueue_tick, redis, celery_app, settings)
+                for task in SCHEDULED_QUEUES:
+                    await run_in_threadpool(
+                        enqueue_tick, redis, celery_app, settings, task
+                    )
             except Exception:  # noqa: BLE001 - Broker outages must not interrupt durable API transactions.
                 logger.warning("notification_broker_unavailable")
             try:
@@ -162,12 +166,12 @@ async def app_notification_workers(settings: Settings):
     workers: list[ManagedWorker] = []
     try:
         groups = [
-            f"{settings.notification_namespace}.notifications,{settings.notification_namespace}.files"
+            f"{settings.notification_namespace}.notifications",
+            f"{settings.notification_namespace}.maintenance,{settings.notification_namespace}.files",
+            f"{settings.notification_namespace}.audit_ingest,{settings.notification_namespace}.audit",
+            f"{settings.notification_namespace}.email_critical",
+            f"{settings.notification_namespace}.email",
         ]
-        if settings.email_enabled:
-            groups.append(
-                f"{settings.notification_namespace}.email_critical,{settings.notification_namespace}.email"
-            )
         for index, queues in enumerate(groups):
             args = [
                 sys.executable,

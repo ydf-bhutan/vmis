@@ -11,6 +11,7 @@ GROUPS = {
         "access.manage": "Manage roles and their permissions|roles.create roles.update roles.delete permissions.update",
         "access.assign": "Assign roles to accounts|roles.assign",
         "audit.view": "View audit logs|audit_logs.read",
+        "audit_logs.export": "Export audit logs|audit_logs.export",
         "files.own": "Upload and manage own files|files.upload files.view_own files.delete_own",
         "files.admin": "View and manage files system-wide|files.view_all files.manage",
     },
@@ -61,6 +62,8 @@ GROUPS = {
         "catalogs.manage": "Manage categories and frameworks|qualifications.* resource_categories.* sdgs.* event_types.* skills.* badge_rules.* occupations.* gnh_pillars.* focus_areas.* organizations.types.* achievement_categories.manage",
         "geography.manage": "Manage countries and locations|locations.*",
         "system.configure": "Manage programme and assistant settings|onboarding.settings.* portfolio_records.settings.* assistant.settings.* events.settings.*",
+        "audit_logs.retention.manage": "Manage audit log retention|audit_logs.retention.manage",
+        "email_delivery.manage": "Manage email delivery settings|email_delivery.manage",
     },
     "Vimo": {
         "assistant.guidance.use": "Use Vimo platform guidance|assistant.guidance.use",

@@ -11,6 +11,8 @@ from fastapi import HTTPException
 from sqlalchemy import select
 
 from app.core.config import get_settings
+from app.modules.audit.ingestion import drain_batch
+from app.modules.audit.models import AuditLog, AuditOutbox
 from app.modules.files.constants import (
     GENERAL_PRIVATE_DOCUMENT,
     FileStatus,
@@ -68,6 +70,31 @@ async def test_single_upload_verify_download_and_soft_delete(files_api, caplog):
     assert (file.bucket, file.object_key) in ctx[
         2
     ].objects  # logical deletion preserves bytes
+    db = ctx[1]
+    staged = list(
+        await db.scalars(
+            select(AuditOutbox.payload).where(
+                AuditOutbox.payload["entity_id"].astext == str(file.id)
+            )
+        )
+    )
+    assert sorted(row["action"] for row in staged) == [
+        "FILE_LINK_ISSUED",
+        "FILE_SOFT_DELETED",
+        "FILE_UPLOAD_VERIFIED",
+    ]
+    for private in (file.object_key, "test-secret-signature", "test.pdf"):
+        assert private not in str(staged)
+    await db.commit()
+    await drain_batch(db)
+    assert (
+        len(
+            (
+                await db.scalars(select(AuditLog).where(AuditLog.entity_id == file.id))
+            ).all()
+        )
+        == 3
+    )
 
 
 @pytest.mark.parametrize(
@@ -230,9 +257,17 @@ async def test_cleanup_storage_failure_is_retryable(files_api):
     cleaner = FileCleanupService(ctx[1], ctx[3].settings, ctx[2])
     summary = await cleaner.run()
     assert summary.failed == 1
+    purges = select(AuditOutbox.payload).where(
+        AuditOutbox.payload["entity_id"].astext == result["file_id"],
+        AuditOutbox.payload["action"].astext == "FILE_PURGED",
+    )
+    assert await ctx[1].scalar(purges) is None
     ctx[2].fail_delete = False
     summary = await cleaner.run()
     assert summary.purged == 1
+    assert (await cleaner.run()).purged == 0
+    [purged] = (await ctx[1].scalars(purges)).all()
+    assert purged["actor_type"] == "system"
 
 
 async def test_multipart_flow_part_sizes_complete_idempotent_and_abort(files_api):
@@ -465,3 +500,25 @@ async def test_corrupt_published_bytes_cannot_be_ready(files_api, monkeypatch):
     assert response.status_code == 422
     file = await ctx[1].get(File, uuid.UUID(result["file_id"]))
     assert file.status == FileStatus.REJECTED and file.checksum_sha256 is None
+
+
+async def test_privileged_purge_records_the_operator_once(files_api):
+    client, db, _, _, admin, owner, admin_id, _ = files_api
+    result, upload = await initiate(files_api)
+    put(files_api, result, upload)
+    assert (await complete(files_api, result)).status_code == 200
+    path = PREFIX + "/" + result["file_id"]
+    assert (await client.delete(path, headers=owner)).status_code == 200
+    assert (await client.post(path + "/purge", headers=owner)).status_code == 403
+    for _ in range(2):
+        assert (await client.post(path + "/purge", headers=admin)).status_code == 200
+    purged = list(
+        await db.scalars(
+            select(AuditOutbox.payload).where(
+                AuditOutbox.payload["entity_id"].astext == result["file_id"],
+                AuditOutbox.payload["action"].astext == "FILE_PURGED",
+                AuditOutbox.payload["outcome"].astext == "succeeded",
+            )
+        )
+    )
+    assert [item["actor_user_id"] for item in purged] == [str(admin_id)]

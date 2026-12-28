@@ -6,6 +6,7 @@ import pytest
 from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.exc import IntegrityError
 
+from app.modules.audit.ingestion import drain_batch
 from app.modules.locations.models import Country, Location
 from app.modules.onboarding.models import AuditLog, WorkflowEvent
 from app.modules.organizations.models import OrganizationMembership
@@ -672,6 +673,8 @@ async def test_administrator_reads_and_edits_any_profile(workflow):
     assert (await flows.call(w, "GET", "/me/portfolio", as_user="admin"))[
         "profile"
     ] == own
+    await db.commit()
+    await drain_batch(db)
     audit = await db.scalar(
         select(AuditLog).where(
             AuditLog.entity_type == "user_profile", AuditLog.entity_id == target

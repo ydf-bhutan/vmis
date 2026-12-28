@@ -5,6 +5,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
+from app.modules.audit.capture import capture
 from app.modules.auth.models import AccountActionToken, AuthSession
 from app.modules.auth.schemas.auth import ChangePasswordRequest
 from app.modules.auth.services.password_attempts import check_locked_password
@@ -55,4 +56,5 @@ async def change_password(
             user.id,
             "PASSWORD_CHANGED",
             data={"fields": ["password"], "sessions_revoked": True},
+            recorder=capture,
         )

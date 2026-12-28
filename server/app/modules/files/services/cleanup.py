@@ -16,7 +16,7 @@ from app.integrations.object_storage.exceptions import (
 from app.modules.files import repositories as repo
 from app.modules.files.constants import FileStatus, UploadStatus
 from app.modules.files.models import File
-from app.modules.files.services.common import audit, mutation
+from app.modules.files.services.common import audit, capture_file, mutation
 from app.modules.files.services.validation import utcnow
 
 
@@ -36,7 +36,11 @@ class FileCleanupService:
         self.db, self.settings, self.storage = db, settings, storage
 
     async def clean_file(
-        self, file_id: uuid.UUID, *, allow_persistent_purge: bool = False
+        self,
+        file_id: uuid.UUID,
+        *,
+        allow_persistent_purge: bool = False,
+        actor_id: uuid.UUID | None = None,
     ) -> tuple[bool, bool]:
         async with mutation(self.db):
             # SKIP LOCKED permits overlapping cron invocations without waiting on finalization.
@@ -91,6 +95,7 @@ class FileCleanupService:
                 )
                 # version_id deletion removes that specific version, not merely a delete marker.
                 file.purged_at = now
+                await capture_file(self.db, file, actor_id, "FILE_PURGED")
                 purged = True
                 audit("file_purged", file.id)
             if upload and not upload.staging_cleaned_at:

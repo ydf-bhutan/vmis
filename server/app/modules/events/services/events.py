@@ -30,6 +30,7 @@ from sqlalchemy.orm import load_only, selectinload
 
 from app.core.config import Settings, get_settings
 from app.modules.announcements.services.sanitizer import sanitize_html
+from app.modules.audit.capture import capture
 from app.modules.coordinators.services.scope import (
     area_descendants,
     area_scope,
@@ -54,6 +55,7 @@ from app.modules.events.models import (
     EventOrganization,
     EventRegistration,
     EventReport,
+    EventReportAction,
     EventReportFile,
     EventRequiredSkill,
     EventSaved,
@@ -139,6 +141,7 @@ from app.modules.events.services.settings import mark_finalized
 from app.modules.files.constants import GENERAL_PRIVATE_IMAGE, FileStatus
 from app.modules.files.models.file import File
 from app.modules.files.policies.access import FileActor
+from app.modules.files.services.common import capture_file
 from app.modules.focus_areas.models.focus_area import FocusArea
 from app.modules.gnh_pillars.models.gnh_pillar import GnhPillar
 from app.modules.locations.models.country import Country
@@ -147,7 +150,6 @@ from app.modules.locations.models.location_type import LocationType
 from app.modules.notifications.models import NotificationMessage
 from app.modules.notifications.schemas import NotificationSend
 from app.modules.notifications.services.notifications import NotificationService
-from app.modules.onboarding.models.audit_log import AuditLog
 from app.modules.onboarding.services.common import WorkflowActor, emit, mutation
 from app.modules.organizations.models import OrganizationMembership
 from app.modules.organizations.models.organization import Organization
@@ -736,6 +738,15 @@ async def register_for_event(
             ),
             [user_id],
         )
+    await db.flush()
+    await capture(
+        db,
+        actor_user_id=user_id,
+        action="EVENT_WAITLISTED" if join_waitlist else "EVENT_REGISTERED",
+        entity_type="event_registration",
+        entity_id=registration.id,
+        changes={"event_id": str(event.id), "status": registration.status},
+    )
     await db.commit()
     await db.refresh(registration)
     return _registration_result(registration)
@@ -805,6 +816,16 @@ async def _promote_next_waitlisted(
                 if conflict
                 else ("No longer eligible when a place became available")
             )
+            await capture(
+                db,
+                actor_user_id=None,
+                action="WAITLIST_INELIGIBLE",
+                entity_type="event_registration",
+                entity_id=registration.id,
+                changes={"event_id": str(event.id), "status": registration.status},
+                reason_code="SCHEDULE_CONFLICT" if conflict else None,
+                system_name="Event waitlist",
+            )
             await db.flush()
             continue
         registration.status = "REGISTERED"
@@ -818,6 +839,15 @@ async def _promote_next_waitlisted(
         registration.attendance_review_resolved = False
         registration.check_in_at = None
         registration.check_out_at = None
+        await capture(
+            db,
+            actor_user_id=None,
+            action="WAITLIST_PROMOTED",
+            entity_type="event_registration",
+            entity_id=registration.id,
+            changes={"event_id": str(event.id), "status": registration.status},
+            system_name="Event waitlist",
+        )
         await _notify_recipients(
             db,
             NotificationSend(
@@ -934,18 +964,17 @@ async def promote_waitlist_prefix(
     ):
         previous_capacity = event.capacity
         event.capacity = registered + promoted
-        db.add(
-            AuditLog(
-                actor_user_id=actor_id,
-                action="WAITLIST_CAPACITY_INCREASED",
-                entity_type="event",
-                entity_id=event.id,
-                changes={
-                    "previous_capacity": previous_capacity,
-                    "capacity": event.capacity,
-                    "promoted_count": promoted,
-                },
-            )
+        await capture(
+            db,
+            actor_user_id=actor_id,
+            action="WAITLIST_CAPACITY_INCREASED",
+            entity_type="event",
+            entity_id=event.id,
+            changes={
+                "previous_capacity": previous_capacity,
+                "capacity": event.capacity,
+                "promoted_count": promoted,
+            },
         )
     # A confirmed increase may continue even when this batch fills the event.
     next_id = (
@@ -995,6 +1024,14 @@ async def cancel_my_registration(
     await db.flush()
     if was_registered and event.status == "OPEN" and event.cancelled_at is None:
         await _promote_next_waitlisted(db, event, settings or get_settings())
+    await capture(
+        db,
+        actor_user_id=user_id,
+        action="REGISTRATION_CANCELLED",
+        entity_type="event_registration",
+        entity_id=registration.id,
+        changes={"event_id": str(event.id), "status": registration.status},
+    )
     await db.commit()
 
 
@@ -1373,6 +1410,7 @@ async def import_event_attendance(
     if status not in {"OPEN", "FULL", "COMPLETED"}:
         raise HTTPException(409, "Attendance is closed for this event")
 
+    changed_ids: list[uuid.UUID] = []
     attendance_by_registration: dict[uuid.UUID, EventSessionAttendance] = {}
     if session is not None:
         now = datetime.now(UTC)
@@ -1405,6 +1443,12 @@ async def import_event_attendance(
                     registration_id=registration.id,
                 )
                 db.add(attendance)
+            if (
+                attendance.attendance_status != action
+                or attendance.attendance_review_required
+                or attendance.review_note != note
+            ):
+                changed_ids.append(registration.id)
             attendance.attendance_status = action
             attendance.attendance_review_required = False
             attendance.updated_by_user_id = actor_id
@@ -1414,8 +1458,32 @@ async def import_event_attendance(
     else:
         for registration in registrations:
             action, _ = decisions[registration.id]
+            if (
+                registration.attendance_status != action
+                or registration.attendance_review_required
+            ):
+                changed_ids.append(registration.id)
             await _mark_single_day_attendance(db, event, registration, action, actor_id)
 
+    if changed_ids:
+        present = sum(
+            decisions[identifier][0] == "PRESENT" for identifier in changed_ids
+        )
+        await capture(
+            db,
+            actor_user_id=actor_id,
+            action="ATTENDANCE_IMPORTED",
+            entity_type="event",
+            entity_id=event.id,
+            target={"name": event.title},
+            changes={
+                "count": len(changed_ids),
+                "session_id": str(session_id) if session_id else None,
+                "present_count": present,
+                "absent_count": len(changed_ids) - present,
+                "registration_ids": [str(i) for i in changed_ids],
+            },
+        )
     await db.commit()
     return {
         "updated_count": len(rows),
@@ -1444,7 +1512,11 @@ def require_records_not_finalized(event: Event) -> None:
 
 
 async def remove_event_session_attendance_file(
-    db: AsyncSession, session_id: uuid.UUID, file_id: uuid.UUID
+    db: AsyncSession,
+    session_id: uuid.UUID,
+    file_id: uuid.UUID,
+    event: Event,
+    actor_id: uuid.UUID,
 ) -> None:
     link = await db.scalar(
         select(EventSessionFile)
@@ -1457,6 +1529,15 @@ async def remove_event_session_attendance_file(
     if link is None:
         raise HTTPException(404, "Attendance file not found")
     await db.delete(link)
+    await capture(
+        db,
+        actor_user_id=actor_id,
+        action="ATTENDANCE_FILE_REMOVED",
+        entity_type="event",
+        entity_id=event.id,
+        target={"name": event.title},
+        changes={"session_id": str(session_id), "file_id": str(file_id)},
+    )
     await db.commit()
 
 
@@ -1681,22 +1762,61 @@ async def update_participant_attendance(
             )
             db.add(attendance)
             await db.flush()
+        previous = attendance.attendance_status
+        changed = (
+            previous != data.action
+            or attendance.review_note != data.note
+            or attendance.attendance_review_required != (data.action == "NOT_MARKED")
+        )
         attendance.attendance_status = data.action
         attendance.attendance_review_required = data.action == "NOT_MARKED"
         attendance.updated_by_user_id = actor_id
         attendance.review_note = data.note
         await sync_session_attendance_hours(db, event, registration, actor_id)
         await _sync_session_attendance_summary(db, event, registration, actor_id)
+        if changed:
+            await capture(
+                db,
+                actor_user_id=actor_id,
+                entity_type="event_registration",
+                entity_id=registration.id,
+                action="ATTENDANCE_UPDATED",
+                changes={
+                    "event_id": str(event.id),
+                    "session_id": str(data.session_id) if data.session_id else None,
+                    "from": previous,
+                    "to": data.action,
+                },
+            )
         return await _save_attendance_result(db, event, registration)
     if data.session_id is not None:
         raise HTTPException(422, "This event has no daily attendance sessions")
+    previous = registration.attendance_status
+    changed = previous != data.action or registration.attendance_review_required != (
+        data.action == "NOT_MARKED"
+    )
     if data.action in {"CHECK_IN", "CHECK_OUT"}:
-        await _record_attendance_scan(
+        _, changed = await _record_attendance_scan(
             db, event, registration, None, data.action, actor_id
         )
     else:
         await _mark_single_day_attendance(
             db, event, registration, data.action, actor_id
+        )
+    if changed:
+        await capture(
+            db,
+            actor_user_id=actor_id,
+            entity_type="event_registration",
+            entity_id=registration.id,
+            action="ATTENDANCE_UPDATED",
+            changes={
+                "event_id": str(event.id),
+                "session_id": str(data.session_id) if data.session_id else None,
+                "from": previous,
+                "to": registration.attendance_status,
+                "type": data.action,
+            },
         )
     return await _save_attendance_result(db, event, registration)
 
@@ -1746,7 +1866,7 @@ async def send_upcoming_attendance_scan_reminders(
     due_events = list(
         (
             await db.execute(
-                select(Event.id, Event.title)
+                select(Event.id, Event.title, Event.start_at)
                 .where(
                     Event.status == "OPEN",
                     Event.published_at.is_not(None),
@@ -1764,7 +1884,7 @@ async def send_upcoming_attendance_scan_reminders(
         ).all()
     )
     queued = 0
-    for event_id, title in due_events:
+    for event_id, title, starts_at in due_events:
         recipient_ids = list(
             await db.scalars(
                 select(EventRegistration.volunteer_user_id).where(
@@ -1794,6 +1914,7 @@ async def send_upcoming_attendance_scan_reminders(
             action_path=f"/dashboard/volunteer-events/{event_id}",
             email_subject=f"Reminder: {title} is coming up",
             email_body=f"This is a reminder that {title} starts within the next 24 hours.",
+            expires_at=starts_at,
             idempotency_key=f"event-attendance-scan-reminder-24h:{event_id}",
         )
         async for _ in NotificationService(db).send_many(data, recipients()):
@@ -1856,6 +1977,7 @@ async def bulk_update_participant_attendance(
     effective_status = event_read(event).status
     if effective_status not in {"OPEN", "FULL", "COMPLETED"}:
         raise HTTPException(409, "Attendance is closed for this event")
+    changed_ids: list[str] = []
     if session is not None:
         now = datetime.now(UTC)
         if now < session.start_at:
@@ -1887,17 +2009,41 @@ async def bulk_update_participant_attendance(
                     registration_id=registration.id,
                 )
                 db.add(attendance)
+            if (
+                attendance.attendance_status != action
+                or attendance.attendance_review_required
+                or attendance.review_note is not None
+            ):
+                changed_ids.append(str(registration.id))
             attendance.attendance_status = action
             attendance.attendance_review_required = False
             attendance.updated_by_user_id = actor_id
             attendance.review_note = None
             await sync_session_attendance_hours(db, event, registration, actor_id)
             await _sync_session_attendance_summary(db, event, registration, actor_id)
-        await db.commit()
-        return registration_ids
-
-    for registration in registrations:
-        await _mark_single_day_attendance(db, event, registration, action, actor_id)
+    else:
+        for registration in registrations:
+            if (
+                registration.attendance_status != action
+                or registration.attendance_review_required
+            ):
+                changed_ids.append(str(registration.id))
+            await _mark_single_day_attendance(db, event, registration, action, actor_id)
+    if changed_ids:
+        await capture(
+            db,
+            actor_user_id=actor_id,
+            action="ATTENDANCE_BULK_UPDATED",
+            entity_type="event",
+            entity_id=event.id,
+            target={"name": event.title},
+            changes={
+                "status": action,
+                "session_id": str(session_id) if session_id else None,
+                "count": len(changed_ids),
+                "registration_ids": changed_ids,
+            },
+        )
     await db.commit()
     return registration_ids
 
@@ -2374,6 +2520,17 @@ async def scan_event_attendance(
         db, event, registration, session, action, user_id, self_scan=True
     )
     if changed:
+        await capture(
+            db,
+            actor_user_id=user_id,
+            action="ATTENDANCE_SCANNED",
+            entity_type="event_registration",
+            entity_id=registration.id,
+            changes={
+                "type": action,
+                "session_id": str(session.id) if session else None,
+            },
+        )
         await db.commit()
     return EventAttendanceScanRead(
         event_id=event.id,
@@ -2637,6 +2794,16 @@ async def create_certificate_template_version(
     )
     db.add(template)
     try:
+        await db.flush()
+        await capture(
+            db,
+            actor_user_id=actor_id,
+            action="CERTIFICATE_TEMPLATE_CREATED",
+            entity_type="event_certificate_template",
+            entity_id=template.id,
+            target={"name": f"Certificate template v{template.version}"},
+            changes={"version": template.version, "is_active": template.is_active},
+        )
         await db.commit()
     except IntegrityError:
         await db.rollback()
@@ -2648,7 +2815,7 @@ async def create_certificate_template_version(
 
 
 async def activate_certificate_template_version(
-    db: AsyncSession, template_id: uuid.UUID
+    db: AsyncSession, template_id: uuid.UUID, actor_id: uuid.UUID
 ) -> EventCertificateTemplateRead:
     await _lock_certificate_templates(db)
     template = await db.get(
@@ -2678,6 +2845,15 @@ async def activate_certificate_template_version(
             active.is_active = False
         await db.flush()
         template.is_active = True
+        await capture(
+            db,
+            actor_user_id=actor_id,
+            action="CERTIFICATE_TEMPLATE_ACTIVATED",
+            entity_type="event_certificate_template",
+            entity_id=template.id,
+            target={"name": f"Certificate template v{template.version}"},
+            changes={"version": template.version, "is_active": template.is_active},
+        )
     try:
         await db.commit()
     except IntegrityError:
@@ -2690,7 +2866,7 @@ async def activate_certificate_template_version(
 
 
 async def delete_certificate_template_version(
-    db: AsyncSession, template_id: uuid.UUID
+    db: AsyncSession, template_id: uuid.UUID, actor_id: uuid.UUID
 ) -> None:
     await _lock_certificate_templates(db)
     template = await db.get(
@@ -2719,6 +2895,15 @@ async def delete_certificate_template_version(
         raise HTTPException(
             409, "This version is used by issued certificates and cannot be deleted."
         )
+    await capture(
+        db,
+        actor_user_id=actor_id,
+        action="CERTIFICATE_TEMPLATE_DELETED",
+        entity_type="event_certificate_template",
+        entity_id=template.id,
+        target={"name": f"Certificate template v{template.version}"},
+        changes={"version": template.version, "is_active": template.is_active},
+    )
     await db.delete(template)
     try:
         await db.commit()
@@ -3171,8 +3356,19 @@ async def delete_event_feedback(
         .where(EventFeedback.event_id == event_id)
         .returning(EventFeedback.id)
     )
+    count = len(result.scalars().all())
+    if count:
+        await capture(
+            db,
+            actor_user_id=actor_id,
+            action="EVENT_FEEDBACK_CLEARED",
+            entity_type="event",
+            entity_id=event.id,
+            target={"name": event.title},
+            changes={"deleted_count": count},
+        )
     await db.commit()
-    return len(result.scalars().all())
+    return count
 
 
 async def delete_event_feedback_response(
@@ -3192,6 +3388,15 @@ async def delete_event_feedback_response(
     )
     if deleted_id is None:
         raise HTTPException(404, "Feedback response not found")
+    await capture(
+        db,
+        actor_user_id=actor_id,
+        action="EVENT_FEEDBACK_DELETED",
+        entity_type="event",
+        entity_id=event.id,
+        target={"name": event.title},
+        changes={"target_id": str(feedback_id)},
+    )
     await db.commit()
 
 
@@ -3223,9 +3428,20 @@ async def update_feedback_questions(
         raise HTTPException(
             409, "Feedback questions are locked because a volunteer has responded"
         )
+    previous_questions = event.feedback_questions or []
     event.feedback_questions = [
         question.model_dump(mode="json") for question in data.questions
     ]
+    if previous_questions != event.feedback_questions:
+        await capture(
+            db,
+            actor_user_id=actor_id,
+            action="EVENT_FEEDBACK_QUESTIONS_UPDATED",
+            entity_type="event",
+            entity_id=event.id,
+            target={"name": event.title},
+            changes={"question_count": len(data.questions)},
+        )
     await db.commit()
     saved = await get_event(db, event_id)
     assert saved is not None
@@ -3267,6 +3483,7 @@ async def update_event_service_hours(
         raise HTTPException(
             409, "Event service hours cannot change after volunteer hours are verified"
         )
+    previous_hours = event.service_hours
     event.service_hours = data.service_hours
     present_registrations = (
         await db.scalars(
@@ -3283,6 +3500,23 @@ async def update_event_service_hours(
     ).all()
     for registration in present_registrations:
         await verify_attendance_hours(db, event, registration, actor_id)
+    if previous_hours != event.service_hours:
+        await capture(
+            db,
+            actor_user_id=actor_id,
+            action="EVENT_SERVICE_HOURS_UPDATED",
+            entity_type="event",
+            entity_id=event.id,
+            changes={
+                "before": {
+                    "service_hours": format(previous_hours, ".2f")
+                    if previous_hours is not None
+                    else None
+                },
+                "after": {"service_hours": format(event.service_hours, ".2f")},
+                "count": len(present_registrations),
+            },
+        )
     await db.commit()
     saved = await get_event(db, event.id)
     assert saved is not None
@@ -3466,19 +3700,18 @@ async def _report_with_activity(
     from app.modules.events.schemas.event import EventReportActivity
 
     result = event_report_read(report)
-    actions = ("submit", "resubmit", "return")
     rows = (
         await db.execute(
-            select(AuditLog.action, AuditLog.created_at, AuditLog.actor_user_id)
-            .where(
-                AuditLog.entity_type == "event_report",
-                AuditLog.entity_id == report.id,
-                AuditLog.action.in_(actions),
+            select(
+                EventReportAction.action,
+                EventReportAction.occurred_at,
+                EventReportAction.actor_user_id,
             )
-            .order_by(AuditLog.created_at, AuditLog.id)
+            .where(EventReportAction.report_id == report.id)
+            .order_by(EventReportAction.occurred_at, EventReportAction.id)
         )
     ).all()
-    entries = [(row.action, row.created_at, row.actor_user_id) for row in rows]
+    entries = [(row.action, row.occurred_at, row.actor_user_id) for row in rows]
     recorded = {row.action for row in rows}
     # Draft edits are never part of a submitted version.
     versions: list[dict] = []
@@ -3869,7 +4102,13 @@ async def revise_event_report(
         report.status = "DRAFT"
         report.workflow_stage = "DRAFT"
         await emit(
-            db, actor, "event_report", report.id, action, data={"status": report.status}
+            db,
+            actor,
+            "event_report",
+            report.id,
+            action,
+            data={"status": report.status},
+            recorder=capture,
         )
     return await _report_with_activity(db, report, include_details=True)
 
@@ -4013,6 +4252,8 @@ async def save_event_report(
         ]
 
     for file in files:
+        if file.is_temporary:
+            await capture_file(db, file, actor_id, "FILE_PROMOTED")
         file.is_temporary = False
         file.expires_at = None
         if file.id not in current_file_ids:
@@ -4027,6 +4268,15 @@ async def save_event_report(
             action = "resubmit"
             report.resubmitted_at = now
             await notify_report_reviewers(db, report, event.title, action)
+        if action != "save_draft":
+            db.add(
+                EventReportAction(
+                    report_id=report.id,
+                    action=action,
+                    actor_user_id=actor_id,
+                    occurred_at=now,
+                )
+            )
         await emit(
             db,
             actor,
@@ -4035,6 +4285,8 @@ async def save_event_report(
             action,
             occurred_at=now,
             data={"status": report.status},
+            audit_changes={"count": len(data.attachment_file_ids)},
+            recorder=capture,
         )
     saved = await repo.get_event_report(db, event_id)
     assert saved is not None
@@ -4063,8 +4315,16 @@ async def delete_event_report_draft(
             409, "Only a draft that has never been submitted can be deleted"
         )
     async with mutation(db):
+        await emit(
+            db,
+            actor,
+            "event_report",
+            report.id,
+            "delete_draft",
+            data={"before": {"status": report.status}, "after": None},
+            recorder=capture,
+        )
         await db.delete(report)
-        await emit(db, actor, "event_report", report.id, "delete_draft")
 
 
 async def _require_event_report_contributor_scope(
@@ -4632,9 +4892,12 @@ async def _apply_input(
                     422,
                     "The event banner must be your verified PNG or JPEG image of 5 MB or less",
                 )
+            if new_banner.is_temporary:
+                await capture_file(db, new_banner, actor_id, "FILE_PROMOTED")
             new_banner.is_temporary = False
             new_banner.expires_at = None
         if old_banner is not None:
+            await capture_file(db, old_banner, actor_id, "FILE_SOFT_DELETED")
             old_banner.status = FileStatus.DELETED
             old_banner.deleted_at = datetime.now(UTC)
         event.banner_image_file = new_banner
@@ -4707,6 +4970,8 @@ async def _apply_input(
                     422,
                     "Event attachments must be your verified PDF uploads of 10 MB or less",
                 )
+            if file.is_temporary:
+                await capture_file(db, file, actor_id, "FILE_PROMOTED")
             file.is_temporary = False
             file.expires_at = None
             event.file_links.append(
@@ -4716,6 +4981,7 @@ async def _apply_input(
     if removed:
         for file_id in removed:
             file = current_links[file_id].file
+            await capture_file(db, file, actor_id, "FILE_SOFT_DELETED")
             file.status = FileStatus.DELETED
             file.deleted_at = datetime.now(UTC)
         event.file_links = [
@@ -4763,6 +5029,15 @@ async def create_draft(
     try:
         await db.flush()
         await _apply_input(db, event, data, actor_id)
+        await capture(
+            db,
+            actor_user_id=actor_id,
+            action="EVENT_CREATED",
+            entity_type="event",
+            entity_id=event.id,
+            target={"name": event.title},
+            changes={"status": event.status, "session_count": len(event.sessions)},
+        )
         await db.commit()
     except IntegrityError:
         await db.rollback()
@@ -4812,6 +5087,56 @@ def _event_change_current_values(event: Event) -> dict:
         "feedback_questions": event.feedback_questions or [],
         "service_hours": event.service_hours,
     }
+
+
+def _audit_event_values(event: Event) -> dict:
+    values = _event_change_current_values(event)
+    values.update(
+        description=event.description,
+        banner_file_id=event.banner_file_id,
+        banner_theme=event.banner_theme,
+        skill_ids={link.skill_id for link in event.skill_links},
+        sdg_ids={link.sdg_id for link in event.sdg_links},
+        focus_area_ids={link.focus_area_id for link in event.focus_area_links},
+        gnh_pillar_ids={link.gnh_pillar_id for link in event.gnh_pillar_links},
+        attachment_file_ids={link.file_id for link in event.file_links},
+    )
+    for field in ("audience_user_ids", "organization_ids", "dzongkhag_ids"):
+        values[field] = set(values[field])
+    return values
+
+
+async def _audit_event_edit(
+    db: AsyncSession, event: Event, actor_id: uuid.UUID, before: dict
+) -> None:
+    after = _audit_event_values(event)
+    fields = sorted(key for key in before if before[key] != after[key])
+    if not fields:
+        return
+
+    def schedule(values: dict) -> dict:
+        return {
+            **{
+                key: values[key].isoformat() if values[key] else None
+                for key in ("start_at", "end_at", "registration_closes_at")
+                if key in fields
+            },
+            "session_count": len(values["sessions"]),
+        }
+
+    await capture(
+        db,
+        actor_user_id=actor_id,
+        action="EVENT_UPDATED",
+        entity_type="event",
+        entity_id=event.id,
+        target={"name": event.title},
+        changes={
+            "changed_fields": fields,
+            "before": schedule(before),
+            "after": schedule(after),
+        },
+    )
 
 
 def _same_event_field(field: str, current, proposed) -> bool:
@@ -4984,6 +5309,7 @@ async def update_draft(
     if event.status == "REJECTED" and event.created_by_user_id != actor_id:
         raise HTTPException(404, "Event not found")
     await require_event_management_access(db, event, actor_id)
+    before_edit = _audit_event_values(event)
     can_co_manage = actor_id != event.created_by_user_id and bool(
         await repo.co_managed_event_ids(db, actor_id, [event.id])
     )
@@ -5110,6 +5436,18 @@ async def update_draft(
                 )
                 event.approval_requests.append(request)
                 await db.flush()
+                await capture(
+                    db,
+                    actor_user_id=actor_id,
+                    action="EVENT_CHANGE_REQUESTED",
+                    entity_type="event",
+                    entity_id=event.id,
+                    target={"name": event.title},
+                    changes={
+                        "request_id": str(request.id),
+                        "changed_fields": protected_changes,
+                    },
+                )
                 approver_ids = await _event_approval_recipients(db)
                 await _notify_recipients(
                     db,
@@ -5146,6 +5484,7 @@ async def update_draft(
                 ).all()
                 for registration in registrations:
                     await verify_attendance_hours(db, event, registration, actor_id)
+            await _audit_event_edit(db, event, actor_id, before_edit)
             await db.commit()
         except IntegrityError:
             await db.rollback()
@@ -5175,6 +5514,7 @@ async def update_draft(
         )
     try:
         await _apply_input(db, event, data, actor_id)
+        await _audit_event_edit(db, event, actor_id, before_edit)
         await db.commit()
     except IntegrityError:
         await db.rollback()
@@ -5414,6 +5754,7 @@ async def review_event_change_request(
             ),
         )
         await _validate_published_edit(db, event, proposal, now, actor_id)
+        before_edit = _audit_event_values(event)
         try:
             await _apply_input(
                 db,
@@ -5423,6 +5764,7 @@ async def review_event_change_request(
                 file_owner_id=request.submitted_by_user_id,
             )
             _validate_publish_ready(event)
+            await _audit_event_edit(db, event, actor_id, before_edit)
         except HTTPException:
             await db.rollback()
             raise
@@ -5443,6 +5785,14 @@ async def review_event_change_request(
             action=action,
             comment=data.comment,
         )
+    )
+    await capture(
+        db,
+        actor_user_id=actor_id,
+        action=f"EVENT_CHANGE_{action}",
+        entity_type="event",
+        entity_id=event.id,
+        changes={"request_id": str(request.id), "from": "PENDING", "to": action},
     )
     if action == "APPROVED":
         recipient_ids = list(
@@ -5564,6 +5914,17 @@ async def publish_event(
         event.status = "OPEN"
         event.approval_status = "NOT_SUBMITTED"
         event.published_at = now
+    await capture(
+        db,
+        actor_user_id=actor_id,
+        action="EVENT_SUBMITTED"
+        if event.status == "PENDING_APPROVAL"
+        else "EVENT_PUBLISHED",
+        entity_type="event",
+        entity_id=event.id,
+        target={"name": event.title},
+        changes={"status": event.status},
+    )
     await db.commit()
     saved = await get_event(db, event_id)
     assert saved is not None
@@ -5608,14 +5969,13 @@ async def close_event_registration(
     scheduled = event.registration_closes_at
     event.registration_scheduled_closes_at = scheduled
     event.registration_closes_at = now
-    db.add(
-        AuditLog(
-            actor_user_id=actor_id,
-            action="REGISTRATION_CLOSED",
-            entity_type="event",
-            entity_id=event.id,
-            changes={"scheduled_closes_at": scheduled.isoformat()},
-        )
+    await capture(
+        db,
+        actor_user_id=actor_id,
+        action="REGISTRATION_CLOSED",
+        entity_type="event",
+        entity_id=event.id,
+        changes={"scheduled_closes_at": scheduled.isoformat()},
     )
     await db.commit()
     saved = await get_event(db, event_id)
@@ -5644,14 +6004,13 @@ async def reopen_event_registration(
         )
     event.registration_closes_at = scheduled
     event.registration_scheduled_closes_at = None
-    db.add(
-        AuditLog(
-            actor_user_id=actor_id,
-            action="REGISTRATION_REOPENED",
-            entity_type="event",
-            entity_id=event.id,
-            changes={"registration_closes_at": scheduled.isoformat()},
-        )
+    await capture(
+        db,
+        actor_user_id=actor_id,
+        action="REGISTRATION_REOPENED",
+        entity_type="event",
+        entity_id=event.id,
+        changes={"registration_closes_at": scheduled.isoformat()},
     )
     await db.commit()
     saved = await get_event(db, event_id)
@@ -5698,6 +6057,18 @@ async def review_event(
     event.status = "OPEN" if action == "APPROVED" else "REJECTED"
     if action == "APPROVED":
         event.published_at = now
+    await capture(
+        db,
+        actor_user_id=actor_id,
+        action=f"EVENT_{action}",
+        entity_type="event",
+        entity_id=event.id,
+        changes={
+            "request_id": str(request.id),
+            "from": "PENDING_APPROVAL",
+            "to": event.status,
+        },
+    )
     decision_label = "approved" if action == "APPROVED" else "rejected"
     notification_body = f'YDF {decision_label} your event "{event.title}".'
     if action == "APPROVED":
@@ -5770,6 +6141,15 @@ async def cancel_event(
             ),
             recipient_ids,
         )
+    await capture(
+        db,
+        actor_user_id=actor_id,
+        action="EVENT_CANCELLED",
+        entity_type="event",
+        entity_id=event.id,
+        target={"name": event.title},
+        changes={"status": event.status},
+    )
     await db.commit()
     saved = await get_event(db, event_id)
     assert saved is not None
@@ -5803,7 +6183,7 @@ async def archive_event(
             409,
             "Resolve attendance records requiring coordinator review before finalizing",
         )
-    mark_finalized(db, event, actor_id)
+    await mark_finalized(db, event, actor_id)
     await db.commit()
     saved = await get_event(db, event_id)
     assert saved is not None
@@ -5871,6 +6251,15 @@ async def unpublish_event(
     event.status = "DRAFT"
     event.approval_status = "NOT_SUBMITTED"
     event.published_at = None
+    await capture(
+        db,
+        actor_user_id=actor_id,
+        action="EVENT_UNPUBLISHED",
+        entity_type="event",
+        entity_id=event.id,
+        target={"name": event.title},
+        changes={"status": event.status},
+    )
     await db.commit()
     saved = await get_event(db, event_id)
     assert saved is not None
@@ -5903,6 +6292,14 @@ async def delete_event(
             "This event has registration history or event records and cannot be deleted",
         )
     try:
+        await capture(
+            db,
+            actor_user_id=actor_id,
+            action="DELETED",
+            entity_type="event",
+            entity_id=event.id,
+            changes={"before": {"status": event.status}, "after": None},
+        )
         await db.delete(event)
         await db.commit()
     except IntegrityError:

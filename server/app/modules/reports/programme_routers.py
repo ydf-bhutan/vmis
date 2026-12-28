@@ -166,4 +166,4 @@ async def forward(
 ):
     async with mutation(db):
         row = await service.waiting_report(db, actor, report_id)
-        service.forward_report(db, actor, row)
+        await service.forward_report(db, actor, row)

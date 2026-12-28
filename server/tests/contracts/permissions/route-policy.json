@@ -110,13 +110,69 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/admin/audit-log-settings",
+    "authenticated": true,
+    "all": [
+      "audit_logs.retention.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.audit.settings_router.read_settings",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/admin/audit-log-settings",
+    "authenticated": true,
+    "all": [
+      "audit_logs.retention.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.audit.settings_router.save_settings",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/audit-log-settings/ingestion",
+    "authenticated": true,
+    "all": [
+      "audit_logs.retention.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.audit.settings_router.ingestion_status",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/audit-log-settings/preview",
+    "authenticated": true,
+    "all": [
+      "audit_logs.retention.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.audit.settings_router.preview",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/admin/audit-logs",
     "authenticated": true,
     "all": [
       "audit_logs.read"
     ],
     "any": [],
-    "endpoint": "app.modules.onboarding.routers.audit.list_logs",
+    "endpoint": "app.modules.audit.router.list_logs",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/audit-logs/export",
+    "authenticated": true,
+    "all": [
+      "audit_logs.export",
+      "audit_logs.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.audit.router.export_logs",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -127,7 +183,7 @@
       "audit_logs.read"
     ],
     "any": [],
-    "endpoint": "app.modules.onboarding.routers.audit.get_log",
+    "endpoint": "app.modules.audit.router.get_log",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -264,6 +320,50 @@
     "all": [],
     "any": [],
     "endpoint": "app.modules.portfolios.routers.coordinator_portfolio",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/email-settings",
+    "authenticated": true,
+    "all": [
+      "email_delivery.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.emails.routers.settings.settings_read",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/admin/email-settings",
+    "authenticated": true,
+    "all": [
+      "email_delivery.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.emails.routers.settings.settings_update",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/email-settings/quota",
+    "authenticated": true,
+    "all": [
+      "email_delivery.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.emails.routers.settings.quota",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/email-settings/reset",
+    "authenticated": true,
+    "all": [
+      "email_delivery.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.emails.routers.settings.reset",
     "policy": "permission-and-domain-scope"
   },
   {

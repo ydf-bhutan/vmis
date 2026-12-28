@@ -9,6 +9,7 @@ def register_models() -> None:
     import_module("app.db.read_cache")
     for domain in (
         "assistant",
+        "audit",
         "announcements",
         "users",
         "roles",

@@ -22,6 +22,11 @@ import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { server } from "@/tests/mocks/server"
 import { renderWithProviders } from "@/tests/render"
 
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/navigation")>()),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}))
+
 const origin = "https://api.vmis.test/api/v1"
 const event = {
   id: "feedback-event",
@@ -429,14 +434,14 @@ it.each([
     action: "CHECK_IN",
     startOffset: 60,
     checkedIn: false,
-    message: /Check-in opens on/,
+    message: /Attendance scanning opens at/,
     canCheckOut: false,
   },
   {
     action: "CHECK_OUT",
     startOffset: 60,
     checkedIn: false,
-    message: /The session starts on/,
+    message: /Attendance scanning opens at/,
     canCheckOut: false,
   },
   {
@@ -455,7 +460,7 @@ it.each([
   },
   {
     action: "CHECK_OUT",
-    startOffset: -120,
+    startOffset: -300,
     checkedIn: true,
     message: /Ask the event coordinator for help if you missed check-out/,
     canCheckOut: false,

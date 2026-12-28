@@ -5,6 +5,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
+from app.modules.audit.capture import capture
 from app.modules.coordinators.services.scope import (
     managed_membership_scope,
     require_organization_scope,
@@ -30,9 +31,9 @@ from app.modules.users.models import User, UserProfile, UserStatus
 from app.shared.review_text import review_plain_text, review_reason
 
 
-async def make_primary(db: AsyncSession, row: Membership) -> None:
+async def make_primary(db: AsyncSession, row: Membership) -> uuid.UUID | None:
     with db.no_autoflush:
-        await db.execute(
+        previous = await db.execute(
             update(Membership)
             .where(
                 Membership.user_id == row.user_id,
@@ -41,8 +42,25 @@ async def make_primary(db: AsyncSession, row: Membership) -> None:
                 Membership.id != row.id,
             )
             .values(is_primary=False)
+            .returning(Membership.id)
         )
     row.is_primary = True
+    return previous.scalar_one_or_none()
+
+
+def audit_state(row: Membership) -> dict[str, str | bool | int]:
+    return {"status": row.status, "is_primary": row.is_primary, "version": row.version}
+
+
+def audit_transition(
+    row: Membership,
+    before: dict[str, str | bool | int] | None,
+    previous_primary: uuid.UUID | None = None,
+) -> dict[str, object]:
+    result: dict[str, object] = {"before": before, "after": audit_state(row)}
+    if previous_primary:
+        result["previous_primary_membership_id"] = str(previous_primary)
+    return result
 
 
 async def submit(
@@ -68,17 +86,10 @@ async def apply_submission(
         if settings.organization_membership_requires_verification
         else "ACTIVE",
     )
+    previous_primary = None
     if row.status == "ACTIVE":
         if row.is_primary:
-            await db.execute(
-                update(Membership)
-                .where(
-                    Membership.user_id == actor.user_id,
-                    Membership.status == "ACTIVE",
-                    Membership.is_primary.is_(True),
-                )
-                .values(is_primary=False)
-            )
+            previous_primary = await make_primary(db, row)
         row.joined_at = now()
     db.add(row)
     await db.flush()
@@ -91,6 +102,11 @@ async def apply_submission(
         "APPROVED" if row.status == "ACTIVE" else "SUBMITTED",
         recipient=actor.user_id,
         data={"status": row.status, "organization_id": str(row.organization_id)},
+        recorder=capture,
+        audit_changes={
+            **audit_transition(row, None, previous_primary),
+            "automatic": row.status == "ACTIVE",
+        },
     )
     return row
 
@@ -146,7 +162,8 @@ async def apply_profile_affiliation(
                 409,
                 "This affiliation must be reviewed before it can become primary",
             )
-        await make_primary(db, row)
+        before = audit_state(row)
+        previous_primary = await make_primary(db, row)
         await emit(
             db,
             actor,
@@ -154,6 +171,8 @@ async def apply_profile_affiliation(
             row.id,
             "PRIMARY_CHANGED",
             recipient=actor.user_id,
+            recorder=capture,
+            audit_changes=audit_transition(row, before, previous_primary),
         )
     return row
 
@@ -217,6 +236,7 @@ async def review(
         await active_organization(db, row.organization_id, lock=True)
         require_comment(target, comment)
         html = review_reason(comment) if comment else None
+        before = audit_state(row)
         previous = transition(row, target, allowed={"PENDING"})
         row.reviewed_at, row.review_comment = (
             now(),
@@ -224,6 +244,7 @@ async def review(
         )
         row.review_comment_html = html
         row.version += 1
+        previous_primary = None
         if target == "ACTIVE":
             user = await db.get(User, row.user_id) if row.user_id else None
             if (
@@ -235,7 +256,7 @@ async def review(
                     409, "Only an active applicant account can be accepted"
                 )
             if row.is_primary:
-                await make_primary(db, row)
+                previous_primary = await make_primary(db, row)
             row.joined_at, row.approved_by_user_id = now(), actor.user_id
         elif target == "REJECTED":
             row.left_at, row.is_primary = now(), False
@@ -257,6 +278,8 @@ async def review(
                 "to": row.status,
                 "organization_id": str(row.organization_id),
             },
+            recorder=capture,
+            audit_changes=audit_transition(row, before, previous_primary),
         )
     return row
 
@@ -292,6 +315,7 @@ async def remove_member(
         await active_organization(db, row.organization_id, lock=True)
         require_comment("REMOVED", comment)
         html = review_reason(comment)
+        before = audit_state(row)
         previous = transition(row, "REMOVED", allowed={"ACTIVE"})
         row.left_at, row.is_primary = now(), False
         row.version += 1
@@ -308,6 +332,8 @@ async def remove_member(
                 "to": "REMOVED",
                 "organization_id": str(row.organization_id),
             },
+            recorder=capture,
+            audit_changes=audit_transition(row, before),
         )
     return row
 
@@ -332,6 +358,7 @@ async def resubmit(
             raise HTTPException(
                 422, "Complete your personal profile before resubmitting"
             )
+        before = audit_state(row)
         previous = transition(row, "PENDING", allowed={"REVISION_REQUIRED"})
         row.version += 1
         row.reviewed_at = row.review_comment = row.review_comment_html = None
@@ -344,6 +371,8 @@ async def resubmit(
             "RESUBMITTED",
             recipient=actor.user_id,
             data={"from": previous, "to": row.status},
+            recorder=capture,
+            audit_changes=audit_transition(row, before),
         )
     return row
 
@@ -358,10 +387,12 @@ async def owner_action(
         row = found(await repo.get(db, Membership, identifier, lock=True), "Membership")
         if row.user_id != actor.user_id:
             raise HTTPException(404, "Membership not found")
+        before = audit_state(row)
+        previous_primary = None
         if primary:
             if row.status != "ACTIVE":
                 raise HTTPException(409, "Only an active membership can be primary")
-            await make_primary(db, row)
+            previous_primary = await make_primary(db, row)
         else:
             transition(row, "LEFT", allowed={"ACTIVE", "PENDING", "REVISION_REQUIRED"})
             row.left_at, row.is_primary = now(), False
@@ -383,5 +414,7 @@ async def owner_action(
             row.id,
             "PRIMARY_CHANGED" if primary else "LEFT",
             recipient=actor.user_id,
+            recorder=capture,
+            audit_changes=audit_transition(row, before, previous_primary),
         )
     return row

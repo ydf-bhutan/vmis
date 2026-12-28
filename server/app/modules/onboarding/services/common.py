@@ -10,9 +10,11 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db
+from app.modules.audit.capture import AuditRecorder
 from app.modules.coordinators.eligibility import effective_account_roles
 from app.modules.files.policies.access import FileActor
-from app.modules.onboarding.models import AuditLog, WorkflowEvent
+from app.modules.onboarding.models import WorkflowEvent
+from app.modules.onboarding.services.audit_capture import record
 from app.modules.permissions.repositories.permissions import get_user_permission_codes
 from app.modules.permissions.services.authorization import get_current_user
 from app.modules.roles.models import Role
@@ -148,19 +150,24 @@ async def emit(
     occurred_at: datetime | None = None,
     recipient: uuid.UUID | None = None,
     data: dict[str, Any] | None = None,
+    target: dict[str, Any] | None = None,
+    reason_code: str | None = None,
+    recorder: AuditRecorder | None = None,
+    audit_changes: dict[str, Any] | None = None,
 ) -> None:
     # Only IDs, states and changed-field names; never guardian data, tokens or URLs.
     safe = data or {}
-    db.add(
-        AuditLog(
-            actor_user_id=actor.user_id,
-            action=action,
-            entity_type=entity_type,
-            entity_id=entity_id,
-            # Preserve the actual action order when a transaction records multiple revisions.
-            **({"created_at": occurred_at} if occurred_at is not None else {}),
-            changes=safe,
-        )
+    await (record if recorder is None else recorder)(
+        db,
+        actor_user_id=actor.user_id,
+        action=action,
+        entity_type=entity_type,
+        entity_id=entity_id,
+        changes=safe if audit_changes is None else {**safe, **audit_changes},
+        target=target,
+        actor_roles=actor.roles,
+        reason_code=reason_code,
+        occurred_at=occurred_at,
     )
     db.add(
         WorkflowEvent(

@@ -11,7 +11,7 @@ from app.modules.announcements.services.sanitizer import sanitize_html
 from app.modules.files.models import File
 from app.modules.files.policies.access import FileActor
 from app.modules.files.services.files import FileService
-from app.modules.onboarding.models import AuditLog
+from app.modules.onboarding.services.audit_capture import record
 from app.modules.resource_categories.models import ResourceCategory
 from app.modules.resources import repositories as repo
 from app.modules.resources.models import Resource, ResourceAttachment, ResourceRole
@@ -223,14 +223,13 @@ async def remove(service: FileService, actor: FileActor, identifier: uuid.UUID) 
         row.deleted_at = datetime.now(UTC)
         row.deleted_by_user_id = actor.user_id
         row.updated_by_user_id = actor.user_id
-        service.db.add(
-            AuditLog(
-                actor_user_id=actor.user_id,
-                action="resource_deleted",
-                entity_type="resource",
-                entity_id=row.id,
-                changes={"status": row.status},
-            )
+        await record(
+            service.db,
+            actor_user_id=actor.user_id,
+            action="resource_deleted",
+            entity_type="resource",
+            entity_id=row.id,
+            changes={"status": row.status},
         )
 
 

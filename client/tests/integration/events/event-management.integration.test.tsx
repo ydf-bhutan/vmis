@@ -1,12 +1,17 @@
 import { screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { http, HttpResponse } from "msw/http"
-import { expect, it } from "vitest"
+import { expect, it, vi } from "vitest"
 
 import { setAccessToken } from "@/features/auth/lib/access-token"
 import { EventsPage } from "@/features/events/pages/events-page"
 import { server } from "@/tests/mocks/server"
 import { renderWithProviders } from "@/tests/render"
+
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/navigation")>()),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}))
 
 const origin = "https://api.vmis.test/api/v1"
 const upcoming = {

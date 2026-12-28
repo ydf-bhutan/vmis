@@ -9,6 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
+from app.modules.audit.models import AuditOutbox
 from app.modules.auth.models import AuthSession
 from app.modules.auth.services.security import (
     REFRESH_COOKIE_NAME,
@@ -127,6 +128,20 @@ async def test_refresh_rotation_rejects_replay_and_logout_revokes_session(
     assert REFRESH_COOKIE_NAME not in api_client.cookies
     await db_session.refresh(persisted)
     assert persisted.revoked_at is not None
+    payloads = list(
+        await db_session.scalars(
+            select(AuditOutbox.payload).where(
+                AuditOutbox.payload["actor_user_id"].astext == str(auth_user.id)
+            )
+        )
+    )
+    assert sorted(item["action"] for item in payloads) == [
+        "SESSION_REFRESH",
+        "SESSION_REVOKED",
+        "SIGN_IN",
+    ]
+    for secret in (old_refresh, new_refresh, persisted.token_hash):
+        assert secret not in str(payloads)
     replay = await api_client.post(
         "/api/v1/auth/refresh",
         headers={"Cookie": f"{REFRESH_COOKIE_NAME}={new_refresh}"},

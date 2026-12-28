@@ -97,6 +97,7 @@ async def update_policy(
             if getattr(data, key) is not None
             and getattr(row, key) != getattr(data, key)
         ]
+        previous = {key: getattr(row, key) for key in changed}
         for key in FIELDS:
             if getattr(data, key) is not None:
                 setattr(row, key, getattr(data, key))
@@ -109,7 +110,11 @@ async def update_policy(
             "onboarding_policy",
             uuid.UUID(int=1),
             "UPDATED",
-            data={"changed_fields": changed},
+            data={
+                "changed_fields": changed,
+                "before": previous,
+                "after": {key: getattr(row, key) for key in changed},
+            },
         )
         result = policy_response(row, settings)
     return result

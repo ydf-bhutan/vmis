@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.rate_limit import admit_identity
+from app.modules.audit.capture import capture
 from app.modules.auth.models import AuthSession
 from app.modules.onboarding.services.common import WorkflowActor, emit
 from app.modules.users.models import User, UserStatus
@@ -195,6 +196,8 @@ async def verify_challenge(
         )
     ):
         raise HTTPException(401, "Sign-in challenge expired. Start again.")
+    if request is not None:
+        request.state.audit_actor_id = user.id
     await admit_identity(request, "mfa_actor", str(user.id))
     check_lock(state, now)
     if not consume_factor(state, code, settings, now):
@@ -230,6 +233,13 @@ async def prepare(db: AsyncSession, user: User, settings: Settings) -> dict[str,
     buffer = io.BytesIO()
     qrcode.make(uri).save(buffer, format="PNG")
     qr = base64.b64encode(buffer.getvalue()).decode()
+    await capture(
+        db,
+        actor_user_id=user.id,
+        action="MFA_SETUP_STARTED",
+        entity_type="user",
+        entity_id=user.id,
+    )
     await db.commit()
     return {"secret": secret, "qr_png": qr}
 
@@ -289,4 +299,5 @@ async def revoke_sessions(db: AsyncSession, user: User, action: str) -> None:
         user.id,
         action,
         data={"sessions_revoked": True},
+        recorder=capture,
     )

@@ -179,12 +179,17 @@ async def dispatch_event(
     return len(recipients), not more
 
 
-async def dispatch_batch(db: AsyncSession, settings: Settings) -> int:
+async def dispatch_batch(
+    db: AsyncSession, settings: Settings, *, verification_only: bool | None = None
+) -> int:
+    pending = select(WorkflowEvent).where(WorkflowEvent.processed_at.is_(None))
+    if verification_only is True:
+        pending = pending.where(WorkflowEvent.topic == "email.VERIFICATION_REQUESTED")
+    elif verification_only is False:
+        pending = pending.where(WorkflowEvent.topic != "email.VERIFICATION_REQUESTED")
     events = list(
         await db.scalars(
-            select(WorkflowEvent)
-            .where(WorkflowEvent.processed_at.is_(None))
-            .order_by(WorkflowEvent.created_at, WorkflowEvent.id)
+            pending.order_by(WorkflowEvent.created_at, WorkflowEvent.id)
             .limit(settings.notification_batch_size)
             .with_for_update(skip_locked=True)
         )

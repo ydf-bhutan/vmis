@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 import pytest_asyncio
 from sqlalchemy import select
 
+from app.modules.audit.ingestion import drain_batch
 from app.modules.event_types.models import EventType
 from app.modules.events.models import Event
 from app.modules.onboarding.models.audit_log import AuditLog
@@ -140,10 +141,14 @@ async def test_deleting_an_account_removes_its_private_drafts(events):
     )
     # The co-managed draft and published history are kept.
     assert remaining == {shared.id, published.id}
+    await db.commit()
+    await drain_batch(db)
     audit = await db.scalar(
         select(AuditLog).where(
             AuditLog.entity_type == "event", AuditLog.entity_id == private.id
         )
     )
     assert audit.action == "DELETED"
-    assert audit.changes == {"status": "DRAFT", "reason": "creator_account_deleted"}
+    assert audit.changes == {"before": {"status": "DRAFT"}, "after": None}
+    assert audit.reason_code == "CREATOR_ACCOUNT_DELETED"
+    assert audit.target_snapshot["name"] == private.title

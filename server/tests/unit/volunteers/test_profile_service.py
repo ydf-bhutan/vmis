@@ -38,6 +38,9 @@ def personal_row():
     return SimpleNamespace(
         user_id=uuid.uuid4(),
         first_name="Old",
+        cid=None,
+        cid_status=None,
+        nationality_country_id=None,
         last_name=None,
         country_id=None,
         location_id=None,
@@ -83,6 +86,8 @@ async def test_nationality_controls_cid_storage(
     )
     assert result.cid is None
     assert result.cid_status == expected
+    assert profiles.emit.await_args.kwargs["recorder"] is profiles.capture
+    assert "12345678901" not in str(profiles.emit.await_args.kwargs["data"])
 
 
 @pytest.mark.asyncio

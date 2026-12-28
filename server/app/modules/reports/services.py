@@ -6,7 +6,8 @@ from fastapi import HTTPException
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.events.models import EventReport
+from app.modules.audit.capture import capture
+from app.modules.events.models import EventReport, EventReportAction
 from app.modules.notifications.schemas import NotificationSend
 from app.modules.notifications.services.notifications import NotificationService
 from app.modules.onboarding.services.common import WorkflowActor, emit, mutation
@@ -129,6 +130,14 @@ async def transition_report(
                     idempotency_key=f"event-report:{report.id}:return:{report.submitted_at.isoformat()}",
                 )
             )
+        db.add(
+            EventReportAction(
+                report_id=report.id,
+                action=action.lower(),
+                actor_user_id=actor.user_id,
+                occurred_at=report.reviewed_at,
+            )
+        )
         await emit(
             db,
             actor,
@@ -138,5 +147,6 @@ async def transition_report(
             occurred_at=report.reviewed_at,
             recipient=report.submitted_by_user_id,
             data={"previous_status": previous, "status": report.status},
+            recorder=capture,
         )
     return report

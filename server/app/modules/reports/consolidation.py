@@ -8,6 +8,7 @@ from sqlalchemy import Date, Uuid, bindparam, delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import BindParameter, TextClause
 
+from app.modules.audit.capture import capture
 from app.modules.onboarding.services.common import WorkflowActor, emit, mutation
 from app.modules.reports.models import ConsolidatedReport, ConsolidatedReportSource
 from app.modules.reports.schemas import (
@@ -487,6 +488,7 @@ async def save_consolidated_report(
             report.id,
             "submit" if submitting else "save",
             data={"previous_status": previous, "status": report.status},
+            recorder=capture,
         )
     return _read(report, name, stats, sources)
 
@@ -544,6 +546,7 @@ async def review_consolidated_report(
             action.lower(),
             recipient=report.submitted_by_user_id,
             data={"status": report.status},
+            recorder=capture,
         )
     return _read(report, name, stats, sources)
 
@@ -566,6 +569,8 @@ async def delete_consolidated_report(
         raise HTTPException(404, "Report not found")
     if report.status not in {"DRAFT", "RETURNED"}:
         raise HTTPException(409, "Only a draft or returned report can be deleted")
-    await db.delete(report)
     async with mutation(db):
-        await emit(db, actor, "consolidated_report", report.id, "delete")
+        await emit(
+            db, actor, "consolidated_report", report.id, "delete", recorder=capture
+        )
+        await db.delete(report)

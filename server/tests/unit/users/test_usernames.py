@@ -46,7 +46,9 @@ async def test_generated_collision_is_retried_without_rehashing_or_partial_accou
 ):
     db = AsyncMock()
     db.add = Mock()
-    db.commit.side_effect = [username_error(), None]
+    db.flush.side_effect = [username_error(), None]
+    capture = AsyncMock()
+    monkeypatch.setattr(volunteers, "capture", capture)
     monkeypatch.setattr(volunteers, "find_duplicate", AsyncMock(return_value=None))
     monkeypatch.setattr(
         volunteers,
@@ -75,7 +77,9 @@ async def test_generated_collision_is_retried_without_rehashing_or_partial_accou
         ),
     )
     assert result.username == "pema.dorji.unique"
-    assert db.commit.await_count == 2 and db.rollback.await_count == 1
+    assert db.flush.await_count == 2 and db.rollback.await_count == 1
+    db.commit.assert_awaited_once()
+    capture.assert_awaited_once()
     assert hashing.call_count == 1
     assert db.add.call_args_list[0].args[0] is not db.add.call_args_list[1].args[0]
 
@@ -84,7 +88,9 @@ async def test_generated_collision_is_retried_without_rehashing_or_partial_accou
 async def test_explicit_username_collision_is_not_silently_renamed(monkeypatch):
     db = AsyncMock()
     db.add = Mock()
-    db.commit.side_effect = username_error()
+    db.flush.side_effect = username_error()
+    capture = AsyncMock()
+    monkeypatch.setattr(volunteers, "capture", capture)
     monkeypatch.setattr(volunteers, "find_duplicate", AsyncMock(return_value=None))
     monkeypatch.setattr(
         volunteers,
@@ -105,4 +111,5 @@ async def test_explicit_username_collision_is_not_silently_renamed(monkeypatch):
             ),
         )
     assert error.value.status_code == 409
-    assert db.commit.await_count == 1
+    db.commit.assert_not_awaited()
+    capture.assert_not_awaited()

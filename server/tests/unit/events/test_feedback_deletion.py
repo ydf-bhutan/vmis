@@ -18,7 +18,9 @@ async def test_delete_one_feedback_response_scopes_delete_to_event(monkeypatch):
     actor_id = uuid.uuid4()
     db = AsyncMock()
     db.scalar.return_value = feedback_id
-    get_event = AsyncMock(return_value=SimpleNamespace(id=event_id))
+    capture = AsyncMock()
+    monkeypatch.setattr(service, "capture", capture)
+    get_event = AsyncMock(return_value=SimpleNamespace(id=event_id, title="Example"))
     require_owner = AsyncMock()
     monkeypatch.setattr(service, "get_event", get_event)
     monkeypatch.setattr(service, "_require_owner_or_admin", require_owner)
@@ -27,6 +29,7 @@ async def test_delete_one_feedback_response_scopes_delete_to_event(monkeypatch):
 
     get_event.assert_awaited_once_with(db, event_id, lock=True)
     require_owner.assert_awaited_once()
+    assert capture.await_args.kwargs["changes"] == {"target_id": str(feedback_id)}
     statement = db.scalar.call_args.args[0]
     compiled = statement.compile(dialect=postgresql.dialect())
     assert "event_feedback.event_id" in str(compiled)

@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock
 
 from sqlalchemy import select
 
+from app.modules.audit.ingestion import drain_batch
 from app.modules.auth.models import AccountActionToken, AuthSession
 from app.modules.auth.services.security import (
     create_access_token,
@@ -13,7 +14,8 @@ from app.modules.auth.services.security import (
 )
 from app.modules.onboarding.models import AuditLog
 from app.modules.onboarding.services.common import now
-from app.modules.roles.models import Role, UserRole
+from app.modules.roles.models import Role
+from app.modules.roles.repositories.roles import assign_account_role
 from app.modules.users.models import User, UserProfile
 from tests.support import onboarding as flows
 
@@ -56,7 +58,7 @@ async def test_current_user_returns_split_names_and_account_is_only_own(workflow
     )
     assert result["account"]["id"] == str(w["users"]["volunteer"])
     assert "password_hash" not in str(result)
-    assert {role["code"] for role in result["roles"]} == {"USER"}
+    assert {role["code"] for role in result["roles"]} == {"VOLUNTEER"}
     response = await w["client"].get(
         "/api/v1/me/account", headers=w["headers"]["volunteer"]
     )
@@ -102,9 +104,8 @@ async def test_missing_profile_and_expired_roles_do_not_break_summary(workflow):
     role = Role(code="EXPIRED_ACCOUNT_TEST", name="Expired account test")
     w["db"].add(role)
     await w["db"].flush()
-    w["db"].add(
-        UserRole(user_id=user.id, role_id=role.id, expires_at=now() - timedelta(days=1))
-    )
+    assignment = await assign_account_role(w["db"], user.id, role)
+    assignment.expires_at = now() - timedelta(days=1)
     await w["db"].commit()
     result = await flows.call(w, "GET", "/me/account", as_user="applicant")
     assert "profile" not in result and "volunteer_profile" not in result
@@ -184,6 +185,8 @@ async def test_password_change_revokes_credentials_and_old_access_tokens(workflo
     await w["db"].refresh(session)
     await w["db"].refresh(action)
     assert session.revoked_at and action.used_at
+    await w["db"].commit()
+    await drain_batch(w["db"])
     audit = await w["db"].scalar(
         select(AuditLog).where(
             AuditLog.entity_id == user.id, AuditLog.action == "PASSWORD_CHANGED"

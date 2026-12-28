@@ -26,6 +26,11 @@ class NotificationReceipt(IdentityTimestamps, Base):
     )
     message: Mapped[NotificationMessage] = relationship()
     __table_args__ = (
+        Index(
+            "ix_notification_receipts_email_job",
+            "email_job_id",
+            postgresql_where=text("email_job_id IS NOT NULL"),
+        ),
         Index("ix_notification_receipts_retention", "created_at"),
         UniqueConstraint("message_id", "user_id", name="uq_notification_recipient"),
         Index(

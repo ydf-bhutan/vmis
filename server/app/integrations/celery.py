@@ -10,7 +10,11 @@ prefix = settings.notification_namespace
 celery_app = Celery(
     "vmis",
     broker=settings.redis_url.get_secret_value(),
-    include=["app.modules.notifications.tasks", "app.modules.files.tasks"],
+    include=[
+        "app.modules.audit.tasks",
+        "app.modules.notifications.tasks",
+        "app.modules.files.tasks",
+    ],
 )
 celery_app.conf.update(
     task_serializer="json",
@@ -36,9 +40,15 @@ celery_app.conf.update(
         Queue(f"{prefix}.email_critical"),
         Queue(f"{prefix}.email"),
         Queue(f"{prefix}.files"),
+        Queue(f"{prefix}.maintenance"),
+        Queue(f"{prefix}.audit"),
+        Queue(f"{prefix}.audit_ingest"),
     ],
     task_routes={
+        "vmis.audit.cleanup": {"queue": f"{prefix}.audit"},
+        "vmis.audit.ingest": {"queue": f"{prefix}.audit_ingest"},
         "vmis.notifications.tick": {"queue": f"{prefix}.notifications"},
+        "vmis.notifications.maintenance": {"queue": f"{prefix}.maintenance"},
         "vmis.files.*": {"queue": f"{prefix}.files"},
     },
     task_time_limit=300,
@@ -47,10 +57,16 @@ celery_app.conf.update(
     timezone="UTC",
     beat_scheduler="app.modules.notifications.services.scheduler:BoundedScheduler",
     beat_schedule={
+        "audit-log-cleanup": {"task": "vmis.audit.cleanup", "schedule": 60},
+        "audit-log-ingestion": {"task": "vmis.audit.ingest", "schedule": 5},
         "notification-reconcile": {
             "task": "vmis.notifications.tick",
             "schedule": settings.notifications_poll_seconds,
-        }
+        },
+        "notification-maintenance": {
+            "task": "vmis.notifications.maintenance",
+            "schedule": settings.notifications_poll_seconds,
+        },
     },
     worker_hijack_root_logger=False,
 )

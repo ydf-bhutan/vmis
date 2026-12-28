@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
 from app.db.session import get_db
+from app.modules.audit.capture import capture, record_access
 from app.modules.events import repositories as repo
 from app.modules.events.models import (
     EventCertificateTemplateAsset,
@@ -429,7 +430,9 @@ async def activate_certificate_template_version(
 ) -> ApiResponse[EventCertificateTemplateRead]:
     return ApiResponse(
         message="Certificate template version activated successfully",
-        data=await service.activate_certificate_template_version(session, template_id),
+        data=await service.activate_certificate_template_version(
+            session, template_id, actor.id
+        ),
     )
 
 
@@ -443,7 +446,7 @@ async def delete_certificate_template_version(
     actor: User = Depends(require_permission("certificate_templates.delete")),
     session: AsyncSession = Depends(get_db),
 ) -> Response:
-    await service.delete_certificate_template_version(session, template_id)
+    await service.delete_certificate_template_version(session, template_id, actor.id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -768,6 +771,14 @@ async def export_event_feedback(
         rating=rating,
         has_comment=has_comment,
         sort_by=sort_by,
+    )
+    await record_access(
+        session,
+        actor.id,
+        "EVENT_FEEDBACK_EXPORTED",
+        "event",
+        event_id,
+        {"format": file_format, "type": view},
     )
     return Response(
         content=content,
@@ -1192,6 +1203,14 @@ async def export_event_participants(
         registration_status=registration_status,
         session_id=session_id,
     )
+    await record_access(
+        session,
+        actor.id,
+        "EVENT_PARTICIPANTS_EXPORTED",
+        "event",
+        event_id,
+        {"format": file_format},
+    )
     selected_session = next(
         (item for item in event.sessions if item.id == session_id), None
     )
@@ -1497,6 +1516,15 @@ async def attach_session_attendance_file(
             created_at=datetime.now(UTC),
         )
         session.add(link)
+        await capture(
+            session,
+            actor_user_id=actor.id,
+            action="ATTENDANCE_FILE_ATTACHED",
+            entity_type="event",
+            entity_id=event.id,
+            target={"name": event.title},
+            changes={"session_id": str(session_id), "file_id": str(file_row.id)},
+        )
         await session.commit()
     return ApiResponse(
         message="Attendance file attached successfully",
@@ -1530,7 +1558,9 @@ async def remove_session_attendance_file(
         raise HTTPException(404, "Event day not found")
     await service.require_event_management_access(session, event, actor.id)
     service.require_records_not_finalized(event)
-    await service.remove_event_session_attendance_file(session, session_id, file_id)
+    await service.remove_event_session_attendance_file(
+        session, session_id, file_id, event, actor.id
+    )
     return ApiResponse(message="Attendance file removed from this event day", data=True)
 
 
@@ -2118,6 +2148,14 @@ async def export_event_report(
     # Reports are exported as the Y-VIA Word template; open it in Word or
     # Google Docs to save a PDF.
     filename, content = await service.export_event_report(session, event_id, actor.id)
+    await record_access(
+        session,
+        actor.id,
+        "EVENT_REPORT_EXPORTED",
+        "event",
+        event_id,
+        {"format": file_format},
+    )
     media_type = (
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     )

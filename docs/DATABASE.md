@@ -139,7 +139,7 @@ The [physical schema reference](DATABASE_SCHEMA_REFERENCE.md) lists every table'
 | Event lifecycle | `events` holds event configuration. `event_approval_requests` and `event_approval_actions` track publication and change reviews. `event_saved_events` holds bookmarks and `event_files` attaches event documents. |
 | Event audiences and catalog links | `event_audience_users`, `event_dzongkhags`, and `event_organizations` target users, districts, and organizations. `event_required_skills`, `event_focus_areas`, `event_sdgs`, and `event_gnh_pillars` connect events to catalogs. |
 | Registration and attendance | `event_registrations` records participation, with `participation_basis` (`VOLUNTEER` or `STAFF`) captured when the place is taken. `event_sessions` defines scheduled days. `event_session_attendance` records attendance for a registration on a day of the same event. `event_session_files` holds attendance evidence. `event_feedback` stores responses from registered volunteers. |
-| Reporting | `event_reports` holds one report per event and `event_report_files` stores attachments. `consolidated_reports` holds district reports. `consolidated_report_sources` joins those reports to approved event reports. `system_reports` stores system report parameters, history, and export snapshots. |
+| Reporting | `event_reports` holds one report per event, `event_report_files` stores attachments, and `event_report_actions` stores the submission timeline. `consolidated_reports` holds district reports. `consolidated_report_sources` joins those reports to approved event reports. `system_reports` stores system report parameters, history, and export snapshots. |
 | Hours, recognition, and certificates | `service_hour_records` and `service_hour_actions` store credited hours and verification history. `recognition_levels`, `recognition_rules`, and `volunteer_awards` store eligibility rules and issued recognition. `event_certificate_template_versions` and `event_certificate_template_assets` version certificate templates and assets. `event_certificates` stores issued, signed certificates, their readable `certificate_code`, PDF state and revocation. `event_certificate_documents` stores each issued PDF once with its SHA-256. |
 | Feedback | `feedback_form_versions` versions questionnaires. `feedback_questions` defines questions. `feedback_submissions` links the respondent to the answered form version. `feedback_answers` contains one answer per question and submission. |
 | Files and communications | `files` owns object metadata and `file_upload_sessions` tracks verified staging and upload state. `announcements` is targeted through `announcement_roles`, `announcement_locations`, and `announcement_organizations`, with `announcement_attachments` for files and `announcement_receipts` recording each reader's first read. A check constraint requires visible description text on every announcement that is not a draft. `resources` contains library content with `resource_roles` for targeting and `resource_attachments` for files. |
@@ -289,6 +289,7 @@ erDiagram
     events ||--o| event_reports : documents
     users ||--o{ event_reports : submits
     event_reports ||--o{ event_report_files : attaches
+    event_reports ||--o{ event_report_actions : records
     events ||--o{ event_sessions : schedules
     event_sessions ||--o{ event_session_attendance : records
     event_registrations ||--o{ event_session_attendance : links_same_event
@@ -538,3 +539,7 @@ Revision `20261217_0158` allows a third design, FRETWORK, in
 `bearing CID No. {{volunteer_cid}}` from schema-2 template statements, because
 the fixed designs add the name, event and details themselves. Downgrade refuses
 while any FRETWORK template exists.
+
+### Audit and event report merge
+
+Revision `20261228_0175` joins `20261220_0174` (audit outbox) and `20261227_0173` (event schedule gap). It adds `event_report_actions` and copies existing `submit`, `resubmit` and `return` entries from `audit_logs` and `audit_outbox`. Databases on either parent revision can run `uv run alembic upgrade head`. Downgrade requires a backup restore.

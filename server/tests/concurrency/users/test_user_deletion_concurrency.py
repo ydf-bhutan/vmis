@@ -10,7 +10,8 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app.main import app  # noqa: F401 -- register every mapped model
-from app.modules.onboarding.models import AuditLog, WorkflowEvent
+from app.modules.audit.models import AuditOutbox
+from app.modules.onboarding.models import WorkflowEvent
 from app.modules.onboarding.services.common import WorkflowActor
 from app.modules.permissions.models import Permission
 from app.modules.roles.models import Role, RolePermission, UserRole
@@ -90,8 +91,11 @@ async def test_concurrent_deletions_are_idempotent_and_audited_once():
             assert (await db.get(User, target_id)).deleted_at is not None
             count = await db.scalar(
                 select(func.count())
-                .select_from(AuditLog)
-                .where(AuditLog.entity_id == target_id, AuditLog.action == "DELETED")
+                .select_from(AuditOutbox)
+                .where(
+                    AuditOutbox.payload["entity_id"].astext == str(target_id),
+                    AuditOutbox.payload["action"].astext == "DELETED",
+                )
             )
             assert count == 1
             outbox = await db.scalar(
@@ -111,7 +115,11 @@ async def test_concurrent_deletions_are_idempotent_and_audited_once():
                     WorkflowEvent.payload["entity_id"].astext == str(target_id)
                 )
             )
-            await db.execute(delete(AuditLog).where(AuditLog.entity_id == target_id))
+            await db.execute(
+                delete(AuditOutbox).where(
+                    AuditOutbox.payload["entity_id"].astext == str(target_id)
+                )
+            )
             await db.execute(delete(UserRole).where(UserRole.role_id == role_id))
             await db.execute(
                 delete(RolePermission).where(RolePermission.role_id == role_id)

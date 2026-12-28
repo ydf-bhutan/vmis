@@ -18,13 +18,28 @@ x-runtime: &runtime
   NOTIFICATION_NAMESPACE: ${NOTIFICATION_NAMESPACE:-vmis}
   VIMO_STREAM_NAMESPACE: ${VIMO_STREAM_NAMESPACE:-vmis}
   CELERY_WORKER_CONCURRENCY: ${CELERY_WORKER_CONCURRENCY:-2}
-  EMAIL_ENABLED: "true"
-  EMAIL_SMTP_HOST: ${EMAIL_SMTP_HOST:?}
+  EMAIL_ENABLED: ${EMAIL_ENABLED:-true}
+  EMAIL_SETTINGS_ENCRYPTION_KEYS: ${EMAIL_SETTINGS_ENCRYPTION_KEYS:-}
+  EMAIL_SMTP_AUTH: ${EMAIL_SMTP_AUTH:-PASSWORD}
+  EMAIL_SMTP_HOST: ${EMAIL_SMTP_HOST:-smtp.gmail.com}
   EMAIL_SMTP_PORT: ${EMAIL_SMTP_PORT:-587}
   EMAIL_SMTP_SECURITY: ${EMAIL_SMTP_SECURITY:-STARTTLS}
-  EMAIL_SMTP_USERNAME: ${EMAIL_SMTP_USERNAME:?}
-  EMAIL_SMTP_PASSWORD: ${EMAIL_SMTP_PASSWORD:?}
-  EMAIL_FROM_ADDRESS: ${EMAIL_FROM_ADDRESS:?}
+  EMAIL_SMTP_USERNAME: ${EMAIL_SMTP_USERNAME:-}
+  EMAIL_SMTP_PASSWORD: ${EMAIL_SMTP_PASSWORD:-}
+  EMAIL_FROM_ADDRESS: ${EMAIL_FROM_ADDRESS:-}
+  EMAIL_FROM_NAME: ${EMAIL_FROM_NAME:-VMIS}
+  EMAIL_RATE_PER_MINUTE: ${EMAIL_RATE_PER_MINUTE:-20}
+  EMAIL_DAILY_LIMIT: ${EMAIL_DAILY_LIMIT:-400}
+  EMAIL_CRITICAL_RATE_RESERVE: ${EMAIL_CRITICAL_RATE_RESERVE:-5}
+  EMAIL_CRITICAL_DAILY_RESERVE: ${EMAIL_CRITICAL_DAILY_RESERVE:-80}
+  NOTIFICATION_MAX_INFLIGHT: ${NOTIFICATION_MAX_INFLIGHT:-32}
+  EMAIL_CRITICAL_INFLIGHT_RESERVE: ${EMAIL_CRITICAL_INFLIGHT_RESERVE:-4}
+  EMAIL_SMTP_TIMEOUT_SECONDS: ${EMAIL_SMTP_TIMEOUT_SECONDS:-30}
+  EMAIL_JOB_LEASE_SECONDS: ${EMAIL_JOB_LEASE_SECONDS:-120}
+  EMAIL_MAX_ATTEMPTS: ${EMAIL_MAX_ATTEMPTS:-5}
+  EMAIL_RETRY_BASE_SECONDS: ${EMAIL_RETRY_BASE_SECONDS:-30}
+  EMAIL_RETRY_MAX_SECONDS: ${EMAIL_RETRY_MAX_SECONDS:-3600}
+  EMAIL_VERIFICATION_TTL_SECONDS: ${EMAIL_VERIFICATION_TTL_SECONDS:-600}
   STORAGE_ENABLED: "true"
   CLAMAV_HOST: scanner
   S3_INTERNAL_ENDPOINT_URL: ${S3_INTERNAL_ENDPOINT_URL:?}
@@ -117,11 +132,9 @@ services:
   worker:
     logging: *logging
     <<: *backend
-    command: ["python", "-m", "app.scripts.notification_worker"]
+    command: ["python", "-m", "app.scripts.notification_worker", "--queue-group", "dispatch"]
     environment:
       <<: *runtime
-      CERTIFICATE_SIGNING_PRIVATE_KEY_PEM: ${CERTIFICATE_SIGNING_PRIVATE_KEY_PEM:-}
-      CERTIFICATE_SIGNING_PRIVATE_KEY_PASSPHRASE: ${CERTIFICATE_SIGNING_PRIVATE_KEY_PASSPHRASE:-}
     depends_on: *runtime-dependencies
     healthcheck:
       test: ["CMD", "python", "-c", "import os, redis; n = os.environ['NOTIFICATION_NAMESPACE']; r = redis.Redis.from_url(os.environ['REDIS_URL'], socket_connect_timeout=4, socket_timeout=4); raise SystemExit(not r.exists(n + ':tick-healthy'))"]
@@ -129,6 +142,61 @@ services:
       timeout: 10s
       retries: 3
       start_period: 2m
+    restart: unless-stopped
+    stop_grace_period: 2m
+    networks: [app, data]
+
+  notification-maintenance:
+    logging: *logging
+    <<: *backend
+    command: ["python", "-m", "app.scripts.notification_worker", "--queue-group", "maintenance"]
+    environment:
+      <<: *runtime
+      CERTIFICATE_SIGNING_PRIVATE_KEY_PEM: ${CERTIFICATE_SIGNING_PRIVATE_KEY_PEM:-}
+      CERTIFICATE_SIGNING_PRIVATE_KEY_PASSPHRASE: ${CERTIFICATE_SIGNING_PRIVATE_KEY_PASSPHRASE:-}
+    depends_on: *runtime-dependencies
+    restart: unless-stopped
+    stop_grace_period: 5m
+    networks: [app, data]
+
+  audit-worker:
+    logging: *logging
+    <<: *backend
+    command: ["python", "-m", "app.scripts.notification_worker", "--queue-group", "audit"]
+    environment:
+      <<: *runtime
+      CELERY_WORKER_CONCURRENCY: "1"
+    depends_on: *runtime-dependencies
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, redis; n = os.environ['NOTIFICATION_NAMESPACE']; r = redis.Redis.from_url(os.environ['REDIS_URL'], socket_connect_timeout=4, socket_timeout=4); raise SystemExit(not r.exists(n + ':audit-ingest-healthy'))"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 2m
+    restart: unless-stopped
+    stop_grace_period: 5m
+    networks: [data]
+
+  email-critical:
+    logging: *logging
+    <<: *backend
+    command: ["python", "-m", "app.scripts.notification_worker", "--queue-group", "critical"]
+    environment:
+      <<: *runtime
+      CELERY_WORKER_CONCURRENCY: ${EMAIL_CRITICAL_WORKER_CONCURRENCY:-1}
+    depends_on: *runtime-dependencies
+    restart: unless-stopped
+    stop_grace_period: 2m
+    networks: [app, data]
+
+  email-regular:
+    logging: *logging
+    <<: *backend
+    command: ["python", "-m", "app.scripts.notification_worker", "--queue-group", "regular"]
+    environment:
+      <<: *runtime
+      CELERY_WORKER_CONCURRENCY: ${EMAIL_REGULAR_WORKER_CONCURRENCY:-1}
+    depends_on: *runtime-dependencies
     restart: unless-stopped
     stop_grace_period: 2m
     networks: [app, data]

@@ -12,6 +12,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
+from app.modules.audit.capture import capture
 from app.modules.events.models import (
     Event,
     EventCertificate,
@@ -41,7 +42,6 @@ from app.modules.events.services.certificate_signing import (
 from app.modules.events.services.events import require_event_management_access
 from app.modules.notifications.schemas import NotificationSend
 from app.modules.notifications.services.notifications import NotificationService
-from app.modules.onboarding.models.audit_log import AuditLog
 from app.modules.permissions.repositories import get_user_permission_codes
 from app.modules.users.models import User
 
@@ -566,21 +566,18 @@ async def revoke_certificate(
     row.revocation_reason = reason
     summary = certificate_summary(row)
     subject = summary["badge_name"] or summary["event_title"] or summary["title"]
-    db.add(
-        AuditLog(
-            actor_user_id=actor_id,
-            action="revoke",
-            entity_type="event_certificate",
-            entity_id=row.id,
-            changes={
-                "certificate_code": row.certificate_code,
-                "event_id": str(row.event_id) if row.event_id else None,
-                "badge_award_id": str(row.badge_award_id)
-                if row.badge_award_id
-                else None,
-                "reason": reason,
-            },
-        )
+    await capture(
+        db,
+        actor_user_id=actor_id,
+        action="revoke",
+        entity_type="event_certificate",
+        entity_id=row.id,
+        changes={
+            "certificate_code": row.certificate_code,
+            "event_id": str(row.event_id) if row.event_id else None,
+            "badge_award_id": str(row.badge_award_id) if row.badge_award_id else None,
+            "reason": reason,
+        },
     )
     await NotificationService(db).send(
         NotificationSend(

@@ -7,6 +7,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.core.config import Settings
 from app.core.rate_limit import admit_identity, canonical_client_ip
+from app.modules.audit.capture import capture
 from app.modules.auth.models import AccountActionToken, AuthSession
 from app.modules.auth.repositories.account_actions import (
     get_account_action_token_for_update,
@@ -58,6 +59,7 @@ async def authenticate_password(
         await run_in_threadpool(verify_password, password, DUMMY_PASSWORD_HASH)
         raise invalid_credentials()
     await check_locked_password(session, user, password, public=True)
+    request.state.audit_actor_id = user.id
     return user
 
 
@@ -90,18 +92,19 @@ async def login(
             raise
         await session.commit()
         return challenge
-    tokens = create_login_session(session, user, request, settings)
+    tokens = await create_login_session(session, user, request, settings)
     await session.commit()
     return tokens
 
 
-def create_login_session(
+async def create_login_session(
     session: AsyncSession,
     user: User,
     request: Request,
     settings: Settings,
     *,
     factor_verified: bool = False,
+    audit_action: str = "SIGN_IN",
 ) -> tuple[str, str]:
     """Stage a verified login in the caller's locked user transaction."""
     if (
@@ -123,6 +126,13 @@ def create_login_session(
         )
     )
     user.last_login_at = now
+    await capture(
+        session,
+        actor_user_id=user.id,
+        action=audit_action,
+        entity_type="user",
+        entity_id=user.id,
+    )
     return create_access_token(
         user.id,
         settings,
@@ -159,6 +169,13 @@ async def rotate_refresh(
     await admit_identity(request, "refresh_actor", str(user.id))
     refresh = new_refresh_token()
     auth_session.token_hash = hash_refresh_token(refresh)
+    await capture(
+        session,
+        actor_user_id=user.id,
+        action="SESSION_REFRESH",
+        entity_type="user",
+        entity_id=user.id,
+    )
     await session.commit()
     return create_access_token(
         user.id,
@@ -174,6 +191,13 @@ async def revoke_refresh(session: AsyncSession, token: str) -> None:
     )
     if auth_session is not None and auth_session.revoked_at is None:
         auth_session.revoked_at = datetime.now(UTC)
+        await capture(
+            session,
+            actor_user_id=auth_session.user_id,
+            action="SESSION_REVOKED",
+            entity_type="user",
+            entity_id=auth_session.user_id,
+        )
         await session.commit()
 
 
@@ -229,5 +253,15 @@ async def set_password_from_account_token(
         update(AuthSession)
         .where(AuthSession.user_id == user.id, AuthSession.revoked_at.is_(None))
         .values(revoked_at=now)
+    )
+    await capture(
+        session,
+        actor_user_id=user.id,
+        action="INVITATION_ACCEPTED"
+        if action.purpose == "INVITATION"
+        else "PASSWORD_RESET",
+        entity_type="user",
+        entity_id=user.id,
+        changes={"sessions_revoked": True},
     )
     await session.commit()

@@ -37,6 +37,8 @@ async def test_deletion_locks_record_and_retains_content_status_and_audit(
     monkeypatch.setattr(service, "retrieve", lookup)
     db = AsyncMock()
     db.add = Mock()
+    db.execute.return_value = Mock(one_or_none=Mock(return_value=None))
+    db.scalars.return_value = []
     await service.remove(db, actor, row.id)
     lookup.assert_awaited_once_with(db, row.id, lock=True)
     assert row.deleted_at is not None

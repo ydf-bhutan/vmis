@@ -23,6 +23,7 @@ const admin = {
 const defaults = {
   auto_finalize_enabled: true,
   auto_finalize_after_days: 14,
+  minimum_gap_minutes: 60,
   version: 0,
   updated_at: null,
 }
@@ -67,6 +68,7 @@ describe("event settings", () => {
       expect(payload).toEqual({
         auto_finalize_enabled: true,
         auto_finalize_after_days: 30,
+        minimum_gap_minutes: 60,
         version: 0,
       })
     )

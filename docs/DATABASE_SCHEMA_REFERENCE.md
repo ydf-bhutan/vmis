@@ -50,6 +50,7 @@ The `event_reporting_dzongkhags` view derives event reporting scope from geograp
 | `event_gnh_pillars` | [`events`](../server/app/modules/events) | `event_id, gnh_pillar_id` | 2 |
 | `event_organizations` | [`events`](../server/app/modules/events) | `event_id, organization_id` | 2 |
 | `event_registrations` | [`events`](../server/app/modules/events) | `id` | 15 |
+| `event_report_actions` | [`events`](../server/app/modules/events) | `id` | 5 |
 | `event_report_files` | [`events`](../server/app/modules/events) | `report_id, file_id` | 4 |
 | `event_reports` | [`events`](../server/app/modules/events) | `id` | 30 |
 | `event_required_skills` | [`events`](../server/app/modules/events) | `event_id, skill_id` | 3 |
@@ -206,6 +207,8 @@ The cardinality column gives child rows per parent, followed by the referenced p
 | `event_registrations(attendance_updated_by_user_id)` | `users(id)` | 0..N / 0..1 | SET NULL | NO ACTION |
 | `event_registrations(event_id)` | `events(id)` | 0..N / 1 | CASCADE | NO ACTION |
 | `event_registrations(volunteer_user_id)` | `users(id)` | 0..N / 1 | RESTRICT | NO ACTION |
+| `event_report_actions(actor_user_id)` | `users(id)` | 0..N / 0..1 | SET NULL | NO ACTION |
+| `event_report_actions(report_id)` | `event_reports(id)` | 0..N / 1 | CASCADE | NO ACTION |
 | `event_report_files(file_id)` | `files(id)` | 0..N / 1 | RESTRICT | NO ACTION |
 | `event_report_files(report_id)` | `event_reports(id)` | 0..N / 1 | CASCADE | NO ACTION |
 | `event_report_files(uploaded_by_user_id)` | `users(id)` | 0..N / 1 | RESTRICT | NO ACTION |

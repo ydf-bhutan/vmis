@@ -475,7 +475,9 @@ class EventReport(IdentityTimestamps, Base):
     )
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     first_review_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    change_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    change_requested_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
     last_edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     resubmitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     submission_history: Mapped[list[dict]] = mapped_column(
@@ -510,6 +512,30 @@ class EventReport(IdentityTimestamps, Base):
             name="ck_event_reports_workflow_stage",
         ),
         Index("ix_event_reports_workflow", "status", "workflow_stage"),
+    )
+
+
+class EventReportAction(Base):
+    """Submission timeline shown on a report, kept apart from audit retention."""
+
+    __tablename__ = "event_report_actions"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    report_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("event_reports.id", ondelete="CASCADE")
+    )
+    action: Mapped[str] = mapped_column(String(20))
+    actor_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        CheckConstraint(
+            "action IN ('submit','resubmit','return')",
+            name="ck_event_report_actions_action",
+        ),
+        Index("ix_event_report_actions_report_time", "report_id", "occurred_at"),
     )
 
 

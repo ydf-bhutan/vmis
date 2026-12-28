@@ -306,7 +306,8 @@ async def mfa_login(
     user = await mfa.verify_challenge(
         session, data.challenge_token, data.code, settings, request=request
     )
-    access, refresh = create_login_session(
+    request.state.audit_actor_id = user.id
+    access, refresh = await create_login_session(
         session, user, request, settings, factor_verified=True
     )
     await session.commit()
@@ -372,8 +373,14 @@ async def mfa_confirm(
     user = await mfa.lock_current(session, current)
     verify_cookie_request_origin(request, settings)
     codes = await mfa.confirm(session, user, data.code, settings)
-    access, refresh = create_login_session(
-        session, user, request, settings, factor_verified=True
+    request.state.audit_actor_id = user.id
+    access, refresh = await create_login_session(
+        session,
+        user,
+        request,
+        settings,
+        factor_verified=True,
+        audit_action="MFA_SESSION_ESTABLISHED",
     )
     await session.commit()
     set_refresh_cookie(response, refresh, settings)

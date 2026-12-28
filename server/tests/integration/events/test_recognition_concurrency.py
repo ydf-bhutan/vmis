@@ -235,8 +235,9 @@ async def test_capacity_checkout_awards_and_issuance_serialize(
                         created_by_user_id=owner_id,
                         status="OPEN",
                         published_at=now,
-                        start_at=now + timedelta(hours=2),
-                        end_at=now + timedelta(hours=3),
+                        # The winner joins both events, so they cannot overlap.
+                        start_at=now + timedelta(hours=2, days=index),
+                        end_at=now + timedelta(hours=3, days=index),
                         registration_closes_at=now + timedelta(hours=1),
                         service_hours=Decimal(1),
                         capacity=1 if index == 0 else None,
@@ -305,6 +306,18 @@ async def test_capacity_checkout_awards_and_issuance_serialize(
                 )
                 == 0
             )
+
+        async with AsyncSession(integration_engine) as db:
+            # Overlapping time counts once, so place the second hour before the first.
+            await db.execute(
+                update(Event)
+                .where(Event.id == event_ids[1])
+                .values(
+                    start_at=now - timedelta(minutes=90),
+                    end_at=now - timedelta(minutes=30),
+                )
+            )
+            await db.commit()
 
         with monkeypatch.context() as patch:
             patch.setattr(hours, "_lock_volunteer_credit", synchronized_lock)

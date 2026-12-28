@@ -10,15 +10,21 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 from sqlalchemy.dialects import postgresql
 
+from app.modules.audit.models import AuditOutbox
+from app.modules.audit.schemas import AuditEvent
 from app.modules.events.schemas.settings import EventSettingsUpdate
 from app.modules.events.services import settings as service
-from app.modules.onboarding.models.audit_log import AuditLog
 
 
 def _db(row=None):
     db = AsyncMock()
     db.add = Mock()
     db.get.return_value = row
+    db.execute.return_value = Mock(
+        one_or_none=Mock(return_value=None),
+        mappings=Mock(return_value=Mock(one_or_none=Mock(return_value=None))),
+    )
+    db.scalars.return_value = []
     return db
 
 
@@ -26,6 +32,7 @@ def _row(**values):
     defaults = {
         "auto_finalize_enabled": True,
         "auto_finalize_after_days": 14,
+        "minimum_gap_minutes": 60,
         "version": 1,
         "updated_at": datetime.now(UTC),
         "updated_by_user_id": None,
@@ -59,15 +66,24 @@ async def test_saving_bumps_the_version_and_audits_changed_fields():
         db,
         actor,
         EventSettingsUpdate(
-            auto_finalize_enabled=True, auto_finalize_after_days=30, version=1
+            auto_finalize_enabled=True,
+            auto_finalize_after_days=30,
+            minimum_gap_minutes=90,
+            version=1,
         ),
     )
+    assert saved.minimum_gap_minutes == row.minimum_gap_minutes == 90
     assert (saved.auto_finalize_after_days, saved.version) == (30, 2)
     assert row.updated_by_user_id == actor
     audit = db.add.call_args.args[0]
-    assert isinstance(audit, AuditLog)
+    assert isinstance(audit, AuditOutbox)
+    audit = AuditEvent.model_validate(audit.payload)
     assert audit.entity_type == "event_settings"
-    assert audit.changes == {"auto_finalize_after_days": 30}
+    assert audit.changes == {
+        "before": {"auto_finalize_after_days": 14, "minimum_gap_minutes": 60},
+        "after": {"auto_finalize_after_days": 30, "minimum_gap_minutes": 90},
+        "version": 2,
+    }
     db.commit.assert_awaited_once()
 
 
@@ -108,8 +124,16 @@ async def test_due_events_are_finalized_by_the_system_and_audited():
 
     assert event.status == "ARCHIVED" and event.archived_at >= before
     audit = db.add.call_args.args[0]
+    assert isinstance(audit, AuditOutbox)
+    audit = AuditEvent.model_validate(audit.payload)
     assert audit.actor_user_id is None and audit.action == "FINALIZED"
-    assert audit.changes == {"automatic": True, "after_days": 7}
+    assert audit.actor_snapshot == {"name": "VMIS event finalization worker"}
+    assert audit.changes == {
+        "from": "COMPLETED",
+        "to": "ARCHIVED",
+        "automatic": True,
+        "after_days": 7,
+    }
     db.commit.assert_awaited_once()
 
     query = db.scalars.await_args.args[0]

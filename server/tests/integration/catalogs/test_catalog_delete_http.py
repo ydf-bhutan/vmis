@@ -18,6 +18,18 @@ from app.modules.qualifications.routers.qualifications import router as qualific
 from app.modules.qualifications.services import qualifications as qualification_service
 
 
+def catalog_database():
+    db = AsyncMock()
+    db.add = Mock()
+    # Audit snapshots read synchronous result rows for the actor and target.
+    db.execute.return_value = Mock(
+        one_or_none=Mock(return_value=None),
+        mappings=Mock(return_value=Mock(one_or_none=Mock(return_value=None))),
+    )
+    db.scalars.return_value = []
+    return db
+
+
 @pytest.mark.parametrize(
     "base,permission,module,model",
     [
@@ -45,8 +57,7 @@ def test_catalog_delete_http_contract(base, permission, module, model, monkeypat
     app = FastAPI()
     app.include_router(qualifications)
     app.include_router(organizations)
-    db = AsyncMock()
-    db.add = Mock()
+    db = catalog_database()
     row = model(id=uuid.uuid4(), name="Unused entry")
     monkeypatch.setattr(module.repo, "get", AsyncMock(return_value=row))
 
@@ -74,8 +85,7 @@ def test_catalog_delete_http_contract(base, permission, module, model, monkeypat
 def test_organization_delete_conflict_preserves_record_and_returns_409(monkeypatch):
     app = FastAPI()
     app.include_router(organizations)
-    db = AsyncMock()
-    db.add = Mock()
+    db = catalog_database()
     row = Organization(id=uuid.uuid4(), name="Referenced institution")
     monkeypatch.setattr(organization_service.repo, "get", AsyncMock(return_value=row))
     original = Exception("synthetic foreign-key conflict")

@@ -12,9 +12,11 @@ from zoneinfo import ZoneInfo
 import pytest
 import pytest_asyncio
 from PIL import Image
-from sqlalchemy import select, text, update
+from sqlalchemy import delete, select, text, update
 from sqlalchemy.exc import IntegrityError
 
+from app.modules.audit.ingestion import drain_batch
+from app.modules.audit.models import AuditOutbox
 from app.modules.badge_rules.models import RecognitionLevel, RecognitionRule
 from app.modules.coordinators.models.area_assignment import (
     AdministrativeAreaCoordinatorAssignment,
@@ -61,6 +63,10 @@ async def events(files_api, monkeypatch):
 
 async def published_event(w, *, as_user="admin", audience=None):
     now = datetime.now(ZoneInfo("Asia/Thimphu"))
+    # One person cannot coordinate overlapping events, so give each its own day.
+    created = w.setdefault("published_by", {})
+    day = now + timedelta(days=1 + created.get(as_user, 0))
+    created[as_user] = created.get(as_user, 0) + 1
     draft = await flows.call(
         w,
         "POST",
@@ -69,8 +75,8 @@ async def published_event(w, *, as_user="admin", audience=None):
             "title": "Community learning session",
             "event_type_id": w["event_type"],
             "description": "<p>Learn and contribute together.</p>",
-            "start_at": (now + timedelta(days=1)).replace(hour=12).isoformat(),
-            "end_at": (now + timedelta(days=1)).replace(hour=14).isoformat(),
+            "start_at": day.replace(hour=12).isoformat(),
+            "end_at": day.replace(hour=14).isoformat(),
             "registration_closes_at": (now + timedelta(hours=12)).isoformat(),
             "participation_format": "VIRTUAL",
             "meeting_platform": "GOOGLE_MEET",
@@ -229,7 +235,7 @@ async def test_admin_can_grant_and_revoke_event_coordinator_access(events):
         as_user="volunteer",
         expected=404,
     )
-    await flows.call(w, "POST", f"{path}/coordinator-contributions", grant)
+    assignment = await flows.call(w, "POST", f"{path}/coordinator-contributions", grant)
     assert (await flows.call(w, "GET", path, as_user="volunteer"))["can_co_manage"]
     await flows.call(w, "GET", f"{path}/participants", as_user="volunteer")
     await flows.call(
@@ -239,6 +245,16 @@ async def test_admin_can_grant_and_revoke_event_coordinator_access(events):
         {**grant, "manages_event": False},
     )
     await flows.call(w, "GET", path, as_user="volunteer", expected=404)
+    await db.commit()
+    await drain_batch(db)
+    [revoked] = await flows.call(
+        w,
+        "GET",
+        f"/admin/audit-logs?target_id={assignment['id']}&action=EVENT_MANAGEMENT_REVOKED",
+    )
+    assert revoked["changes"]["before"]["manages_event"] is True
+    assert revoked["changes"]["after"]["manages_event"] is False
+    assert revoked["target"]["scope"]["event_id"] == event["id"]
 
 
 async def test_creator_credit_requires_completed_event_and_resolved_roster(events):
@@ -681,6 +697,211 @@ async def test_coordinator_contributions_review_and_overlap(events):
     ) == (2, 3, 3)
 
 
+async def test_contribution_audit_keeps_private_review_text_in_domain_history(events):
+    db = events["db"]
+    published = await published_event(events)
+    event_id = published["id"]
+    participant_id = events["users"]["volunteer"]
+    participant = await db.get(User, participant_id)
+    role = await db.scalar(select(Role).where(Role.code == "CLUSTER_COORDINATOR"))
+    await assign_account_role(db, participant_id, role)
+    event = await db.get(Event, uuid.UUID(event_id))
+    event.start_at = datetime.now(UTC) - timedelta(hours=4)
+    event.end_at = event.start_at + timedelta(hours=2)
+    event.registration_closes_at = event.start_at - timedelta(hours=1)
+    start, end = event.start_at.isoformat(), event.end_at.isoformat()
+    await db.commit()
+    path = f"/events/{event_id}/coordinator-contributions"
+    own = f"/me/service-hours/contributions/{event_id}"
+    assignment = await flows.call(events, "POST", path, {"email": participant.email})
+    submission = {
+        "version": assignment["version"],
+        "description": "Private contribution description",
+        "intervals": [{"start": start, "end": end}],
+    }
+    submitted = await flows.call(events, "PUT", own, submission, as_user="volunteer")
+    assert (
+        await flows.call(events, "PUT", own, submission, as_user="volunteer")
+        == submitted
+    )
+    review = f"{path}/{participant_id}"
+    for decision in ("CHANGES_REQUESTED", "REJECTED"):
+        reviewed = await flows.call(
+            events,
+            "PATCH",
+            review,
+            {
+                "version": submitted["version"],
+                "decision": decision,
+                "feedback": "Private coordinator review",
+            },
+        )
+        if decision == "CHANGES_REQUESTED":
+            submission["version"] = reviewed["version"]
+            submitted = await flows.call(
+                events, "PUT", own, submission, as_user="volunteer"
+            )
+    await drain_batch(db)
+    audit = await flows.call(
+        events, "GET", f"/admin/audit-logs?target_id={assignment['id']}"
+    )
+    assert [row["action"] for row in reversed(audit)] == [
+        "CONTRIBUTOR_ASSIGNED",
+        "CONTRIBUTION_SUBMITTED",
+        "CONTRIBUTION_CHANGES_REQUESTED",
+        "CONTRIBUTION_RESUBMITTED",
+        "CONTRIBUTION_REJECTED",
+    ]
+    rejected = audit[0]
+    assert rejected["outcome"] == "succeeded"
+    assert rejected["target"]["name"] == "Volunteer Test"
+    assert rejected["target"]["scope"]["event_name"] == published["title"]
+    assert rejected["changes"]["before"]["status"] == "PENDING"
+    assert rejected["changes"]["after"]["hours"] == "2.00"
+    assert "Private contribution description" not in str(audit)
+    assert "Private coordinator review" not in str(audit)
+    assert start not in str(audit)
+
+
+@pytest.mark.parametrize("decision", ["VERIFIED", "REJECTED"])
+async def test_participant_hours_review_stages_private_history_atomically(
+    events, monkeypatch, decision
+):
+    from app.modules.service_hours import services as hours
+    from app.modules.service_hours.models import ServiceHourAction, ServiceHourRecord
+
+    db = events["db"]
+    published = await published_event(events)
+    event = await db.get(Event, uuid.UUID(published["id"]))
+    event.start_at = datetime.now(UTC) - timedelta(hours=4)
+    event.end_at = event.start_at + timedelta(hours=2)
+    event.registration_closes_at = event.start_at - timedelta(hours=1)
+    registration = EventRegistration(
+        event_id=event.id,
+        volunteer_user_id=events["users"]["volunteer"],
+        attendance_status="PRESENT",
+    )
+    db.add(registration)
+    await db.flush()
+    record = ServiceHourRecord(
+        event_id=event.id,
+        volunteer_user_id=registration.volunteer_user_id,
+        registration_id=registration.id,
+        hours=1,
+        status="PENDING",
+        source="MANUAL",
+    )
+    db.add(record)
+    await db.flush()
+    event_id, registration_id, record_id = event.id, registration.id, record.id
+    await db.commit()
+    path = f"/events/{event_id}/participants/{registration_id}/service-hours"
+    audit_path = f"/admin/audit-logs?target_id={record_id}"
+    payload = {"decision": decision, "note": "Private assessment note"}
+    await flows.call(events, "PATCH", path, payload, as_user="volunteer", expected=403)
+
+    original = hours.capture
+
+    async def fail_after_staging(db, **fields):
+        await original(db, **fields)
+        await db.flush()
+        raise RuntimeError("injected audit staging failure")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(hours, "capture", fail_after_staging)
+        with pytest.raises(RuntimeError, match="injected audit staging failure"):
+            await flows.call(events, "PATCH", path, payload)
+    assert (await db.get(ServiceHourRecord, record_id)).status == "PENDING"
+    assert not await db.scalar(
+        select(AuditOutbox.id).where(
+            AuditOutbox.payload["entity_id"].astext == str(record_id)
+        )
+    )
+    assert not await db.scalar(
+        select(ServiceHourAction.id).where(
+            ServiceHourAction.service_hour_record_id == record_id
+        )
+    )
+    await flows.call(events, "PATCH", path, payload)
+    await flows.call(events, "PATCH", path, payload, expected=409)
+    assert await flows.call(events, "GET", audit_path) == []
+    action = await db.scalar(
+        select(ServiceHourAction).where(
+            ServiceHourAction.service_hour_record_id == record_id
+        )
+    )
+    assert action.note == payload["note"]
+    event = await db.get(Event, event_id)
+    event.title = "Renamed after review"
+    await db.commit()
+    await drain_batch(db)
+    [entry] = await flows.call(events, "GET", audit_path)
+    assert entry["action"] == f"PARTICIPANT_HOURS_{decision}"
+    assert entry["outcome"] == "succeeded"
+    assert entry["target"]["name"] == "Volunteer Test"
+    assert entry["target"]["scope"]["event_name"] == published["title"]
+    assert entry["changes"]["before"]["status"] == "PENDING"
+    assert entry["changes"]["after"]["status"] == decision
+    assert payload["note"] not in str(entry)
+
+
+async def test_event_credit_adjustment_and_attendance_share_one_credit_audit(events):
+    from app.modules.service_hours.models import ServiceHourRecord
+
+    db = events["db"]
+    published = await published_event(events)
+    event = await db.get(Event, uuid.UUID(published["id"]))
+    event.start_at = datetime.now(UTC) - timedelta(hours=4)
+    event.end_at = event.start_at + timedelta(hours=2)
+    event.registration_closes_at = event.start_at - timedelta(hours=1)
+    registration = EventRegistration(
+        event_id=event.id, volunteer_user_id=events["users"]["volunteer"]
+    )
+    db.add(registration)
+    await db.commit()
+    path = f"/events/{event.id}"
+    attendance = f"{path}/participants/{registration.id}/attendance"
+    await flows.call(events, "PUT", f"{path}/service-hours", {"service_hours": "1.25"})
+    await flows.call(events, "PUT", f"{path}/service-hours", {"service_hours": "1.25"})
+    await flows.call(events, "PATCH", attendance, {"action": "PRESENT"})
+    await flows.call(events, "PATCH", attendance, {"action": "PRESENT"})
+    await flows.call(events, "PATCH", attendance, {"action": "ABSENT"})
+    await flows.call(events, "PATCH", attendance, {"action": "ABSENT"})
+    record = await db.scalar(
+        select(ServiceHourRecord).where(
+            ServiceHourRecord.registration_id == registration.id
+        )
+    )
+    await db.commit()
+    await drain_batch(db)
+    entries = await flows.call(
+        events, "GET", f"/admin/audit-logs?target_id={record.id}"
+    )
+    assert [row["action"] for row in reversed(entries)] == [
+        "PARTICIPANT_HOURS_VERIFIED",
+        "PARTICIPANT_HOURS_REVOKED",
+    ]
+    interventions = await flows.call(
+        events,
+        "GET",
+        f"/admin/audit-logs?target_id={registration.id}&action=ATTENDANCE_UPDATED",
+    )
+    assert [row["changes"]["to"] for row in reversed(interventions)] == [
+        "PRESENT",
+        "ABSENT",
+    ]
+    assert [row["correlation_id"] for row in interventions] == [
+        row["correlation_id"] for row in entries
+    ]
+    assert entries[0]["changes"]["before"]["verified_hours"] == "1.25"
+    assert entries[0]["changes"]["after"]["verified_hours"] == "0.00"
+    [adjustment] = await flows.call(
+        events, "GET", "/admin/audit-logs?action=EVENT_SERVICE_HOURS_UPDATED"
+    )
+    assert adjustment["changes"]["before"]["service_hours"] == "2.00"
+    assert adjustment["changes"]["after"]["service_hours"] == "1.25"
+
+
 async def test_daily_attendance_hours_cannot_be_replaced_by_event_override(events):
     w = events
     published = await published_event(w)
@@ -949,6 +1170,24 @@ async def test_waitlist_promotes_after_confirmed_volunteer_withdraws(events):
     )
     assert detail["current_user_registration_status"] == "REGISTERED"
     assert detail["current_user_waitlist_position"] is None
+    history = list(
+        await db.scalars(
+            select(AuditOutbox.payload).where(
+                AuditOutbox.payload["entity_type"].astext == "event_registration",
+                AuditOutbox.payload["changes"]["event_id"].astext == event["id"],
+            )
+        )
+    )
+    assert sorted(item["action"] for item in history) == [
+        "EVENT_REGISTERED",
+        "EVENT_WAITLISTED",
+        "REGISTRATION_CANCELLED",
+        "WAITLIST_PROMOTED",
+    ]
+    promoted = next(item for item in history if item["action"] == "WAITLIST_PROMOTED")
+    assert promoted["actor_type"] == "system"
+    assert promoted["entity_id"] == queued["id"]
+    assert "Unable to attend" not in str(history)
 
 
 async def test_public_coordinator_publication_requires_live_appointment(events):
@@ -1880,6 +2119,34 @@ async def test_cluster_report_corrections_and_periodic_handoff(events):
     ]
     assert "submission_history" not in complete
 
+    # Every step is staged for the audit worker at the time shown in the timeline.
+    staged = list(
+        await db.scalars(
+            select(AuditOutbox.payload).where(
+                AuditOutbox.payload["entity_id"].astext == complete["id"]
+            )
+        )
+    )
+    assert "withdraw" in {event["action"] for event in staged}
+    timeline = [item for item in staged if item["action"] in {"submit", "resubmit"}]
+    timeline += [item for item in staged if item["action"] == "return"]
+    assert {
+        (event["action"], datetime.fromisoformat(event["created_at"]))
+        for event in timeline
+    } == {
+        (item["action"], datetime.fromisoformat(item["occurred_at"]))
+        for item in history
+    }
+    # Audit retention must not erase the history shown on the report.
+    await db.execute(
+        delete(AuditOutbox).where(
+            AuditOutbox.payload["entity_id"].astext == complete["id"]
+        )
+    )
+    await db.commit()
+    reread = await flows.call(w, "GET", report_path, as_user="other_volunteer")
+    assert reread["activity"] == history
+
     preview = await flows.call(
         w,
         "GET",
@@ -2293,6 +2560,9 @@ async def test_attendance_feedback_report_and_certificate(events, monkeypatch):
     direct = await flows.call(w, "GET", f"/events/{event.id}/report")
     assert direct["workflow_stage"] == "ADMIN_REVIEW"
     assert direct["revision_action"] == "WITHDRAW"
+    # The scheduled reconciliation marks the ended event completed.
+    event.status = "COMPLETED"
+    await db.commit()
     reports = await flows.call(w, "GET", "/events/reports")
     assert any(row["event_id"] == str(event.id) for row in reports)
     exported = await w["client"].get(
@@ -2419,6 +2689,8 @@ async def test_attendance_feedback_report_and_certificate(events, monkeypatch):
     )
     from app.modules.onboarding.models.audit_log import AuditLog
 
+    await db.commit()
+    await drain_batch(db)
     request_audit = (
         await db.execute(
             select(AuditLog.action, AuditLog.actor_user_id).where(
