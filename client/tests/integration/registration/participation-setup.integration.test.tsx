@@ -114,13 +114,10 @@ describe("dashboard participation setup", () => {
       http.get(`${origin}/api/v1/me/organization-memberships`, () =>
         HttpResponse.json({ data: membership ? [membership] : [], meta })
       ),
-      http.post(
-        `${origin}/api/v1/me/organization-memberships`,
+      http.put(
+        `${origin}/api/v1/me/portfolio/organization`,
         async ({ request }) => {
-          expect(await request.json()).toEqual({
-            organization_id: org.id,
-            is_primary: true,
-          })
+          expect(await request.json()).toEqual({ organization_id: org.id })
           membership = {
             id: "membership-1",
             organization_id: org.id,
@@ -128,7 +125,7 @@ describe("dashboard participation setup", () => {
             status: "PENDING",
             is_primary: true,
           }
-          return HttpResponse.json({ data: membership })
+          return HttpResponse.json({ data: { membership } })
         }
       ),
       http.get(`${origin}/api/v1/locations/countries`, () =>

@@ -1,15 +1,18 @@
-import { screen, within } from "@testing-library/react"
+import { screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { http, HttpResponse } from "msw/http"
 import { expect, it, vi } from "vitest"
 import { Tabs } from "@/components/ui/tabs"
+import { setAccessToken } from "@/features/auth/lib/access-token"
 import type { EventDetailsTabsContext } from "@/features/events/components/event-details/event-details-tabs-context"
 import { EventReportTab } from "@/features/events/components/event-details/event-report-tab"
+import { server } from "@/tests/mocks/server"
 import { renderWithProviders } from "@/tests/render"
 
 const submittedAt = "2026-12-23T09:00:00Z"
 
 function renderReport(
-  action: "WITHDRAW" | "REQUEST_CHANGES" | null,
+  action: "WITHDRAW" | "RETURN" | null,
   resetReportEditor?: () => void
 ) {
   const reviseReport = vi.fn()
@@ -29,12 +32,12 @@ function renderReport(
     formatDate: (date: string) => date,
     reportQuery: {
       data: {
+        id: "report-1",
+        can_return: action === "RETURN",
         is_revision: Boolean(resetReportEditor),
         status: resetReportEditor ? "DRAFT" : action ? "SUBMITTED" : "APPROVED",
-        revision_action: action,
+        revision_action: action === "WITHDRAW" ? action : null,
         submitted_at: submittedAt,
-        last_edited_at: submittedAt,
-        resubmitted_at: submittedAt,
         activity: [
           {
             action: "submit",
@@ -42,20 +45,18 @@ function renderReport(
             occurred_at: "2026-12-22T09:00:00Z",
           },
           {
+            action: "return",
+            reason: "Add the attendance figures.",
+            actor_name: "Pema Dorji",
+            actor_email: "pema@example.test",
+            occurred_at: "2026-12-22T10:30:00Z",
+          },
+          {
             action: "resubmit",
+            changes: [],
             actor_name: "Coordinator",
             occurred_at: submittedAt,
           },
-          ...(!action
-            ? [
-                {
-                  action: "approve",
-                  actor_name: "Pema Dorji",
-                  actor_email: "pema@example.test",
-                  occurred_at: "2026-12-24T10:30:00Z",
-                },
-              ]
-            : []),
         ],
         attachments: [],
       },
@@ -85,17 +86,41 @@ it("requires confirmation before returning the displayed submission to draft", a
   })
 })
 
-it("offers only a change request after review", async () => {
+it("requires a reason before a reviewer returns the report", async () => {
   const user = userEvent.setup()
-  const revise = renderReport("REQUEST_CHANGES")
+  setAccessToken("synthetic-access-token")
+  const transitions: unknown[] = []
+  server.use(
+    http.post(
+      "https://api.vmis.test/api/v1/admin/reports/report-1/transition",
+      async ({ request }) => {
+        transitions.push(await request.json())
+        return HttpResponse.json({ data: {} })
+      }
+    )
+  )
+  const revise = renderReport("RETURN")
   expect(screen.queryByText("Edit report")).toBeNull()
-  await user.click(screen.getByRole("button", { name: "Request changes" }))
+  await user.click(screen.getByRole("button", { name: "Return for changes" }))
   const dialog = within(await screen.findByRole("alertdialog"))
-  await user.click(dialog.getByRole("button", { name: "Request changes" }))
-  expect(revise).toHaveBeenCalledWith({
-    action: "REQUEST_CHANGES",
-    submitted_at: submittedAt,
-  })
+  const submit = dialog.getByRole("button", { name: "Return for changes" })
+  expect(submit).toBeDisabled()
+  await user.type(
+    dialog.getByLabelText("Reason for return"),
+    "Add the attendance figures."
+  )
+  await user.click(submit)
+  await waitFor(() =>
+    expect(transitions).toEqual([
+      {
+        action: "RETURN",
+        comment: "Add the attendance figures.",
+        submitted_at: submittedAt,
+      },
+    ])
+  )
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+  expect(revise).not.toHaveBeenCalled()
 })
 
 it("opens report sections independently and keeps the timeline last", async () => {
@@ -116,17 +141,20 @@ it("opens report sections independently and keeps the timeline last", async () =
   )
   await user.click(timeline)
   const history = await screen.findByRole("list", { name: "Report history" })
-  expect(screen.getByText(/Last edited/)).toBeVisible()
-  expect(within(history).getByText("First submitted")).toBeVisible()
-  expect(within(history).getByText("Resubmitted")).toBeVisible()
-  const approval = within(history).getAllByRole("listitem").at(-1)!
-  expect(approval).toHaveTextContent("Approved")
-  expect(approval).toHaveTextContent("Pema Dorji")
-  expect(approval).toHaveTextContent("pema@example.test")
-  expect(approval).toHaveTextContent("PD")
-  expect(approval).toHaveTextContent("2026-12-24T10:30:00Z")
+  const [submitted, returned, resubmitted, ...rest] =
+    within(history).getAllByRole("listitem")
+  expect(rest).toHaveLength(0)
+  expect(submitted).toHaveTextContent("Submitted")
+  expect(returned).toHaveTextContent("Returned for corrections")
+  expect(returned).toHaveTextContent("Pema Dorji")
+  expect(returned).toHaveTextContent("pema@example.test")
+  expect(returned).toHaveTextContent("PD")
+  expect(returned).toHaveTextContent("2026-12-22T10:30:00Z")
+  expect(returned).toHaveTextContent("Add the attendance figures.")
+  expect(resubmitted).toHaveTextContent("Resubmitted")
+  expect(resubmitted).toHaveTextContent("No report fields changed.")
   expect(screen.getByText("Download report")).toBeVisible()
-  expect(screen.queryByText(/Edit report|Request changes/)).toBeNull()
+  expect(screen.queryByText(/Edit report|Return for changes/)).toBeNull()
 })
 
 it("can keep editing or discard local edits and reopen the saved draft", async () => {

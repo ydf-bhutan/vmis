@@ -20,44 +20,59 @@ describe("permission identity during session changes", () => {
   it("does not restore an old access token when refresh finishes after logout", async () => {
     const started = deferred(),
       release = deferred()
+    const calls: string[] = []
     setAccessToken("old-token")
     server.use(
       http.post(`${apiOrigin}/api/v1/auth/refresh`, async () => {
         started.resolve()
         await release.promise
+        calls.push("refresh")
         return HttpResponse.json(tokenResponse())
       }),
-      http.post(`${apiOrigin}/api/v1/auth/logout`, () =>
-        HttpResponse.json({ data: null })
-      )
+      http.post(`${apiOrigin}/api/v1/auth/logout`, () => {
+        calls.push("logout")
+        return HttpResponse.json({ data: null })
+      })
     )
     const refreshed = refreshAccessToken().catch((error: unknown) => error)
     await started.promise
-    await logout()
+    const loggedOut = logout()
+    expect(getAccessToken()).toBeNull()
     release.resolve()
     expect(await refreshed).toBeInstanceOf(Error)
+    await loggedOut
+    // Logout waits so the older refresh cannot write its cookie afterwards.
+    expect(calls).toEqual(["refresh", "logout"])
     expect(getAccessToken()).toBeNull()
   })
 
   it("does not erase a new identity when an older refresh fails", async () => {
     const started = deferred(),
       release = deferred()
+    const calls: string[] = []
     setAccessToken("old-token")
     server.use(
       http.post(`${apiOrigin}/api/v1/auth/refresh`, async () => {
         started.resolve()
         await release.promise
+        calls.push("refresh")
         return HttpResponse.json({ detail: "Expired" }, { status: 401 })
       }),
-      http.post(`${apiOrigin}/api/v1/auth/login`, () =>
-        HttpResponse.json(tokenResponse())
-      )
+      http.post(`${apiOrigin}/api/v1/auth/login`, () => {
+        calls.push("login")
+        return HttpResponse.json(tokenResponse())
+      })
     )
     const refreshed = refreshAccessToken().catch((error: unknown) => error)
     await started.promise
-    await login({ email: "new@example.test", password: "synthetic-password" })
+    const loggedIn = login({
+      email: "new@example.test",
+      password: "synthetic-password",
+    })
     release.resolve()
     expect(await refreshed).toBeInstanceOf(Error)
+    await loggedIn
+    expect(calls).toEqual(["refresh", "login"])
     expect(getAccessToken()).toBe("synthetic-access-token")
   })
 })
