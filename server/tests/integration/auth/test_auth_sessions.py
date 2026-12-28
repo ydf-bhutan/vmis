@@ -136,7 +136,6 @@ async def test_refresh_rotation_rejects_replay_and_logout_revokes_session(
         )
     )
     assert sorted(item["action"] for item in payloads) == [
-        "SESSION_REFRESH",
         "SESSION_REVOKED",
         "SIGN_IN",
     ]

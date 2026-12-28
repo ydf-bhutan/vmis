@@ -17,7 +17,6 @@ AUTH_ACTIONS = {
     "/api/v1/me/account/delete": "ACCOUNT_DELETION",
     "/api/v1/auth/login": "SIGN_IN",
     "/api/v1/auth/mfa/login": "SIGN_IN_MFA",
-    "/api/v1/auth/refresh": "SESSION_REFRESH",
     "/api/v1/auth/change-password": "PASSWORD_CHANGE",
     "/api/v1/auth/set-password": "ACCOUNT_PASSWORD_SET",
     "/api/v1/auth/mfa/confirm": "MFA_ENABLE",

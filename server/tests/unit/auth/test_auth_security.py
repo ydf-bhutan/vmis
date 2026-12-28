@@ -108,7 +108,7 @@ async def test_refresh_rotates_stored_hash_and_issues_access_token(
 
     access, new_token = await rotate_refresh(session, old_token, settings)
 
-    capture.assert_awaited_once()
+    capture.assert_not_awaited()
     assert new_token != old_token
     assert auth_session.token_hash == hash_refresh_token(new_token)
     assert decode_access_token(access, settings) == user.id

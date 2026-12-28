@@ -169,13 +169,6 @@ async def rotate_refresh(
     await admit_identity(request, "refresh_actor", str(user.id))
     refresh = new_refresh_token()
     auth_session.token_hash = hash_refresh_token(refresh)
-    await capture(
-        session,
-        actor_user_id=user.id,
-        action="SESSION_REFRESH",
-        entity_type="user",
-        entity_id=user.id,
-    )
     await session.commit()
     return create_access_token(
         user.id,

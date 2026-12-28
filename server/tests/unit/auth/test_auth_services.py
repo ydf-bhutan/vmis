@@ -113,13 +113,7 @@ async def test_refresh_rotates_hash_and_issues_current_password_version(
     capture = AsyncMock()
     monkeypatch.setattr(auth, "capture", capture)
     access, refresh = await auth.rotate_refresh(session_mock, previous, auth_settings)
-    capture.assert_awaited_once_with(
-        session_mock,
-        actor_user_id=user.id,
-        entity_type="user",
-        entity_id=user.id,
-        action="SESSION_REFRESH",
-    )
+    capture.assert_not_awaited()
     lookup.assert_awaited_once_with(session_mock, hash_refresh_token(previous))
     assert refresh != previous
     assert record.token_hash == hash_refresh_token(refresh)
