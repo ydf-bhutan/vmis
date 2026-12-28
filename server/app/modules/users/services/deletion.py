@@ -8,6 +8,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.audit.capture import account_snapshot, capture
 from app.modules.auth.models import AuthSession
 from app.modules.auth.repositories.account_actions import (
     invalidate_account_action_tokens,
@@ -19,7 +20,6 @@ from app.modules.coordinators.models import (
 from app.modules.coordinators.models import OrganizationCoordinatorAssignment as OCA
 from app.modules.emails.models import EmailJob
 from app.modules.onboarding.models import EmailVerification
-from app.modules.onboarding.services.audit_capture import account_snapshot
 from app.modules.onboarding.services.common import (
     WorkflowActor,
     emit,
@@ -58,6 +58,7 @@ async def _end_coordinator_assignments(
                 assignment_id,
                 "DEACTIVATED",
                 data={"type": assignment_type, "reason": "account_deleted"},
+                recorder=capture,
             )
 
 
@@ -108,6 +109,7 @@ async def _delete_unshared_drafts(
                     "DELETED",
                     data={"before": {"status": "DRAFT"}, "after": None},
                     reason_code="CREATOR_ACCOUNT_DELETED",
+                    recorder=capture,
                 )
                 await db.delete(event)
                 await db.flush()
@@ -238,6 +240,7 @@ async def _delete_locked(
         },
         reason_code="ACCOUNT_DELETED",
         target=snapshot,
+        recorder=capture,
     )
 
 

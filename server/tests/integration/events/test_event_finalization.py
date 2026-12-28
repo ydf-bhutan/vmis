@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 import pytest_asyncio
 from sqlalchemy import select
 
+from app.modules.audit.ingestion import drain_batch
 from app.modules.event_types.models import EventType
 from app.modules.events.models import Event, EventRegistration, EventSettings
 from app.modules.events.services.settings import finalize_due_events
@@ -78,10 +79,16 @@ async def test_admins_manage_event_settings_with_versions(events):
         )
     row = await w["db"].get(EventSettings, 1, populate_existing=True)
     assert row.updated_by_user_id == w["users"]["admin"]
+    await w["db"].commit()
+    await drain_batch(w["db"])
     audit = await w["db"].scalar(
         select(AuditLog).where(AuditLog.entity_type == "event_settings")
     )
-    assert audit.changes == {"auto_finalize_after_days": 30}
+    assert audit.changes == {
+        "before": {"auto_finalize_after_days": 14},
+        "after": {"auto_finalize_after_days": 30},
+        "version": 1,
+    }
 
 
 async def test_completed_events_are_finalized_after_the_waiting_period(events):
@@ -114,13 +121,20 @@ async def test_completed_events_are_finalized_after_the_waiting_period(events):
         await db.refresh(event)
         assert event.status == status, event.title
     assert due.archived_at is not None
+    await db.commit()
+    await drain_batch(db)
     audit = await db.scalar(
         select(AuditLog).where(
             AuditLog.entity_type == "event", AuditLog.entity_id == due.id
         )
     )
     assert audit.actor_user_id is None and audit.action == "FINALIZED"
-    assert audit.changes == {"automatic": True, "after_days": 14}
+    assert audit.changes == {
+        "automatic": True,
+        "after_days": 14,
+        "from": "COMPLETED",
+        "to": "ARCHIVED",
+    }
 
     # A shorter waiting period picks up the recent event; turning it off stops all.
     await flows.call(
@@ -150,10 +164,12 @@ async def test_manual_finalizing_is_for_completed_events_only(events):
     completed = await _event(w, ended_days_ago=1)
     finalized = await flows.call(w, "POST", f"/events/{completed.id}/archive")
     assert finalized["status"] == "ARCHIVED"
+    await w["db"].commit()
+    await drain_batch(w["db"])
     audit = await w["db"].scalar(
         select(AuditLog).where(
             AuditLog.entity_type == "event", AuditLog.entity_id == completed.id
         )
     )
     assert audit.actor_user_id == w["users"]["admin"]
-    assert audit.changes == {"automatic": False}
+    assert audit.changes == {"automatic": False, "from": "COMPLETED", "to": "ARCHIVED"}

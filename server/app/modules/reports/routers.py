@@ -28,6 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.db.session import get_db
+from app.modules.audit.capture import record_access
 from app.modules.files.routers.dependencies import get_file_service
 from app.modules.files.schemas import DownloadResponse
 from app.modules.files.services import FileService
@@ -269,7 +270,7 @@ async def export_system_report_workbook(
     output = io.BytesIO()
     workbook.save(output)
     output.seek(0)
-    return StreamingResponse(
+    response = StreamingResponse(
         output,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={
@@ -277,6 +278,15 @@ async def export_system_report_workbook(
             "Content-Disposition": f'attachment; filename="vmis-system-report-{report_id}.xlsx"',
         },
     )
+    await record_access(
+        db,
+        actor.user_id,
+        "REPORT_EXPORT_ISSUED",
+        "system_report",
+        report_id,
+        {"format": "xlsx", "kind": "system"},
+    )
+    return response
 
 
 @router.get("/system/{report_id}/export.docx")
@@ -377,7 +387,7 @@ async def export_system_report_docx(
             '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:qFormat/><w:rPr><w:b/><w:sz w:val="28"/></w:rPr></w:style>'
             "</w:styles>",
         )
-    return StreamingResponse(
+    response = StreamingResponse(
         io.BytesIO(output.getvalue()),
         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         headers={
@@ -385,6 +395,15 @@ async def export_system_report_docx(
             "Content-Disposition": f'attachment; filename="vmis-system-report-{report_id}.docx"',
         },
     )
+    await record_access(
+        db,
+        actor.user_id,
+        "REPORT_EXPORT_ISSUED",
+        "system_report",
+        report_id,
+        {"format": "docx", "kind": "system"},
+    )
+    return response
 
 
 @router.get("/consolidated/preview", response_model=ApiResponse[ConsolidatedPreview])
@@ -653,13 +672,22 @@ async def export_overview_workbook(
     workbook.save(output)
     output.seek(0)
     response.headers["Cache-Control"] = "private, no-store"
-    return StreamingResponse(
+    response = StreamingResponse(
         output,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={
             "Content-Disposition": 'attachment; filename="vmis-reports-overview.xlsx"'
         },
     )
+    await record_access(
+        db,
+        actor.user_id,
+        "REPORT_EXPORT_ISSUED",
+        "report_export",
+        uuid.UUID(int=1),
+        {"format": "xlsx", "kind": "overview"},
+    )
+    return response
 
 
 @router.get("/yvia-period/list", response_model=PaginatedApiResponse[PeriodListItem])
@@ -779,7 +807,7 @@ async def export_yvia_period(
 ):
     key = query.period
     report = await read_period(db, actor, key, query.report_id)
-    if not report.version:
+    if not report.version or report.report_id is None:
         raise HTTPException(404, "Save the period report before exporting.")
     content = await asyncio.to_thread(
         build_period_docx, key, report, get_settings().frontend_url
@@ -793,6 +821,14 @@ async def export_yvia_period(
         },
     )
     private(response)
+    await record_access(
+        db,
+        actor.user_id,
+        "REPORT_EXPORT_ISSUED",
+        "yvia_period_report",
+        report.report_id,
+        {"format": "docx", "kind": "yvia"},
+    )
     return response
 
 
@@ -829,7 +865,7 @@ async def export_annual_work_plan(
     db: AsyncSession = Depends(get_db),
 ):
     plan = await read_plan(db, actor, year)
-    if not plan.version:
+    if not plan.version or plan._source_id is None:
         raise HTTPException(404, "Save the work plan before exporting.")
     content = await asyncio.to_thread(
         build_plan_workbook, year, plan, get_settings().frontend_url
@@ -840,6 +876,14 @@ async def export_annual_work_plan(
         headers={"Content-Disposition": f'attachment; filename="awp-yvia-{year}.xlsx"'},
     )
     private(response)
+    await record_access(
+        db,
+        actor.user_id,
+        "REPORT_EXPORT_ISSUED",
+        "annual_work_plan",
+        plan._source_id,
+        {"format": "xlsx", "kind": "annual"},
+    )
     return response
 
 
@@ -888,7 +932,7 @@ async def export_upshift_month(
     db: AsyncSession = Depends(get_db),
 ):
     report = await read_upshift(db, actor, key)
-    if not report.version:
+    if not report.version or report._source_id is None:
         raise HTTPException(404, "Save the report before exporting.")
     if form == "docx":
         content = await asyncio.to_thread(
@@ -908,6 +952,14 @@ async def export_upshift_month(
         },
     )
     private(response)
+    await record_access(
+        db,
+        actor.user_id,
+        "REPORT_EXPORT_ISSUED",
+        "upshift_monthly_report",
+        report._source_id,
+        {"format": form, "kind": "upshift"},
+    )
     return response
 
 
@@ -1066,7 +1118,7 @@ async def export_report_rows(
             page += 1
 
     stamp = datetime.now(UTC).date().isoformat()
-    return StreamingResponse(
+    response = StreamingResponse(
         content(),
         media_type="text/csv; charset=utf-8",
         headers={
@@ -1075,6 +1127,15 @@ async def export_report_rows(
             "X-Content-Type-Options": "nosniff",
         },
     )
+    await record_access(
+        db,
+        actor.user_id,
+        "REPORT_EXPORT_ISSUED",
+        "report_export",
+        uuid.UUID(int=1),
+        {"format": "csv", "kind": kind},
+    )
+    return response
 
 
 @router.get("/export/{kind}.xlsx")
@@ -1189,7 +1250,7 @@ async def export_report_workbook(
     content = io.BytesIO()
     workbook.save(content)
     stamp = datetime.now(UTC).date().isoformat()
-    return Response(
+    response = Response(
         content=content.getvalue(),
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={
@@ -1200,6 +1261,15 @@ async def export_report_workbook(
             "X-Content-Type-Options": "nosniff",
         },
     )
+    await record_access(
+        db,
+        actor.user_id,
+        "REPORT_EXPORT_ISSUED",
+        "report_export",
+        uuid.UUID(int=1),
+        {"format": "xlsx", "kind": kind},
+    )
+    return response
 
 
 @router.get("/export/{kind}.docx")
@@ -1265,7 +1335,7 @@ async def export_report_docx(
             break
         page += 1
     stamp = datetime.now(UTC).date().isoformat()
-    return Response(
+    response = Response(
         content=docx_content(f"VMIS {kind.title()} report", paragraphs),
         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         headers={
@@ -1274,3 +1344,12 @@ async def export_report_docx(
             "X-Content-Type-Options": "nosniff",
         },
     )
+    await record_access(
+        db,
+        actor.user_id,
+        "REPORT_EXPORT_ISSUED",
+        "report_export",
+        uuid.UUID(int=1),
+        {"format": "docx", "kind": kind},
+    )
+    return response

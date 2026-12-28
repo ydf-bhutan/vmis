@@ -40,6 +40,7 @@ async def test_deleted_user_reason_identity_and_actor_remain_readable(audit):
     email = user.email
     reason = "Duplicate account confirmed by administrator"
     await deletion_tests.remove(w, body={"confirmation_email": email, "reason": reason})
+    await drain_batch(w["db"])
     logs = await flows.call(w, "GET", "/admin/audit-logs?action=DELETED")
     assert len(logs) == 1
     log = logs[0]
@@ -427,14 +428,19 @@ async def test_hard_deleted_qualification_keeps_creation_and_deletion_history(au
 
 
 @pytest.mark.parametrize(
-    ("method", "path", "action", "staged"),
+    ("method", "path", "action", "entity_type"),
     [
-        ("POST", "/api/v1/auth/login", "SIGN_IN", False),
-        ("GET", "/api/v1/admin/audit-log-settings/ingestion", "AUDIT_ACCESS", True),
+        ("POST", "/api/v1/auth/login", "SIGN_IN", "authentication"),
+        (
+            "GET",
+            "/api/v1/admin/audit-log-settings/ingestion",
+            "AUDIT_ACCESS",
+            "audit_log_settings",
+        ),
     ],
 )
 async def test_denied_request_persists_unknown_actor_with_request_correlation(
-    audit, monkeypatch, method, path, action, staged
+    audit, monkeypatch, method, path, action, entity_type
 ):
     from sqlalchemy import delete
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -463,25 +469,23 @@ async def test_denied_request_persists_unknown_actor_with_request_correlation(
         )
         assert response.status_code == 401
         identifier = uuid.UUID(response.headers["X-Request-ID"])
-        if staged:
-            async with sessions() as db:
-                outbox = await db.scalar(
-                    select(AuditOutbox).where(
-                        AuditOutbox.payload["correlation_id"].astext == str(identifier)
-                    )
+        async with sessions() as db:
+            outbox = await db.scalar(
+                select(AuditOutbox).where(
+                    AuditOutbox.payload["correlation_id"].astext == str(identifier)
                 )
-                assert await db.get(AuditLog, outbox.id) is None
-                await db.commit()
-                await drain_batch(db)
+            )
+            assert await db.get(AuditLog, outbox.id) is None
+            await db.commit()
+            await drain_batch(db)
         async with sessions() as db:
             item = await db.scalar(
                 select(AuditLog).where(AuditLog.correlation_id == identifier)
             )
             assert item.action == action
             assert item.outcome == "denied" and item.reason_code == "HTTP_401"
-            if staged:
-                assert item.entity_type == "audit_log_settings"
-                assert item.entity_id == uuid.UUID(int=1)
+            assert item.entity_type == entity_type
+            assert item.entity_id == uuid.UUID(int=1 if action == "AUDIT_ACCESS" else 0)
             assert item.actor_type == "unknown" and item.actor_user_id is None
             assert item.actor_snapshot == item.target_snapshot == item.changes == {}
     finally:

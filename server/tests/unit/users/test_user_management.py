@@ -129,7 +129,7 @@ def test_invitation_rejects_invalid_phone() -> None:
 @pytest.mark.asyncio
 async def test_create_user_sends_invitation(monkeypatch: pytest.MonkeyPatch) -> None:
     capture = AsyncMock()
-    monkeypatch.setattr("app.modules.users.services.management.record", capture)
+    monkeypatch.setattr("app.modules.users.services.management.capture", capture)
     role = Role(
         id=uuid.uuid4(),
         code="USER",
@@ -307,7 +307,7 @@ async def test_update_user_updates_profile_and_role(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     capture = AsyncMock()
-    monkeypatch.setattr("app.modules.users.services.management.record", capture)
+    monkeypatch.setattr("app.modules.users.services.management.capture", capture)
     target = managed_user()
     current = managed_user()
     replacement_role = Role(
@@ -418,7 +418,7 @@ async def test_activate_and_deactivate_user(
     new_status: UserStatus, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     capture = AsyncMock()
-    monkeypatch.setattr("app.modules.users.services.management.record", capture)
+    monkeypatch.setattr("app.modules.users.services.management.capture", capture)
     target = managed_user(UserStatus.PENDING)
     current = managed_user()
     session = AsyncMock()

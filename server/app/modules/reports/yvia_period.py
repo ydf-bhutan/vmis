@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.audit.capture import capture
 from app.modules.coordinators.services.scope import area_descendants, organization_scope
 from app.modules.events.services.report_export import _plain
 from app.modules.files.constants import FileStatus
@@ -601,6 +602,7 @@ async def save_period(
             row.id,
             data.action,
             data={"status": row.status},
+            recorder=capture,
         )
     return await _read(db, key, organization, role, row)
 
@@ -671,5 +673,7 @@ async def delete_period(
                 file.deleted_at = retired
                 file.is_temporary = True
                 file.expires_at = retired
-        await emit(db, actor, "yvia_period_report", row.id, "delete_draft")
+        await emit(
+            db, actor, "yvia_period_report", row.id, "delete_draft", recorder=capture
+        )
         await db.delete(row)

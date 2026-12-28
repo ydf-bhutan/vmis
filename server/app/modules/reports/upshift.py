@@ -7,10 +7,11 @@ from decimal import Decimal
 from typing import Annotated
 
 from fastapi import HTTPException
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, model_validator
 from sqlalchemy import select, text
 from sqlalchemy.dialects.postgresql import insert
 
+from app.modules.audit.capture import capture
 from app.modules.onboarding.services.common import WorkflowActor, emit, mutation
 from app.modules.reports.models import UpshiftMonthlyReport
 from app.modules.reports.yvia_period import (
@@ -143,6 +144,7 @@ class UpshiftInput(BaseModel):
 
 
 class UpshiftReport(UpshiftInput):
+    _source_id: uuid.UUID | None = PrivateAttr(default=None)
     organization: str
     can_edit: bool
 
@@ -232,12 +234,14 @@ async def read_upshift(db, actor: WorkflowActor, key: MonthKey) -> UpshiftReport
             UpshiftMonthlyReport.month == key.month,
         )
     )
-    return UpshiftReport(
+    report = UpshiftReport(
         **(row.content if row else {}),
         version=row.version if row else 0,
         organization=organization.name,
         can_edit=role == "CLUSTER_COORDINATOR",
     )
+    report._source_id = row.id if row else None
+    return report
 
 
 async def save_upshift(
@@ -308,7 +312,10 @@ async def save_upshift(
             row.id,
             "save",
             data={"month": key.month.isoformat()},
+            recorder=capture,
         )
-    return UpshiftReport(
+    report = UpshiftReport(
         **content, version=row.version, organization=organization.name, can_edit=True
     )
+    report._source_id = row.id
+    return report

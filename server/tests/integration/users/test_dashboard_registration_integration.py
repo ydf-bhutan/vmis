@@ -5,6 +5,7 @@ import uuid
 import pytest
 from sqlalchemy import func, select
 
+from app.modules.audit.models import AuditOutbox
 from app.modules.auth.models import AccountActionToken
 from app.modules.auth.services.account_link_tokens import token_for
 from app.modules.coordinators.models import AdministrativeAreaCoordinatorAssignment
@@ -154,6 +155,31 @@ async def test_dashboard_invitation_registration_profile_and_recovery_use_one_ac
         f"/api/v1/users/{user_id}/recovery-link", headers=headers
     )
     assert response.status_code == 200 and "queued" in response.json()["message"]
+    history = list(
+        await w["db"].scalars(
+            select(AuditOutbox.payload).where(
+                AuditOutbox.payload["entity_id"].astext == str(user_id)
+            )
+        )
+    )
+    actions = {item["action"] for item in history}
+    assert {
+        "CREATED",
+        "INVITATION_ACCEPTED",
+        "SIGN_IN",
+        "UPDATED",
+        "ACCOUNT_LINK_QUEUED",
+    } <= actions
+    created = next(item for item in history if item["action"] == "CREATED")
+    assert created["target_snapshot"] == {
+        "name": "Invited Person",
+        "email": data["email"],
+    }
+    assert any(
+        item["target_snapshot"].get("name") == "Updated Volunteer" for item in history
+    )
+    assert token not in str(history)
+    assert "integration-password-123" not in str(history)
 
 
 async def test_dzongkhag_dashboard_requires_live_scope_and_cannot_assign_admin(

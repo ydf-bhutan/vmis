@@ -19,7 +19,7 @@ async def test_login_persists_only_refresh_hash_and_resets_failed_attempts(
     user = make_user(failed_login_attempts=3)
     lookup = AsyncMock(return_value=user)
     capture = AsyncMock()
-    monkeypatch.setattr(auth, "record", capture)
+    monkeypatch.setattr(auth, "capture", capture)
     monkeypatch.setattr(auth, "get_user_by_email_for_update", lookup)
     monkeypatch.setattr(password_attempts, "verify_password", lambda *_: True)
     access, refresh = await auth.login(
@@ -110,7 +110,16 @@ async def test_refresh_rotates_hash_and_issues_current_password_version(
     lookup = AsyncMock(return_value=record)
     monkeypatch.setattr(auth, "get_refresh_session_for_update", lookup)
     monkeypatch.setattr(auth, "get_user_by_id", AsyncMock(return_value=user))
+    capture = AsyncMock()
+    monkeypatch.setattr(auth, "capture", capture)
     access, refresh = await auth.rotate_refresh(session_mock, previous, auth_settings)
+    capture.assert_awaited_once_with(
+        session_mock,
+        actor_user_id=user.id,
+        entity_type="user",
+        entity_id=user.id,
+        action="SESSION_REFRESH",
+    )
     lookup.assert_awaited_once_with(session_mock, hash_refresh_token(previous))
     assert refresh != previous
     assert record.token_hash == hash_refresh_token(refresh)
@@ -173,7 +182,7 @@ async def test_logout_revocation_is_idempotent(monkeypatch, session_mock, state)
         AsyncMock(return_value=None if state == "missing" else record),
     )
     capture = AsyncMock()
-    monkeypatch.setattr(auth, "record", capture)
+    monkeypatch.setattr(auth, "capture", capture)
     await auth.revoke_refresh(session_mock, "synthetic-refresh")
     assert capture.await_count == (1 if state == "active" else 0)
     assert session_mock.commit.await_count == (1 if state == "active" else 0)
@@ -201,7 +210,7 @@ async def test_password_setup_consumes_token_and_invalidates_other_credentials(
     )
     monkeypatch.setattr(auth, "hash_password", lambda _: "new-synthetic-hash")
     capture = AsyncMock()
-    monkeypatch.setattr(auth, "record", capture)
+    monkeypatch.setattr(auth, "capture", capture)
     await auth.set_password_from_account_token(
         session_mock, "synthetic-account-token", "new-long-password"
     )

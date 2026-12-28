@@ -7,6 +7,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.core.config import Settings
 from app.core.rate_limit import admit_identity, canonical_client_ip
+from app.modules.audit.capture import capture
 from app.modules.auth.models import AccountActionToken, AuthSession
 from app.modules.auth.repositories.account_actions import (
     get_account_action_token_for_update,
@@ -26,7 +27,6 @@ from app.modules.auth.services.security import (
     new_refresh_token,
     verify_password,
 )
-from app.modules.onboarding.services.audit_capture import record
 from app.modules.users.models import User, UserStatus
 from app.modules.users.repositories.users import (
     get_user_by_email_for_update,
@@ -126,7 +126,7 @@ async def create_login_session(
         )
     )
     user.last_login_at = now
-    await record(
+    await capture(
         session,
         actor_user_id=user.id,
         action=audit_action,
@@ -169,6 +169,13 @@ async def rotate_refresh(
     await admit_identity(request, "refresh_actor", str(user.id))
     refresh = new_refresh_token()
     auth_session.token_hash = hash_refresh_token(refresh)
+    await capture(
+        session,
+        actor_user_id=user.id,
+        action="SESSION_REFRESH",
+        entity_type="user",
+        entity_id=user.id,
+    )
     await session.commit()
     return create_access_token(
         user.id,
@@ -184,7 +191,7 @@ async def revoke_refresh(session: AsyncSession, token: str) -> None:
     )
     if auth_session is not None and auth_session.revoked_at is None:
         auth_session.revoked_at = datetime.now(UTC)
-        await record(
+        await capture(
             session,
             actor_user_id=auth_session.user_id,
             action="SESSION_REVOKED",
@@ -247,7 +254,7 @@ async def set_password_from_account_token(
         .where(AuthSession.user_id == user.id, AuthSession.revoked_at.is_(None))
         .values(revoked_at=now)
     )
-    await record(
+    await capture(
         session,
         actor_user_id=user.id,
         action="INVITATION_ACCEPTED"

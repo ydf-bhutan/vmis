@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
 from app.db.session import get_db
+from app.modules.audit.capture import capture, record_access
 from app.modules.events import repositories as repo
 from app.modules.events.models import (
     EventCertificateTemplateAsset,
@@ -121,7 +122,6 @@ from app.modules.files.routers.dependencies import (
 from app.modules.files.schemas import DownloadResponse
 from app.modules.files.services.files import FileService
 from app.modules.files.services.validation import content_disposition
-from app.modules.onboarding.services.audit_capture import record_access
 from app.modules.onboarding.services.common import (
     WorkflowActor,
     require_actor_permission,
@@ -421,7 +421,9 @@ async def activate_certificate_template_version(
 ) -> ApiResponse[EventCertificateTemplateRead]:
     return ApiResponse(
         message="Certificate template version activated successfully",
-        data=await service.activate_certificate_template_version(session, template_id),
+        data=await service.activate_certificate_template_version(
+            session, template_id, actor.id
+        ),
     )
 
 
@@ -435,7 +437,7 @@ async def delete_certificate_template_version(
     actor: User = Depends(require_permission("certificate_templates.delete")),
     session: AsyncSession = Depends(get_db),
 ) -> Response:
-    await service.delete_certificate_template_version(session, template_id)
+    await service.delete_certificate_template_version(session, template_id, actor.id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -1474,6 +1476,15 @@ async def attach_session_attendance_file(
             created_at=datetime.now(UTC),
         )
         session.add(link)
+        await capture(
+            session,
+            actor_user_id=actor.id,
+            action="ATTENDANCE_FILE_ATTACHED",
+            entity_type="event",
+            entity_id=event.id,
+            target={"name": event.title},
+            changes={"session_id": str(session_id), "file_id": str(file_row.id)},
+        )
         await session.commit()
     return ApiResponse(
         message="Attendance file attached successfully",
@@ -1507,7 +1518,9 @@ async def remove_session_attendance_file(
         raise HTTPException(404, "Event day not found")
     await service.require_event_management_access(session, event, actor.id)
     service.require_records_not_finalized(event)
-    await service.remove_event_session_attendance_file(session, session_id, file_id)
+    await service.remove_event_session_attendance_file(
+        session, session_id, file_id, event, actor.id
+    )
     return ApiResponse(message="Attendance file removed from this event day", data=True)
 
 

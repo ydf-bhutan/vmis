@@ -28,7 +28,7 @@ def recovery(settings, monkeypatch):
     monkeypatch.setattr(password_recovery, "get_user_by_email_for_update", lookup)
     monkeypatch.setattr(password_recovery, "queue_account_link", queue)
     capture = AsyncMock()
-    monkeypatch.setattr(password_recovery, "record", capture)
+    monkeypatch.setattr(password_recovery, "capture", capture)
     return settings, admit, lookup, queue, capture
 
 

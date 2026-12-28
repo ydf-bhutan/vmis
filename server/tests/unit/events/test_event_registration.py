@@ -153,7 +153,10 @@ async def test_repeated_registration_returns_existing_record_without_new_write(
 @pytest.mark.asyncio
 async def test_cancelled_registration_can_be_restored_without_old_attendance(
     registration_context,
+    monkeypatch,
 ):
+    capture = AsyncMock()
+    monkeypatch.setattr(service, "capture", capture)
     db, _, event_id, user_id, _, _, existing = registration_context
     registration = SimpleNamespace(
         id=uuid.uuid4(),
@@ -171,6 +174,7 @@ async def test_cancelled_registration_can_be_restored_without_old_attendance(
     result = await service.register_for_event(db, event_id, user_id)
 
     assert result.status == "REGISTERED"
+    assert capture.await_args.kwargs["action"] == "EVENT_REGISTERED"
     assert registration.participation_basis == "VOLUNTEER"
     assert registration.attendance_status == "NOT_MARKED"
     assert registration.cancelled_at is None
@@ -264,7 +268,10 @@ async def test_registered_volunteer_can_scan_check_in(monkeypatch, payload_forma
             )
         ),
     )
+    capture = AsyncMock()
+    monkeypatch.setattr(service, "capture", capture)
     registration = SimpleNamespace(
+        id=uuid.uuid4(),
         check_in_at=None,
         check_out_at=None,
         attendance_status="NOT_MARKED",
@@ -307,6 +314,7 @@ async def test_registered_volunteer_can_scan_check_in(monkeypatch, payload_forma
     )
 
     assert result.event_id == event_id
+    assert capture.await_args.kwargs["entity_id"] == registration.id
     assert result.action == "CHECK_IN"
     assert result.attendance_status == "NOT_MARKED"
     assert result.check_in_at is not None

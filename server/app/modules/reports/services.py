@@ -6,6 +6,7 @@ from fastapi import HTTPException
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.audit.capture import capture
 from app.modules.events.models import EventReport
 from app.modules.onboarding.services.common import WorkflowActor, emit, mutation
 from app.modules.reports.repositories import ReportScope
@@ -107,5 +108,6 @@ async def transition_report(
             action.lower(),
             recipient=report.submitted_by_user_id,
             data={"previous_status": previous, "status": report.status},
+            recorder=capture,
         )
     return report

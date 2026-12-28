@@ -8,11 +8,13 @@ from starlette.requests import Request
 
 from app.db.session import get_session_factory
 from app.modules.audit.capture import capture, correlation
-from app.modules.onboarding.services.audit_capture import record
 
 logger = logging.getLogger(__name__)
 
 AUTH_ACTIONS = {
+    "/api/v1/auth/forgot-password": "PASSWORD_RECOVERY",
+    "/api/v1/auth/mfa/setup": "MFA_SETUP",
+    "/api/v1/me/account/delete": "ACCOUNT_DELETION",
     "/api/v1/auth/login": "SIGN_IN",
     "/api/v1/auth/mfa/login": "SIGN_IN_MFA",
     "/api/v1/auth/refresh": "SESSION_REFRESH",
@@ -49,6 +51,16 @@ async def record_failure(request: Request, status: int, request_id: uuid.UUID) -
                 target_id = uuid.UUID(str(request.path_params.get("identifier")))
             except ValueError:
                 target_id = uuid.UUID(int=0)
+        elif route in {
+            "/api/v1/files/{file_id}/purge",
+            "/api/v1/files/{file_id}",
+        } and request.method in {"DELETE", "POST"}:
+            action = "FILE_PURGED" if route.endswith("/purge") else "FILE_SOFT_DELETED"
+            entity_type = "file"
+            try:
+                target_id = uuid.UUID(str(request.path_params["file_id"]))
+            except (KeyError, ValueError):
+                return
         elif "file_id" in request.path_params and any(
             part in route
             for part in ("download", "preview", "document", "consent", "evidence")
@@ -75,8 +87,7 @@ async def record_failure(request: Request, status: int, request_id: uuid.UUID) -
     try:
         async with asyncio.timeout(2), get_session_factory()() as db:
             # Do not attach identities to attempted targets at an authorization failure.
-            recorder = capture if action == "AUDIT_ACCESS" else record
-            await recorder(
+            await capture(
                 db,
                 actor_user_id=identifier,
                 action=action,

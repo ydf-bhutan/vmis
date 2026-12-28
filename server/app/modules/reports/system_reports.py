@@ -5,6 +5,7 @@ from fastapi import HTTPException
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.audit.capture import capture
 from app.modules.onboarding.services.common import WorkflowActor, emit, mutation
 from app.modules.reports import repositories as repo
 from app.modules.reports.models import SystemReport
@@ -163,6 +164,7 @@ async def save_system_report(
             report.id,
             "create" if report_id is None else "update",
             data={"generated_at": report.generated_at.isoformat()},
+            recorder=capture,
         )
     return _read(report)
 
@@ -177,5 +179,5 @@ async def delete_system_report(
     if report is None:
         raise HTTPException(404, "System report not found")
     async with mutation(db):
+        await emit(db, actor, "system_report", report.id, "delete", recorder=capture)
         await db.delete(report)
-        await emit(db, actor, "system_report", report.id, "delete")

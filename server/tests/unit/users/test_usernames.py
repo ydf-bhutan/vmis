@@ -48,7 +48,7 @@ async def test_generated_collision_is_retried_without_rehashing_or_partial_accou
     db.add = Mock()
     db.flush.side_effect = [username_error(), None]
     capture = AsyncMock()
-    monkeypatch.setattr(volunteers, "record", capture)
+    monkeypatch.setattr(volunteers, "capture", capture)
     monkeypatch.setattr(volunteers, "find_duplicate", AsyncMock(return_value=None))
     monkeypatch.setattr(
         volunteers,
@@ -90,7 +90,7 @@ async def test_explicit_username_collision_is_not_silently_renamed(monkeypatch):
     db.add = Mock()
     db.flush.side_effect = username_error()
     capture = AsyncMock()
-    monkeypatch.setattr(volunteers, "record", capture)
+    monkeypatch.setattr(volunteers, "capture", capture)
     monkeypatch.setattr(volunteers, "find_duplicate", AsyncMock(return_value=None))
     monkeypatch.setattr(
         volunteers,

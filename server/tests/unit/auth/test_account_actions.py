@@ -121,7 +121,7 @@ async def test_recovery_token_is_single_use_and_preserves_status(
     )
 
     capture = AsyncMock()
-    monkeypatch.setattr("app.modules.auth.services.auth.record", capture)
+    monkeypatch.setattr("app.modules.auth.services.auth.capture", capture)
     await set_password_from_account_token(
         session, "valid-recovery-token", "a-long-new-password"
     )

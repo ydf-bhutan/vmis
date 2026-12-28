@@ -11,13 +11,13 @@ from starlette.concurrency import run_in_threadpool
 
 from app.core.config import Settings
 from app.core.rate_limit import admit_identity
+from app.modules.audit.capture import capture
 from app.modules.auth.models import AuthSession
 from app.modules.auth.repositories.account_actions import (
     invalidate_account_action_tokens,
 )
 from app.modules.auth.services.account_links import queue_account_link
 from app.modules.auth.services.security import hash_password
-from app.modules.onboarding.services.audit_capture import record
 from app.modules.permissions.repositories.permissions import (
     get_user_permission_codes,
     user_has_active_role,
@@ -225,7 +225,7 @@ async def create_user(
     try:
         await session.flush()
         await _issue_account_link(session, user, "INVITATION", settings)
-        await record(
+        await capture(
             session,
             actor_user_id=assigned_by.id,
             action="CREATED",
@@ -270,6 +270,7 @@ async def update_user(
         and role.code != "ADMIN"
     ):
         raise HTTPException(409, "You cannot remove your own administrator role")
+    previous_username = user.username
     before = {
         "email": user.email,
         "name": profile.full_name
@@ -314,18 +315,18 @@ async def update_user(
     }
     try:
         await session.flush()
-        await record(
-            session,
-            actor_user_id=assigned_by.id,
-            action="UPDATED",
-            entity_type="user_account",
-            entity_id=user.id,
-            changes={
-                "before": before,
-                "after": after,
-                "fields": sorted(data.model_fields_set),
-            },
-        )
+        fields = [key for key in before if before[key] != after[key]]
+        if previous_username != user.username:
+            fields.append("username")
+        if fields:
+            await capture(
+                session,
+                actor_user_id=assigned_by.id,
+                action="UPDATED",
+                entity_type="user_account",
+                entity_id=user.id,
+                changes={"before": before, "after": after, "fields": sorted(fields)},
+            )
         await session.commit()
     except IntegrityError as error:
         await session.rollback()
@@ -356,7 +357,7 @@ async def set_user_status(
             .values(revoked_at=datetime.now(UTC))
         )
     if previous != new_status:
-        await record(
+        await capture(
             session,
             actor_user_id=current_user.id,
             action="ACCOUNT_STATUS_UPDATED",
@@ -430,7 +431,7 @@ async def send_account_link(
     await admit_identity(request, "account_link", str(user.id))
     try:
         result = await _issue_account_link(session, user, purpose, settings)
-        await record(
+        await capture(
             session,
             actor_user_id=actor_id,
             action="ACCOUNT_LINK_QUEUED",

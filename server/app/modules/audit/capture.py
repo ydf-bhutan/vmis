@@ -21,6 +21,7 @@ SYSTEM_SETTINGS = {
     "email_settings": "Email Settings",
     "onboarding_policy": "Onboarding Settings",
     "assistant_settings": "Vimo Settings",
+    "report_export": "Report export",
     "feedback_export": "Feedback export",
     "event_settings": "Event Settings",
     "programme_report_routing": "Programme report routing",
@@ -29,6 +30,10 @@ SYSTEM_SETTINGS = {
 }
 # Only these columns may be copied into target snapshots.
 TARGETS = {
+    "event_registration": ("event_registrations", None),
+    "yvia_period_report": ("yvia_period_reports", None),
+    "annual_work_plan": ("annual_work_plans", "year"),
+    "upshift_monthly_report": ("upshift_monthly_reports", "month"),
     "announcement": ("announcements", "title"),
     "event": ("events", "title"),
     "event_report": ("event_reports", None),
@@ -60,8 +65,9 @@ TARGETS = {
     "consolidated_report": ("consolidated_reports", "title"),
     "system_report": ("system_reports", "title"),
 }
-ACCOUNT_TYPES = {"user", "user_account"}
+ACCOUNT_TYPES = {"user", "user_account", "user_profile"}
 SUBJECT_FIELDS = {
+    "event_registration": "volunteer_user_id",
     "coordinator_application": "applicant_user_id",
     "volunteer_application": "user_id",
     "volunteer_consent": "volunteer_user_id",
@@ -149,7 +155,21 @@ SAFE_FIELDS = frozenset(
 
 
 ENTITY_FIELDS = {
-    "event": frozenset({"service_hours"}),
+    "event": frozenset(
+        {
+            "service_hours",
+            "session_id",
+            "start_at",
+            "end_at",
+            "session_count",
+            "file_id",
+            "registration_ids",
+            "present_count",
+            "absent_count",
+        }
+    ),
+    "event_registration": frozenset({"session_id"}),
+    "user": frozenset({"previous_file_id", "avatar_file_id"}),
     "service_hour_record": frozenset({"hours", "verified_hours", "registration_id"}),
     "coordinator_service_contribution": frozenset(
         {"hours", "manages_event", "interval_count"}
@@ -294,6 +314,8 @@ async def target_snapshot(
     columns: list[ColumnElement[Any]] = [
         table.c[key] for key in (label, subject) if key is not None and key in table.c
     ]
+    if entity == "yvia_period_report":
+        columns.extend([table.c.date_from, table.c.date_to])
     columns.extend(
         table.c[column].label(key)
         for key, column in scope_columns.items()
@@ -313,6 +335,12 @@ async def target_snapshot(
     }
     if label and label in result:
         result["name"] = result.pop(label)
+    if entity == "yvia_period_report":
+        result["name"] = f"Y-VIA {result['date_from']} to {result['date_to']}"
+    elif entity == "annual_work_plan" and label:
+        result["name"] = f"Annual work plan {result['name']}"
+    elif entity == "upshift_monthly_report" and label:
+        result["name"] = f"UPSHIFT {result['name'][:7]}"
     if subject and subject in result:
         account = await account_snapshot(db, uuid.UUID(result[subject]))
         result["name"] = account.get("name")
@@ -415,3 +443,25 @@ async def capture(db: AsyncSession, **fields: Unpack[AuditFields]) -> None:
     """Stage one event in the caller's transaction without contacting the broker."""
     event = await snapshot_event(db, **fields)
     db.add(AuditOutbox(id=event.id, payload=event.model_dump(mode="json")))
+
+
+async def record_access(
+    db: AsyncSession,
+    actor_id: uuid.UUID,
+    action: str,
+    entity_type: str,
+    entity_id: uuid.UUID,
+    changes: dict[str, Any],
+) -> None:
+    """Commit evidence before returning a protected export response."""
+    from app.modules.onboarding.services.common import mutation
+
+    async with mutation(db):
+        await capture(
+            db,
+            actor_user_id=actor_id,
+            action=action,
+            entity_type=entity_type,
+            entity_id=entity_id,
+            changes=changes,
+        )

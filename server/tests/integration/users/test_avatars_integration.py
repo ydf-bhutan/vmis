@@ -1,3 +1,4 @@
+from app.modules.audit.ingestion import drain_batch
 from tests.support.images import image_bytes
 
 """Avatar workflows with real migrated PostgreSQL and injected object storage."""
@@ -103,6 +104,8 @@ async def test_replace_remove_idempotence_and_cleanup(workflow):
     first, second = await upload(w), await upload(w)
     await attach(w, first)
     await attach(w, first)
+    await w["db"].commit()
+    await drain_batch(w["db"])
     assert (
         len(
             list(

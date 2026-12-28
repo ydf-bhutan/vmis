@@ -5,6 +5,7 @@ import uuid
 from fastapi import HTTPException
 from sqlalchemy import select
 
+from app.modules.audit.capture import capture
 from app.modules.files.constants import FileStatus
 from app.modules.files.models import File
 from app.modules.files.schemas import DownloadResponse
@@ -76,6 +77,7 @@ async def update_avatar(
                 "previous_file_id": str(old_id) if old_id else None,
                 "avatar_file_id": str(next_id) if next_id else None,
             },
+            recorder=capture,
         )
     return AvatarRead(avatar_file_id=next_id)
 

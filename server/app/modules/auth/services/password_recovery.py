@@ -7,9 +7,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.rate_limit import admit_identity, delay_recovery_response
+from app.modules.audit.capture import capture
 from app.modules.auth.services.account_links import queue_account_link
 from app.modules.emails.services.settings import effective_email_settings
-from app.modules.onboarding.services.audit_capture import record
 from app.modules.users.models import UserStatus
 from app.modules.users.repositories.users import get_user_by_email_for_update
 
@@ -37,7 +37,7 @@ async def request_password_recovery(
                 await queue_account_link(
                     session, user, "RECOVERY", settings, timedelta(minutes=30)
                 )
-                await record(
+                await capture(
                     session,
                     actor_user_id=None,
                     action="PASSWORD_RECOVERY_QUEUED",

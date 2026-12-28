@@ -1,11 +1,12 @@
 """Account links and authenticated password changes across real HTTP/DB layers."""
 
-import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import select
 
+from app.modules.audit.ingestion import drain_batch
+from app.modules.audit.models import AuditOutbox
 from app.modules.auth.models import AuthSession
 from app.modules.auth.services import passwords
 from app.modules.auth.services.security import REFRESH_COOKIE_NAME, verify_password
@@ -135,6 +136,8 @@ async def test_change_password_revokes_all_devices_links_and_records_safe_audit(
     assert action.used_at is not None
     await db_session.refresh(auth_user)
     assert verify_password(NEW_PASSWORD, auth_user.password_hash)
+    await db_session.commit()
+    await drain_batch(db_session)
     audit = (
         await db_session.scalars(
             select(AuditLog).where(
@@ -189,6 +192,8 @@ async def test_rejected_password_change_preserves_credentials_and_session(
         await api_client.get("/api/v1/auth/me", headers=bearer(signed_in))
     ).status_code == 200
     assert (await api_client.post("/api/v1/auth/refresh")).status_code == 200
+    await db_session.commit()
+    await drain_batch(db_session)
     assert (
         await db_session.scalar(
             select(AuditLog).where(AuditLog.action == "PASSWORD_CHANGED")
@@ -254,17 +259,14 @@ async def test_audit_constraint_failure_rolls_back_password_and_credential_revoc
 
     async def fail_audit(db, *args, **kwargs):
         await real_emit(db, *args, **kwargs)
-        # Trigger a real FK violation after the password/session writes and
-        # ordinary audit/outbox flush. The transaction must undo all of them.
-        db.add(
-            AuditLog(
-                actor_user_id=uuid.uuid4(),
-                action="TEST_FAILURE",
-                entity_type="user",
-                entity_id=user_id,
-                changes={},
+        # A duplicate staged ID must roll back the credential changes.
+        staged_id = await db.scalar(
+            select(AuditOutbox.id).where(
+                AuditOutbox.payload["action"].astext == "PASSWORD_CHANGED"
             )
         )
+        assert staged_id is not None
+        db.add(AuditOutbox(id=staged_id, payload={}))
         await db.flush()
 
     monkeypatch.setattr(passwords, "emit", fail_audit)
@@ -281,9 +283,13 @@ async def test_audit_constraint_failure_rolls_back_password_and_credential_revoc
     assert action.used_at is None
     persisted = (await db_session.scalars(select(AuthSession))).one()
     assert persisted.revoked_at is None
+    await db_session.commit()
+    await drain_batch(db_session)
     assert (
         await db_session.scalar(
-            select(AuditLog).where(AuditLog.actor_user_id == user_id)
+            select(AuditLog).where(
+                AuditLog.actor_user_id == user_id, AuditLog.action == "PASSWORD_CHANGED"
+            )
         )
         is None
     )

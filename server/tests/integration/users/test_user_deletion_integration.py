@@ -1,3 +1,4 @@
+from app.modules.audit.ingestion import drain_batch
 from tests.support import deletion as fixture_support
 
 pytestmark = fixture_support.pytestmark
@@ -221,6 +222,8 @@ async def test_delete_retains_profile_history_and_revokes_all_credentials(deleti
         as_user="anonymous",
         expected=401,
     )
+    await w["db"].commit()
+    await drain_batch(w["db"])
     audit = await w["db"].scalar(
         select(AuditLog).where(
             AuditLog.entity_id == identifier, AuditLog.action == "DELETED"
@@ -239,6 +242,8 @@ async def test_delete_retains_profile_history_and_revokes_all_credentials(deleti
         )
     assert recovery_error.value.status_code == 400
     await remove(w)
+    await w["db"].commit()
+    await drain_batch(w["db"])
     assert (
         await w["db"].scalar(
             select(func.count())
@@ -301,6 +306,8 @@ async def test_managed_deletion_ends_active_coordinator_assignment(deletion, mod
     user = await w["db"].get(User, w["users"]["volunteer"], populate_existing=True)
     assert retained.user_id == user.id
     assert not retained.is_active and retained.ended_at == user.deleted_at
+    await w["db"].commit()
+    await drain_batch(w["db"])
     assert (
         await w["db"].scalar(
             select(func.count())
@@ -474,6 +481,8 @@ async def test_owner_deletion_ends_active_coordinator_assignment(deletion, model
     user = await w["db"].get(User, w["users"]["volunteer"], populate_existing=True)
     retained = await w["db"].get(model, assignment_id, populate_existing=True)
     assert not retained.is_active and retained.ended_at == user.deleted_at
+    await w["db"].commit()
+    await drain_batch(w["db"])
     assert (
         await w["db"].scalar(
             select(func.count())

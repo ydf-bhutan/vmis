@@ -27,7 +27,7 @@ from app.modules.files.schemas import (
     UploadCreate,
     UploadResponse,
 )
-from app.modules.files.services.common import audit, mutation
+from app.modules.files.services.common import audit, capture_file, mutation
 from app.modules.files.services.image_variants import (
     is_variant_candidate,
     variant_filename,
@@ -45,7 +45,15 @@ from app.modules.files.services.validation import (
     validate_request,
 )
 from app.modules.files.services.verification import verify_object
-from app.modules.onboarding.services.audit_capture import record
+
+SENSITIVE_PURPOSES = {
+    "GUARDIAN_CONSENT",
+    "ORGANIZATION_DOCUMENT",
+    "COORDINATOR_DOCUMENT",
+    "PORTFOLIO_EVIDENCE",
+    "PROGRAMME_REPORT_PDF",
+    "ORGANIZATION_REGISTRATION_CERTIFICATE",
+}
 
 
 class FileService:
@@ -400,6 +408,13 @@ class FileService:
                 if exc.status_code == 422:
                     file.status = FileStatus.REJECTED
                     upload.status = UploadStatus.FAILED
+                    await capture_file(
+                        self.db,
+                        file,
+                        actor.user_id,
+                        "FILE_UPLOAD_REJECTED",
+                        reason_code="VALIDATION_FAILED",
+                    )
                     await self.db.commit()
                     audit("upload_rejected", file.id, actor.user_id)
                 raise
@@ -417,6 +432,7 @@ class FileService:
             )
             upload.status = UploadStatus.COMPLETED
             upload.completed_at = file.verified_at
+            await capture_file(self.db, file, actor.user_id, "FILE_UPLOAD_VERIFIED")
         audit(
             "upload_completed",
             file.id,
@@ -450,6 +466,11 @@ class FileService:
         file = await self._file(file_id, actor)
         if file.deleted_at:
             raise HTTPException(404, "File not found")
+        if file.purpose in SENSITIVE_PURPOSES:
+            async with mutation(self.db):
+                await capture_file(
+                    self.db, file, actor.user_id, "FILE_METADATA_ACCESSED"
+                )
         audit("file_metadata_accessed", file.id, actor.user_id)
         return file
 
@@ -586,15 +607,7 @@ class FileService:
             file = await self._file(file_id, actor, lock=True)
             response = await self._download(file)
             if file.visibility.value == "PRIVATE":
-                await record(
-                    self.db,
-                    actor_user_id=actor.user_id,
-                    action="FILE_LINK_ISSUED",
-                    entity_type="file",
-                    entity_id=file.id,
-                    target={"name": file.purpose},
-                    changes={"type": file.purpose},
-                )
+                await capture_file(self.db, file, actor.user_id, "FILE_LINK_ISSUED")
         audit("download_authorized", file_id, actor.user_id)
         return response
 
@@ -611,24 +624,16 @@ class FileService:
         if file is None or not await authorize(file):
             raise HTTPException(404, "File not found")
         result = await self._download(file, preview=preview)
-        if actor and file.purpose in {
-            "GUARDIAN_CONSENT",
-            "COORDINATOR_DOCUMENT",
-            "PORTFOLIO_EVIDENCE",
-            "PROGRAMME_REPORT_PDF",
-            "ORGANIZATION_REGISTRATION_CERTIFICATE",
-        }:
+        if actor and (
+            file.purpose in SENSITIVE_PURPOSES
+            or file.purpose in {"GENERAL_PRIVATE_DOCUMENT", "GENERAL_PRIVATE_IMAGE"}
+        ):
             async with mutation(self.db):
-                await record(
+                await capture_file(
                     self.db,
-                    actor_user_id=actor.user_id,
-                    action="FILE_PREVIEW_LINK_ISSUED"
-                    if preview
-                    else "FILE_LINK_ISSUED",
-                    entity_type="file",
-                    entity_id=file.id,
-                    target={"name": file.purpose},
-                    changes={"type": file.purpose},
+                    file,
+                    actor.user_id,
+                    "FILE_PREVIEW_LINK_ISSUED" if preview else "FILE_LINK_ISSUED",
                 )
         audit("domain_download_authorized", file_id, actor.user_id if actor else None)
         return result
@@ -652,6 +657,8 @@ class FileService:
         file = await self.require_attachable_file(
             actor, file_id, allowed_purposes=allowed_purposes
         )
+        if file.is_temporary:
+            await capture_file(self.db, file, actor.user_id, "FILE_PROMOTED")
         file.is_temporary = False
         file.expires_at = None
         if self.settings.file_image_variants_enabled and is_variant_candidate(file):
@@ -679,6 +686,7 @@ class FileService:
             }:
                 upload.status = UploadStatus.ABORTED
                 upload.aborted_at = file.deleted_at
+            await capture_file(self.db, file, actor.user_id, "FILE_SOFT_DELETED")
         # Physical purge is an explicit administrative/cleanup operation.
         audit("file_soft_deleted", file.id, actor.user_id)
         return file
@@ -697,7 +705,7 @@ class FileService:
             raise HTTPException(409, "Soft delete the file before physical purge")
         await self.db.rollback()
         await FileCleanupService(self.db, self.settings, self.storage).clean_file(
-            file_id
+            file_id, actor_id=actor.user_id
         )
         file = await self._file(file_id, actor, operation="manage")
         audit("file_purge_requested", file_id, actor.user_id)

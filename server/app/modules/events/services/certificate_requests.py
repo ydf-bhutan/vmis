@@ -10,6 +10,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
+from app.modules.audit.capture import capture
 from app.modules.event_types.models.event_type import EventType
 from app.modules.events import repositories as repo
 from app.modules.events.models import (
@@ -32,7 +33,6 @@ from app.modules.events.services.events import (
 )
 from app.modules.notifications.schemas import NotificationSend
 from app.modules.notifications.services.notifications import NotificationService
-from app.modules.onboarding.services.audit_capture import record
 from app.modules.permissions.repositories import get_user_permission_codes
 from app.modules.service_hours.models import ServiceHourRecord
 from app.modules.users.models import User, UserProfile
@@ -249,7 +249,7 @@ async def audit_certificate_request(
     actor_id: uuid.UUID | None,
     **changes,
 ) -> None:
-    await record(
+    await capture(
         db,
         actor_user_id=actor_id,
         action=action,

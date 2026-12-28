@@ -12,6 +12,7 @@ from sqlalchemy import select
 from app.core.config import get_settings
 from app.modules.assistant.models import AssistantSettings
 from app.modules.assistant.services.conversations import ReplayAccess
+from app.modules.audit.models import AuditOutbox
 from app.modules.auth.services.security import create_access_token
 from app.modules.coordinators.models import (
     AdministrativeAreaCoordinatorAssignment,
@@ -51,7 +52,7 @@ def actor_for(user, role):
 
 @pytest.mark.asyncio
 async def test_ydf_report_endpoints_work_with_live_assignments_and_disposable_postgres(
-    db_session, api_client, monkeypatch
+    db_session, api_client, monkeypatch, subtests
 ):
     from app.main import app
 
@@ -314,19 +315,20 @@ async def test_ydf_report_endpoints_work_with_live_assignments_and_disposable_po
     assert rejected.status_code == 429
     assert rejected.json()["detail"]["code"] == "vimo_daily_quota"
     await db_session.rollback()
-    shortlist = await shortlist_service.create(
-        db_session, actor, ShortlistCreate(name="Shared quota test")
-    )
-    rejected = await api_client.post(
-        f"/api/v1/volunteer-shortlists/{shortlist.id}/interpret",
-        json={
-            "request": "Find volunteers with first aid",
-            "request_id": str(uuid.uuid4()),
-        },
-    )
-    assert rejected.status_code == 429, rejected.text
-    assert rejected.json()["detail"]["code"] == "vimo_daily_quota"
-    await db_session.rollback()
+    with subtests.test(msg="Shared shortlist quota"):
+        shortlist = await shortlist_service.create(
+            db_session, actor, ShortlistCreate(name="Shared quota test")
+        )
+        rejected = await api_client.post(
+            f"/api/v1/volunteer-shortlists/{shortlist.id}/interpret",
+            json={
+                "request": "Find volunteers with first aid",
+                "request_id": str(uuid.uuid4()),
+            },
+        )
+        assert rejected.status_code == 429, rejected.text
+        assert rejected.json()["detail"]["code"] == "vimo_daily_quota"
+        await db_session.rollback()
     source = await api_client.post(
         f"{root}/upshift-month/session-evidence",
         params=month,
@@ -480,6 +482,19 @@ async def test_ydf_report_endpoints_work_with_live_assignments_and_disposable_po
     assert file.status_code == 200, file.text
     assert file.content.startswith(b"PK")
 
+    exports = await db_session.scalars(
+        select(AuditOutbox.payload).where(
+            AuditOutbox.payload["action"].astext == "REPORT_EXPORT_ISSUED"
+        )
+    )
+    assert sorted(
+        (row["entity_type"], row["changes"]["format"]) for row in exports
+    ) == [
+        ("annual_work_plan", "xlsx"),
+        ("upshift_monthly_report", "docx"),
+        ("upshift_monthly_report", "pptx"),
+        ("yvia_period_report", "docx"),
+    ]
     context = ReportContext.model_validate(period)
     totals = await read_reporting_evidence(
         db_session,

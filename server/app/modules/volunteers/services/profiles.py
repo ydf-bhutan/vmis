@@ -4,6 +4,7 @@ from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.audit.capture import capture
 from app.modules.locations.models import Country
 from app.modules.locations.repositories.location_repository import (
     get_by_id as get_location,
@@ -52,6 +53,7 @@ async def apply_personal_update(
     user_id = target_id or actor.user_id
     await lock_users(db, user_id)
     row = await db.get(UserProfile, user_id)
+    creating = row is None
     if row is None:
         if not data.first_name:
             raise HTTPException(
@@ -92,10 +94,12 @@ async def apply_personal_update(
         db, values["cid"], exclude_user_id=user_id
     ):
         raise HTTPException(409, "This CID is already in use.")
+    username_changed = False
     if "username" in values:
         assert data.username is not None
         user = found(await db.get(User, user_id), "User")
         await ensure_available(db, user.id, data.username)
+        username_changed = user.username != data.username
         user.username = data.username
         try:
             await db.flush()
@@ -119,6 +123,16 @@ async def apply_personal_update(
         country = await db.get(Country, country_id)
         if country is None or not country.is_active:
             raise HTTPException(422, "Selected country is unavailable")
+    changed_fields = {
+        key
+        for key, value in values.items()
+        if key not in {"username", "qualification", "qualification_id", "country_id"}
+        and (creating or getattr(row, key) != value)
+    }
+    if username_changed:
+        changed_fields.add("username")
+    if country_id != row.country_id:
+        changed_fields.add("country_id")
     changes(
         row,
         {
@@ -144,6 +158,8 @@ async def apply_personal_update(
         full_name = " ".join(name for name in (row.first_name, row.last_name) if name)
         # Split names permit 201 characters; retain them without truncation.
         row.full_name = full_name if len(full_name) <= 200 else None
+    if not changed_fields and not creating:
+        return row
     await emit(
         db,
         actor,
@@ -151,7 +167,8 @@ async def apply_personal_update(
         user_id,
         "UPDATED",
         recipient=user_id,
-        data={"fields": sorted(data.model_fields_set)},
+        data={"fields": sorted(changed_fields)},
+        recorder=capture,
     )
     return row
 

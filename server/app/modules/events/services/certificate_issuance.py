@@ -12,6 +12,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
+from app.modules.audit.capture import capture
 from app.modules.events.models import (
     Event,
     EventCertificate,
@@ -41,7 +42,6 @@ from app.modules.events.services.certificate_signing import (
 from app.modules.events.services.events import require_event_management_access
 from app.modules.notifications.schemas import NotificationSend
 from app.modules.notifications.services.notifications import NotificationService
-from app.modules.onboarding.services.audit_capture import record
 from app.modules.permissions.repositories import get_user_permission_codes
 from app.modules.users.models import User
 
@@ -566,7 +566,7 @@ async def revoke_certificate(
     row.revocation_reason = reason
     summary = certificate_summary(row)
     subject = summary["badge_name"] or summary["event_title"] or summary["title"]
-    await record(
+    await capture(
         db,
         actor_user_id=actor_id,
         action="revoke",

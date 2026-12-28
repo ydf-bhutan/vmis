@@ -12,9 +12,9 @@ from sqlalchemy import exists, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.audit.capture import capture
 from app.modules.events.models import Event, EventRegistration, EventSettings
 from app.modules.events.schemas.settings import EventSettingsRead, EventSettingsUpdate
-from app.modules.onboarding.services.audit_capture import record
 from app.modules.onboarding.services.common import mutation
 from app.modules.users.repositories.users import undeleted_user_exists
 
@@ -81,7 +81,7 @@ async def update_event_settings(
         row.version = 1 if inserted else row.version + 1
         row.updated_at = datetime.now(UTC)
         row.updated_by_user_id = actor_id
-        await record(
+        await capture(
             db,
             actor_user_id=actor_id,
             action="UPDATED",
@@ -125,7 +125,7 @@ async def mark_finalized(
     }
     if after_days is not None:
         changes["after_days"] = after_days
-    await record(
+    await capture(
         db,
         actor_user_id=actor_id,
         action="FINALIZED",

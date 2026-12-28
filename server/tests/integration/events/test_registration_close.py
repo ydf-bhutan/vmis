@@ -7,6 +7,7 @@ import pytest
 import pytest_asyncio
 from sqlalchemy import select
 
+from app.modules.audit.ingestion import drain_batch
 from app.modules.event_types.models import EventType
 from app.modules.events.models import Event, EventRegistration
 from app.modules.onboarding.models.audit_log import AuditLog
@@ -73,6 +74,8 @@ async def test_registration_closes_early_and_reopens_to_the_original_deadline(ev
     assert reopened["registration_scheduled_closes_at"] is None
     await flows.call(w, "POST", f"/events/{event.id}/registration/reopen", expected=409)
 
+    await db.commit()
+    await drain_batch(db)
     actions = list(
         await db.scalars(
             select(AuditLog.action)

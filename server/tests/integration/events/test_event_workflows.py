@@ -743,6 +743,18 @@ async def test_event_credit_adjustment_and_attendance_share_one_credit_audit(eve
         "PARTICIPANT_HOURS_VERIFIED",
         "PARTICIPANT_HOURS_REVOKED",
     ]
+    interventions = await flows.call(
+        events,
+        "GET",
+        f"/admin/audit-logs?target_id={registration.id}&action=ATTENDANCE_UPDATED",
+    )
+    assert [row["changes"]["to"] for row in reversed(interventions)] == [
+        "PRESENT",
+        "ABSENT",
+    ]
+    assert [row["correlation_id"] for row in interventions] == [
+        row["correlation_id"] for row in entries
+    ]
     assert entries[0]["changes"]["before"]["verified_hours"] == "1.25"
     assert entries[0]["changes"]["after"]["verified_hours"] == "0.00"
     [adjustment] = await flows.call(
@@ -1020,6 +1032,24 @@ async def test_waitlist_promotes_after_confirmed_volunteer_withdraws(events):
     )
     assert detail["current_user_registration_status"] == "REGISTERED"
     assert detail["current_user_waitlist_position"] is None
+    history = list(
+        await db.scalars(
+            select(AuditOutbox.payload).where(
+                AuditOutbox.payload["entity_type"].astext == "event_registration",
+                AuditOutbox.payload["changes"]["event_id"].astext == event["id"],
+            )
+        )
+    )
+    assert sorted(item["action"] for item in history) == [
+        "EVENT_REGISTERED",
+        "EVENT_WAITLISTED",
+        "REGISTRATION_CANCELLED",
+        "WAITLIST_PROMOTED",
+    ]
+    promoted = next(item for item in history if item["action"] == "WAITLIST_PROMOTED")
+    assert promoted["actor_type"] == "system"
+    assert promoted["entity_id"] == queued["id"]
+    assert "Unable to attend" not in str(history)
 
 
 async def test_public_coordinator_publication_requires_live_appointment(events):
@@ -2314,6 +2344,8 @@ async def test_attendance_feedback_report_and_certificate(events, monkeypatch):
     )
     from app.modules.onboarding.models.audit_log import AuditLog
 
+    await db.commit()
+    await drain_batch(db)
     request_audit = (
         await db.execute(
             select(AuditLog.action, AuditLog.actor_user_id).where(

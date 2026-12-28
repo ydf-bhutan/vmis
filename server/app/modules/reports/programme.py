@@ -5,11 +5,11 @@ from fastapi import HTTPException
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.audit.capture import capture
 from app.modules.coordinators.services.scope import area_scope, organization_scope
 from app.modules.files.services import FileService
 from app.modules.locations.models import Location, LocationType
 from app.modules.locations.repositories.location_repository import ancestors
-from app.modules.onboarding.services.audit_capture import record
 from app.modules.onboarding.services.common import WorkflowActor, found, mutation, now
 from app.modules.organizations.models import Organization
 from app.shared import PaginationParams, paginate_statement
@@ -186,7 +186,7 @@ async def update_routing(db: AsyncSession, actor: WorkflowActor, data: RoutingUp
         previous_mode = row.mode
         row.mode = data.mode
         row.version += 1
-        await record(
+        await capture(
             db,
             actor_user_id=actor.user_id,
             entity_type="programme_report_routing",
@@ -229,7 +229,7 @@ async def forward_report(
     row.status = "WITH_ADMIN"
     row.forwarded_at = now()
     row.forwarded_in_id = summary_id
-    await record(
+    await capture(
         db,
         actor_user_id=actor.user_id,
         entity_type="programme_report",
@@ -325,7 +325,7 @@ async def submit(
         await db.flush()
         for source in sources:
             await forward_report(db, actor, source, row.id)
-        await record(
+        await capture(
             db,
             actor_user_id=actor.user_id,
             entity_type="programme_report",

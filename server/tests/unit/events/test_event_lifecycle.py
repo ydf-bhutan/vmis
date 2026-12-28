@@ -9,9 +9,10 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy.dialects import postgresql
 
+from app.modules.audit.models import AuditOutbox
+from app.modules.audit.schemas import AuditEvent
 from app.modules.events.schemas.event import EventCancelInput, EventReviewInput
 from app.modules.events.services import events as service
-from app.modules.onboarding.models.audit_log import AuditLog
 
 
 @pytest.mark.asyncio
@@ -156,6 +157,8 @@ async def test_review_records_decision_and_resolves_latest_request(
     assert older.status == "PENDING"
     assert (event.published_at is not None) is (decision == "APPROVE")
     decision_row, audit = (call.args[0] for call in db.add.call_args_list)
+    assert isinstance(audit, AuditOutbox)
+    audit = AuditEvent.model_validate(audit.payload)
     assert decision_row.approval_request_id == latest.id
     assert audit.action == f"EVENT_{latest.status}"
     assert audit.changes["to"] == status
@@ -207,7 +210,8 @@ async def test_completed_event_records_can_be_finalized(context):
     assert event.status == "ARCHIVED"
     assert event.archived_at is not None
     audit = db.add.call_args.args[0]
-    assert isinstance(audit, AuditLog)
+    assert isinstance(audit, AuditOutbox)
+    audit = AuditEvent.model_validate(audit.payload)
     assert (audit.action, audit.entity_id, audit.actor_user_id) == (
         "FINALIZED",
         event_id,
