@@ -448,7 +448,9 @@ async def test_edit_updates_revision_required_application(monkeypatch):
 
     assert result is row
     assert row.designation == "Lead"
-    history.assert_awaited_once_with(db, applicant, row, "UPDATED")
+    history.assert_awaited_once_with(
+        db, applicant, row, "UPDATED", changed_fields=["designation"]
+    )
     db.commit.assert_awaited_once()
 
 
@@ -456,7 +458,11 @@ async def test_edit_updates_revision_required_application(monkeypatch):
 async def test_edit_promotes_replacement_documents(monkeypatch):
     db = AsyncMock()
     applicant = actor()
-    row = SimpleNamespace(status="REVISION_REQUIRED", application_type="ORGANIZATION")
+    row = SimpleNamespace(
+        status="REVISION_REQUIRED",
+        application_type="ORGANIZATION",
+        supporting_file_id=uuid.uuid4(),
+    )
     support_id = uuid.uuid4()
     monkeypatch.setattr(service, "lock_users", AsyncMock())
     monkeypatch.setattr(service, "owned", AsyncMock(return_value=row))

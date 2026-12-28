@@ -11,6 +11,7 @@ from fastapi import HTTPException
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 
+from app.modules.audit.models import AuditLog
 from app.modules.auth.models import AccountActionToken, AuthSession
 from app.modules.auth.services.auth import (
     rotate_refresh,
@@ -23,7 +24,7 @@ from app.modules.coordinators.models import CoordinatorApplication
 from app.modules.coordinators.models import OrganizationCoordinatorAssignment as OCA
 from app.modules.emails.models import EmailJob
 from app.modules.emails.services.dispatch import reviewer_page
-from app.modules.onboarding.models import AuditLog, EmailVerification, WorkflowEvent
+from app.modules.onboarding.models import EmailVerification, WorkflowEvent
 from app.modules.onboarding.services.common import now
 from app.modules.organizations.models import (
     MembershipAction,

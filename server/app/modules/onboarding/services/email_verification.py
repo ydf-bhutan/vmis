@@ -8,6 +8,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
+from app.modules.audit.capture import capture
 from app.modules.auth.models import AuthSession
 from app.modules.auth.services.auth import create_login_session
 from app.modules.auth.services.mfa import enabled
@@ -247,7 +248,15 @@ async def _confirm(
                 .where(AuthSession.user_id == user.id, AuthSession.revoked_at.is_(None))
                 .values(revoked_at=now())
             )
-            await emit(db, actor, "user", user.id, "EMAIL_VERIFIED", recipient=user.id)
+            await emit(
+                db,
+                actor,
+                "user",
+                user.id,
+                "EMAIL_VERIFIED",
+                recipient=user.id,
+                recorder=capture,
+            )
             if request is not None and not enabled(user):
                 tokens = await create_login_session(db, user, request, settings)
     # Failed-attempt counters must commit before returning an error; raising

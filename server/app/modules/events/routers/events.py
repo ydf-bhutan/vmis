@@ -2451,6 +2451,15 @@ async def verify_certificate_cid(
     matches = await certificate_issuance.verify_certificate_cid(
         session, certificate_id, data.cid
     )
+    # The checked CID itself must never reach the audit history.
+    await record_access(
+        session,
+        actor.id,
+        "CERTIFICATE_CID_CHECKED",
+        "event_certificate",
+        certificate_id,
+        {"matched": matches},
+    )
     return ApiResponse(
         message="CID check completed", data=CertificateCidCheckRead(matches=matches)
     )

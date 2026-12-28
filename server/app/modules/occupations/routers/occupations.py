@@ -63,10 +63,12 @@ async def get_catalog_record(
 )
 async def create_catalog_record(
     data: OccupationCreate,
-    _: User = Depends(require_permission("occupations.create")),
+    actor: User = Depends(require_permission("occupations.create")),
     session: AsyncSession = Depends(get_db),
 ) -> ApiResponse[OccupationRead]:
-    row = await service.create(session, Occupation, data, "Occupation")
+    row = await service.create(
+        session, Occupation, data, "Occupation", actor_id=actor.id
+    )
     return ApiResponse[OccupationRead](
         message="Occupation created successfully",
         data=OccupationRead.model_validate(row),
@@ -77,10 +79,12 @@ async def create_catalog_record(
 async def update_catalog_record(
     occupation_id: uuid.UUID,
     data: OccupationCreate,
-    _: User = Depends(require_permission("occupations.update")),
+    actor: User = Depends(require_permission("occupations.update")),
     session: AsyncSession = Depends(get_db),
 ) -> ApiResponse[OccupationRead]:
-    row = await service.update(session, Occupation, occupation_id, data, "Occupation")
+    row = await service.update(
+        session, Occupation, occupation_id, data, "Occupation", actor_id=actor.id
+    )
     return ApiResponse[OccupationRead](
         message="Occupation updated successfully",
         data=OccupationRead.model_validate(row),
@@ -91,11 +95,16 @@ async def update_catalog_record(
 async def update_catalog_status(
     occupation_id: uuid.UUID,
     data: CatalogStatusUpdate,
-    _: User = Depends(require_permission("occupations.deactivate")),
+    actor: User = Depends(require_permission("occupations.deactivate")),
     session: AsyncSession = Depends(get_db),
 ) -> ApiResponse[OccupationRead]:
     row = await service.set_status(
-        session, Occupation, occupation_id, data.is_active, "Occupation"
+        session,
+        Occupation,
+        occupation_id,
+        data.is_active,
+        "Occupation",
+        actor_id=actor.id,
     )
     return ApiResponse[OccupationRead](
         message="Occupation status updated successfully",
@@ -106,8 +115,10 @@ async def update_catalog_status(
 @router.delete("/{occupation_id}", response_model=ApiResponse[None])
 async def delete_catalog_record(
     occupation_id: uuid.UUID,
-    _: User = Depends(require_permission("occupations.delete")),
+    actor: User = Depends(require_permission("occupations.delete")),
     session: AsyncSession = Depends(get_db),
 ) -> ApiResponse[None]:
-    await service.delete(session, Occupation, occupation_id, "Occupation")
+    await service.delete(
+        session, Occupation, occupation_id, "Occupation", actor_id=actor.id
+    )
     return ApiResponse[None](message="Occupation deleted successfully", data=None)

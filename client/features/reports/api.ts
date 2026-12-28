@@ -62,10 +62,12 @@ export function exportReportRows(
   kind: ReportKind,
   search: string,
   filters: ReportFilters,
-  format: "csv" | "xlsx" | "docx" = "csv"
+  format: "csv" | "xlsx" | "docx" | "pdf" = "csv"
 ) {
+  // The browser lays out PDFs from the CSV rows. `output` keeps the audit entry accurate.
+  const extension = format === "pdf" ? "csv" : format
   return authenticatedApiBlobRequest(
-    `/api/v1/admin/reports/export/${kind}.${format}?${query({ search, sort_order: "desc", ...filters })}`
+    `/api/v1/admin/reports/export/${kind}.${extension}?${query({ search, sort_order: "desc", ...filters, ...(format === "pdf" ? { output: "pdf" } : {}) })}`
   )
 }
 
@@ -188,6 +190,16 @@ export function deleteSystemReport(reportId: string) {
     `/api/v1/admin/reports/system/${encodeURIComponent(reportId)}`,
     { method: "DELETE" }
   )
+}
+
+/** Record a PDF in the audit history before the browser creates it. */
+export function recordPdfExport(
+  report: { kind: "overview" } | { kind: "system"; report_id: string }
+) {
+  return authenticatedApiRequest<null>("/api/v1/admin/reports/pdf-exports", {
+    method: "POST",
+    body: JSON.stringify(report),
+  })
 }
 
 export function exportSystemReportXlsx(reportId: string) {

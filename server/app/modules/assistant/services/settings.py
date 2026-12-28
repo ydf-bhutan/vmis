@@ -2,7 +2,7 @@
 
 import uuid
 from datetime import datetime
-from typing import cast
+from typing import Any, cast
 
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -26,6 +26,7 @@ from app.modules.assistant.schemas import (
 from app.modules.assistant.services.capability_access import Capability
 from app.modules.assistant.services.spending import monthly_usage
 from app.modules.assistant.services.usage import daily_usage, database_now, periods
+from app.modules.audit.capture import capture
 from app.modules.onboarding.services.common import WorkflowActor, emit, mutation, now
 from app.shared import ApiResponse
 
@@ -101,6 +102,22 @@ def _read(
     )
 
 
+AUDITED_FIELDS = (
+    "provider",
+    "model",
+    "enabled",
+    "daily_request_limit",
+    "monthly_budget_cents",
+)
+
+
+def _audit_state(row: AssistantSettings) -> dict[str, Any]:
+    """Settings recorded before and after an edit. Keys are never included."""
+    return {field: getattr(row, field) for field in AUDITED_FIELDS} | {
+        "disabled_capabilities": sorted(row.disabled_capabilities or [])
+    }
+
+
 async def read_settings(db: AsyncSession, settings: Settings, actor: WorkflowActor):
     row = await db.get(AssistantSettings, 1)
     credential = await db.get(AssistantCredential, row.provider if row else "openai")
@@ -151,9 +168,11 @@ async def update_settings(
         )
         if row is None or data.version != (0 if inserted else row.version):
             raise HTTPException(409, "Settings changed; reload before saving")
+        before = _audit_state(row)
         target = data.edit_provider or data.provider
         target_model = data.edit_model or data.model
         credential = await db.get(AssistantCredential, target)
+        key_removed = False
         if data.api_key:
             ciphertext = encrypt_key(settings, target, data.api_key.get_secret_value())
             if credential:
@@ -164,6 +183,7 @@ async def update_settings(
         elif data.clear_api_key and credential:
             await db.delete(credential)
             credential = None
+            key_removed = True
         active_provider = target if data.activate else cast(Provider, row.provider)
         active_model = target_model if data.activate else row.model
         active_credential = (
@@ -195,8 +215,13 @@ async def update_settings(
                 }[field]
             ]
         )
-        if data.api_key or data.clear_api_key:
+        if data.api_key or key_removed:
             changed.append("api_key")
+        saved_model = await db.scalar(
+            select(AssistantProviderModel.model).where(
+                AssistantProviderModel.provider == target
+            )
+        )
         await db.execute(
             insert(AssistantProviderModel)
             .values(provider=target, model=target_model)
@@ -205,7 +230,7 @@ async def update_settings(
                 set_={"model": target_model},
             )
         )
-        if target != active_provider:
+        if target != active_provider and saved_model != target_model:
             changed.append("provider_model")
         for field in ("daily_request_limit", "monthly_budget_cents"):
             if field in data.model_fields_set:
@@ -232,16 +257,28 @@ async def update_settings(
                 )
             )
             row.disabled_capabilities = sorted(disabled)
-        row.version = 1 if inserted else row.version + 1
-        row.updated_at, row.updated_by_user_id = now(), actor.user_id
-        await emit(
-            db,
-            actor,
-            "assistant_settings",
-            uuid.UUID(int=1),
-            "UPDATED",
-            data={"changed_fields": changed},
-        )
+        if changed:
+            row.version = 1 if inserted else row.version + 1
+            row.updated_at, row.updated_by_user_id = now(), actor.user_id
+            after = _audit_state(row)
+            differing = [key for key in after if inserted or before[key] != after[key]]
+            evidence: dict[str, Any] = {
+                "version": row.version,
+                "before": None if inserted else {key: before[key] for key in differing},
+                "after": {key: after[key] for key in differing},
+            }
+            if {"api_key", "provider_model"} & set(changed):
+                evidence["edited_provider"] = target
+            await emit(
+                db,
+                actor,
+                "assistant_settings",
+                uuid.UUID(int=1),
+                "UPDATED",
+                data={"changed_fields": changed},
+                recorder=capture,
+                audit_changes=evidence,
+            )
         await db.flush()
         models = list((await db.scalars(select(AssistantProviderModel))).all())
         credentials = list((await db.scalars(select(AssistantCredential))).all())

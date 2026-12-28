@@ -10,6 +10,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
+from app.modules.audit.models import AuditOutbox
 from app.modules.event_types.models import EventType
 from app.modules.event_types.schemas.named_catalog import (
     EventTypeCreate,
@@ -67,6 +68,8 @@ async def test_concurrent_creates_have_one_winner(monkeypatch, model, schema):
     assert "validation" in url.database or "test" in url.database
     engine = create_async_engine(url)
     name = "QA concurrent " + uuid.uuid4().hex
+    actor_id = uuid.uuid4()
+    evidence = AuditOutbox.payload["actor_user_id"].astext == str(actor_id)
     barrier = asyncio.Event()
     arrived = 0
     original = service.find_name
@@ -84,7 +87,9 @@ async def test_concurrent_creates_have_one_winner(monkeypatch, model, schema):
 
     async def create_one():
         async with AsyncSession(engine, expire_on_commit=False) as db:
-            return await service.create(db, model, schema(name=name), "Catalog record")
+            return await service.create(
+                db, model, schema(name=name), "Catalog record", actor_id=actor_id
+            )
 
     try:
         results = await asyncio.gather(
@@ -93,8 +98,13 @@ async def test_concurrent_creates_have_one_winner(monkeypatch, model, schema):
         assert len([r for r in results if isinstance(r, model)]) == 1
         conflicts = [r for r in results if isinstance(r, HTTPException)]
         assert len(conflicts) == 1 and conflicts[0].status_code == 409
+        async with AsyncSession(engine) as db:
+            staged = list(await db.scalars(select(AuditOutbox.payload).where(evidence)))
+        winner = next(r for r in results if isinstance(r, model))
+        assert [event["entity_id"] for event in staged] == [str(winner.id)]
     finally:
         async with AsyncSession(engine) as db:
             await db.execute(delete(model).where(model.name == name))
+            await db.execute(delete(AuditOutbox).where(evidence))
             await db.commit()
         await engine.dispose()

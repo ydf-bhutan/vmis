@@ -8,7 +8,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.integrations.object_storage.exceptions import ObjectStorageError
-from app.modules.audit.capture import capture
+from app.modules.audit.capture import account_snapshot, capture
 from app.modules.badge_rules.models.recognition_level import RecognitionLevel
 from app.modules.badge_rules.models.recognition_rule import RecognitionRule
 from app.modules.events.models.certificate import EventCertificate
@@ -432,9 +432,43 @@ async def _award_automatic_hour_badges(
         .on_conflict_do_nothing(
             index_elements=["volunteer_user_id", "recognition_rule_id"]
         )
-        .returning(VolunteerAward.id)
+        .returning(VolunteerAward.id, VolunteerAward.recognition_rule_id)
     )
-    return result.first() is not None
+    awards = result.all()
+    if not awards:
+        return False
+    badges = {
+        rule_id: (name, threshold)
+        for rule_id, name, threshold in await db.execute(
+            select(
+                RecognitionRule.id,
+                RecognitionLevel.name,
+                RecognitionRule.threshold_value,
+            )
+            .join(RecognitionLevel)
+            .where(RecognitionRule.id.in_([rule_id for _, rule_id in awards]))
+        )
+    }
+    recipient = (await account_snapshot(db, volunteer_user_id)).get("name")
+    for award_id, rule_id in awards:
+        badge, threshold = badges[rule_id]
+        await capture(
+            db,
+            actor_user_id=None,
+            system_name="Badge awards",
+            action="BADGE_AWARDED",
+            entity_type="volunteer_award",
+            entity_id=award_id,
+            target={
+                "name": " · ".join(filter(None, [badge, recipient])),
+                "volunteer_user_id": str(volunteer_user_id),
+            },
+            changes={
+                "verified_hours": float(verified_hours),
+                "threshold_value": float(threshold),
+            },
+        )
+    return True
 
 
 async def review_service_hours(

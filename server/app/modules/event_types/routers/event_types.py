@@ -63,10 +63,12 @@ async def get_catalog_record(
 )
 async def create_catalog_record(
     data: EventTypeCreate,
-    _: User = Depends(require_permission("event_types.create")),
+    actor: User = Depends(require_permission("event_types.create")),
     session: AsyncSession = Depends(get_db),
 ) -> ApiResponse[EventTypeRead]:
-    row = await service.create(session, EventType, data, "Event type")
+    row = await service.create(
+        session, EventType, data, "Event type", actor_id=actor.id
+    )
     return ApiResponse[EventTypeRead](
         message="Event type created successfully",
         data=EventTypeRead.model_validate(row),
@@ -77,10 +79,12 @@ async def create_catalog_record(
 async def update_catalog_record(
     event_type_id: uuid.UUID,
     data: EventTypeCreate,
-    _: User = Depends(require_permission("event_types.update")),
+    actor: User = Depends(require_permission("event_types.update")),
     session: AsyncSession = Depends(get_db),
 ) -> ApiResponse[EventTypeRead]:
-    row = await service.update(session, EventType, event_type_id, data, "Event type")
+    row = await service.update(
+        session, EventType, event_type_id, data, "Event type", actor_id=actor.id
+    )
     return ApiResponse[EventTypeRead](
         message="Event type updated successfully",
         data=EventTypeRead.model_validate(row),
@@ -91,11 +95,16 @@ async def update_catalog_record(
 async def update_catalog_status(
     event_type_id: uuid.UUID,
     data: CatalogStatusUpdate,
-    _: User = Depends(require_permission("event_types.deactivate")),
+    actor: User = Depends(require_permission("event_types.deactivate")),
     session: AsyncSession = Depends(get_db),
 ) -> ApiResponse[EventTypeRead]:
     row = await service.set_status(
-        session, EventType, event_type_id, data.is_active, "Event type"
+        session,
+        EventType,
+        event_type_id,
+        data.is_active,
+        "Event type",
+        actor_id=actor.id,
     )
     return ApiResponse[EventTypeRead](
         message="Event type status updated successfully",
@@ -106,8 +115,10 @@ async def update_catalog_status(
 @router.delete("/{event_type_id}", response_model=ApiResponse[None])
 async def delete_catalog_record(
     event_type_id: uuid.UUID,
-    _: User = Depends(require_permission("event_types.delete")),
+    actor: User = Depends(require_permission("event_types.delete")),
     session: AsyncSession = Depends(get_db),
 ) -> ApiResponse[None]:
-    await service.delete(session, EventType, event_type_id, "Event type")
+    await service.delete(
+        session, EventType, event_type_id, "Event type", actor_id=actor.id
+    )
     return ApiResponse[None](message="Event type deleted successfully", data=None)

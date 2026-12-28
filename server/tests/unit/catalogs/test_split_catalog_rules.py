@@ -20,7 +20,12 @@ from app.modules.qualifications.schemas.qualification import (
 )
 from app.modules.skills.models.skill import Skill
 from app.modules.skills.schemas.named_catalog import SkillCreate
-from app.shared import PaginationMeta, PaginationParams, named_catalog_service
+from app.shared import (
+    PaginationMeta,
+    PaginationParams,
+    catalog_audit,
+    named_catalog_service,
+)
 
 
 @pytest.mark.parametrize(
@@ -59,16 +64,26 @@ async def test_named_catalog_creation_rejects_duplicate_and_defaults_active(
     db.add = Mock()
     existing = AsyncMock(return_value=uuid.uuid4())
     monkeypatch.setattr(named_catalog_service, "find_name", existing)
+    evidence = AsyncMock()
+    monkeypatch.setattr(catalog_audit, "capture", evidence)
+    actor_id = uuid.uuid4()
     with pytest.raises(HTTPException) as error:
-        await named_catalog_service.create(db, model, schema(name="Existing"), label)
+        await named_catalog_service.create(
+            db, model, schema(name="Existing"), label, actor_id=actor_id
+        )
     assert error.value.status_code == 409
     db.add.assert_not_called()
+    evidence.assert_not_awaited()
 
     existing.return_value = None
-    row = await named_catalog_service.create(db, model, schema(name=" New "), label)
+    row = await named_catalog_service.create(
+        db, model, schema(name=" New "), label, actor_id=actor_id
+    )
     assert row.name == "New"
     assert row.is_active is True
     db.add.assert_called_once_with(row)
+    assert evidence.await_args.kwargs["action"] == f"{label.upper()}_CREATED"
+    assert evidence.await_args.kwargs["actor_user_id"] == actor_id
     db.commit.assert_awaited_once()
 
 
@@ -79,12 +94,15 @@ async def test_named_catalog_deletion_refuses_record_in_use(monkeypatch):
     monkeypatch.setattr(
         named_catalog_service, "get_record", AsyncMock(return_value=row)
     )
+    monkeypatch.setattr(catalog_audit, "capture", AsyncMock())
     foreign_key = Exception("synthetic foreign key conflict")
     foreign_key.sqlstate = "23503"
     db.commit.side_effect = IntegrityError("DELETE", {}, foreign_key)
 
     with pytest.raises(HTTPException) as error:
-        await named_catalog_service.delete(db, Skill, row.id, "Skill")
+        await named_catalog_service.delete(
+            db, Skill, row.id, "Skill", actor_id=uuid.uuid4()
+        )
 
     assert error.value.status_code == 409
     db.rollback.assert_awaited_once()

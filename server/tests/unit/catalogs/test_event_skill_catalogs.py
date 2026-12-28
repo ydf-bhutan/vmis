@@ -13,7 +13,7 @@ from app.modules.event_types.schemas.named_catalog import (
     OccupationCreate,
     SkillCreate,
 )
-from app.shared.named_catalog_service import commit_name
+from app.shared.named_catalog_service import write
 
 
 @pytest.mark.parametrize(
@@ -48,7 +48,8 @@ async def test_duplicate_race_is_mapped_without_hiding_unrelated_database_errors
     failure = IntegrityError("INSERT", {}, original)
     session.commit.side_effect = failure
     with pytest.raises(HTTPException if expected else IntegrityError) as error:
-        await commit_name(session, "Skill")
+        async with write(session, "Skill"):
+            pass
     if expected:
         assert error.value.status_code == expected
     session.rollback.assert_awaited_once()

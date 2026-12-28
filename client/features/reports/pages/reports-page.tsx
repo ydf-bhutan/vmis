@@ -75,6 +75,7 @@ import { usePathname } from "next/navigation"
 import {
   exportReportRows,
   exportReportsOverview,
+  recordPdfExport,
   getConsolidatedPreview,
   getConsolidatedReport,
   transitionConsolidatedReport,
@@ -358,6 +359,7 @@ function ReportsContent({
         URL.revokeObjectURL(href)
         return
       }
+      await recordPdfExport({ kind: "overview" })
       const { jsPDF } = await import("jspdf")
       const pdf = new jsPDF({ orientation: "landscape", format: "a4" })
       const margin = 14
@@ -1222,7 +1224,7 @@ function ReportTableArea({
         kind,
         search,
         filters,
-        format === "excel" ? "xlsx" : format === "pdf" ? "csv" : format
+        format === "excel" ? "xlsx" : format
       )
       if (format === "csv") download(blob, `vmis-${kind}-report.csv`)
       else if (format === "excel") download(blob, `vmis-${kind}-report.xlsx`)

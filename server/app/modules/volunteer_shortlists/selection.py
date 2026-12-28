@@ -7,6 +7,7 @@ import json
 from fastapi import HTTPException
 from sqlalchemy import delete, func, insert, or_, select
 
+from app.modules.audit.capture import capture
 from app.modules.coordinators.services.scope import managed_organization_scope
 from app.modules.locations.models import Country, Location
 from app.modules.onboarding.services.common import emit, mutation, now
@@ -507,6 +508,11 @@ async def apply(db, actor, shortlist_id, data: SelectionApply):
                 "selected_count": run.selected_count,
                 "waitlist_capacity": run.waitlist_capacity,
                 "eligible_count": run.eligible_count,
+            },
+            recorder=capture,
+            audit_changes={
+                "kind": row.kind,
+                "waitlisted_count": summary.waitlisted_count,
             },
         )
         return SelectionSummary.model_validate(run)

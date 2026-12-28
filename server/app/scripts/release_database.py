@@ -11,6 +11,7 @@ from sqlalchemy.pool import NullPool
 
 from alembic import command
 from app.core.config import get_settings
+from app.db.audit_privileges import apply_privileges
 from app.db.models import register_models
 from app.modules.roles.models import Role, UserRole
 from app.modules.users.models import User, UserStatus
@@ -39,6 +40,14 @@ async def release_database(*, create_admin: bool, seed_reference: bool) -> None:
                 raise SystemExit("A VMIS database release is already running.")
             await connection.commit()
             await connection.run_sync(upgrade)
+            protected = await apply_privileges(connection)
+            await connection.commit()
+            print(
+                "Audit history privileges applied to the runtime roles."
+                if protected
+                else "The runtime database roles do not exist, so PostgreSQL does not "
+                "restrict audit history writes. See docs/AUDIT_LOGGING.md."
+            )
             async with AsyncSession(bind=connection, expire_on_commit=False) as session:
                 admin = await session.scalar(
                     select(User.id)

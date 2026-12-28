@@ -69,6 +69,8 @@ async def test_existing_deleted_identities_are_released_and_unsafe_downgrade_is_
                 )
             )
             db.flush()
+            # The upgrade normally runs after these rows were committed.
+            connection.exec_driver_sql("SET CONSTRAINTS ALL IMMEDIATE")
             migration.upgrade()
             retained = db.get(User, original_id)
             assert retained.email == identity["email"]

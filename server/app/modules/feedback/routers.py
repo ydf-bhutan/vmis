@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
 from app.db.session import get_db
+from app.modules.audit.capture import record_access
 from app.modules.feedback import repositories as repo
 from app.modules.feedback import services
 from app.modules.feedback.schemas import (
@@ -19,7 +20,6 @@ from app.modules.feedback.schemas import (
     FeedbackSubmissionSummary,
     QualitativeAnswerRead,
 )
-from app.modules.onboarding.services.audit_capture import record_access
 from app.modules.onboarding.services.common import (
     WorkflowActor,
     get_actor,

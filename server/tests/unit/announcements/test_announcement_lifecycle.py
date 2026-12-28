@@ -193,7 +193,7 @@ async def test_edit_metadata_marks_only_changes_after_publication(
     )
     assert (row.edited_at is not None) == (state == "PUBLISHED")
     assert row.status == state
-    assert db.add.call_args.args[0].changes == {"fields": ["title"]}
+    assert db.add.call_args.args[0].payload["changes"] == {"fields": ["title"]}
     edited = row.edited_at
     db.add.reset_mock()
     await service.update(
@@ -248,7 +248,7 @@ async def test_delete_retains_record_and_audits_actor(context):
     db, row, files, reviewer = context
     await service.remove(files, reviewer, row.id)
     assert row.deleted_at and row.deleted_by_user_id == reviewer.user_id
-    assert db.add.call_args.args[0].action == "announcement_deleted"
+    assert db.add.call_args.args[0].payload["action"] == "announcement_deleted"
     db.delete.assert_not_awaited()
     db.commit.assert_awaited_once()
 
@@ -281,20 +281,35 @@ async def test_creation_action_sets_expected_state(
         scheduled_at=when if action == "SCHEDULE" else None,
     )
     await service.create(files, reviewer, data)
-    created = db.add.call_args.args[0]
+    created, audit = (call.args[0] for call in db.add.call_args_list)
     assert created.status == expected
+    assert audit.payload["action"] == "announcement_created"
+    assert audit.payload["changes"]["status"] == expected
+    assert ("scheduled_at" in audit.payload["changes"]) == (action == "SCHEDULE")
     db.commit.assert_awaited_once()
 
 
 @pytest.mark.asyncio
 async def test_due_publisher_handles_empty_and_due_rows():
     db = AsyncMock()
+    db.add = Mock()
+    db.execute.return_value = Mock(
+        mappings=Mock(return_value=Mock(one_or_none=Mock(return_value=None)))
+    )
+    due = datetime(2026, 11, 1, tzinfo=UTC)
     first, second = (
-        SimpleNamespace(status="SCHEDULED"),
-        SimpleNamespace(status="SCHEDULED"),
+        SimpleNamespace(id=uuid.uuid4(), status="SCHEDULED", scheduled_at=due)
+        for _ in range(2)
     )
     db.scalars.return_value.all = Mock(return_value=[first, second])
     assert await service.publish_due(db, limit=2) == 2
     assert first.status == second.status == "PUBLISHED"
     assert first.published_at == second.published_at
+    events = [call.args[0].payload for call in db.add.call_args_list]
+    assert [event["entity_id"] for event in events] == [str(first.id), str(second.id)]
+    assert all(
+        event["actor_type"] == "system"
+        and event["actor_snapshot"] == {"name": "Announcement publisher"}
+        for event in events
+    )
     db.commit.assert_awaited_once()

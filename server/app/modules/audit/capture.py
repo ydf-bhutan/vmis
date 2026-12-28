@@ -1,6 +1,7 @@
 """Stage audit evidence in the caller's transaction."""
 
 import uuid
+from collections.abc import Collection
 from contextvars import ContextVar
 from datetime import UTC, datetime
 from typing import Any, Literal, NotRequired, Protocol, TypedDict, Unpack
@@ -27,6 +28,10 @@ SYSTEM_SETTINGS = {
     "programme_report_routing": "Programme report routing",
     "audit_log_settings": "Audit Log Settings",
     "audit_log_export": "Audit log export",
+    "geography_import": "Reference geography",
+    "catalog_import": "Reference catalogs",
+    "access_import": "Roles and permissions",
+    "feedback_settings": "Feedback form",
 }
 # Only these columns may be copied into target snapshots.
 TARGETS = {
@@ -59,21 +64,52 @@ TARGETS = {
     "country": ("countries", "name"),
     "location": ("locations", "name"),
     "location_type": ("location_types", "name"),
+    "skill": ("skills", "name"),
+    "occupation": ("occupations", "name"),
+    "event_type": ("event_types", "name"),
+    "focus_area": ("focus_areas", "name"),
+    "sdg": ("sdgs", "name"),
+    "gnh_pillar": ("gnh_pillars", "name"),
+    "badge_rule": ("recognition_rules", None),
     "role": ("roles", "name"),
-    "resource": ("resources", "title"),
+    "achievement_category": ("achievement_categories", "name"),
+    "profile_setup_draft": ("profile_setup_drafts", None),
+    "resource": ("resources", "name"),
+    "resource_category": ("resource_categories", "name"),
+    "testimonial": ("testimonials", "title"),
     "programme_report": ("programme_reports", "title"),
     "consolidated_report": ("consolidated_reports", "title"),
     "system_report": ("system_reports", "title"),
+    "feedback_submission": ("feedback_submissions", None),
+    "volunteer_shortlist": ("volunteer_shortlists", "name"),
+    "volunteer_award": ("volunteer_awards", None),
+    "notification_message": ("notification_messages", "category"),
+    "email_job": ("email_jobs", "template_name"),
+    "assistant_action": ("assistant_actions", None),
 }
-ACCOUNT_TYPES = {"user", "user_account", "user_profile"}
+# These events use the account ID as their record ID.
+ACCOUNT_TYPES = {
+    "user",
+    "user_account",
+    "user_profile",
+    "user_role",
+    "public_coordinator_profile",
+}
 SUBJECT_FIELDS = {
     "event_registration": "volunteer_user_id",
     "coordinator_application": "applicant_user_id",
+    "coordinator_application_draft": "applicant_user_id",
     "volunteer_application": "user_id",
     "volunteer_consent": "volunteer_user_id",
     "organization_membership": "user_id",
     "service_hour_record": "volunteer_user_id",
     "coordinator_service_contribution": "user_id",
+    "profile_setup_draft": "user_id",
+    "portfolio_record": "user_id",
+    "event_certificate": "volunteer_user_id",
+    "volunteer_award": "volunteer_user_id",
+    "feedback_submission": "user_id",
+    "email_job": "recipient_user_id",
 }
 SCOPE_TABLES = {
     "organization_id": ("organizations", "name"),
@@ -172,6 +208,100 @@ ENTITY_FIELDS = {
         }
     ),
     "event_settings": frozenset({"minimum_gap_minutes"}),
+    "event_certificate": frozenset({"matched"}),
+    "catalog_import": frozenset(
+        {
+            "sdgs",
+            "gnh_pillars",
+            "focus_areas",
+            "qualifications",
+            "achievement_categories",
+            "event_types",
+            "organization_types",
+            "resource_categories",
+            "skills",
+            "organizations",
+        }
+    ),
+    "access_import": frozenset({"permissions_created", "roles_created"}),
+    "feedback_settings": frozenset(
+        {"questions_added", "questions_edited", "questions_removed"}
+    ),
+    "volunteer_shortlist": frozenset(
+        {
+            "volunteers",
+            "method",
+            "eligible_count",
+            "selected_count",
+            "waitlisted_count",
+            "waitlist_capacity",
+        }
+    ),
+    "volunteer_award": frozenset({"verified_hours", "threshold_value"}),
+    "notification_message": frozenset(
+        {"channels", "in_app_count", "email_count", "skipped_count"}
+    ),
+    "assistant_settings": frozenset(
+        {
+            "provider",
+            "model",
+            "daily_request_limit",
+            "monthly_budget_cents",
+            "disabled_capabilities",
+            "edited_provider",
+        }
+    ),
+    "announcement": frozenset({"scheduled_at", "target_all"}),
+    "achievement_category": frozenset({"entry_limit"}),
+    "sdg": frozenset({"goal_number"}),
+    "badge_rule": frozenset(
+        {
+            "eligible_user_type",
+            "measurement_type",
+            "threshold_value",
+            "award_method",
+            "award_certificate_when_earned",
+            "effective_at",
+            "expires_at",
+            "display_order",
+        }
+    ),
+    "country": frozenset({"official_name", "structured_locations_enabled"}),
+    "location_type": frozenset(
+        {"is_required", "sort_order", "parent_type", "child_type"}
+    ),
+    "location": frozenset(
+        {
+            "location_type",
+            "parent",
+            "local_name",
+            "latitude",
+            "longitude",
+            "sort_order",
+            "child_locations_deactivated",
+        }
+    ),
+    "geography_import": frozenset(
+        {
+            "countries_created",
+            "types_created",
+            "types_deleted",
+            "rules_created",
+            "rules_deleted",
+            "locations_created",
+            "locations_updated",
+            "locations_deleted",
+        }
+    ),
+    "portfolio_review_policy": frozenset(
+        {"verification_required", "review_destination"}
+    ),
+    "resource": frozenset({"is_public", "access_all"}),
+    "user_role": frozenset({"restored_role"}),
+    "coordinator_application": frozenset(
+        {"application_type", "psea_required", "psea_version"}
+    ),
+    "public_coordinator_profile": frozenset({"is_published"}),
     "event_registration": frozenset({"session_id"}),
     "user": frozenset({"previous_file_id", "avatar_file_id"}),
     "service_hour_record": frozenset({"hours", "verified_hours", "registration_id"}),
@@ -235,16 +365,39 @@ def safe_changes(values: dict[str, Any], entity_type: str) -> dict[str, Any]:
         if not approved(key):
             continue
         if key in {"before", "after"} and isinstance(value, dict):
-            result[key] = {
+            # A side without recordable values is left out; the field names remain.
+            if values_kept := {
                 field: item
                 for field, item in value.items()
                 if field not in {"before", "after"}
                 and approved(field)
                 and safe_value(item)
-            }
+            }:
+                result[key] = values_kept
         elif safe_value(value):
             result[key] = value
     return result
+
+
+def changed_values(
+    before: dict[str, Any],
+    after: dict[str, Any],
+    *,
+    names_only: Collection[str] = (),
+) -> dict[str, Any]:
+    """Describe an edit, or return nothing when no value changed.
+
+    Fields in ``names_only`` are listed as changed without recording their values.
+    """
+    changed = sorted(key for key in after if before[key] != after[key])
+    if not changed:
+        return {}
+    recorded = [key for key in changed if key not in names_only]
+    return {
+        "changed_fields": changed,
+        "before": {key: before[key] for key in recorded},
+        "after": {key: after[key] for key in recorded},
+    }
 
 
 async def account_snapshot(db: AsyncSession, identifier: uuid.UUID) -> dict[str, Any]:
@@ -284,17 +437,34 @@ async def target_snapshot(
             scope = assignment.c.get(
                 "organization_id", assignment.c.get("administrative_area_id")
             )
-            if scope is not None and (
-                value := await db.scalar(
-                    select(scope).where(assignment.c.id == identifier)
+            if scope is None:
+                continue
+            assigned = (
+                await db.execute(
+                    select(scope, assignment.c.user_id).where(
+                        assignment.c.id == identifier
+                    )
                 )
-            ):
+            ).one_or_none()
+            if assigned is not None:
+                scope_id, user_id = assigned
                 scope_table, scope_label = SCOPE_TABLES[scope.key]
                 related = Base.metadata.tables[scope_table]
-                name = await db.scalar(
-                    select(related.c[scope_label]).where(related.c.id == value)
+                scope_name = await db.scalar(
+                    select(related.c[scope_label]).where(related.c.id == scope_id)
                 )
-                return {scope.key: str(value), "name": name}
+                snapshot = {
+                    scope.key: str(scope_id),
+                    scope.key.replace("_id", "_name"): scope_name,
+                    "name": scope_name,
+                }
+                if user_id is not None:
+                    account = await account_snapshot(db, user_id)
+                    snapshot |= {
+                        "user_id": str(user_id),
+                        "name": account.get("name") or scope_name,
+                    }
+                return snapshot
         return {}
     if entity in SYSTEM_SETTINGS:
         return {"name": SYSTEM_SETTINGS[entity]}
@@ -315,6 +485,9 @@ async def target_snapshot(
             country_id="address_country_id",
             organization_type_id="organization_type_id",
         )
+    elif table_name in {"locations", "location_types"}:
+        scopes = {**SCOPE_TABLES, "country_id": ("countries", "name")}
+        scope_columns["country_id"] = "country_id"
     columns: list[ColumnElement[Any]] = [
         table.c[key] for key in (label, subject) if key is not None and key in table.c
     ]
@@ -345,9 +518,16 @@ async def target_snapshot(
         result["name"] = f"Annual work plan {result['name']}"
     elif entity == "upshift_monthly_report" and label:
         result["name"] = f"UPSHIFT {result['name'][:7]}"
+    elif entity == "email_job" and label:
+        result["name"] = f"{result['name'].replace('_', ' ').capitalize()} email"
+    elif entity == "notification_message" and label:
+        result["name"] = f"{result['name'].capitalize()} notification"
     if subject and subject in result:
         account = await account_snapshot(db, uuid.UUID(result[subject]))
-        result["name"] = account.get("name")
+        # A titled record keeps its title and names its owner.
+        result["name"] = (
+            " · ".join(filter(None, [result.get("name"), account.get("name")])) or None
+        )
     for key, (related_name, field) in scopes.items():
         if key in result:
             related_table = Base.metadata.tables[related_name]

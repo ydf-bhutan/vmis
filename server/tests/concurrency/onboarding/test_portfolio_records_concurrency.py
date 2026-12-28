@@ -10,9 +10,10 @@ from sqlalchemy import String, delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app.core.config import get_settings
+from app.modules.audit.models import AuditOutbox
 from app.modules.files.models import File
 from app.modules.files.services import FileService
-from app.modules.onboarding.models import AuditLog, WorkflowEvent
+from app.modules.onboarding.models import WorkflowEvent
 from app.modules.onboarding.services.common import WorkflowActor, now
 from app.modules.portfolio_records import policy as review_policy
 from app.modules.portfolio_records.models import (
@@ -110,7 +111,11 @@ async def test_competing_policy_edits_do_not_overwrite_each_other():
                     .where(PortfolioReviewPolicy.kind == row["kind"])
                     .values(**{k: v for k, v in row.items() if k != "kind"})
                 )
-            await db.execute(delete(AuditLog).where(AuditLog.actor_user_id == admin_id))
+            await db.execute(
+                delete(AuditOutbox).where(
+                    AuditOutbox.payload["actor_user_id"].astext == str(admin_id)
+                )
+            )
             new_events = (
                 set(
                     await db.scalars(
@@ -263,7 +268,11 @@ async def test_quota_and_review_decisions_are_atomic_across_sessions():
                 )
             )
             await db.execute(
-                delete(AuditLog).where(AuditLog.actor_user_id.in_([owner, reviewer]))
+                delete(AuditOutbox).where(
+                    AuditOutbox.payload["actor_user_id"].astext.in_(
+                        [str(owner), str(reviewer)]
+                    )
+                )
             )
             await db.execute(
                 delete(PortfolioRecord).where(PortfolioRecord.user_id == owner)

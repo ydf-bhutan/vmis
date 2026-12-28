@@ -8,9 +8,9 @@ import pytest_asyncio
 from sqlalchemy import select
 
 from app.modules.audit.ingestion import drain_batch
+from app.modules.audit.models import AuditLog
 from app.modules.event_types.models import EventType
 from app.modules.events.models import Event, EventRegistration
-from app.modules.onboarding.models.audit_log import AuditLog
 from app.scripts import seed_test_events
 from tests.support import onboarding as flows
 

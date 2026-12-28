@@ -1344,16 +1344,13 @@ async def user_registration_statuses_by_event(
 ) -> dict[uuid.UUID, str]:
     if not event_ids:
         return {}
-    return dict(
-        (
-            await db.execute(
-                select(EventRegistration.event_id, EventRegistration.status).where(
-                    EventRegistration.event_id.in_(event_ids),
-                    EventRegistration.volunteer_user_id == user_id,
-                )
-            )
-        ).all()
+    rows = await db.execute(
+        select(EventRegistration.event_id, EventRegistration.status).where(
+            EventRegistration.event_id.in_(event_ids),
+            EventRegistration.volunteer_user_id == user_id,
+        )
     )
+    return {event_id: status for event_id, status in rows}
 
 
 async def event_participants(

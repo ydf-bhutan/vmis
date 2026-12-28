@@ -34,6 +34,7 @@ from .programme_schemas import (
     ProgrammeAnalytics,
     ProgrammeAnalyticsQuery,
     ProgrammeEvent,
+    ProgrammeTrend,
 )
 from .scope import report_scope
 from .yvia_period import programme_organizations
@@ -420,7 +421,7 @@ async def overview(db, actor, filters, pagination) -> ProgrammeAnalytics:
     return ProgrammeAnalytics(
         options=available,
         role=role,
-        trend=trend,
+        trend=[ProgrammeTrend.model_validate(row) for row in trend],
         events=rows,
         total_events=await db.scalar(select(func.count()).select_from(events)),
         completed_events=sum(row["events"] for row in trend),

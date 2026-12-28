@@ -11,12 +11,17 @@ from app.modules.locations.models import (
     LocationTypeParentRule,
 )
 from app.modules.locations.services.common import conflict
-from app.modules.locations.services.deletion import audit_delete, require_unreferenced
-from app.modules.onboarding.services.audit_capture import record
+from app.modules.locations.services.deletion import require_unreferenced
+from app.modules.locations.services.evidence import (
+    GEOGRAPHY_SEED,
+    record_deleted,
+    record_parent_rule,
+)
 
 # Village nodes from early imports are never reinterpreted as Chiwogs. Thromdes are
 # supported again and are matched by the seeder rather than removed here.
 OBSOLETE_TYPES = {"VILLAGE"}
+NORMALIZATION = "BHUTAN_HIERARCHY_NORMALIZED"
 
 
 async def normalize(session: AsyncSession, country: Country) -> dict[str, int]:
@@ -60,12 +65,12 @@ async def normalize(session: AsyncSession, country: Country) -> dict[str, int]:
             )
         for row in leaves:
             await require_unreferenced(session, row)
-            await audit_delete(
+            await record_deleted(
                 session,
                 row,
-                "location",
                 None,
-                reason="Normalize Bhutan: remove legacy Village locations",
+                reason_code=NORMALIZATION,
+                system_name=GEOGRAPHY_SEED,
             )
             await session.delete(row)
             await session.flush()
@@ -107,29 +112,26 @@ async def normalize(session: AsyncSession, country: Country) -> dict[str, int]:
             conflict(
                 "An unsupported Bhutan parent rule is in use; move its locations before normalization"
             )
-        await record(
+        await record_parent_rule(
             session,
-            actor_user_id=None,
-            action="LOCATION_PARENT_RULE_DELETED",
-            entity_type="location_type",
-            entity_id=rule.child_type_id,
-            changes={
-                "parent_type_id": str(rule.parent_type_id),
-                "child_type_id": str(rule.child_type_id),
-                "reason": "Normalize Bhutan hierarchy",
-            },
+            by_id[rule.parent_type_id],
+            by_id[rule.child_type_id],
+            None,
+            "DELETED",
+            reason_code=NORMALIZATION,
+            system_name=GEOGRAPHY_SEED,
         )
         await session.delete(rule)
         counts["rules_deleted"] += 1
     await session.flush()
     for type_row in obsolete:
         await require_unreferenced(session, type_row)
-        await audit_delete(
+        await record_deleted(
             session,
             type_row,
-            "location_type",
             None,
-            reason="Normalize Bhutan hierarchy",
+            reason_code=NORMALIZATION,
+            system_name=GEOGRAPHY_SEED,
         )
         await session.delete(type_row)
         counts["types_deleted"] += 1

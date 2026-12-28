@@ -23,6 +23,12 @@ from app.modules.locations.schemas.location import LocationCreate
 from app.modules.locations.schemas.location_type import LocationTypeCreate
 from app.modules.locations.services import location_service, location_type_service
 from app.modules.locations.services.common import conflict, lock_country, mutation
+from app.modules.locations.services.evidence import (
+    GEOGRAPHY_SEED,
+    describe,
+    record_changed,
+    record_import,
+)
 from app.seeders.bhutan_dataset import read_dataset, read_urban_dataset
 from app.seeders.normalize_bhutan_hierarchy import normalize
 from app.seeders.seed_countries import upsert_countries
@@ -152,9 +158,18 @@ async def upsert_locations(
                         normalized_name(existing.name),
                     )
                 ]
+                before = await describe(session, existing)
                 existing.name = data.name
                 with session.no_autoflush:
                     await location_service.validate(session, existing, country)
+                await record_changed(
+                    session,
+                    existing,
+                    None,
+                    "UPDATED",
+                    before,
+                    system_name=GEOGRAPHY_SEED,
+                )
                 by_name[
                     (data.location_type_id, data.parent_id, normalized_name(data.name))
                 ] = existing
@@ -287,6 +302,17 @@ async def seed(session: AsyncSession, *, apply_reference_names: bool = False) ->
                 conflict(
                     f"Existing Bhutan {key} conflict with the seed snapshot; review extra or unmapped records"
                 )
+        await record_import(
+            session,
+            {
+                "countries_created": country_counts["created"],
+                "types_created": type_counts["created"],
+                "rules_created": rule_counts["created"],
+                "locations_created": sum(counts[key]["created"] for key, _ in LEVELS),
+                "locations_updated": sum(counts[key]["updated"] for key, _ in LEVELS),
+                **normalization,
+            },
+        )
         return counts | {"normalization": normalization}
 
 

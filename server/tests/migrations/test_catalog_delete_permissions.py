@@ -7,7 +7,8 @@ from pathlib import Path
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 
-from app.seeders.seed_rbac import PERMISSIONS, ROLE_PERMISSIONS
+from app.modules.permissions.catalog import effective_permissions
+from app.seeders.seed_rbac import ROLE_PERMISSIONS
 
 
 def sql_for(direction):
@@ -30,10 +31,9 @@ def sql_for(direction):
 
 def test_delete_permissions_are_seeded_for_admin_only():
     for code in ["qualifications.delete", "organizations.types.delete"]:
-        assert code in PERMISSIONS
-        assert code in ROLE_PERMISSIONS["ADMIN"]
+        assert code in effective_permissions(ROLE_PERMISSIONS["ADMIN"])
         assert all(
-            code not in codes
+            code not in effective_permissions(codes)
             for role, codes in ROLE_PERMISSIONS.items()
             if role != "ADMIN"
         )

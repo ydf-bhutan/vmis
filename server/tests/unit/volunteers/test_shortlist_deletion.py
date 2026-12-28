@@ -13,7 +13,7 @@ async def test_delete_checks_owner_and_version_before_removing_members(monkeypat
     identifier = uuid.uuid4()
     actor = object()
     db = AsyncMock()
-    row = SimpleNamespace(id=identifier, version=2)
+    row = SimpleNamespace(id=identifier, version=2, name="Finalists", status="ACTIVE")
     retrieve = AsyncMock(return_value=row)
     emit = AsyncMock()
     monkeypatch.setattr(services, "retrieve", retrieve)
@@ -28,6 +28,7 @@ async def test_delete_checks_owner_and_version_before_removing_members(monkeypat
     db.rollback.assert_awaited_once()
 
     db.reset_mock()
+    db.execute.return_value = SimpleNamespace(rowcount=3)
     await services.delete_shortlist(db, actor, identifier, 2, kind="coordinator")
     retrieve.assert_awaited_with(db, actor, identifier, lock=True, kind="coordinator")
     db.execute.assert_awaited_once()
@@ -38,6 +39,9 @@ async def test_delete_checks_owner_and_version_before_removing_members(monkeypat
         identifier,
         "deleted",
         data={"kind": "coordinator"},
+        target={"name": "Finalists"},
+        recorder=services.capture,
+        audit_changes={"status": "ACTIVE", "count": 3},
     )
     db.delete.assert_awaited_once_with(row)
     db.commit.assert_awaited_once()
@@ -50,7 +54,11 @@ async def test_delete_rolls_back_if_audit_fails(monkeypatch):
     monkeypatch.setattr(
         services,
         "retrieve",
-        AsyncMock(return_value=SimpleNamespace(id=identifier, version=1)),
+        AsyncMock(
+            return_value=SimpleNamespace(
+                id=identifier, version=1, name="Finalists", status="ACTIVE"
+            )
+        ),
     )
     monkeypatch.setattr(
         services, "emit", AsyncMock(side_effect=RuntimeError("audit unavailable"))

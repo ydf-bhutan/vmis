@@ -7,8 +7,9 @@ from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.exc import IntegrityError
 
 from app.modules.audit.ingestion import drain_batch
+from app.modules.audit.models import AuditLog, AuditOutbox
 from app.modules.locations.models import Country, Location
-from app.modules.onboarding.models import AuditLog, WorkflowEvent
+from app.modules.onboarding.models import WorkflowEvent
 from app.modules.organizations.models import OrganizationMembership
 from app.modules.permissions.models import Permission
 from app.modules.qualifications.models.qualification import Qualification
@@ -275,7 +276,7 @@ async def test_complete_profile_rolls_back_all_sections_and_events_on_catalog_fa
             )
         )
     ).one()
-    audit_count = await w["db"].scalar(select(func.count()).select_from(AuditLog))
+    audit_count = await w["db"].scalar(select(func.count()).select_from(AuditOutbox))
     event_count = await w["db"].scalar(select(func.count()).select_from(WorkflowEvent))
     await flows.call(
         w,
@@ -299,7 +300,8 @@ async def test_complete_profile_rolls_back_all_sections_and_events_on_catalog_fa
         is None
     )
     assert (
-        await w["db"].scalar(select(func.count()).select_from(AuditLog)) == audit_count
+        await w["db"].scalar(select(func.count()).select_from(AuditOutbox))
+        == audit_count
     )
     assert (
         await w["db"].scalar(select(func.count()).select_from(WorkflowEvent))

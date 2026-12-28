@@ -170,14 +170,17 @@ async def child_type_ids(
     )
 
 
-async def cascade_deactivate(session: AsyncSession, location_id: uuid.UUID) -> None:
+async def cascade_deactivate(session: AsyncSession, location_id: uuid.UUID) -> int:
+    """Deactivate the branch and return how many active descendants it held."""
     cte = hierarchy_cte(location_id)
-    await session.execute(
+    changed = await session.scalars(
         update(Location)
-        .where(Location.id.in_(select(cte.c.id)))
+        .where(Location.id.in_(select(cte.c.id)), Location.is_active.is_(True))
         .values(is_active=False, updated_at=func.now())
+        .returning(Location.id)
         .execution_options(synchronize_session=False)
     )
+    return sum(identifier != location_id for identifier in changed)
 
 
 async def tree_roots(

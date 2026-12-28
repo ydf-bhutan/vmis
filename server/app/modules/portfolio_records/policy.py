@@ -6,6 +6,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.audit.capture import capture
 from app.modules.onboarding.services.common import WorkflowActor, emit, mutation, now
 from app.modules.portfolio_records.models import PortfolioReviewPolicy
 from app.modules.portfolio_records.schemas import (
@@ -117,6 +118,8 @@ async def update(
                     "before": before,
                     "after": {field: getattr(row, field) for field in changed},
                 },
+                target={"name": f"{row.kind.capitalize()} review settings"},
+                recorder=capture,
             )
         result = await read(db)
     return result

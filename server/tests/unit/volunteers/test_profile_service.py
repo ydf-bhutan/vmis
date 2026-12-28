@@ -250,11 +250,12 @@ def test_personal_profile_rejects_programme_fields():
 @pytest.mark.asyncio
 async def test_programme_profile_assigns_matching_qualification_id(monkeypatch):
     db = db_stub()
-    row = SimpleNamespace(programme_id=uuid.uuid4())
+    row = SimpleNamespace(programme_id=uuid.uuid4(), qualification_id=None)
     db.get.return_value = row
     qualification = SimpleNamespace(id=uuid.uuid4(), name="High school", is_active=True)
     monkeypatch.setattr(profiles, "lock_users", AsyncMock())
     monkeypatch.setattr(profiles, "emit", AsyncMock())
+    monkeypatch.setattr(profiles, "account_snapshot", AsyncMock(return_value={}))
     monkeypatch.setattr(
         profiles.qualifications, "get", AsyncMock(return_value=qualification)
     )
@@ -271,7 +272,9 @@ async def test_programme_profile_assigns_matching_qualification_id(monkeypatch):
 async def test_programme_profile_rejects_missing_or_inactive_qualification(monkeypatch):
     for record in (None, SimpleNamespace(is_active=False)):
         db = db_stub()
-        db.get.return_value = SimpleNamespace(programme_id=uuid.uuid4())
+        db.get.return_value = SimpleNamespace(
+            programme_id=uuid.uuid4(), qualification_id=None
+        )
         monkeypatch.setattr(profiles, "lock_users", AsyncMock())
         monkeypatch.setattr(
             profiles.qualifications, "get", AsyncMock(return_value=record)
@@ -317,6 +320,7 @@ async def test_volunteer_profile_creation_updates_fields_and_audits(monkeypatch)
     db.get.side_effect = lambda *args, **kwargs: db.added[0] if db.added else None
     monkeypatch.setattr(profiles, "lock_users", AsyncMock())
     monkeypatch.setattr(profiles, "emit", AsyncMock())
+    monkeypatch.setattr(profiles, "account_snapshot", AsyncMock(return_value={}))
 
     result = await profiles.update_volunteer(
         db,

@@ -155,6 +155,9 @@ async def test_single_name_coordinator_application_still_works(workflow):
             "organization_id": org["id"],
             "reason": "Single-name applicant",
             "designation": "Teacher",
+            "supporting_file_id": await flows.ready_document(
+                w, "applicant", "COORDINATOR_DOCUMENT"
+            ),
         },
         as_user="applicant",
         expected=201,

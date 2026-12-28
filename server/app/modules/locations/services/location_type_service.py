@@ -24,6 +24,12 @@ from app.modules.locations.services.common import (
     lock_country,
     mutation,
 )
+from app.modules.locations.services.evidence import (
+    describe,
+    record_changed,
+    record_created,
+    record_parent_rule,
+)
 
 
 async def get(session: AsyncSession, type_id: uuid.UUID) -> LocationType:
@@ -52,7 +58,9 @@ async def validate_edge(
         )
 
 
-async def create(session: AsyncSession, data: LocationTypeCreate) -> LocationType:
+async def create(
+    session: AsyncSession, data: LocationTypeCreate, *, actor_id: uuid.UUID
+) -> LocationType:
     async with mutation(session):
         country = await lock_country(session, data.country_id)
         if country.is_bhutan and data.code not in BHUTAN_TYPE_CODES:
@@ -64,11 +72,16 @@ async def create(session: AsyncSession, data: LocationTypeCreate) -> LocationTyp
         row = LocationType(**data.model_dump())
         session.add(row)
         await session.flush()
+        await record_created(session, row, actor_id)
     return row
 
 
 async def update(
-    session: AsyncSession, type_id: uuid.UUID, data: LocationTypeUpdate
+    session: AsyncSession,
+    type_id: uuid.UUID,
+    data: LocationTypeUpdate,
+    *,
+    actor_id: uuid.UUID,
 ) -> LocationType:
     async with mutation(session):
         country_id = (await get(session, type_id)).country_id
@@ -80,6 +93,7 @@ async def update(
             duplicate = await repo.get_by_code(session, country_id, data.code)
             if duplicate and duplicate.id != row.id:
                 conflict("Location type code already exists in this country")
+        before = await describe(session, row)
         apply_changes(row, data)
         await session.flush()
         types = {
@@ -94,11 +108,12 @@ async def update(
                 conflict(
                     "Updated level_order conflicts with existing rules or locations"
                 )
+        await record_changed(session, row, actor_id, "UPDATED", before)
     return row
 
 
 async def set_active(
-    session: AsyncSession, type_id: uuid.UUID, active: bool
+    session: AsyncSession, type_id: uuid.UUID, active: bool, *, actor_id: uuid.UUID
 ) -> LocationType:
     async with mutation(session):
         country = await lock_country(session, (await get(session, type_id)).country_id)
@@ -107,13 +122,15 @@ async def set_active(
             conflict("Country must be active before activating its type")
         if not active and await active_exists(session, type_id=type_id):
             conflict("Location type is in use by active locations")
+        before = await describe(session, row)
         row.is_active = active
         await session.flush()
+        await record_changed(session, row, actor_id, "STATUS_UPDATED", before)
     return row
 
 
 async def create_rule(
-    session: AsyncSession, data: ParentRuleCreate
+    session: AsyncSession, data: ParentRuleCreate, *, actor_id: uuid.UUID
 ) -> LocationTypeParentRule:
     async with mutation(session):
         country = await lock_country(
@@ -146,11 +163,16 @@ async def create_rule(
         row = LocationTypeParentRule(**data.model_dump())
         session.add(row)
         await session.flush()
+        await record_parent_rule(session, parent, child, actor_id, "CREATED")
     return row
 
 
 async def remove_rule(
-    session: AsyncSession, parent_id: uuid.UUID, child_id: uuid.UUID
+    session: AsyncSession,
+    parent_id: uuid.UUID,
+    child_id: uuid.UUID,
+    *,
+    actor_id: uuid.UUID,
 ) -> None:
     async with mutation(session):
         await lock_country(session, (await get(session, parent_id)).country_id)
@@ -158,9 +180,10 @@ async def remove_rule(
             await session.get(LocationTypeParentRule, (parent_id, child_id)),
             "Parent rule",
         )
-        country_id = (await get(session, parent_id)).country_id
-        if (parent_id, child_id) in await repo.edges(session, country_id):
+        parent, child = await get(session, parent_id), await get(session, child_id)
+        if (parent_id, child_id) in await repo.edges(session, parent.country_id):
             conflict(
                 "Parent rule is used by existing locations (including inactive records)"
             )
+        await record_parent_rule(session, parent, child, actor_id, "DELETED")
         await session.delete(row)

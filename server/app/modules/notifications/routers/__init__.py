@@ -16,6 +16,7 @@ from starlette.types import Receive, Scope, Send
 from app.core.config import get_settings
 from app.core.rate_limit import get_limiter
 from app.db.session import get_db, get_session_factory
+from app.modules.audit.capture import capture
 from app.modules.emails.models import EmailJob
 from app.modules.notifications.models import (
     NotificationPreference,
@@ -281,6 +282,26 @@ async def send_notification(
     actor.require("notifications.send")
     async with mutation(db):
         result = await NotificationService(db).send(data)
+        new_recipients = result.pop("new_recipients")
+        if result.pop("recorded"):
+            # The title and body stay in the message.
+            await capture(
+                db,
+                actor_user_id=actor.user_id,
+                actor_roles=actor.roles,
+                action="NOTIFICATION_SENT",
+                entity_type="notification_message",
+                entity_id=result["message_id"],
+                changes={
+                    "type": data.type,
+                    "category": data.category,
+                    "channels": sorted(data.channels),
+                    "recipient_count": new_recipients,
+                    "in_app_count": result["in_app"],
+                    "email_count": result["email"],
+                    "skipped_count": result["skipped_recipients"],
+                },
+            )
     return ApiResponse(data=result, message="Notification recorded for delivery")
 
 

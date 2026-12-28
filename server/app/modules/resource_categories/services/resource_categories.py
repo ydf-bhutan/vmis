@@ -4,6 +4,7 @@ from fastapi import HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.audit.capture import capture
 from app.modules.resource_categories.models.resource_category import ResourceCategory
 from app.modules.resource_categories.repositories import (
     find_resource_category_by_name,
@@ -16,6 +17,7 @@ from app.modules.resource_categories.schemas.resource_category import (
     ResourceCategoryCreate,
     ResourceCategoryUpdate,
 )
+from app.modules.users.models import User
 from app.shared import PaginationMeta, PaginationParams
 
 
@@ -42,7 +44,10 @@ async def get_resource_category(
 
 
 async def create_resource_category(
-    session: AsyncSession, data: ResourceCategoryCreate
+    session: AsyncSession,
+    data: ResourceCategoryCreate,
+    *,
+    actor: User | None = None,
 ) -> ResourceCategory:
     if await find_resource_category_by_name(session, data.name):
         raise HTTPException(
@@ -51,6 +56,17 @@ async def create_resource_category(
     category = ResourceCategory(**data.model_dump(), is_active=True)
     session.add(category)
     try:
+        if actor is not None:
+            await session.flush()
+            await capture(
+                session,
+                actor_user_id=actor.id,
+                action="RESOURCE_CATEGORY_CREATED",
+                entity_type="resource_category",
+                entity_id=category.id,
+                target={"name": category.name},
+                changes={"name": category.name, "is_active": category.is_active},
+            )
         await session.commit()
     except IntegrityError as exc:
         await session.rollback()
@@ -62,7 +78,11 @@ async def create_resource_category(
 
 
 async def update_resource_category(
-    session: AsyncSession, category_id: uuid.UUID, data: ResourceCategoryUpdate
+    session: AsyncSession,
+    category_id: uuid.UUID,
+    data: ResourceCategoryUpdate,
+    *,
+    actor: User | None = None,
 ) -> ResourceCategory:
     category = await find_resource_category(session, category_id, for_update=True)
     if category is None:
@@ -71,11 +91,32 @@ async def update_resource_category(
         raise HTTPException(
             status.HTTP_409_CONFLICT, "Resource category name already exists"
         )
+    previous = {"name": category.name, "is_active": category.is_active}
+    description_changed = category.description != data.description
     category.name = data.name
     category.description = data.description
     if data.is_active is not None:
         category.is_active = data.is_active
+    current = {"name": category.name, "is_active": category.is_active}
+    differing = [key for key in previous if previous[key] != current[key]]
+    changed_fields = sorted(
+        [*differing, *(["description"] if description_changed else [])]
+    )
     try:
+        if actor is not None and changed_fields:
+            await capture(
+                session,
+                actor_user_id=actor.id,
+                action="RESOURCE_CATEGORY_UPDATED",
+                entity_type="resource_category",
+                entity_id=category.id,
+                target={"name": category.name},
+                changes={
+                    "changed_fields": changed_fields,
+                    "before": {key: previous[key] for key in differing},
+                    "after": {key: current[key] for key in differing},
+                },
+            )
         await session.commit()
     except IntegrityError as exc:
         await session.rollback()
@@ -87,23 +128,56 @@ async def update_resource_category(
 
 
 async def set_resource_category_status(
-    session: AsyncSession, category_id: uuid.UUID, is_active: bool
+    session: AsyncSession,
+    category_id: uuid.UUID,
+    is_active: bool,
+    *,
+    actor: User | None = None,
 ) -> ResourceCategory:
     category = await find_resource_category(session, category_id, for_update=True)
     if category is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Resource category not found")
+    previous = category.is_active
     category.is_active = is_active
+    if actor is not None and previous != is_active:
+        await capture(
+            session,
+            actor_user_id=actor.id,
+            action="RESOURCE_CATEGORY_STATUS_UPDATED",
+            entity_type="resource_category",
+            entity_id=category.id,
+            target={"name": category.name},
+            changes={
+                "before": {"is_active": previous},
+                "after": {"is_active": is_active},
+            },
+        )
     await session.commit()
     await session.refresh(category, attribute_names=["updated_at"])
     return category
 
 
 async def delete_resource_category(
-    session: AsyncSession, category_id: uuid.UUID
+    session: AsyncSession,
+    category_id: uuid.UUID,
+    *,
+    actor: User | None = None,
 ) -> None:
     category = await find_resource_category(session, category_id, for_update=True)
     if category is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Resource category not found")
+    if actor is not None:
+        await capture(
+            session,
+            actor_user_id=actor.id,
+            action="RESOURCE_CATEGORY_DELETED",
+            entity_type="resource_category",
+            entity_id=category.id,
+            target={"name": category.name},
+            changes={
+                "before": {"name": category.name, "is_active": category.is_active}
+            },
+        )
     await session.delete(category)
     try:
         await session.commit()

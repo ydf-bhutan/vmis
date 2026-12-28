@@ -240,7 +240,7 @@ def _registration_result(registration: EventRegistration) -> EventRegistrationRe
     return EventRegistrationResult(
         id=registration.id,
         event_id=registration.event_id,
-        status=registration.status,
+        status=cast(Literal["REGISTERED", "WAITLISTED"], registration.status),
         registered_at=registration.registered_at,
     )
 
@@ -291,8 +291,12 @@ def _participant_read(registration: EventRegistration) -> EventRegistrationRead:
         phone=profile.phone if profile else None,
         gender=profile.gender.value if profile and profile.gender else None,
         avatar_file_id=profile.profile_image_file_id if profile else None,
-        status=registration.status,
-        participation_basis=registration.participation_basis,
+        status=cast(
+            Literal["REGISTERED", "WAITLISTED", "CANCELLED"], registration.status
+        ),
+        participation_basis=cast(
+            Literal["VOLUNTEER", "STAFF"], registration.participation_basis
+        ),
         attendance_status=registration.attendance_status,
         attendance_review_required=registration.attendance_review_required,
         registered_at=registration.registered_at,
@@ -1555,11 +1559,25 @@ async def _flag_missing_checkouts_for_review(db: AsyncSession, event: Event) -> 
     """Materialize unresolved attendance in the caller's transaction."""
     if event.cancelled_at is not None or event.attendance_finalized_at is not None:
         return
+    previous_status = event.status
     event.attendance_finalized_at = datetime.now(UTC)
     if event.status == "OPEN":
         event.status = "COMPLETED"
     if event.completed_at is None:
         event.completed_at = event.end_at
+    await capture(
+        db,
+        actor_user_id=None,
+        system_name="Event completion",
+        action="EVENT_COMPLETED",
+        entity_type="event",
+        entity_id=event.id,
+        target={"name": event.title},
+        changes={
+            "before": {"status": previous_status},
+            "after": {"status": event.status},
+        },
+    )
     registration = EventRegistration
     attendance = EventSessionAttendance
     registered = (
@@ -2434,7 +2452,7 @@ async def scan_event_attendance(
             )
             query = parse_qs(parsed_url.query)
             compact = query.get("a", [None])[0]
-            encoded = query.get("attendance", [None])[0]
+            encoded = query.get("attendance", [""])[0]
             if route_match is None or not (compact or encoded):
                 raise ValueError
             if compact:
@@ -3641,6 +3659,15 @@ async def submit_event_feedback(
         submitted_at=datetime.now(UTC),
     )
     db.add(feedback)
+    await capture(
+        db,
+        actor_user_id=user_id,
+        action="EVENT_FEEDBACK_SUBMITTED",
+        entity_type="event",
+        entity_id=event.id,
+        target={"name": event.title},
+        changes={},
+    )
     await db.commit()
     saved = await repo.get_event_feedback(db, event_id, user_id)
     assert saved is not None

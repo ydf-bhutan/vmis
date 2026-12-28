@@ -14,7 +14,7 @@ from app.modules.locations.services.common import (
     lock_country,
     mutation,
 )
-from app.modules.onboarding.services.audit_capture import record
+from app.modules.locations.services.evidence import GeographyRow, record_deleted
 
 Resource = Literal["countries", "types", "areas"]
 MODELS: dict[Resource, type[Country] | type[LocationType] | type[Location]] = {
@@ -57,43 +57,6 @@ async def require_unreferenced(session: AsyncSession, row) -> None:
         )
 
 
-async def audit_delete(
-    session: AsyncSession,
-    row,
-    entity: str,
-    actor_id: uuid.UUID | None,
-    *,
-    reason: str | None = None,
-) -> None:
-    fields = (
-        "name",
-        "code",
-        "country_id",
-        "location_type_id",
-        "parent_id",
-        "is_active",
-        "level_order",
-        "category",
-    )
-    before = {
-        key: str(value) if isinstance(value, uuid.UUID) else value
-        for key in fields
-        if (value := getattr(row, key, None)) is not None
-    }
-    await record(
-        session,
-        actor_user_id=actor_id,
-        action=f"{entity.upper()}_DELETED",
-        entity_type=entity,
-        entity_id=row.id,
-        changes={
-            "before": before,
-            "after": None,
-            **({"reason": reason} if reason else {}),
-        },
-    )
-
-
 async def remove(
     session: AsyncSession,
     resource: Resource,
@@ -119,13 +82,6 @@ async def remove(
             LABELS[resource].title(),
         )
         await require_unreferenced(session, row)
-        await audit_delete(
-            session,
-            row,
-            {"countries": "country", "types": "location_type", "areas": "location"}[
-                resource
-            ],
-            actor_id,
-        )
+        await record_deleted(session, cast(GeographyRow, row), actor_id)
         await session.delete(row)
         await session.flush()

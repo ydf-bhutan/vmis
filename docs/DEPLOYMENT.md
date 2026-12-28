@@ -66,6 +66,11 @@ deployment, rehearse on a copy, restore into the intended volume before
 running the release job, verify ownership and grants, and confirm the Alembic
 revision. Review migration compatibility before deploying over live traffic.
 
+By default every service connects as this owner. For a new database, also set the
+two audit role passwords and URLs, so that only the audit worker can write the
+audit history. An existing database needs one extra step. See
+[restrict audit history writes](AUDIT_LOGGING.md#restrict-audit-history-writes).
+
 ## 2. Deploy the frontend in Vercel
 
 Import the same repository and select **Next.js**, the **`client`** root
@@ -250,7 +255,7 @@ a running email worker, and Redis. The existing email queue sends reset links
 that expire after 30 minutes. Configure trusted proxy forwarding so the API
 receives the client's IP for request limits.
 
-Production Compose runs separate notification, maintenance, audit, critical-email and regular-email workers, plus one Beat scheduler. Apply migration `20261220_0174`, replace the maintenance worker, then start the dedicated audit worker and refresh Beat before deploying the API. Confirm the audit worker is healthy and check the ingestion status after rollout. Keep the audit worker and Beat on during an API rollback until queued evidence drains. See [audit history and retention](AUDIT_LOGGING.md). For a supervised deployment without Compose, run these from `server/`:
+Production Compose runs separate notification, maintenance, audit, critical-email and regular-email workers, plus one Beat scheduler. Apply migration `20261220_0174`, replace the maintenance worker, then start the dedicated audit worker and refresh Beat before deploying the API. Confirm the audit worker is healthy and check the ingestion status after rollout. Keep the audit worker and Beat on during an API rollback until queued evidence drains. See [audit history and retention](AUDIT_LOGGING.md). To let only the audit worker write the audit history, set up the [separate database logins](AUDIT_LOGGING.md#restrict-audit-history-writes). For a supervised deployment without Compose, run these from `server/`:
 
 ```sh
 uv run python -m app.scripts.notification_worker --queue-group dispatch

@@ -4,7 +4,7 @@ from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.audit.capture import capture
+from app.modules.audit.capture import account_snapshot, capture
 from app.modules.locations.models import Country
 from app.modules.locations.repositories.location_repository import (
     get_by_id as get_location,
@@ -200,6 +200,11 @@ async def apply_programme_update(
     if row is None:
         row = UserProfile(user_id=user_id)
         db.add(row)
+    changed_fields = {
+        key
+        for key, value in data.model_dump(exclude_unset=True).items()
+        if creating_profile or getattr(row, key) != value
+    }
     if "qualification_id" in data.model_fields_set:
         qualification = (
             await qualifications.get(db, data.qualification_id)
@@ -221,12 +226,15 @@ async def apply_programme_update(
         },
     )
     timestamp = now()
+    creating_programme = row.programme_id is None
     if row.programme_id is None:
         row.programme_id = uuid.uuid4()
         row.programme_created_at = timestamp
         row.programme_updated_at = timestamp
     elif db.is_modified(row, include_collections=False):
         row.programme_updated_at = timestamp
+    if not changed_fields and not creating_programme:
+        return row
     await emit(
         db,
         actor,
@@ -234,7 +242,10 @@ async def apply_programme_update(
         row.programme_id,
         "UPDATED",
         recipient=user_id,
-        data={"fields": sorted(data.model_fields_set)},
+        data={"fields": sorted(changed_fields)},
+        # The event ID is the programme record; name the person it belongs to.
+        target=await account_snapshot(db, user_id),
+        recorder=capture,
     )
     if creating_profile:
         return found(await profile_with_programme(db, user_id), "User profile")

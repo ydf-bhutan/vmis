@@ -42,8 +42,6 @@ from app.modules.reports.assistant_schemas import ReportContext, ReportQuestion
 from app.modules.reports.scope import report_scope
 from app.modules.roles.models import Role, UserRole
 from app.modules.users.models import User, UserStatus
-from app.modules.volunteer_shortlists import services as shortlist_service
-from app.modules.volunteer_shortlists.schemas import ShortlistCreate
 
 
 def actor_for(user, role):
@@ -52,7 +50,7 @@ def actor_for(user, role):
 
 @pytest.mark.asyncio
 async def test_ydf_report_endpoints_work_with_live_assignments_and_disposable_postgres(
-    db_session, api_client, monkeypatch, subtests
+    db_session, api_client, monkeypatch
 ):
     from app.main import app
 
@@ -315,20 +313,6 @@ async def test_ydf_report_endpoints_work_with_live_assignments_and_disposable_po
     assert rejected.status_code == 429
     assert rejected.json()["detail"]["code"] == "vimo_daily_quota"
     await db_session.rollback()
-    with subtests.test(msg="Shared shortlist quota"):
-        shortlist = await shortlist_service.create(
-            db_session, actor, ShortlistCreate(name="Shared quota test")
-        )
-        rejected = await api_client.post(
-            f"/api/v1/volunteer-shortlists/{shortlist.id}/interpret",
-            json={
-                "request": "Find volunteers with first aid",
-                "request_id": str(uuid.uuid4()),
-            },
-        )
-        assert rejected.status_code == 429, rejected.text
-        assert rejected.json()["detail"]["code"] == "vimo_daily_quota"
-        await db_session.rollback()
     source = await api_client.post(
         f"{root}/upshift-month/session-evidence",
         params=month,

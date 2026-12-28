@@ -11,10 +11,10 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy import select
 
+from app.modules.audit.models import AuditLog
 from app.modules.files.constants import FileStatus
 from app.modules.files.models import File, FileUploadSession
 from app.modules.files.services.cleanup import FileCleanupService
-from app.modules.onboarding.models import AuditLog
 from app.modules.users.models import UserProfile
 from tests.support import onboarding as flows
 

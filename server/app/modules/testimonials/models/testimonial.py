@@ -113,7 +113,10 @@ class TestimonialStatusEvent(Base):
     from_status: Mapped[str | None] = mapped_column(String(20))
     to_status: Mapped[str] = mapped_column(String(20))
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now()
+        DateTime(timezone=True),
+        # Actual insert time, so history stays ordered within one transaction.
+        default=func.clock_timestamp(),
+        server_default=func.now(),
     )
 
     actor: Mapped["User | None"] = relationship(lazy="selectin")

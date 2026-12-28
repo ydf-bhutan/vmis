@@ -10,6 +10,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import close_database_connection, get_session_factory
+from app.modules.audit.seeds import record_catalog_seed
 from app.modules.locations.models import Country, Location, LocationType
 from app.modules.organizations.models import Organization, OrganizationType
 from app.seeders.seed_bhutan_locations import load_data, normalized_name
@@ -61,15 +62,14 @@ async def seed(db: AsyncSession) -> int:
                 if len(matches) == 1:
                     by_code[record["code"]] = matches.pop()
 
-        type_ids = dict(
-            (
-                await db.execute(
-                    select(OrganizationType.code, OrganizationType.id).where(
-                        OrganizationType.is_active.is_(True)
-                    )
+        type_ids = {
+            code: identifier
+            for code, identifier in await db.execute(
+                select(OrganizationType.code, OrganizationType.id).where(
+                    OrganizationType.is_active.is_(True)
                 )
-            ).all()
-        )
+            )
+        }
         existing_names = set(
             await db.scalars(
                 select(func.lower(func.btrim(Organization.name))).where(
@@ -101,12 +101,14 @@ async def seed(db: AsyncSession) -> int:
         if not records:
             return 0
         inserted = await db.scalars(
-            insert(Organization.__table__)
+            insert(Organization)
             .values(records)
             .on_conflict_do_nothing()
             .returning(Organization.id)
         )
-        return len(inserted.all())
+        created = len(inserted.all())
+        await record_catalog_seed(db, {"organizations": created})
+        return created
 
 
 async def main() -> None:

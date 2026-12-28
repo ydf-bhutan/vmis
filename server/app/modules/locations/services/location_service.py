@@ -28,6 +28,12 @@ from app.modules.locations.services.common import (
     lock_country,
     mutation,
 )
+from app.modules.locations.services.evidence import (
+    describe,
+    record_changed,
+    record_created,
+    record_moved,
+)
 
 
 async def get(
@@ -93,44 +99,60 @@ async def validate(
         )
 
 
-async def create(session: AsyncSession, data: LocationCreate) -> Location:
+async def create(
+    session: AsyncSession, data: LocationCreate, *, actor_id: uuid.UUID
+) -> Location:
     async with mutation(session):
         country = await lock_country(session, data.country_id)
         row = Location(id=uuid.uuid4(), **data.model_dump())
         await validate(session, row, country)
         session.add(row)
         await session.flush()
+        await record_created(session, row, actor_id)
     return row
 
 
 async def update(
-    session: AsyncSession, location_id: uuid.UUID, data: LocationUpdate
+    session: AsyncSession,
+    location_id: uuid.UUID,
+    data: LocationUpdate,
+    *,
+    actor_id: uuid.UUID,
 ) -> Location:
     async with mutation(session):
         country = await lock_country(
             session, (await get(session, location_id)).country_id
         )
         row = await get(session, location_id)
+        before = await describe(session, row)
         apply_changes(row, data)
         # Do not autoflush an unvalidated proposed hierarchy.
         with session.no_autoflush:
             await validate(session, row, country)
         await session.flush()
+        await record_changed(session, row, actor_id, "UPDATED", before)
     return row
 
 
 async def move(
-    session: AsyncSession, location_id: uuid.UUID, data: LocationMove
+    session: AsyncSession,
+    location_id: uuid.UUID,
+    data: LocationMove,
+    *,
+    actor_id: uuid.UUID,
 ) -> Location:
     async with mutation(session):
         country = await lock_country(
             session, (await get(session, location_id)).country_id
         )
         row = await get(session, location_id)
+        before, previous_parent_id = await describe(session, row), row.parent_id
         row.parent_id = data.parent_id
         with session.no_autoflush:
             await validate(session, row, country, moving=True)
         await session.flush()
+        if row.parent_id != previous_parent_id:
+            await record_moved(session, row, actor_id, before)
     return row
 
 
@@ -139,6 +161,7 @@ async def set_active(
     location_id: uuid.UUID,
     active: bool,
     *,
+    actor_id: uuid.UUID,
     cascade: bool = False,
 ) -> Location:
     async with mutation(session):
@@ -146,9 +169,10 @@ async def set_active(
             session, (await get(session, location_id)).country_id
         )
         row = await get(session, location_id)
+        before, deactivated = await describe(session, row), 0
         if not active:
             if cascade:
-                await repo.cascade_deactivate(session, location_id)
+                deactivated = await repo.cascade_deactivate(session, location_id)
             elif await repo.active_exists(session, parent_id=location_id):
                 conflict(
                     "Active child locations exist; use cascade=true or deactivate them first"
@@ -158,6 +182,14 @@ async def set_active(
             with session.no_autoflush:
                 await validate(session, row, country)
         await session.flush()
+        await record_changed(
+            session,
+            row,
+            actor_id,
+            "STATUS_UPDATED",
+            before,
+            deactivated_children=deactivated,
+        )
     return row
 
 

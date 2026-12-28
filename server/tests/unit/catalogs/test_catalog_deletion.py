@@ -104,20 +104,9 @@ async def test_delete_locks_record_and_commits_audit_and_outbox(
     getter.assert_awaited_once_with(*expected, lock=True)
     db.delete.assert_awaited_once_with(row)
     records = [call.args[0] for call in db.add.call_args_list]
-    if model in {OrganizationType, Organization}:
-        # Migrated domains stage the event for the audit worker.
-        staged = [r.payload for r in records if isinstance(r, AuditOutbox)]
-        assert [(e["entity_id"], e["action"]) for e in staged] == [
-            (str(row.id), "DELETED")
-        ]
-        assert not any(isinstance(record, AuditLog) for record in records)
-    else:
-        assert any(
-            isinstance(record, AuditLog)
-            and record.entity_id == row.id
-            and record.action == "DELETED"
-            for record in records
-        )
+    staged = [r.payload for r in records if isinstance(r, AuditOutbox)]
+    assert [(e["entity_id"], e["action"]) for e in staged] == [(str(row.id), "DELETED")]
+    assert not any(isinstance(record, AuditLog) for record in records)
     assert any(
         isinstance(record, WorkflowEvent) and record.topic == f"{entity}.DELETED"
         for record in records

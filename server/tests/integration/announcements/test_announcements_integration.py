@@ -6,8 +6,8 @@ from sqlalchemy import select
 
 from app.modules.announcements.models import Announcement
 from app.modules.announcements.services.announcements import publish_due
+from app.modules.audit.models import AuditOutbox
 from app.modules.locations.models import Location
-from app.modules.onboarding.models import AuditLog
 from app.modules.onboarding.services.common import now
 from app.modules.permissions.models import Permission
 from app.modules.roles.models import Role, RolePermission
@@ -297,13 +297,13 @@ async def test_published_edit_marker_stale_edits_and_safe_audit(announcements):
     assert unchanged["edited_at"] == changed["edited_at"]
     audits = (
         await w["db"].scalars(
-            select(AuditLog).where(
-                AuditLog.entity_id == uuid.UUID(row["id"]),
-                AuditLog.action == "announcement_updated",
+            select(AuditOutbox.payload).where(
+                AuditOutbox.payload["entity_id"].astext == row["id"],
+                AuditOutbox.payload["action"].astext == "announcement_updated",
             )
         )
     ).all()
-    assert len(audits) == 1 and audits[0].changes == {"fields": ["title", "content"]}
+    assert [audit["changes"] for audit in audits] == [{"fields": ["title", "content"]}]
     await flows.call(w, "POST", path + "/archive")
     await flows.call(w, "PATCH", path, update_payload(), expected=409)
 
@@ -344,13 +344,13 @@ async def test_delete_retains_record_and_hides_all_access_paths(announcements):
     assert model.content == row["content"]
     audits = (
         await w["db"].scalars(
-            select(AuditLog).where(
-                AuditLog.entity_id == model.id,
-                AuditLog.action == "announcement_deleted",
+            select(AuditOutbox.payload).where(
+                AuditOutbox.payload["entity_id"].astext == str(model.id),
+                AuditOutbox.payload["action"].astext == "announcement_deleted",
             )
         )
     ).all()
-    assert len(audits) == 1 and audits[0].actor_user_id == w["users"]["admin"]
+    assert [audit["actor_user_id"] for audit in audits] == [str(w["users"]["admin"])]
 
 
 async def test_deleted_schedule_is_never_published(announcements):

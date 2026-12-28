@@ -6,13 +6,13 @@ from unittest.mock import AsyncMock
 from sqlalchemy import select
 
 from app.modules.audit.ingestion import drain_batch
+from app.modules.audit.models import AuditLog
 from app.modules.auth.models import AccountActionToken, AuthSession
 from app.modules.auth.services.security import (
     create_access_token,
     hash_refresh_token,
     verify_password,
 )
-from app.modules.onboarding.models import AuditLog
 from app.modules.onboarding.services.common import now
 from app.modules.roles.models import Role
 from app.modules.roles.repositories.roles import assign_account_role

@@ -29,11 +29,14 @@ async def test_seed_keys_resolve_existing_names_without_becoming_location_fields
         scalars=AsyncMock(return_value=SimpleNamespace(all=lambda: [existing])),
         add=Mock(),
         flush=AsyncMock(),
+        execute=AsyncMock(return_value=SimpleNamespace(one=lambda: ("Gewog", "GEWOG"))),
         no_autoflush=nullcontext(),
     )
     monkeypatch.setattr(
         "app.seeders.seed_bhutan_locations.location_service.validate", AsyncMock()
     )
+    evidence = AsyncMock()
+    monkeypatch.setattr("app.modules.locations.services.evidence.capture", evidence)
     resolved = {}
 
     counts = await upsert_locations(
@@ -58,6 +61,10 @@ async def test_seed_keys_resolve_existing_names_without_becoming_location_fields
     }
     assert existing.name == (
         "Canonical" if apply_reference_names else "Existing spelling"
+    )
+    # A renamed record is attributed to the seed; matched and new rows are not.
+    assert [call.kwargs["changes"]["after"] for call in evidence.await_args_list] == (
+        [{"name": "Canonical"}] if apply_reference_names else []
     )
     assert resolved["SOURCE-1"] is existing
     assert resolved["SOURCE-2"] is session.add.call_args.args[0]

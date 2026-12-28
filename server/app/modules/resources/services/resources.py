@@ -1,6 +1,7 @@
 import uuid
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from typing import Any
 
 from fastapi import HTTPException
 from sqlalchemy import delete, select
@@ -8,10 +9,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.announcements.services.sanitizer import sanitize_html
+from app.modules.audit.capture import capture
 from app.modules.files.models import File
 from app.modules.files.policies.access import FileActor
 from app.modules.files.services.files import FileService
-from app.modules.onboarding.services.audit_capture import record
 from app.modules.resource_categories.models import ResourceCategory
 from app.modules.resources import repositories as repo
 from app.modules.resources.models import Resource, ResourceAttachment, ResourceRole
@@ -46,6 +47,30 @@ async def write(db: AsyncSession):
     except BaseException:
         await db.rollback()
         raise
+
+
+async def audit(
+    db: AsyncSession,
+    actor: FileActor,
+    row: Resource,
+    action: str,
+    changes: dict[str, Any],
+) -> None:
+    """Stage one event. Descriptions, links and attachment names stay out."""
+    await capture(
+        db,
+        actor_user_id=actor.user_id,
+        action=action,
+        entity_type="resource",
+        entity_id=row.id,
+        changes=changes,
+    )
+
+
+async def role_codes(db: AsyncSession, role_ids: set[uuid.UUID]) -> list[str]:
+    if not role_ids:
+        return []
+    return sorted(await db.scalars(select(Role.code).where(Role.id.in_(role_ids))))
 
 
 async def retrieve(db: AsyncSession, identifier: uuid.UUID, *, lock: bool = False):
@@ -132,7 +157,7 @@ async def attach(
 async def create(service: FileService, actor: FileActor, data: ResourceCreate):
     actor.require("resources.create")
     async with write(service.db):
-        await validate_category(service.db, data.resource_category_id)
+        category = await validate_category(service.db, data.resource_category_id)
         row = Resource(
             name=data.name,
             youtube_video_id=extract_youtube_video_id(data.youtube_url),
@@ -151,6 +176,20 @@ async def create(service: FileService, actor: FileActor, data: ResourceCreate):
         await replace_roles(service.db, row, data)
         for file_id in data.attachment_file_ids:
             await attach(service, actor, row, file_id)
+        await service.db.flush()
+        await audit(
+            service.db,
+            actor,
+            row,
+            "resource_created",
+            {
+                "status": row.status,
+                "category": category.name,
+                "is_public": row.is_public,
+                "access_all": row.access_all,
+                "roles": await role_codes(service.db, set(data.role_ids)),
+            },
+        )
         identifier = row.id
     return await retrieve(service.db, identifier)
 
@@ -177,7 +216,7 @@ async def update(
             (video_id or platform_url) and (row.attachments or data.attachment_file_ids)
         ):
             raise HTTPException(422, "Choose one material format for each resource")
-        await validate_category(service.db, data.resource_category_id)
+        category = await validate_category(service.db, data.resource_category_id)
         is_public = (
             data.is_public if "is_public" in data.model_fields_set else row.is_public
         )
@@ -185,11 +224,33 @@ async def update(
             raise HTTPException(
                 422, "Make the resource private before restricting its audience"
             )
+        description = sanitize_html(data.description)
+        previous_category_id = row.resource_category_id
+        previous_roles = {item.role_id for item in row.roles}
+        next_roles = set() if data.access_all else set(data.role_ids)
+        # Values that explain who can find and open the resource, before the edit.
+        before: dict[str, Any] = {
+            "name": row.name,
+            "status": row.status,
+            "is_public": row.is_public,
+            "access_all": row.access_all,
+        }
+        changed = {
+            label
+            for label, differs in {
+                "resource_date": row.resource_date != data.resource_date,
+                "description": row.description != description,
+                "material": (row.youtube_video_id, row.learning_platform_url)
+                != (video_id, platform_url),
+                "attachments": bool(data.attachment_file_ids),
+            }.items()
+            if differs
+        }
         row.is_public = is_public
         row.name = data.name
         row.resource_category_id = data.resource_category_id
         row.resource_date = data.resource_date
-        row.description = sanitize_html(data.description)
+        row.description = description
         if "youtube_url" in data.model_fields_set:
             row.youtube_video_id = extract_youtube_video_id(data.youtube_url)
         if "learning_platform_url" in data.model_fields_set:
@@ -200,6 +261,25 @@ async def update(
         await replace_roles(service.db, row, data)
         for file_id in data.attachment_file_ids:
             await attach(service, actor, row, file_id)
+        await service.db.flush()
+        after: dict[str, Any] = {key: getattr(row, key) for key in before}
+        if previous_category_id != row.resource_category_id:
+            previous_category = await service.db.get(
+                ResourceCategory, previous_category_id
+            )
+            before["category"] = previous_category.name if previous_category else None
+            after["category"] = category.name
+        if previous_roles != next_roles:
+            before["roles"] = await role_codes(service.db, previous_roles)
+            after["roles"] = await role_codes(service.db, next_roles)
+        differing = {key for key in after if before[key] != after[key]}
+        changed |= differing
+        if changed:
+            changes: dict[str, Any] = {"changed_fields": sorted(changed)}
+            if differing:
+                changes["before"] = {key: before[key] for key in sorted(differing)}
+                changes["after"] = {key: after[key] for key in sorted(differing)}
+            await audit(service.db, actor, row, "resource_updated", changes)
     return await retrieve(service.db, identifier)
 
 
@@ -213,6 +293,13 @@ async def archive(service: FileService, actor: FileActor, identifier: uuid.UUID)
         row.status = "ARCHIVED"
         row.archived_at = datetime.now(UTC)
         row.updated_by_user_id = actor.user_id
+        await audit(
+            service.db,
+            actor,
+            row,
+            "resource_archived",
+            {"from": row.archived_from_status, "to": row.status},
+        )
     return await retrieve(service.db, identifier)
 
 
@@ -223,14 +310,7 @@ async def remove(service: FileService, actor: FileActor, identifier: uuid.UUID) 
         row.deleted_at = datetime.now(UTC)
         row.deleted_by_user_id = actor.user_id
         row.updated_by_user_id = actor.user_id
-        await record(
-            service.db,
-            actor_user_id=actor.user_id,
-            action="resource_deleted",
-            entity_type="resource",
-            entity_id=row.id,
-            changes={"status": row.status},
-        )
+        await audit(service.db, actor, row, "resource_deleted", {"status": row.status})
 
 
 async def restore(service: FileService, actor: FileActor, identifier: uuid.UUID):
@@ -242,10 +322,18 @@ async def restore(service: FileService, actor: FileActor, identifier: uuid.UUID)
             "ACTIVE",
         }:
             raise HTTPException(409, "Only archived resources can be restored")
+        previous = row.status
         row.status = row.archived_from_status
         row.archived_from_status = None
         row.archived_at = None
         row.updated_by_user_id = actor.user_id
+        await audit(
+            service.db,
+            actor,
+            row,
+            "resource_restored",
+            {"from": previous, "to": row.status},
+        )
     return await retrieve(service.db, identifier)
 
 

@@ -1,8 +1,8 @@
 # VMIS audit logging rollout plan
 
-**Current status:** Steps 0 through 7 use the audit outbox and worker. The remaining 26 passes include the eight catalogs and rules tracked separately under Step 21.
+**Current status:** The code rollout is complete. Every module uses the audit outbox and worker, and the compatibility bridge is gone.
 
-**Next:** Step 8, Roles and permissions. Migrate role administration and verify permission deltas. Keep managed account changes and appointment changes distinct from role administration.
+**Next:** On each deployment, an operator creates the separate database logins and confirms the grants. Until then PostgreSQL does not enforce worker-only writes there. [Follow these steps](AUDIT_LOGGING.md#restrict-audit-history-writes).
 
 Use this file as the handoff when resuming work. Start with the next agreed module, update its row after verification, and record what should follow. The [audit history guide](AUDIT_LOGGING.md) describes the current implementation. The executable code is authoritative when it differs from the coverage inventory.
 
@@ -53,32 +53,32 @@ Each row represents one implementation pass. **Pending** means pending this roll
 | 5 | Reports | Several report submissions, reviews, settings, and record changes emit central events. | Migrated report mutations and recorded export issuance for saved system reports, overview and filtered reports, Y-VIA, annual work plans and UPSHIFT. Programme PDFs use file issuance. | **Complete** |
 | 6 | Authentication | Sign-ins, selected failures, password and MFA changes, account links, and revocation have central events. | Migrated credential and session events, including verified refresh rotation, MFA enrollment and selected independently committed failures. Pre-routing admission stays in telemetry. | **Complete** |
 | 7 | User accounts | Managed creation, identity and role updates, status changes, avatar changes, and account deletion emit central events. | Migrated registrations, managed accounts, invitations, recovery links, personal profile fields, avatars and retained deletion. Captured pre-deletion identity and suppressed unchanged managed updates. | **Complete** |
-| 8 | Roles and permissions | Role lifecycle and role-permission changes emit central events. The permissions catalog is primarily read-only. | Migrate existing role writers and confirm before/after permission deltas. Coordinate with user and assignment role changes to avoid duplicate events. | **Next** |
-| 9 | Coordinators | Application actions, drafts, role grants, and assignment changes emit central events. | Migrate existing writers. Verify assignment-scope snapshots, reassignment transitions, and workflow history. | Pending |
-| 10 | Volunteer onboarding | Enrollment, programme profile changes, and consent workflows emit central events. | Migrate existing writers. Verify approval, rejection, revision, and consent metadata. Exclude guardian contents and unnecessary identifiers. | Pending |
-| 11 | Public coordinator profiles | Profile revisions and reviews use separate domain history. | Add central events for profile revisions, submissions, decisions, publication, and unpublication. | Pending |
-| 12 | Portfolio records | Skill and achievement reviews, achievement categories, and review settings emit central events. | Migrate existing capture. Verify submission, revision, review, withdrawal, and evidence-access ownership. | Pending |
-| 13 | Portfolio setup | Profile setup drafts emit central events. | Migrate existing capture and preserve draft save, completion, and discard behavior. | Pending |
-| 14 | Feedback | Overall feedback submissions, settings, publication, deletion, and exports emit central events. | Migrate writers and verify deletion and export redaction. Coordinate event feedback with the Events pass. | Pending |
-| 15 | Shortlists | Automatic selection and deletion emit central events. | Migrate existing capture. Cover manual shortlist changes, membership and status changes, and sensitive selection exports for supported routes. | Pending |
-| 16 | Announcements | Edits and deletion emit central events. | Migrate writers. Cover creation, publication, scheduling, cancellation, archive, and scheduled publication with a worker identity. | Pending |
-| 17 | Testimonials | Staff-created entries and deletion emit central events. Other transitions use testimonial history. | Migrate existing capture and add moderation, publication, unpublication, and withdrawal. Evaluate submission separately from private content. | Pending |
-| 18 | Resource Library | Deletion emits a central event. | Migrate deletion. Cover creation, material edits, audience or access changes, archive and restore. Coordinate attachment access with Files. | Pending |
-| 19 | Geography | Country, location type, and location deletion emit central events. | Migrate deletion. Add create, edit, activation, and parent-rule changes. Keep seed and maintenance provenance identifiable. | Pending |
-| 20 | Qualifications | Create, edit, activation, and deletion emit central events. | Migrate writers and verify foreign-key conflict rollback and pre-deletion snapshots. | Pending |
-| 21a | Skills catalog | No dedicated central events. | Capture catalog create, edit, status, and deletion actions. Portfolio skill verification is tracked in the Portfolio Records pass. | Pending |
-| 21b | Occupations catalog | No dedicated central events. | Capture create, edit, status, and deletion actions where supported. | Pending |
-| 21c | Event Types catalog | No dedicated central events. | Capture create, edit, status, and deletion actions where supported. | Pending |
-| 21d | Focus Areas catalog | No dedicated central events. | Capture create, edit, status, and deletion actions where supported. | Pending |
-| 21e | SDGs catalog | No dedicated central events. | Capture create, edit, status, and deletion actions where supported. | Pending |
-| 21f | GNH Pillars catalog | No dedicated central events. | Capture create, edit, status, and deletion actions where supported. | Pending |
-| 21g | Resource Categories | No dedicated central events. | Capture create, edit, status, and deletion actions where supported. | Pending |
-| 21h | Badge and milestone rules | No dedicated central events for rule mutations. | Capture rule create, edit, status, and deletion. Coordinate badge-award decisions with the Service Hours pass. | Pending |
-| 22 | Notifications | Notification delivery has operational records. | Cover privileged sends and administrative mutations where applicable. Keep routine inbox actions in their existing history. | Pending |
-| 23 | Email | Delivery settings and manual retry/cancel emit central events. | Migrate those producers. Preserve routine processing telemetry and keep credentials and message contents out of audit payloads. | Pending |
-| 24 | Onboarding settings and verification | Review policy updates and email verification completion emit central events. | Migrate both paths. Verify policy before/after values and version checks. Capture verification completion with no codes, tokens, or other verification credentials. | Pending |
-| 25 | Vimo | Settings emit central events. Confirmations and outcomes live in separate assistant action history. | Migrate settings and define central correlation for confirmed privileged actions. Reuse the underlying domain event for the committed business change and preserve assistant provenance without private text. | Pending |
-| 26 | Cutover completion | Existing writers are migrated incrementally. | Audit all producers and database grants, retire the compatibility bridge, rehearse deploy and rollback, and update the audit guide with the verified architecture and remaining policy exclusions. | Pending |
+| 8 | Roles and permissions | Role lifecycle and role-permission changes emit central events. The permissions catalog is primarily read-only. | Migrated all role writers. Added changed fields and permission deltas, and suppressed unchanged updates. Managed account edits and appointments keep their own events. | **Complete** |
+| 9 | Coordinators | Application actions, drafts, role grants, and assignment changes emit central events. | Migrated applications, PSEA reviews, drafts, appointments and role grants. Assignment snapshots name the coordinator and scope, and ended appointments carry reason codes. | **Complete** |
+| 10 | Volunteer onboarding | Enrollment, programme profile changes, and consent workflows emit central events. | Migrated applications, consent and programme profile changes. Edits record field names. Guardian details and review comments are excluded. | **Complete** |
+| 11 | Public coordinator profiles | Profile revisions and reviews use separate domain history. | Added events for saves, submissions, decisions, publication and unpublication with before/after state. Profile text and feedback stay in the domain history. | **Complete** |
+| 12 | Portfolio records | Skill and achievement reviews, achievement categories, and review settings emit central events. | Migrated submission, revision, review, withdrawal, category and review settings writers. Revisions list changed fields. Category events carry before/after values. Evidence access is recorded by the Files pass. | **Complete** |
+| 13 | Portfolio setup | Profile setup drafts emit central events. | Migrated draft save, completion and discard. The owner's name stays on the event after the draft is removed. | **Complete** |
+| 14 | Feedback | Overall feedback submissions, settings, publication, deletion, and exports emit central events. | Migrated submissions, form edits, publication, deletion and exports. Form edits count the questions added, edited and removed. A deletion names the person whose feedback was removed. Answers and question wording are excluded. | **Complete** |
+| 15 | Shortlists | Automatic selection and deletion emit central events. | Migrated automatic selection and deletion. Added creation, edits, archive, restore, member changes and PDF exports. Member changes name the people added or removed. The purpose and selection rationale are excluded. | **Complete** |
+| 16 | Announcements | Edits and deletion emit central events. | Migrated edits and deletion. Added creation, publication, scheduling, cancellation, archive and added attachments. Scheduled publication records the system actor **Announcement publisher**. | **Complete** |
+| 17 | Testimonials | Staff-created entries and deletion emit central events. Other transitions use testimonial history. | Migrated staff entries and deletion. Added submission, rejection, publication, unpublication and withdrawal. The story, lessons learned and author details are excluded. | **Complete** |
+| 18 | Resource Library | Deletion emits a central event. | Migrated deletion. Added creation, material edits, audience and visibility changes, attachments, archive and restore. Corrected the snapshot so events keep the resource name. | **Complete** |
+| 19 | Geography | Country, location type, and location deletion emit central events. | Migrated deletion. Added create, edit, move, activation and parent-rule events with the country named on each. Seed and normalization changes use the system actor **Geography seed**. | **Complete** |
+| 20 | Qualifications | Create, edit, activation, and deletion emit central events. | Migrated all writers with before/after values. Checked that a deletion blocked by a reference adds no event. | **Complete** |
+| 21a | Skills catalog | No dedicated central events. | Added create, edit, status and deletion events with before/after values. | **Complete** |
+| 21b | Occupations catalog | No dedicated central events. | Added create, edit, status and deletion events with before/after values. | **Complete** |
+| 21c | Event Types catalog | No dedicated central events. | Added create, edit, status and deletion events with before/after values. | **Complete** |
+| 21d | Focus Areas catalog | No dedicated central events. | Added create, edit, status and deletion events with before/after values. | **Complete** |
+| 21e | SDGs catalog | No dedicated central events. | Added create, edit, status and deletion events with before/after values. | **Complete** |
+| 21f | GNH Pillars catalog | No dedicated central events. | Added create, edit, status and deletion events with before/after values. | **Complete** |
+| 21g | Resource Categories | No dedicated central events. | Added create, edit, status and deletion events with before/after values. | **Complete** |
+| 21h | Badge and milestone rules | No dedicated central events for rule mutations. | Added create, edit, status and deletion events with the rule's criteria before and after. Changed descriptions and artwork are listed by name only. | **Complete** |
+| 22 | Notifications | Notification delivery has operational records. | Added `NOTIFICATION_SENT` for direct sends by staff, with category, channels and recipient counts. A replayed request adds no event. The title and body are excluded. Inbox actions, preferences and delivery processing keep their existing history. | **Complete** |
+| 23 | Email | Delivery settings and manual retry/cancel emit central events. | Migrated settings updates and resets, and manual retry and cancel. Job events name the message type and recipient, with the previous status. Repeated saves with no change add no event. | **Complete** |
+| 24 | Onboarding settings and verification | Review policy updates and email verification completion emit central events. | Migrated policy updates with before/after values and version, and email verification completion without codes or challenge IDs. | **Complete** |
+| 25 | Vimo | Settings emit central events. Confirmations and outcomes live in separate assistant action history. | Migrated settings with before/after values. Added `VIMO_ACTION_CONFIRMED` and `VIMO_ACTION_FAILED`, which share a correlation ID with the resulting business event. Chat text, arguments and API keys are excluded. | **Complete** |
+| 26 | Cutover completion | All writers use the shared recorder. | Audited all producers and database grants, retired the compatibility bridge, rehearsed deploy and rollback, and updated the audit guide with the verified architecture and remaining policy exclusions. | Code complete. Deployed grants unconfirmed. |
 
 ## Progress log
 
@@ -92,9 +92,31 @@ Each row represents one implementation pass. **Pending** means pending this roll
 | Files | Checked private link issuance, sanitized payloads, replay, attachment ownership and cleanup retries with PostgreSQL and injected storage. | Physical transfer verification requires storage telemetry. |
 | Reports | Checked system report XLSX and DOCX issuance, deletion with retained title, and Y-VIA, UPSHIFT and annual work plan exports. | The separate shortlist quota assertion in the reporting scenario still calls an unavailable endpoint. |
 | Authentication | Checked credential rollback after an outbox constraint failure, rotation, replay, logout and independently committed denials. | All ten admission tests passed with an isolated Redis-compatible service. |
-| User accounts | Checked invitation, profile history, credential redaction, concurrent username claims, avatar retries and deletion through ingestion. | Role administration follows in Step 8. |
+| User accounts | Checked invitation, profile history, credential redaction, concurrent username claims, avatar retries and deletion through ingestion. | None. |
+| Roles and permissions | Moved all five writers. Updates record changed fields and added or removed permission codes. Repeated saves with no change add no event. Checked retained names after deletion and rollback when evidence cannot be staged. | None. |
+| Coordinators | Moved all nine writers. Assignment events name the coordinator and the Organization / Institution or area. Ended appointments carry a reason code for replacement or account deletion. An approval, its appointment and its role grant share one correlation ID. | A submitted draft is recorded by the application's `SUBMITTED` event, with no separate draft event. |
+| Volunteer onboarding | Moved the five remaining writers for applications, consent and programme profiles. Edits record field names only. Checked that guardian details and review comments stay out of the payload. | None. |
+| Public coordinator profiles | Added events for saves, submissions, decisions, direct publishing and unpublishing. Checked rejected stale requests and rollback. | None. |
+| Onboarding settings and verification | Moved both writers. Policy events include before/after values and the saved version. Checked that verification events hold no code or challenge ID. | Failed verification codes stay in the challenge's attempt counter. |
+| Portfolio records | Moved all writers. Events name the record and its owner, with the previous status. The reviewer notification hint `REVIEW_REQUIRED` is no longer recorded as an audit action. The notification itself is unchanged. | Older `REVIEW_REQUIRED` rows remain in the history. |
+| Portfolio setup | Moved the three draft writers. Checked that draft answers stay out of the payload. | Each save adds an event, as before. |
+| Announcements | Moved two writers and added the rest of the lifecycle. Checked automatic publication with a system actor. Repeating an edit or schedule with no change adds no event. | Read receipts stay out of the audit history. |
+| Testimonials | Moved two writers and added submission, moderation and withdrawal. | None. |
+| Resource Library | Moved deletion and added the other changes. Audience edits record role codes before and after. | Resource and announcement attachment downloads stay in file telemetry. Only sensitive file purposes, such as portfolio evidence, record link issuance. |
+| Resource Categories | Added four events. Rejected duplicates and blocked deletions add no event. | None. |
+| Geography | Moved deletion and added the other changes. Location events name the type and parent. A cascading deactivation adds one event with the number of active child locations it closed. A seed run that changes data adds one summary event, plus one event for each renamed or removed record. | Rows inserted by a seed are counted, not listed. |
+| Qualifications | Moved the three writers. Repeated saves with no change add no audit or workflow event. | None. |
+| Skills, Occupations, Event Types, Focus Areas, SDGs, GNH Pillars | Added four events for each catalog in the two shared catalog services, which now require an actor. Checked rollback when evidence cannot be staged. | None. |
+| Badge and milestone rules | Added four events. Equal amounts and times written differently are not a change. | None. Badge awards are covered below. |
+| Notifications | Added direct staff sends. Checked replay, an added recipient, rejected conflicts and denied access. | Messages sent by a workflow are evidenced by that workflow's event. |
+| Email | Moved both writers. Checked that recipient addresses and message contents stay out of the payload. | Routine delivery stays in the job history. |
+| Feedback | Moved all writers. Checked retries of the same submission, administrator deletion and both export views. | None. |
+| Shortlists | Moved two writers and added the rest of the lifecycle. Checked rollback when evidence cannot be staged. | Previews and result pages are ordinary reads. A selection event records counts. Deleting a shortlist also removes its ranked results. |
+| Vimo | Moved settings and added confirmed actions. Checked the shared correlation ID, replay and a failed action. | Marking notifications as read and saving events are personal actions and add no event. |
+| Badge awards | Added `BADGE_AWARDED` with the system actor **Badge awards**, the badge, recipient, verified hours and threshold. Checked that a repeat award check adds nothing. | None. |
+| Seed and recovery commands | Added events for catalog, Organization / Institution and access seeds, and for administrator recovery. Recovery now ends the account's existing sessions. | The presentation events seed creates demonstration data without audit events. |
 
-### Steps 3?7 verification
+### Steps 3 to 7 verification
 
 Across the scoped runs, 694 distinct tests passed, 13 test cases failed and one Bruno collection test lacked its converter and Chai dependencies. All 13 failures reproduced at the unchanged branch tip. They concern public event fields, recognition awards, the shortlist quota endpoint, retained-identifier migration tests, coordinator application evidence, and obsolete registration or enrollment helpers. The quota check runs as a subtest so the remaining report workflows and export assertions run even if it fails. The type checker returned the same 21 errors in seven files on both trees. Ruff and formatting passed on all changed Python files.
 
@@ -109,6 +131,49 @@ Main added report withdrawal, returned-report revisions, bulk waitlist capacity 
 - `minimum_gap_minutes` and waitlist capacity values are on the audit allowlist. A waitlist entry skipped for a scheduling conflict records `SCHEDULE_CONFLICT`.
 - Revision `20261228_0175` joins the two migration branches. Rehearsals from an empty database and from both parent revisions with synthetic history produced the same schema.
 
-Steps 0 through 7 have no remaining calls to the compatibility writer.
+Steps 0 through 7 had no remaining calls to the compatibility writer at this merge.
+
+### Steps 8 to 11 and Step 24 verification (28 December 2026)
+
+Ran the unit, contract, audit, roles, onboarding, public coordinator, account, volunteer, authentication, event and email suites, plus the onboarding and account concurrency suites, against disposable PostgreSQL 17 databases. 2,754 tests passed, 11 were skipped and 18 failed. All 18 failures reproduce on the unchanged code. Eleven are unit tests that call removed coordinator and enrollment helpers. The type checker reports the same 23 errors as before, and Ruff passes.
+
+New coverage is in `server/tests/integration/audit/test_onboarding_audit.py` and the public coordinator tests. Rollback tests that counted `audit_logs` rows now count outbox rows. The competing approvals test had an invalid PSEA fixture. It now passes and confirms one approval event.
+
+These steps need no schema migration. They were not rehearsed with a Redis-delivered worker. The tests call the worker's ingestion function directly.
+
+### Steps 12, 13, 16 to 18 and 21g verification (28 December 2026)
+
+Ran the unit, contract, audit, announcement, testimonial, resource, catalog, onboarding, assistant, notification, cache, file, event and email suites, plus the onboarding concurrency suite, against disposable PostgreSQL 17 databases. 2,795 tests passed, 10 were skipped and none failed. An earlier run had 36 failures that also occurred on the unchanged code. They came from outdated test setup and an incomplete API collection, and were repaired separately. This includes the 18 failures noted under Steps 8 to 11. The type checker reports the same 23 errors as before, and Ruff passes.
+
+New coverage is in `server/tests/integration/audit/test_content_audit.py`. The testimonial workflow suite granted permission codes that the application no longer honors, so 14 of its 28 tests failed before reaching moderation. Its fixture now uses `testimonials.moderate`, and all 28 pass.
+
+These steps need no schema migration. They were not rehearsed with a Redis-delivered worker. The tests call the worker's ingestion function directly.
+
+### Steps 19 to 21 verification (28 December 2026)
+
+Ran the full server suite (unit, contract, integration and concurrency) against disposable PostgreSQL 17 databases. 3,009 tests passed, 20 were skipped and two failed. Neither failure concerned these steps:
+
+- `test_central_registry_covers_all_domain_models_in_a_fresh_process` exceeded its 30-second limit while the suites ran in parallel. It passes on its own.
+- A testimonial withdrawal test read two status events with the same time, because the history used the transaction start time. Status events now use the insert time. All 28 testimonial tests pass after this change. The full suite was not run again.
+
+An earlier run had eight failures. One was a qualification history test that read events before the worker step. The others were outdated tests, now repaired. The type checker reports the same 23 errors as before, and Ruff passes.
+
+The run also logged audit fields rejected by the allowlist and events without a target name. It found none for geography, catalogs or badge rules. Edits that change only a description or artwork no longer show empty before and after values.
+
+New coverage is in `server/tests/integration/audit/test_catalog_audit.py`. These steps need no schema migration. They were not rehearsed with a Redis-delivered worker. The tests call the worker's ingestion function directly.
+
+### Steps 14, 15, 22, 23 and 25 verification (28 December 2026)
+
+Ran the full server suite against disposable PostgreSQL 17 databases. 3,039 tests passed, 20 were skipped and six failed. One Vimo reporting test failed while 19 suites ran in parallel and passes on its own. Five migration tests expected permission codes and a revision head from before permissions were grouped. They are now corrected, and CI runs them.
+
+A live rehearsal used Beat and a separate audit worker on an isolated Redis-compatible broker. Events staged while the worker was stopped were recorded after it restarted, with no loss or duplicates. New coverage is in `server/tests/integration/audit/test_delivery_audit.py`. The type checker's 23 earlier errors are fixed.
+
+### Step 26 verification (28 December 2026)
+
+- **Bridge:** removed the direct writer and the old model import. A unit test fails if application code outside the worker's modules writes `audit_logs`.
+- **Database logins:** `vmis_app` cannot add, change or delete history. `vmis_audit` can add and expire it, but not edit it. Running the full suite with only these two roles' privileges showed that the reporting views also needed read access, which is fixed. The remaining 13 failures were tests that change the schema or grants. Those files pass when run as the owner.
+- **Producers:** checked the write routes with a probe during the full suite, then read the routes that tests had not completed. Added events for event feedback, automatic event completion, certificate CID checks and PDFs built in the browser. The guide lists [what is still not recorded](AUDIT_LOGGING.md#changes-and-access-without-an-audit-event).
+- **Deploy and rollback:** rehearsed on a private PostgreSQL 17 cluster, from the previous release to this one, then to separate logins, back, and forward again. Ingestion and retention cleanup ran under `vmis_audit`. Under `vmis_app` the previous release's direct writes were refused and the change was not saved, so a rollback must return to the owner login first. This rehearsal ran before the four new events and the reporting view grant were added. It ran the services as processes, not in the production containers, and did not check passwords.
+- **Final run:** 3,052 tests passed, 20 were skipped and none failed, on the finished code. The client's report tests, lint and type check pass. CI now runs the audit and migration suites.
 
 When finishing a module, update its row, then add a progress entry with the specific events converted or added, the checks run and their results, any remaining gaps, and the next agreed module. Leave underlying business rules and authorization with the owning module.

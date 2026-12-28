@@ -11,6 +11,7 @@ from app.db.session import get_session_factory
 from app.modules.locations.models import Country
 from app.modules.locations.schemas.country import CountryCreate
 from app.modules.locations.services.common import mutation
+from app.modules.locations.services.evidence import record_import
 
 DATA = Path(__file__).parent / "data"
 
@@ -50,6 +51,7 @@ async def upsert_countries(session: AsyncSession) -> dict[str, int]:
 async def seed(session: AsyncSession) -> dict[str, int]:
     async with mutation(session):
         counts = await upsert_countries(session)
+        await record_import(session, {"countries_created": counts["created"]})
     return counts
 
 

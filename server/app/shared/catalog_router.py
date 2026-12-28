@@ -76,10 +76,12 @@ def make_catalog_router[ReadSchema: BaseModel](
     )
     async def create_catalog_record(
         data: create_schema,  # type: ignore[valid-type]  # Concrete schemas are bound by this factory.  # type: ignore[valid-type]  # Concrete schemas are bound by this factory.
-        _: User = Depends(require_permission(f"{permission}.create")),
+        actor: User = Depends(require_permission(f"{permission}.create")),
         session: AsyncSession = Depends(get_db),
     ):
-        row = await catalog_service.create_record(session, model, data, label)
+        row = await catalog_service.create_record(
+            session, model, data, label, actor_id=actor.id
+        )
         return {
             "message": f"{label} created successfully",
             "data": read_schema.model_validate(row),
@@ -89,11 +91,11 @@ def make_catalog_router[ReadSchema: BaseModel](
     async def update_catalog_record(
         record_id: uuid.UUID,
         data: create_schema,  # type: ignore[valid-type]  # Concrete schemas are bound by this factory.  # type: ignore[valid-type]  # Concrete schemas are bound by this factory.
-        _: User = Depends(require_permission(f"{permission}.update")),
+        actor: User = Depends(require_permission(f"{permission}.update")),
         session: AsyncSession = Depends(get_db),
     ):
         row = await catalog_service.update_record(
-            session, model, record_id, data, label
+            session, model, record_id, data, label, actor_id=actor.id
         )
         return {
             "message": f"{label} updated successfully",
@@ -104,11 +106,11 @@ def make_catalog_router[ReadSchema: BaseModel](
     async def update_catalog_status(
         record_id: uuid.UUID,
         data: CatalogStatusUpdate,
-        _: User = Depends(require_permission(f"{permission}.deactivate")),
+        actor: User = Depends(require_permission(f"{permission}.deactivate")),
         session: AsyncSession = Depends(get_db),
     ):
         row = await catalog_service.update_status(
-            session, model, record_id, data.is_active, label
+            session, model, record_id, data.is_active, label, actor_id=actor.id
         )
         return {
             "message": f"{label} status updated successfully",
@@ -118,10 +120,12 @@ def make_catalog_router[ReadSchema: BaseModel](
     @router.delete("/{record_id}", response_model=ApiResponse[None])
     async def delete_catalog_record(
         record_id: uuid.UUID,
-        _: User = Depends(require_permission(f"{permission}.delete")),
+        actor: User = Depends(require_permission(f"{permission}.delete")),
         session: AsyncSession = Depends(get_db),
     ):
-        await catalog_service.delete_record(session, model, record_id, label)
+        await catalog_service.delete_record(
+            session, model, record_id, label, actor_id=actor.id
+        )
         return ApiResponse[None](message=f"{label} deleted successfully", data=None)
 
     return router

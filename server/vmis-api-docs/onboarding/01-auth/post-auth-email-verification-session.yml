@@ -25,3 +25,15 @@ docs: |
   The returned credential expires in 15 minutes and is accepted only by the email
   verification request/confirm endpoints. No refresh cookie or ordinary access token
   is issued. Enter the OTP from your email as verification_code, then log in normally.
+
+  ## Authorization
+
+  Public endpoint that needs the account password and a trusted Origin header.
+
+  ## Response
+
+  Expected HTTP **200**. `data` holds the verification token, account email and any current challenge.
+
+  ## Security
+
+  The token cannot open private APIs. Keep it in a runtime variable and never commit it. The code itself is never returned.

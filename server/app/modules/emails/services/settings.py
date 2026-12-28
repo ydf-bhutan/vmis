@@ -10,6 +10,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
+from app.modules.audit.capture import capture
 from app.modules.emails.models import EmailSettings
 from app.modules.emails.schemas.settings import (
     EmailOptions,
@@ -17,7 +18,6 @@ from app.modules.emails.schemas.settings import (
     EmailSettingsUpdate,
     PasswordSource,
 )
-from app.modules.onboarding.services.audit_capture import record
 from app.modules.onboarding.services.common import WorkflowActor, mutation
 
 GOOGLE_HOSTS = {"smtp.gmail.com", "smtp-relay.gmail.com"}
@@ -203,6 +203,8 @@ async def save_settings(
                 effective.validate_email_configuration()
             except ValueError as error:
                 raise HTTPException(422, str(error)) from None
+        if old == values and previous_password == password:
+            return read_settings(base, row)
         if row is None:
             row = EmailSettings(id=1)
             db.add(row)
@@ -210,9 +212,10 @@ async def save_settings(
         changed = [key for key in AUDITED_OPTIONS if before.get(key) != after.get(key)]
         row.version, row.options, row.smtp_password = version + 1, values, password
         row.updated_at = datetime.now(UTC)
-        await record(
+        await capture(
             db,
             actor_user_id=actor.user_id,
+            actor_roles=actor.roles,
             action="UPDATED" if data else "RESET",
             entity_type="email_settings",
             entity_id=uuid.UUID(int=1),

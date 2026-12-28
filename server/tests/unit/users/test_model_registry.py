@@ -29,7 +29,7 @@ for table in Base.metadata.tables.values():
         cwd=Path(__file__).resolve().parents[3],
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=120,
         check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr

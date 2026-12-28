@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db
+from app.modules.audit.capture import record_access
 from app.modules.coordinators.services.scope import managed_organization_scope
 from app.modules.onboarding.services.common import (
     WorkflowActor,
@@ -167,6 +168,14 @@ async def selection_report(
     db: AsyncSession = Depends(get_db),
 ):
     run_id, pdf = await report.download(db, actor, identifier, run_id, current=current)
+    await record_access(
+        db,
+        actor.user_id,
+        "report_exported",
+        "volunteer_shortlist",
+        identifier,
+        {"format": "pdf", "type": "current_members" if current else "selection_run"},
+    )
     response = Response(
         pdf,
         media_type="application/pdf",

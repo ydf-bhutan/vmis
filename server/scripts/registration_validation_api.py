@@ -237,6 +237,7 @@ async def prepare():
 
 async def cleanup():
     # Explicitly disposable test data only; no application deletion API is added.
+    from app.modules.audit.models import AuditLog, AuditOutbox
     from app.modules.auth.models import AuthSession
     from app.modules.coordinators.models import (
         AdministrativeAreaCoordinatorAssignment,
@@ -245,7 +246,7 @@ async def cleanup():
     )
     from app.modules.emails.models import EmailJob
     from app.modules.files.models import FileUploadSession
-    from app.modules.onboarding.models import AuditLog, EmailVerification, WorkflowEvent
+    from app.modules.onboarding.models import EmailVerification, WorkflowEvent
     from app.modules.organizations.models import OrganizationRequestAction
     from app.modules.volunteers.models import VolunteerConsentAction
 
@@ -301,6 +302,10 @@ async def cleanup():
             (EmailJob, EmailJob.workflow_event_id.in_(event_ids)),
             (WorkflowEvent, WorkflowEvent.id.in_(event_ids)),
             (AuditLog, AuditLog.actor_user_id.in_(user_ids)),
+            (
+                AuditOutbox,
+                AuditOutbox.payload["actor_user_id"].astext.in_(map(str, user_ids)),
+            ),
             (
                 VolunteerConsentAction,
                 VolunteerConsentAction.consent_id.in_(consent_ids),

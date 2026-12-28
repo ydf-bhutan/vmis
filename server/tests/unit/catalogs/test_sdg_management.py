@@ -10,7 +10,23 @@ from sqlalchemy.exc import IntegrityError
 
 from app.modules.sdgs.models import Sdg
 from app.modules.sdgs.schemas import SdgCreate
+from app.shared import catalog_audit
 from app.shared import catalog_service as service
+
+ACTOR_ID = uuid.uuid4()
+
+
+@pytest.fixture(autouse=True)
+def evidence(monkeypatch):
+    recorder = AsyncMock()
+    monkeypatch.setattr(catalog_audit, "capture", recorder)
+    return recorder
+
+
+def recorded(evidence):
+    event = evidence.await_args.kwargs
+    assert event["actor_user_id"] == ACTOR_ID
+    return event["action"], event["changes"]
 
 
 @pytest.mark.asyncio
@@ -25,6 +41,7 @@ async def test_create_sdg_leaves_number_to_database():
             name=" Affordable and Clean Energy ", description=" Sustainable energy. "
         ),
         "SDG",
+        actor_id=ACTOR_ID,
     )
     assert result.name == "Affordable and Clean Energy"
     assert result.description == "Sustainable energy."
@@ -41,13 +58,15 @@ async def test_create_sdg_rejects_duplicate_name():
     session = AsyncMock()
     session.scalar.return_value = uuid.uuid4()
     with pytest.raises(HTTPException) as error:
-        await service.create_record(session, Sdg, SdgCreate(name="Existing"), "SDG")
+        await service.create_record(
+            session, Sdg, SdgCreate(name="Existing"), "SDG", actor_id=ACTOR_ID
+        )
     assert error.value.status_code == 409
     session.commit.assert_not_awaited()
 
 
 @pytest.mark.asyncio
-async def test_update_sdg():
+async def test_update_sdg(evidence):
     row = Sdg(id=uuid.uuid4(), goal_number=1, name="Old SDG", is_active=True)
     session = AsyncMock()
     session.scalar.side_effect = [row, None]
@@ -57,6 +76,7 @@ async def test_update_sdg():
         row.id,
         SdgCreate(name="Updated SDG", description="Updated"),
         "SDG",
+        actor_id=ACTOR_ID,
     )
     assert result.goal_number == 1
     assert result.name == "Updated SDG"
@@ -64,26 +84,38 @@ async def test_update_sdg():
     assert result.is_active is True
     session.commit.assert_awaited_once()
     session.refresh.assert_awaited_once_with(row)
+    assert recorded(evidence) == (
+        "SDG_UPDATED",
+        {
+            "changed_fields": ["description", "name"],
+            "before": {"name": "Old SDG"},
+            "after": {"name": "Updated SDG"},
+        },
+    )
 
 
 @pytest.mark.asyncio
-async def test_set_sdg_status():
+async def test_set_sdg_status(evidence):
     row = Sdg(id=uuid.uuid4(), goal_number=1, name="SDG", is_active=True)
     session = AsyncMock()
     session.scalar.return_value = row
-    result = await service.update_status(session, Sdg, row.id, False, "SDG")
+    result = await service.update_status(
+        session, Sdg, row.id, False, "SDG", actor_id=ACTOR_ID
+    )
     assert result.is_active is False
     session.commit.assert_awaited_once()
+    assert recorded(evidence)[0] == "SDG_STATUS_UPDATED"
 
 
 @pytest.mark.asyncio
-async def test_delete_sdg():
+async def test_delete_sdg(evidence):
     row = Sdg(id=uuid.uuid4(), goal_number=1, name="Unused")
     session = AsyncMock()
     session.scalar.return_value = row
-    await service.delete_record(session, Sdg, row.id, "SDG")
+    await service.delete_record(session, Sdg, row.id, "SDG", actor_id=ACTOR_ID)
     session.delete.assert_awaited_once_with(row)
     session.commit.assert_awaited_once()
+    assert recorded(evidence)[0] == "SDG_DELETED"
 
 
 @pytest.mark.parametrize("number", [0, -1])
@@ -126,6 +158,8 @@ async def test_create_sdg_rolls_back_duplicate_race():
     duplicate.sqlstate = "23505"
     session.commit.side_effect = IntegrityError("INSERT", {}, duplicate)
     with pytest.raises(HTTPException) as error:
-        await service.create_record(session, Sdg, SdgCreate(name="New SDG"), "SDG")
+        await service.create_record(
+            session, Sdg, SdgCreate(name="New SDG"), "SDG", actor_id=ACTOR_ID
+        )
     assert error.value.status_code == 409
     session.rollback.assert_awaited_once()

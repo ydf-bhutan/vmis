@@ -540,6 +540,10 @@ Revision `20261217_0158` allows a third design, FRETWORK, in
 the fixed designs add the name, event and details themselves. Downgrade refuses
 while any FRETWORK template exists.
 
+### Runtime roles
+
+Migrations run as the schema owner. Optional runtime roles `vmis_app` and `vmis_audit` limit which service can write the audit history. The release job grants their privileges after migrating. After a manual upgrade, run `uv run python -m app.scripts.audit_privileges --apply`, or the runtime roles cannot use new tables. See [setup and checks](AUDIT_LOGGING.md#restrict-audit-history-writes).
+
 ### Audit and event report merge
 
 Revision `20261228_0175` joins `20261220_0174` (audit outbox) and `20261227_0173` (event schedule gap). It adds `event_report_actions` and copies existing `submit`, `resubmit` and `return` entries from `audit_logs` and `audit_outbox`. Databases on either parent revision can run `uv run alembic upgrade head`. Downgrade requires a backup restore.

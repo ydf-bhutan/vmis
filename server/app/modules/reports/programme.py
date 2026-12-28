@@ -2,7 +2,7 @@ from collections.abc import Sequence
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException
-from sqlalchemy import or_, select
+from sqlalchemy import RowMapping, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.audit.capture import capture
@@ -61,26 +61,24 @@ def visibility(actor: WorkflowActor, view: str):
 async def serialize(db: AsyncSession, rows: Sequence[ProgrammeReport]):
     if not rows:
         return []
-    organizations = dict(
-        (
-            await db.execute(
-                select(Organization.id, Organization.name).where(
-                    Organization.id.in_(
-                        {r.organization_id for r in rows if r.organization_id}
-                    )
+    organizations = {
+        identifier: name
+        for identifier, name in await db.execute(
+            select(Organization.id, Organization.name).where(
+                Organization.id.in_(
+                    {r.organization_id for r in rows if r.organization_id}
                 )
             )
-        ).all()
-    )
-    districts = dict(
-        (
-            await db.execute(
-                select(Location.id, Location.name).where(
-                    Location.id.in_({r.dzongkhag_id for r in rows if r.dzongkhag_id})
-                )
+        )
+    }
+    districts = {
+        identifier: name
+        for identifier, name in await db.execute(
+            select(Location.id, Location.name).where(
+                Location.id.in_({r.dzongkhag_id for r in rows if r.dzongkhag_id})
             )
-        ).all()
-    )
+        )
+    }
     return [
         ProgrammeReportRead.model_validate(
             {
@@ -133,8 +131,8 @@ async def routing(db: AsyncSession, *, lock: bool = False) -> ProgrammeReportRou
 
 
 async def options(db: AsyncSession, actor: WorkflowActor):
-    organizations = []
-    districts = []
+    organizations: Sequence[RowMapping] = []
+    districts: Sequence[RowMapping] = []
     if (
         "CLUSTER_COORDINATOR" in actor.roles
         and "reports.submit_cluster" in actor.permissions

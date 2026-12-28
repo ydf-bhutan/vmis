@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
+from app.modules.audit.capture import capture
 from app.modules.onboarding.models import WorkflowEvent
 from app.modules.onboarding.services.common import (
     WorkflowActor,
@@ -83,6 +84,11 @@ async def apply_submission(
         application.id,
         "SUBMITTED",
         recipient=user.id,
+        audit_changes={
+            "from": previous.status if previous else None,
+            "to": "PENDING",
+        },
+        recorder=capture,
     )
     db.add(
         WorkflowEvent(
@@ -183,6 +189,7 @@ async def decide(
                     "ROLE_GRANTED",
                     recipient=owner_id,
                     data={"from": previous_role, "role": role.code},
+                    recorder=capture,
                 )
             user.volunteer_enrolled_at = now()
         row.status = decision.status
@@ -197,6 +204,7 @@ async def decide(
             decision.status,
             recipient=owner_id,
             data={"from": "PENDING", "to": decision.status},
+            recorder=capture,
         )
     return row
 

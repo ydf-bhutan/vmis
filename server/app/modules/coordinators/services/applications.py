@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
+from app.modules.audit.capture import capture
 from app.modules.coordinators import repositories as repo
 from app.modules.coordinators.eligibility import assignment_in_term
 from app.modules.coordinators.models import (
@@ -71,6 +72,7 @@ async def history(
     action: str,
     comment: str | None = None,
     previous: str | None = None,
+    changed_fields: list[str] | None = None,
 ) -> None:
     db.add(
         Action(
@@ -116,6 +118,10 @@ async def history(
                 else {}
             ),
         },
+        audit_changes=None
+        if changed_fields is None
+        else {"changed_fields": changed_fields},
+        recorder=capture,
     )
     psea_review_required = action == "PSEA_SUBMITTED" or (
         action == "APPROVED" and row.psea_status == "PENDING"
@@ -250,8 +256,16 @@ async def edit(
             raise HTTPException(
                 409, "Only revision-required applications may be edited"
             )
-        await history(db, actor, row, "UPDATED")
         values = data.model_dump(exclude_unset=True)
+        await history(
+            db,
+            actor,
+            row,
+            "UPDATED",
+            changed_fields=sorted(
+                key for key, value in values.items() if getattr(row, key) != value
+            ),
+        )
         if (
             row.application_type != "ORGANIZATION"
             and values.get("organization_affiliation_confirmed") is not None

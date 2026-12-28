@@ -9,6 +9,7 @@ import pytest
 from sqlalchemy import func, select
 
 from app.core.config import get_settings
+from app.modules.audit.models import AuditOutbox
 from app.modules.auth.models import AuthSession
 from app.modules.auth.services.security import create_access_token, hash_refresh_token
 from app.modules.emails.models import EmailJob
@@ -117,6 +118,15 @@ async def test_otp_is_hashed_deliverable_and_no_login_or_api_access_precedes_ver
     await db_session.refresh(user)
     await db_session.refresh(old_refresh)
     assert user.email_verified_at and user.auth_version == 1 and old_refresh.revoked_at
+    [verified] = await db_session.scalars(
+        select(AuditOutbox.payload).where(
+            AuditOutbox.payload["entity_id"].astext == str(user.id),
+            AuditOutbox.payload["action"].astext == "EMAIL_VERIFIED",
+        )
+    )
+    assert verified["target_snapshot"]["email"] == user.email
+    assert verified["changes"] == {}
+    assert str(identifier) not in str(verified)
     assert (
         await api_client.get(
             "/api/v1/auth/me", headers={"Authorization": f"Bearer {legacy}"}

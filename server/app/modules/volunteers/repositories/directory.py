@@ -28,7 +28,7 @@ async def directory_organizations(
     order: list[ColumnElement[Any]] = [
         OrganizationMembership.is_primary.desc(),
         OrganizationMembership.created_at.desc(),
-        OrganizationMembership.id,
+        OrganizationMembership.id.asc(),
     ]
     if preferred_id is not None:
         order.insert(0, (OrganizationMembership.organization_id == preferred_id).desc())

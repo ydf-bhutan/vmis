@@ -11,6 +11,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app.core.config import get_settings
+from app.modules.audit.models import AuditOutbox
 from app.modules.coordinators.models import (
     CoordinatorApplication,
     CoordinatorApplicationAction,
@@ -19,7 +20,7 @@ from app.modules.coordinators.models import (
 from app.modules.coordinators.services.applications import review
 from app.modules.files.constants import FileStatus
 from app.modules.files.models import File
-from app.modules.onboarding.models import AuditLog, WorkflowEvent
+from app.modules.onboarding.models import WorkflowEvent
 from app.modules.onboarding.services.common import WorkflowActor, now
 from app.modules.organizations.models import Organization, OrganizationType
 from app.modules.roles.models import Role, UserRole
@@ -113,7 +114,6 @@ async def test_concurrent_approval_creates_exactly_one_role_assignment_and_histo
                     application_type="ORGANIZATION",
                     organization_id=org_id,
                     supporting_file_id=interest_id,
-                    psea_certificate_file_id=certificate_id,
                     designation="Coordinator",
                     reason="Concurrency QA",
                     status="PENDING",
@@ -153,9 +153,9 @@ async def test_concurrent_approval_creates_exactly_one_role_assignment_and_histo
                     & (CoordinatorApplicationAction.action == "APPROVED"),
                 ),
                 (
-                    AuditLog,
-                    (AuditLog.entity_id == application_id)
-                    & (AuditLog.action == "APPROVED"),
+                    AuditOutbox,
+                    (AuditOutbox.payload["entity_id"].astext == str(application_id))
+                    & (AuditOutbox.payload["action"].astext == "APPROVED"),
                 ),
             ]:
                 assert (
@@ -171,7 +171,11 @@ async def test_concurrent_approval_creates_exactly_one_role_assignment_and_histo
                     WorkflowEvent.recipient_user_id.in_([reviewer, applicant])
                 )
             )
-            await db.execute(delete(AuditLog).where(AuditLog.actor_user_id == reviewer))
+            await db.execute(
+                delete(AuditOutbox).where(
+                    AuditOutbox.payload["actor_user_id"].astext == str(reviewer)
+                )
+            )
             await db.execute(
                 delete(CoordinatorApplicationAction).where(
                     CoordinatorApplicationAction.application_id == application_id

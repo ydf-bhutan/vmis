@@ -36,7 +36,7 @@ from app.modules.resource_categories.schemas.resource_category import (
 from app.modules.sdgs.models import Sdg
 from app.modules.sdgs.schemas.sdg import SdgCreate
 from app.modules.skills.schemas.named_catalog import SkillCreate
-from app.shared import catalog_service
+from app.shared import catalog_audit, catalog_service
 from app.shared.catalog_limits import (
     CATALOG_DESCRIPTION_MAX_LENGTH,
     CATALOG_NAME_MAX_LENGTH,
@@ -149,14 +149,20 @@ async def test_framework_persistence_accepts_the_shared_limits(
     db = AsyncMock()
     db.add = Mock()
     db.scalar.return_value = None
+    monkeypatch.setattr(catalog_audit, "capture", AsyncMock())
+    actor_id = uuid.uuid4()
     data = schema(name="N" * 255, description="D" * 10000)
-    created = await catalog_service.create_record(db, model, data, "Catalog")
+    created = await catalog_service.create_record(
+        db, model, data, "Catalog", actor_id=actor_id
+    )
     assert created.name == data.name
     if hasattr(created, "code"):
         assert len(created.code) <= 50
     row = model(id=uuid.uuid4(), name="Original", is_active=True)
     monkeypatch.setattr(catalog_service, "get_record", AsyncMock(return_value=row))
-    updated = await catalog_service.update_record(db, model, row.id, data, "Catalog")
+    updated = await catalog_service.update_record(
+        db, model, row.id, data, "Catalog", actor_id=actor_id
+    )
     assert updated.name == data.name
     assert updated.description == data.description
     assert db.commit.await_count == 2

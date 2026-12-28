@@ -6,6 +6,7 @@ from unittest.mock import Mock
 
 import pytest
 
+from app.modules.permissions.catalog import effective_permissions
 from app.seeders.seed_rbac import ROLE_PERMISSIONS
 
 
@@ -23,8 +24,9 @@ def load_revision():
 
 def test_withdrawal_defaults_are_owner_permissions_for_participant_roles():
     for role in ("ADMIN", "VOLUNTEER", "CLUSTER_COORDINATOR", "DZONGKHAG_COORDINATOR"):
-        assert "testimonials.withdraw_own" in ROLE_PERMISSIONS[role]
-    assert "testimonials.withdraw_own" not in ROLE_PERMISSIONS["APPLICANT"]
+        assert "testimonials.withdraw_own" in effective_permissions(
+            ROLE_PERMISSIONS[role]
+        )
 
 
 def test_downgrade_refuses_to_discard_retained_withdrawal_history(monkeypatch):

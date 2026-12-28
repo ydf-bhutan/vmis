@@ -136,6 +136,7 @@ async def test_public_events_expose_only_upcoming_national_summaries(events):
         "timezone_name",
         "participation_format",
         "registration_closes_at",
+        "banner_theme",
         "banner_url",
     }
     await flows.call(
@@ -2533,6 +2534,16 @@ async def test_attendance_feedback_report_and_certificate(events, monkeypatch):
         as_user="volunteer",
         expected=409,
     )
+    [submitted] = (
+        await db.scalars(
+            select(AuditOutbox.payload).where(
+                AuditOutbox.payload["action"].astext == "EVENT_FEEDBACK_SUBMITTED",
+                AuditOutbox.payload["entity_id"].astext == str(event.id),
+            )
+        )
+    ).all()
+    assert submitted["actor_user_id"] == str(w["users"]["volunteer"])
+    assert "Helpful session" not in str(submitted)
     await flows.call(
         w,
         "PUT",
@@ -2683,11 +2694,11 @@ async def test_attendance_feedback_report_and_certificate(events, monkeypatch):
             {"recipient_version": review["recipient_version"]},
         )
     )["id"] == approved["id"]
+    from app.modules.audit.models import AuditLog
     from app.modules.notifications.models import (
         NotificationMessage,
         NotificationReceipt,
     )
-    from app.modules.onboarding.models.audit_log import AuditLog
 
     await db.commit()
     await drain_batch(db)
@@ -2859,6 +2870,19 @@ async def test_attendance_feedback_report_and_certificate(events, monkeypatch):
         json={"cid": "12345678901"},
     )
     assert identity.status_code == 401
+    cid_path = f"/events/certificates/{issued.id}/verify-cid"
+    checked = await flows.call(w, "POST", cid_path, {"cid": "98765432109"})
+    assert checked["matches"] is False
+    [check] = (
+        await db.scalars(
+            select(AuditOutbox.payload).where(
+                AuditOutbox.payload["action"].astext == "CERTIFICATE_CID_CHECKED"
+            )
+        )
+    ).all()
+    assert check["entity_id"] == str(issued.id)
+    assert check["changes"] == {"matched": False}
+    assert "98765432109" not in str(check)
     await flows.call(
         w,
         "POST",

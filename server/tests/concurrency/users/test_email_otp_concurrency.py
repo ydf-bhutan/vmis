@@ -11,8 +11,9 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app.core.config import get_settings
 from app.db.models import register_models
+from app.modules.audit.models import AuditOutbox
 from app.modules.auth.models import AuthSession
-from app.modules.onboarding.models import AuditLog, EmailVerification, WorkflowEvent
+from app.modules.onboarding.models import EmailVerification, WorkflowEvent
 from app.modules.onboarding.schemas import EmailVerificationConfirm
 from app.modules.onboarding.services.common import WorkflowActor
 from app.modules.onboarding.services.email_verification import (
@@ -91,10 +92,10 @@ async def test_resends_and_otp_confirmation_serialize_at_the_user_boundary(corre
             assert user.auth_version == (1 if correct else 0)
             assert await db.scalar(
                 select(func.count())
-                .select_from(AuditLog)
+                .select_from(AuditOutbox)
                 .where(
-                    AuditLog.entity_id == identifier,
-                    AuditLog.action == "EMAIL_VERIFIED",
+                    AuditOutbox.payload["entity_id"].astext == str(identifier),
+                    AuditOutbox.payload["action"].astext == "EMAIL_VERIFIED",
                 )
             ) == (1 if correct else 0)
     finally:
@@ -104,7 +105,11 @@ async def test_resends_and_otp_confirmation_serialize_at_the_user_boundary(corre
                     WorkflowEvent.recipient_user_id == identifier
                 )
             )
-            await db.execute(delete(AuditLog).where(AuditLog.entity_id == identifier))
+            await db.execute(
+                delete(AuditOutbox).where(
+                    AuditOutbox.payload["entity_id"].astext == str(identifier)
+                )
+            )
             await db.execute(
                 delete(EmailVerification).where(EmailVerification.user_id == identifier)
             )

@@ -7,10 +7,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
+from app.modules.audit.capture import capture
 from app.modules.files.models import File
 from app.modules.files.services import FileService
 from app.modules.locations.models import Country
-from app.modules.onboarding.services.audit_capture import record
 from app.modules.onboarding.services.common import (
     WorkflowActor,
     found,
@@ -132,9 +132,10 @@ async def detail(db: AsyncSession, row: Draft) -> ProfileDraftRead:
 async def audit(
     db: AsyncSession, actor: WorkflowActor, row: Draft, action: str
 ) -> None:
-    await record(
+    await capture(
         db,
         actor_user_id=actor.user_id,
+        actor_roles=actor.roles,
         entity_type="profile_setup_draft",
         entity_id=row.id,
         action=action,

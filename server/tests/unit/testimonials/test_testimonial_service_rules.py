@@ -17,6 +17,17 @@ from app.modules.testimonials.schemas import TestimonialStatus as Status
 from app.modules.testimonials.services import testimonials as service
 
 
+def database():
+    """A session double whose audit snapshot lookups find no rows."""
+    db = AsyncMock()
+    db.add = Mock()
+    db.execute.return_value = Mock(
+        one_or_none=Mock(return_value=None),
+        mappings=Mock(return_value=Mock(one_or_none=Mock(return_value=None))),
+    )
+    return db
+
+
 def actor(*permissions, roles=()):
     return WorkflowActor(uuid.uuid4(), frozenset(permissions), frozenset(roles), False)
 
@@ -115,8 +126,12 @@ async def test_allowed_owner_can_read_own_testimonial(monkeypatch):
 @pytest.mark.asyncio
 async def test_submit_creates_pending_testimonial_and_history(monkeypatch):
     submitter = actor("testimonials.create_own", roles={"VOLUNTEER"})
-    db = AsyncMock()
-    db.add = Mock()
+    db = database()
+
+    async def assign_id():
+        db.add.call_args_list[0].args[0].id = uuid.uuid4()
+
+    db.flush.side_effect = assign_id
     lookup = AsyncMock(
         side_effect=lambda _db, identifier: SimpleNamespace(id=identifier)
     )
@@ -128,11 +143,12 @@ async def test_submit_creates_pending_testimonial_and_history(monkeypatch):
     await service.create(db, submitter, data)
 
     rows = [call.args[0] for call in db.add.call_args_list]
-    assert len(rows) == 2
+    assert len(rows) == 3
     assert rows[0].status == "PENDING"
     assert rows[0].submitter_user_id == submitter.user_id
     assert rows[1].to_status == "PENDING"
     assert rows[1].actor_user_id == submitter.user_id
+    assert rows[2].payload["action"] == "testimonial_submitted"
     db.commit.assert_awaited_once()
 
 
@@ -170,17 +186,18 @@ async def test_status_transition_records_reviewer_and_history(
         status_changed_at=None,
     )
     monkeypatch.setattr(service, "retrieve", AsyncMock(return_value=row))
-    db = AsyncMock()
-    db.add = Mock()
+    db = database()
 
     assert await service.change_status(db, reviewer, row.id, target) is row
 
     assert row.status == target.value
     assert row.status_changed_by_user_id == reviewer.user_id
     assert (row.published_at is not None) is (target is Status.PUBLISHED)
-    history = db.add.call_args.args[0]
+    history, audit = (call.args[0] for call in db.add.call_args_list)
     assert history.from_status == initial
     assert history.to_status == target.value
+    assert audit.payload["action"] == f"testimonial_{target.value.lower()}"
+    assert audit.payload["changes"] == {"from": initial, "to": target.value}
     db.commit.assert_awaited_once()
 
 
@@ -386,8 +403,7 @@ async def test_owner_withdrawal_locks_and_retains_publication_and_history(
     )
     lookup = AsyncMock(return_value=row)
     monkeypatch.setattr(service, "retrieve", lookup)
-    db = AsyncMock()
-    db.add = Mock()
+    db = database()
 
     assert await service.withdraw(db, owner, row.id) is row
 
@@ -396,9 +412,10 @@ async def test_owner_withdrawal_locks_and_retains_publication_and_history(
     assert row.published_at == published_at
     assert row.status_changed_by_user_id == owner.user_id
     assert row.status_changed_at is not None
-    history = db.add.call_args.args[0]
+    history, audit = (call.args[0] for call in db.add.call_args_list)
     assert history.from_status == initial
     assert history.to_status == "WITHDRAWN"
+    assert audit.payload["action"] == "testimonial_withdrawn"
     assert history.actor_user_id == owner.user_id
     db.commit.assert_awaited_once()
 

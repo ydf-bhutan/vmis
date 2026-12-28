@@ -76,15 +76,16 @@ async def read_inbox_rows(
     if legacy:
         from app.modules.events.models import EventReport
 
-        events = dict(
-            (
+        events = {
+            report_id: event_id
+            for report_id, event_id in (
                 await db.execute(
                     select(EventReport.id, EventReport.event_id).where(
                         EventReport.id.in_(set(legacy.values()))
                     )
                 )
             ).all()
-        )
+        }
         for index, report_id in legacy.items():
             event_id = events.get(report_id)
             items[index].action_path = (

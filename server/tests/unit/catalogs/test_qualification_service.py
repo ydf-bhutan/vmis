@@ -6,7 +6,8 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from fastapi import HTTPException
 
-from app.modules.onboarding.models import AuditLog, WorkflowEvent
+from app.modules.audit.models import AuditOutbox
+from app.modules.onboarding.models import WorkflowEvent
 from app.modules.onboarding.services.common import WorkflowActor
 from app.modules.qualifications.models.qualification import Qualification
 from app.modules.qualifications.services import qualifications
@@ -45,7 +46,10 @@ async def test_deactivation_commits_with_audit_and_outbox(monkeypatch):
     records = [call.args[0] for call in db.add.call_args_list]
     assert len(records) == 2
     assert any(
-        isinstance(record, AuditLog) and record.action == "DEACTIVATED"
+        isinstance(record, AuditOutbox)
+        and record.payload["action"] == "DEACTIVATED"
+        and record.payload["changes"]
+        == {"before": {"is_active": True}, "after": {"is_active": False}}
         for record in records
     )
     assert any(

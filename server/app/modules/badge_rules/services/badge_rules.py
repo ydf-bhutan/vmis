@@ -1,12 +1,14 @@
 import uuid
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from typing import Any
 
 from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.audit.capture import capture, changed_values
 from app.modules.badge_rules.models.recognition_level import RecognitionLevel as Level
 from app.modules.badge_rules.models.recognition_rule import RecognitionRule as Rule
 from app.modules.badge_rules.repositories.badge_rules import get_rule
@@ -42,6 +44,54 @@ async def write(db: AsyncSession):
     except BaseException:
         await db.rollback()
         raise
+
+
+# These are listed by name only when they change.
+NAMES_ONLY = frozenset({"description", "artwork"})
+
+
+def audit_state(row: Rule) -> dict[str, Any]:
+    def instant(value: datetime | None) -> str | None:
+        return value.astimezone(UTC).isoformat() if value else None
+
+    return {
+        "name": row.level.name,
+        "description": row.level.description,
+        "artwork": row.level.badge_file_id,
+        "display_order": row.level.display_order,
+        "eligible_user_type": row.eligible_user_type,
+        "measurement_type": row.measurement_type,
+        "threshold_value": (
+            None if row.threshold_value is None else float(row.threshold_value)
+        ),
+        "award_method": row.award_method,
+        "award_certificate_when_earned": row.award_certificate_when_earned,
+        "effective_at": instant(row.effective_at),
+        "expires_at": instant(row.expires_at),
+        "is_active": row.is_active,
+    }
+
+
+async def record_change(
+    db: AsyncSession,
+    actor: FileActor,
+    row: Rule,
+    action: str,
+    changes: dict[str, Any],
+) -> None:
+    await capture(
+        db,
+        actor_user_id=actor.user_id,
+        action=f"BADGE_RULE_{action}",
+        entity_type="badge_rule",
+        entity_id=row.id,
+        target={"name": row.level.name},
+        changes=changes,
+    )
+
+
+def recorded_values(state: dict[str, Any]) -> dict[str, Any]:
+    return {key: value for key, value in state.items() if key not in NAMES_ONLY}
 
 
 def read(row: Rule) -> BadgeRuleRead:
@@ -154,6 +204,9 @@ async def create(
         await db.flush()
         await change_artwork(service, actor, level, data.badge_file_id)
         await db.flush()
+        await record_change(
+            db, actor, row, "CREATED", recorded_values(audit_state(row))
+        )
         result = read(row)
     return result
 
@@ -167,9 +220,13 @@ async def update(
     db = service.db
     async with write(db):
         row = await retrieve(db, rule_id, lock=True)
+        before = audit_state(row)
         apply_fields(row, data)
         await change_artwork(service, actor, row.level, data.badge_file_id)
         await db.flush()
+        changes = changed_values(before, audit_state(row), names_only=NAMES_ONLY)
+        if changes:
+            await record_change(db, actor, row, "UPDATED", changes)
         result = read(row)
     return result
 
@@ -180,8 +237,12 @@ async def status(
     actor.require("badge_rules.deactivate")
     async with write(service.db):
         row = await retrieve(service.db, rule_id, lock=True)
+        before = audit_state(row)
         row.is_active = row.level.is_active = active
         await service.db.flush()
+        changes = changed_values(before, audit_state(row), names_only=NAMES_ONLY)
+        if changes:
+            await record_change(service.db, actor, row, "STATUS_UPDATED", changes)
         result = read(row)
     return result
 
@@ -191,6 +252,13 @@ async def delete(service: FileService, actor: FileActor, rule_id: uuid.UUID) -> 
     async with write(service.db):
         row = await retrieve(service.db, rule_id, lock=True)
         level, old_id = row.level, row.level.badge_file_id
+        await record_change(
+            service.db,
+            actor,
+            row,
+            "DELETED",
+            {"before": recorded_values(audit_state(row)), "after": None},
+        )
         await service.db.delete(row)
         await service.db.flush()
         await service.db.delete(level)

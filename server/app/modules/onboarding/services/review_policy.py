@@ -1,4 +1,5 @@
 import uuid
+from typing import Any
 
 from fastapi import Depends, HTTPException
 from sqlalchemy import select
@@ -7,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
 from app.db.session import get_db
+from app.modules.audit.capture import capture
 from app.modules.onboarding.models.review_policy import ReviewPolicy
 from app.modules.onboarding.schemas.review_policy import (
     ReviewPolicyRead,
@@ -29,15 +31,16 @@ FIELDS = {
 
 
 def policy_response(row: ReviewPolicy | None, settings: Settings) -> ReviewPolicyRead:
+    values: dict[str, Any] = {
+        key: getattr(row, key)
+        if row and getattr(row, key) is not None
+        else "ADMIN"
+        if row and key == "consent_fallback"
+        else getattr(settings, setting)
+        for key, setting in FIELDS.items()
+    }
     return ReviewPolicyRead(
-        **{
-            key: getattr(row, key)
-            if row and getattr(row, key) is not None
-            else "ADMIN"
-            if row and key == "consent_fallback"
-            else getattr(settings, setting)
-            for key, setting in FIELDS.items()
-        },
+        **values,
         version=row.version if row else 0,
         updated_at=row.updated_at if row else None,
     )
@@ -115,6 +118,8 @@ async def update_policy(
                 "before": previous,
                 "after": {key: getattr(row, key) for key in changed},
             },
+            audit_changes={"version": row.version},
+            recorder=capture,
         )
         result = policy_response(row, settings)
     return result

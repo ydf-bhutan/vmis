@@ -37,3 +37,15 @@ docs: |
   and is limited to five requests per account per hour. Codes are single-use and replaced on resend.
   Email delivery must be configured and the existing notification/email worker supervised.
   QUEUED does not mean delivered. No plaintext code is stored in job/outbox context.
+
+  ## Authorization
+
+  Requires the verification credential from the session request.
+
+  ## Response
+
+  Expected HTTP **200**. `data` holds verification_id, expires_at and resend_available_at.
+
+  ## Security
+
+  The code is sent only by email. Repeated requests return 429 during the cooldown or after the hourly limit.

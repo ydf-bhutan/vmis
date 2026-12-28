@@ -14,6 +14,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.audit.capture import capture
 from app.modules.feedback import repositories as repo
 from app.modules.feedback.models import (
     FeedbackAnswer,
@@ -79,11 +80,7 @@ def question_read(
         is_required=question.is_required,
         is_active=question.is_active,
         position=question.position,
-        text_limit=(
-            min(question.text_limit or 1000, 1000)
-            if question.question_type in ("TEXT", "SHORT_ANSWER", "PARAGRAPH")
-            else None
-        ),
+        text_limit=effective_text_limit(question),
         metric_key=MetricKey(question.metric_key) if question.metric_key else None,
         **(question.config or {}),
         has_answers=(
@@ -244,6 +241,7 @@ async def submit(
             submission.id,
             "submitted",
             data={"form_version": form.version, "role_code": role_code},
+            recorder=capture,
         )
         identifier = submission.id
     result = await repo.get_submission(db, identifier)
@@ -370,6 +368,44 @@ def new_question(form_id: uuid.UUID, item: FeedbackQuestionInput) -> FeedbackQue
     )
 
 
+def effective_text_limit(question: FeedbackQuestion) -> int | None:
+    """Older text questions may store a higher limit than the form allows."""
+    if question.question_type not in ("TEXT", "SHORT_ANSWER", "PARAGRAPH"):
+        return None
+    return min(question.text_limit or 1000, 1000)
+
+
+def question_state(question: FeedbackQuestion) -> tuple:
+    return (
+        question.question_type,
+        question.prompt,
+        question.is_required,
+        question.is_active,
+        question.position,
+        effective_text_limit(question),
+        question.metric_key,
+        question.config or {},
+    )
+
+
+def question_changes(
+    current: list[FeedbackQuestion], items: list[FeedbackQuestionInput]
+) -> dict[str, int]:
+    """Count edits for the audit history; question wording stays in the form."""
+    before = {q.question_key: question_state(q) for q in current}
+    after = [new_question(uuid.uuid4(), item) for item in items]
+    keys = {q.question_key for q in after}
+    return {
+        "questions_added": len(keys - before.keys()),
+        "questions_edited": sum(
+            before[q.question_key] != question_state(q)
+            for q in after
+            if q.question_key in before
+        ),
+        "questions_removed": len(before.keys() - keys),
+    }
+
+
 async def save_settings(
     db: AsyncSession,
     actor: WorkflowActor,
@@ -386,6 +422,9 @@ async def save_settings(
             raise HTTPException(
                 409, "Feedback settings changed. Reload before saving again."
             )
+        edits = question_changes(editable.questions, data.questions)
+        if draft is not None and not any(edits.values()):
+            return await settings(db)
         if draft is None:
             maximum = (
                 await db.scalar(select(func.max(FeedbackFormVersion.version))) or 0
@@ -439,6 +478,8 @@ async def save_settings(
             draft.id,
             "saved",
             data={"version": draft.version, "question_count": len(data.questions)},
+            recorder=capture,
+            audit_changes=edits,
         )
     return await settings(db)
 
@@ -473,6 +514,8 @@ async def publish_settings(
             draft.id,
             "published",
             data={"version": draft.version},
+            recorder=capture,
+            audit_changes={"question_count": len(draft.questions)},
         )
     return await settings(db)
 
@@ -680,6 +723,8 @@ async def delete_submission(
             "feedback_submission",
             identifier,
             "deleted_by_owner" if owner_only else "deleted_by_administrator",
+            recorder=capture,
+            audit_changes={"role_code": row.role_code},
         )
         await db.delete(row)
 

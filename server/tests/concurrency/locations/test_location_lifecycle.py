@@ -3,10 +3,12 @@ from tests.support import geography as fixture_support
 pytestmark = fixture_support.pytestmark
 
 import asyncio
+import uuid
 
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
+from app.modules.audit.models import AuditOutbox
 from app.modules.locations.models import Country, Location, LocationType
 from app.modules.locations.schemas.country import CountryCreate
 from app.modules.locations.schemas.location import LocationCreate
@@ -25,11 +27,13 @@ async def test_concurrent_creation_and_deactivation_cannot_leave_active_child():
     assert TEST_URL
     engine = create_async_engine(TEST_URL)
     country_id = None
+    actor_id = uuid.uuid4()
     try:
         async with AsyncSession(engine, expire_on_commit=False) as session:
             c = await country_service.create(
                 session,
                 CountryCreate(name="Concurrent validation"),
+                actor_id=actor_id,
             )
             country_id = c.id
             rt = await location_type_service.create(
@@ -41,6 +45,7 @@ async def test_concurrent_creation_and_deactivation_cannot_leave_active_child():
                     category="OTHER",
                     level_order=10,
                 ),
+                actor_id=actor_id,
             )
             ct = await location_type_service.create(
                 session,
@@ -51,10 +56,12 @@ async def test_concurrent_creation_and_deactivation_cannot_leave_active_child():
                     category="OTHER",
                     level_order=20,
                 ),
+                actor_id=actor_id,
             )
             root = await location_service.create(
                 session,
                 LocationCreate(country_id=c.id, location_type_id=rt.id, name="Root"),
+                actor_id=actor_id,
             )
 
         async def child_create():
@@ -67,11 +74,14 @@ async def test_concurrent_creation_and_deactivation_cannot_leave_active_child():
                         parent_id=root.id,
                         name="Race child",
                     ),
+                    actor_id=actor_id,
                 )
 
         async def deactivate():
             async with AsyncSession(engine, expire_on_commit=False) as session:
-                return await location_service.set_active(session, root.id, False)
+                return await location_service.set_active(
+                    session, root.id, False, actor_id=actor_id
+                )
 
         results = await asyncio.gather(
             child_create(), deactivate(), return_exceptions=True
@@ -105,5 +115,10 @@ async def test_concurrent_creation_and_deactivation_cannot_leave_active_child():
                     delete(LocationType).where(LocationType.country_id == country_id)
                 )
                 await session.execute(delete(Country).where(Country.id == country_id))
+                await session.execute(
+                    delete(AuditOutbox).where(
+                        AuditOutbox.payload["actor_user_id"].astext == str(actor_id)
+                    )
+                )
                 await session.commit()
         await engine.dispose()

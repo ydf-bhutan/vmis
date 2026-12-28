@@ -1426,6 +1426,17 @@
     "policy": "permission-and-domain-scope"
   },
   {
+    "method": "POST",
+    "path": "/api/v1/admin/reports/pdf-exports",
+    "authenticated": true,
+    "all": [
+      "reports.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.reports.routers.record_pdf_export",
+    "policy": "permission-and-domain-scope"
+  },
+  {
     "method": "GET",
     "path": "/api/v1/admin/reports/system",
     "authenticated": true,

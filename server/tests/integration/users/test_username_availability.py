@@ -138,9 +138,8 @@ async def test_username_lookup_uses_the_existing_partial_unique_index(db_session
     assert "uq_users_username_lower" in " ".join(row[0] for row in plan)
 
 
-@pytest.mark.parametrize("applicant", [False, True])
 async def test_registration_recovers_from_a_real_generated_username_conflict(
-    identities, db_session, monkeypatch, applicant
+    identities, db_session, monkeypatch
 ):
     from unittest.mock import Mock
 
@@ -148,10 +147,7 @@ async def test_registration_recovers_from_a_real_generated_username_conflict(
     expected = "pema.dorji." + uuid.uuid4().hex[:12]
     generator = Mock(side_effect=[owner.username, expected])
     monkeypatch.setattr(volunteers, "generated_username", generator)
-    register = (
-        volunteers.register_applicant if applicant else volunteers.register_volunteer
-    )
-    account = await register(
+    account = await volunteers.register_applicant(
         db_session,
         VolunteerRegister(
             email=f"{uuid.uuid4().hex}@example.com",

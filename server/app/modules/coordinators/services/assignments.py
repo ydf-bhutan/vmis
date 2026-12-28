@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
+from app.modules.audit.capture import capture
 from app.modules.coordinators.models import (
     AdministrativeAreaCoordinatorAssignment as ACA,
 )
@@ -77,6 +78,8 @@ async def ensure_role(
         "ROLE_GRANTED",
         recipient=user_id,
         data={"role": code},
+        audit_changes={"from": current.code if current else None},
+        recorder=capture,
     )
 
 
@@ -119,6 +122,8 @@ async def revoke_assignment_role_if_unused(
             "restored_role": restored.code,
             "reason": "last_assignment_ended",
         },
+        reason_code="LAST_ASSIGNMENT_ENDED",
+        recorder=capture,
     )
 
 
@@ -192,6 +197,8 @@ async def create_assignment(
         "ASSIGNED",
         recipient=user_id,
         data={"target_id": str(target_id), "role": code, "source": row.source},
+        audit_changes={"after": {"is_active": True}},
+        recorder=capture,
     )
     return row
 
@@ -255,6 +262,11 @@ async def deactivate(
             "DEACTIVATED",
             recipient=row.user_id,
             data={"type": "ADMINISTRATIVE_AREA" if area else "ORGANIZATION"},
+            audit_changes={
+                "before": {"is_active": True},
+                "after": {"is_active": False},
+            },
+            recorder=capture,
         )
     return row
 
@@ -311,6 +323,12 @@ async def replace(
             "DEACTIVATED",
             recipient=row.user_id,
             data={"type": "ADMINISTRATIVE_AREA" if area else "ORGANIZATION"},
+            audit_changes={
+                "before": {"is_active": True},
+                "after": {"is_active": False},
+            },
+            reason_code="COORDINATOR_REPLACED",
+            recorder=capture,
         )
         replacement = await create_assignment(
             db,

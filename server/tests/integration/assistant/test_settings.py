@@ -17,8 +17,9 @@ from app.modules.assistant.routers import chat as chat_router
 from app.modules.assistant.routers import settings as assistant_router
 from app.modules.assistant.schemas import AssistantSettingsUpdate
 from app.modules.assistant.services import streaming
+from app.modules.audit.ingestion import drain_batch
+from app.modules.audit.models import AuditLog
 from app.modules.auth.services.security import create_access_token
-from app.modules.onboarding.models import AuditLog
 from app.modules.onboarding.services.common import WorkflowActor, get_actor
 from app.modules.users.models import User
 from tests.support.factories import make_user
@@ -103,6 +104,8 @@ async def test_settings_permissions_versions_and_audit(api_client, db_session):
     assert (
         await db_session.get(AssistantSettings, 1, populate_existing=True)
     ).model == "second-model"
+    await db_session.commit()
+    await drain_batch(db_session)
     logs = (
         await db_session.scalars(
             select(AuditLog).where(
@@ -112,7 +115,16 @@ async def test_settings_permissions_versions_and_audit(api_client, db_session):
         )
     ).all()
     assert len(logs) == 2
-    assert any(log.changes == {"changed_fields": ["model"]} for log in logs)
+    assert any(
+        log.changes
+        == {
+            "version": 2,
+            "changed_fields": ["model"],
+            "before": {"model": "local-model"},
+            "after": {"model": "second-model"},
+        }
+        for log in logs
+    )
     assert any(
         "capabilities.reporting" in log.changes["changed_fields"] for log in logs
     )
@@ -185,11 +197,14 @@ async def test_provider_keys_are_encrypted_write_only_and_isolated(
         await db_session.get(AssistantCredential, "gemini", populate_existing=True)
         is None
     )
+    await db_session.commit()
+    await drain_batch(db_session)
     logs = (
         await db_session.scalars(
             select(AuditLog).where(AuditLog.actor_user_id == actor.user_id)
         )
     ).all()
+    assert logs
     assert secret not in str([log.changes for log in logs])
 
 

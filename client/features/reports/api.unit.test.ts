@@ -7,6 +7,7 @@ import {
   exportReportRows,
   getReportRows,
   getReportsOverview,
+  recordPdfExport,
   transitionReport,
 } from "./api"
 
@@ -86,6 +87,31 @@ describe("reports API", () => {
     )
     expect(blobRequest).toHaveBeenCalledWith(
       "/api/v1/admin/reports/export/events.xlsx?search=camp&sort_order=desc&period=yearly&date_from=2026-01-01&date_to=2026-12-31&dzongkhag_id=dz-id&event_status=COMPLETED"
+    )
+  })
+
+  it("marks a browser-made list PDF for the audit history", async () => {
+    blobRequest.mockResolvedValueOnce(new Blob())
+    await exportReportRows(
+      "events",
+      "",
+      { period: "monthly", date_from: "", date_to: "" } as never,
+      "pdf"
+    )
+    expect(blobRequest).toHaveBeenLastCalledWith(
+      "/api/v1/admin/reports/export/events.csv?sort_order=desc&period=monthly&output=pdf"
+    )
+  })
+
+  it("records a browser-made report PDF", async () => {
+    request.mockResolvedValueOnce(null as never)
+    await recordPdfExport({ kind: "system", report_id: "report-id" })
+    expect(request).toHaveBeenLastCalledWith(
+      "/api/v1/admin/reports/pdf-exports",
+      {
+        method: "POST",
+        body: JSON.stringify({ kind: "system", report_id: "report-id" }),
+      }
     )
   })
 })

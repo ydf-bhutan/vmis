@@ -109,11 +109,17 @@ class NotificationService:
                         workflow_event_id=workflow_event_id,
                     )
                 )
+        added = 0
         if receipts:
-            await self.db.execute(
-                insert(NotificationReceipt)
-                .values(receipts)
-                .on_conflict_do_nothing(constraint="uq_notification_recipient")
+            added = len(
+                (
+                    await self.db.scalars(
+                        insert(NotificationReceipt)
+                        .values(receipts)
+                        .on_conflict_do_nothing(constraint="uq_notification_recipient")
+                        .returning(NotificationReceipt.id)
+                    )
+                ).all()
             )
         jobs = await EmailService(self.db).enqueue_many(mails) if mails else []
         if jobs:
@@ -145,6 +151,9 @@ class NotificationService:
             "in_app": sum(1 for row in receipts if row["in_app"]),
             "email": len(mails),
             "skipped_recipients": len(data.recipient_ids) - len(users),
+            # A replay of the same request adds neither a message nor recipients.
+            "recorded": message.id == values["id"] or added > 0,
+            "new_recipients": added,
         }
 
     async def send_many(self, data: NotificationSend, recipient_ids):

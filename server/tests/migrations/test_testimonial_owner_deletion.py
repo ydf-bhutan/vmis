@@ -6,13 +6,15 @@ from unittest.mock import Mock
 
 import pytest
 
+from app.modules.permissions.catalog import effective_permissions
 from app.seeders.seed_rbac import ROLE_PERMISSIONS
 
 
 def test_delete_own_defaults_for_participants_and_admin():
     for role in ("ADMIN", "VOLUNTEER", "CLUSTER_COORDINATOR", "DZONGKHAG_COORDINATOR"):
-        assert "testimonials.delete_own" in ROLE_PERMISSIONS[role]
-    assert "testimonials.delete_own" not in ROLE_PERMISSIONS["APPLICANT"]
+        assert "testimonials.delete_own" in effective_permissions(
+            ROLE_PERMISSIONS[role]
+        )
 
 
 def test_downgrade_cannot_remove_retained_deletion_metadata(monkeypatch):

@@ -22,6 +22,7 @@ class MarkNotificationsRead(ActionHandler[NoArguments]):
     tool_name = "request_mark_notifications_read"
     description = "Offer to mark all of the user's unread notifications as read."
     arguments = NoArguments
+    audited = False
 
     async def prepare(self, db, actor, arguments):
         unread = await notification_repo.unread_count(db, actor.user_id)

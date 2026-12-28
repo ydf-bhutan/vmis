@@ -4,6 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_session_factory
+from app.modules.audit.seeds import record_catalog_seed
 from app.modules.organizations.models import OrganizationType
 
 TYPES = {
@@ -27,6 +28,7 @@ async def seed(db: AsyncSession) -> int:
         ):
             db.add(OrganizationType(code=code, name=name))
             created += 1
+    await record_catalog_seed(db, {"organization_types": created})
     await db.commit()
     return created
 

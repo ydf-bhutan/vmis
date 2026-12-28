@@ -4,10 +4,13 @@ import io
 import uuid
 from datetime import UTC, datetime
 
+import pytest
 import pytest_asyncio
 from PIL import Image
 from sqlalchemy import select
 
+from app.modules.audit.ingestion import drain_batch
+from app.modules.audit.models import AuditLog
 from app.modules.coordinators.models.organization_assignment import (
     OrganizationCoordinatorAssignment,
 )
@@ -209,3 +212,104 @@ async def test_reviewer_edits_keep_a_submission_awaiting_review(directory):
         as_user="other_applicant",
     )
     assert withdrawn["review_status"] == "DRAFT"
+
+
+async def test_profile_transitions_are_audited_without_profile_text(directory):
+    w = directory
+    admin_path = f"/admin/public-coordinators/{w['coordinator']}"
+    file_id = await portrait(w, "other_applicant")
+    row = await flows.call(
+        w,
+        "PUT",
+        OWN,
+        {"version": 0, "introduction": "Private intro", "portrait_file_id": file_id},
+        as_user="other_applicant",
+    )
+
+    async def submit(version):
+        return await flows.call(
+            w,
+            "POST",
+            f"{OWN}/submit",
+            {"version": version},
+            as_user="other_applicant",
+        )
+
+    for action in ("request-changes", "reject", "publish"):
+        row = await submit(row["version"])
+        row = await flows.call(
+            w,
+            "POST",
+            f"{admin_path}/review",
+            {
+                "version": row["version"],
+                "action": action,
+                "feedback": "Private feedback",
+            },
+        )
+    row = await flows.call(w, "POST", f"{admin_path}/hide", {"version": row["version"]})
+    row = await flows.call(
+        w, "POST", f"{admin_path}/publish", {"version": row["version"]}
+    )
+    # A stale request changes nothing and leaves no success evidence.
+    await flows.call(w, "POST", f"{admin_path}/hide", {"version": 0}, expected=409)
+
+    await w["db"].commit()
+    await drain_batch(w["db"])
+    logs = list(
+        await w["db"].scalars(
+            select(AuditLog)
+            .where(
+                AuditLog.entity_type == "public_coordinator_profile",
+                AuditLog.entity_id == w["coordinator"],
+            )
+            .order_by(AuditLog.created_at)
+        )
+    )
+    assert [log.action for log in logs] == [
+        "SAVED",
+        "SUBMITTED",
+        "CHANGES_REQUESTED",
+        "SUBMITTED",
+        "REJECTED",
+        "SUBMITTED",
+        "PUBLISHED",
+        "UNPUBLISHED",
+        "PUBLISHED_DIRECTLY",
+    ]
+    assert logs[0].changes["changed_fields"] == ["introduction", "portrait_file_id"]
+    published = logs[6]
+    assert published.changes["before"]["status"] == "PENDING"
+    assert published.changes["before"]["is_published"] is False
+    assert published.changes["after"]["status"] == "APPROVED"
+    assert published.changes["after"]["is_published"] is True
+    assert logs[7].changes["after"]["is_published"] is False
+    assert logs[-1].changes["after"]["version"] == row["version"]
+    assert published.actor_user_id == w["users"]["admin"]
+    for log in logs:
+        assert log.target_snapshot["name"] == "other_applicant Test"
+        assert "Private" not in str(log.changes)
+
+
+async def test_profile_change_rolls_back_when_evidence_cannot_be_staged(
+    directory, monkeypatch
+):
+    from app.modules.public_coordinators import services
+
+    w = directory
+
+    async def fail(*args, **kwargs):
+        raise RuntimeError("Injected audit failure")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(services, "capture", fail)
+        with pytest.raises(RuntimeError):
+            await flows.call(
+                w,
+                "PUT",
+                OWN,
+                {"version": 0, "introduction": "Unrecorded"},
+                as_user="other_applicant",
+            )
+    current = await flows.call(w, "GET", OWN, as_user="other_applicant")
+    assert current["version"] == 0 and current["draft"] is None

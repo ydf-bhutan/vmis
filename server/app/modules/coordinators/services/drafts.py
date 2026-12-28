@@ -4,6 +4,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.audit.capture import capture
 from app.modules.coordinators.models import CoordinatorApplicationDraft as Draft
 from app.modules.coordinators.schemas.drafts import (
     CoordinatorDraftRead,
@@ -12,7 +13,6 @@ from app.modules.coordinators.schemas.drafts import (
 )
 from app.modules.files.models import File
 from app.modules.files.services import FileService
-from app.modules.onboarding.services.audit_capture import record
 from app.modules.onboarding.services.common import (
     WorkflowActor,
     found,
@@ -68,7 +68,7 @@ async def start(db: AsyncSession, actor: WorkflowActor, kind: CoordinatorKind) -
             row = Draft(applicant_user_id=actor.user_id, kind=kind, data={})
             db.add(row)
             await db.flush()
-            await record(
+            await capture(
                 db,
                 actor_user_id=actor.user_id,
                 entity_type="coordinator_application_draft",
@@ -138,7 +138,7 @@ async def save(
         for field in FILE_PURPOSES:
             setattr(row, field, getattr(data, field))
         row.version += 1
-        await record(
+        await capture(
             db,
             actor_user_id=actor.user_id,
             entity_type="coordinator_application_draft",
@@ -161,7 +161,7 @@ async def discard(
                 409,
                 "This draft changed in another session. Reload it before discarding.",
             )
-        await record(
+        await capture(
             db,
             actor_user_id=actor.user_id,
             entity_type="coordinator_application_draft",

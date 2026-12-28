@@ -4,7 +4,9 @@ from fastapi import HTTPException
 from sqlalchemy import func, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.audit.capture import capture
 from app.modules.files.services import FileService
+from app.modules.onboarding.models import WorkflowEvent
 from app.modules.onboarding.services.common import (
     WorkflowActor,
     emit,
@@ -123,6 +125,8 @@ async def record_action(
     comment: str | None = None,
     html: str | None = None,
     notify_review: bool = False,
+    previous: str | None = None,
+    changed_fields: list[str] | None = None,
 ) -> None:
     db.add(
         Action(
@@ -156,9 +160,25 @@ async def record_action(
         action,
         recipient=row.user_id,
         data={"status": row.status, "version": row.version},
+        audit_changes={
+            "kind": row.kind,
+            **({"previous_status": previous} if previous else {}),
+            **({"changed_fields": changed_fields} if changed_fields else {}),
+        },
+        recorder=capture,
     )
     if notify_review:
-        await emit(db, actor, "portfolio_record", row.id, "REVIEW_REQUIRED")
+        # A reviewer notification hint for the change above, not a second action.
+        db.add(
+            WorkflowEvent(
+                topic="portfolio_record.REVIEW_REQUIRED",
+                payload={
+                    "entity_type": "portfolio_record",
+                    "entity_id": str(row.id),
+                },
+            )
+        )
+        await db.flush()
 
 
 async def create(
@@ -247,7 +267,14 @@ async def revise(
             )
         title = await validate_submission(db, actor, data, files, exclude=row.id)
         rules = await policy.submission_policy(db, data.kind, lock=True)
-        for key, value in data.model_dump(exclude={"version", "title"}).items():
+        previous = row.status
+        values = data.model_dump(exclude={"version", "title"})
+        changed_fields = sorted(
+            key
+            for key, value in {**values, "title": title}.items()
+            if getattr(row, key) != value
+        )
+        for key, value in values.items():
             setattr(row, key, value)
         row.title, row.status, row.submitted_at = (
             title,
@@ -267,6 +294,8 @@ async def revise(
             row,
             "RESUBMITTED" if rules.verification_required else "PUBLISHED",
             notify_review=rules.verification_required,
+            previous=previous,
+            changed_fields=changed_fields,
         )
     return row
 
@@ -280,9 +309,10 @@ async def withdraw(
         version_check(row, version)
         if row.status == "WITHDRAWN":
             raise HTTPException(409, "This submission has already been withdrawn")
+        previous = row.status
         row.status = "WITHDRAWN"
         row.version += 1
-        await record_action(db, actor, row, "WITHDRAWN")
+        await record_action(db, actor, row, "WITHDRAWN", previous=previous)
     return row
 
 
@@ -319,6 +349,7 @@ async def decide(
             raise HTTPException(409, "This submission is no longer awaiting review")
         html = data.comment
         plain = review_plain_text(html) if html else None
+        previous = row.status
         row.status = {
             "approve": "APPROVED",
             "request_revision": "REVISION_REQUIRED",
@@ -334,6 +365,7 @@ async def decide(
             "REVISION_REQUESTED" if data.action == "request_revision" else row.status,
             comment=plain,
             html=html,
+            previous=previous,
         )
     return row
 
@@ -378,7 +410,14 @@ async def save_category(
                     409,
                     "This limit is below an existing user's approved and open entries",
                 )
-        for key, value in data.model_dump().items():
+        values = data.model_dump()
+        before = {key: getattr(row, key) for key in values}
+        changed = sorted(key for key in values if before[key] != values[key])
+        if identifier and not changed:
+            return row
+        # A changed description is listed by name only.
+        recorded = [key for key in changed if key != "description"]
+        for key, value in values.items():
             setattr(row, key, value)
         db.add(row)
         await db.flush()
@@ -388,6 +427,15 @@ async def save_category(
             "achievement_category",
             row.id,
             "UPDATED" if identifier else "CREATED",
-            data={"fields": sorted(data.model_fields_set)},
+            data={"fields": changed},
+            audit_changes={
+                **(
+                    {"before": {key: before[key] for key in recorded}}
+                    if identifier
+                    else {}
+                ),
+                "after": {key: values[key] for key in recorded},
+            },
+            recorder=capture,
         )
     return row

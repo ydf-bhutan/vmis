@@ -31,6 +31,7 @@ from app.modules.assistant.services.capability_access import (
     Capability,
     capability_available,
 )
+from app.modules.audit.capture import capture
 from app.modules.permissions.repositories import get_user_permission_codes
 from app.modules.users.models import User
 
@@ -118,6 +119,31 @@ async def _owned(
     return row
 
 
+async def _audit(
+    db: AsyncSession,
+    row: AssistantAction,
+    action: str,
+    *,
+    reason_code: str | None = None,
+) -> None:
+    """Record that a change came through Vimo.
+
+    The domain service records the change itself. Both events share the
+    request's correlation ID. Arguments and chat text are never included.
+    """
+    await capture(
+        db,
+        actor_user_id=row.owner_id,
+        action=action,
+        entity_type="assistant_action",
+        entity_id=row.id,
+        target={"name": row.preview.get("title")},
+        changes={"kind": row.kind},
+        outcome="failed" if reason_code else "succeeded",
+        reason_code=reason_code,
+    )
+
+
 async def confirm(
     db: AsyncSession, user: User, action_id: uuid.UUID, settings: Settings
 ) -> ActionRead:
@@ -145,9 +171,12 @@ async def confirm(
     kind = row.kind
     row.status = "executing"
     row.decided_at = now
+    if handler.audited:
+        await _audit(db, row, "VIMO_ACTION_CONFIRMED")
     await db.commit()
 
     status, result = "failed", None
+    reason_code: str | None = None
     try:
         async with get_session_factory()() as work:
             outcome = await handler.execute(
@@ -155,6 +184,7 @@ async def confirm(
             )
         status, result = "completed", outcome.as_dict()
     except HTTPException as exc:
+        reason_code = f"HTTP_{exc.status_code}"
         message = (
             exc.detail
             if isinstance(exc.detail, str) and 400 <= exc.status_code < 500
@@ -163,6 +193,7 @@ async def confirm(
         result = {"message": message, "href": None, "link_label": None}
     except Exception:
         logger.exception("vimo_action_failed kind=%s", kind)
+        reason_code = "ACTION_ERROR"
         result = {
             "message": "The change could not be completed. Please try again later.",
             "href": None,
@@ -174,6 +205,8 @@ async def confirm(
     assert finished is not None
     finished.status = status
     finished.result = result
+    if handler.audited and reason_code:
+        await _audit(db, finished, "VIMO_ACTION_FAILED", reason_code=reason_code)
     await db.commit()
     logger.info("vimo_action_finished kind=%s outcome=%s", kind, status)
     return action_read(finished, await _now(db))

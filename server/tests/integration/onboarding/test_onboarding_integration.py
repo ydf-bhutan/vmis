@@ -8,6 +8,7 @@ from datetime import timedelta
 import pytest
 from sqlalchemy import func, select
 
+from app.modules.audit.models import AuditOutbox
 from app.modules.coordinators.models import (
     AdministrativeAreaCoordinatorAssignment as ACA,
 )
@@ -15,7 +16,6 @@ from app.modules.coordinators.models import CoordinatorApplication
 from app.modules.coordinators.models import OrganizationCoordinatorAssignment as OCA
 from app.modules.files.models import File
 from app.modules.locations.models import Location
-from app.modules.onboarding.models import AuditLog
 from app.modules.onboarding.services.common import now
 from app.modules.onboarding.services.email_verification import token_for
 from app.modules.organizations.models import (
@@ -880,7 +880,7 @@ async def test_application_approval_rolls_back_role_assignment_and_audit(
     w = workflow
     org = await organization(w)
     row = await application(w, org["id"])
-    audit_before = await w["db"].scalar(select(func.count()).select_from(AuditLog))
+    audit_before = await w["db"].scalar(select(func.count()).select_from(AuditOutbox))
     original = assignments.emit
 
     async def fail(db, actor, kind, *args, **kwargs):
@@ -902,7 +902,8 @@ async def test_application_approval_rolls_back_role_assignment_and_audit(
         is None
     )
     assert (
-        await w["db"].scalar(select(func.count()).select_from(AuditLog)) == audit_before
+        await w["db"].scalar(select(func.count()).select_from(AuditOutbox))
+        == audit_before
     )
 
 

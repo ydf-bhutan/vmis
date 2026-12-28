@@ -62,10 +62,10 @@ async def get_catalog_record(
 )
 async def create_catalog_record(
     data: SkillCreate,
-    _: User = Depends(require_permission("skills.create")),
+    actor: User = Depends(require_permission("skills.create")),
     session: AsyncSession = Depends(get_db),
 ) -> ApiResponse[SkillRead]:
-    row = await service.create(session, Skill, data, "Skill")
+    row = await service.create(session, Skill, data, "Skill", actor_id=actor.id)
     return ApiResponse[SkillRead](
         message="Skill created successfully", data=SkillRead.model_validate(row)
     )
@@ -75,10 +75,12 @@ async def create_catalog_record(
 async def update_catalog_record(
     skill_id: uuid.UUID,
     data: SkillCreate,
-    _: User = Depends(require_permission("skills.update")),
+    actor: User = Depends(require_permission("skills.update")),
     session: AsyncSession = Depends(get_db),
 ) -> ApiResponse[SkillRead]:
-    row = await service.update(session, Skill, skill_id, data, "Skill")
+    row = await service.update(
+        session, Skill, skill_id, data, "Skill", actor_id=actor.id
+    )
     return ApiResponse[SkillRead](
         message="Skill updated successfully", data=SkillRead.model_validate(row)
     )
@@ -88,10 +90,12 @@ async def update_catalog_record(
 async def update_catalog_status(
     skill_id: uuid.UUID,
     data: CatalogStatusUpdate,
-    _: User = Depends(require_permission("skills.deactivate")),
+    actor: User = Depends(require_permission("skills.deactivate")),
     session: AsyncSession = Depends(get_db),
 ) -> ApiResponse[SkillRead]:
-    row = await service.set_status(session, Skill, skill_id, data.is_active, "Skill")
+    row = await service.set_status(
+        session, Skill, skill_id, data.is_active, "Skill", actor_id=actor.id
+    )
     return ApiResponse[SkillRead](
         message="Skill status updated successfully", data=SkillRead.model_validate(row)
     )
@@ -100,8 +104,8 @@ async def update_catalog_status(
 @router.delete("/{skill_id}", response_model=ApiResponse[None])
 async def delete_catalog_record(
     skill_id: uuid.UUID,
-    _: User = Depends(require_permission("skills.delete")),
+    actor: User = Depends(require_permission("skills.delete")),
     session: AsyncSession = Depends(get_db),
 ) -> ApiResponse[None]:
-    await service.delete(session, Skill, skill_id, "Skill")
+    await service.delete(session, Skill, skill_id, "Skill", actor_id=actor.id)
     return ApiResponse[None](message="Skill deleted successfully", data=None)

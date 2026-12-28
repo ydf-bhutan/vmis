@@ -467,6 +467,13 @@ async def add_attachment(
         await service.attach(files, actor, row, data.file_id)
         if row.status == "PUBLISHED":
             row.edited_at = service.now()
+        await service.audit(
+            files.db,
+            actor.user_id,
+            row,
+            "announcement_updated",
+            {"fields": ["attachments"]},
+        )
     return ApiResponse(
         data=await service.read(
             files.db, await service.retrieve(files.db, announcement_id)

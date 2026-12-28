@@ -12,9 +12,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app.db.models import register_models
+from app.modules.audit.models import AuditOutbox
 from app.modules.locations.models import Country, Location, LocationType
 from app.modules.locations.services.deletion import remove
-from app.modules.onboarding.models import AuditLog
 from app.modules.users.models import User, UserProfile, UserStatus
 
 TEST_URL = os.environ.get("TEST_DATABASE_URL")
@@ -42,9 +42,7 @@ async def test_concurrent_reference_and_delete_cannot_both_commit():
                         password_hash="unused-test-only",
                         status=UserStatus.ACTIVE,
                     ),
-                    Country(
-                        id=country_id, name="Deletion race test"
-                    ),
+                    Country(id=country_id, name="Deletion race test"),
                 ]
             )
             await db.flush()
@@ -107,7 +105,9 @@ async def test_concurrent_reference_and_delete_cannot_both_commit():
             audits = list(
                 (
                     await db.scalars(
-                        select(AuditLog).where(AuditLog.entity_id == location_id)
+                        select(AuditOutbox).where(
+                            AuditOutbox.payload["entity_id"].astext == str(location_id)
+                        )
                     )
                 ).all()
             )
@@ -115,7 +115,11 @@ async def test_concurrent_reference_and_delete_cannot_both_commit():
     finally:
         async with AsyncSession(engine) as db:
             await db.execute(delete(UserProfile).where(UserProfile.user_id == user_id))
-            await db.execute(delete(AuditLog).where(AuditLog.entity_id == location_id))
+            await db.execute(
+                delete(AuditOutbox).where(
+                    AuditOutbox.payload["entity_id"].astext == str(location_id)
+                )
+            )
             await db.execute(delete(Location).where(Location.id == location_id))
             await db.execute(delete(LocationType).where(LocationType.id == type_id))
             await db.execute(delete(Country).where(Country.id == country_id))

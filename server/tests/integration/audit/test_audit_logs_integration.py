@@ -415,6 +415,8 @@ async def test_hard_deleted_qualification_keeps_creation_and_deletion_history(au
     path = f"/admin/qualifications/{qualification['id']}"
     await flows.call(audit, "DELETE", path)
     await flows.call(audit, "GET", path, expected=404)
+    await audit["db"].commit()
+    await drain_batch(audit["db"])
     logs = await flows.call(
         audit, "GET", f"/admin/audit-logs?target_id={qualification['id']}"
     )
@@ -424,7 +426,10 @@ async def test_hard_deleted_qualification_keeps_creation_and_deletion_history(au
         assert detail["target"]["name"] == name
         assert detail["target"]["source_unavailable"] is True
         if log["action"] == "DELETED":
-            assert detail["changes"] == {"before": {"is_active": True}, "after": None}
+            assert detail["changes"] == {
+                "before": {"name": name, "is_active": True},
+                "after": None,
+            }
 
 
 @pytest.mark.parametrize(

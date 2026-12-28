@@ -10,7 +10,8 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app.modules.audit.ingestion import drain_batch
-from app.modules.onboarding.models import AuditLog, WorkflowEvent
+from app.modules.audit.models import AuditLog
+from app.modules.onboarding.models import WorkflowEvent
 from app.modules.onboarding.services.common import WorkflowActor
 from app.modules.users.models import User, UserProfile, UserStatus
 from app.modules.volunteers.schemas import PersonalProfileUpdate

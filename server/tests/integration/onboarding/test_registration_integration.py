@@ -312,6 +312,7 @@ async def test_public_registration_options_do_not_expose_private_settings(workfl
         "consent_policy",
         "consent_age_threshold",
         "allow_independent_volunteers",
+        "allow_public_registration",
         "membership_requires_verification",
         "coordinator_documents_required",
         "coordinator_email_verification_required",

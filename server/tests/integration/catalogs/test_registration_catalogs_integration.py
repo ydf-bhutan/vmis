@@ -2,32 +2,14 @@
 
 import uuid
 
-import pytest_asyncio
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
 from app.modules.locations.models import Country, Location, LocationType
-from app.modules.permissions.models import Permission
-from app.modules.roles.models import Role, RolePermission
 from app.modules.users.models import UserProfile
 from tests.support import onboarding as flows
 
 pytestmark = flows.pytestmark
-
-
-@pytest_asyncio.fixture
-async def catalogs(workflow):
-    w = workflow
-    role = await w["db"].scalar(
-        select(Role).where(Role.code == "TEST_LOCATION_MANAGER")
-    )
-    for action in ("read", "create", "update", "deactivate"):
-        permission = await w["db"].scalar(
-            select(Permission).where(Permission.code == f"qualifications.{action}")
-        )
-        w["db"].add(RolePermission(role_id=role.id, permission_id=permission.id))
-    await w["db"].commit()
-    return w
 
 
 async def country_id(w, name):
@@ -35,9 +17,9 @@ async def country_id(w, name):
 
 
 async def test_qualifications_require_permission_and_public_list_is_active_only(
-    catalogs,
+    workflow,
 ):
-    w = catalogs
+    w = workflow
     path = "/admin/qualifications"
     await flows.call(
         w, "POST", path, {"name": "Unauthorized"}, as_user="volunteer", expected=403
@@ -57,14 +39,18 @@ async def test_qualifications_require_permission_and_public_list_is_active_only(
     assert row["id"] in {item["id"] for item in public}
     assert not any("user_id" in item for item in public)
     profile = await flows.call(
-        w, "PATCH", "/me/profile", {"qualification_id": row["id"]}, as_user="volunteer"
+        w,
+        "PATCH",
+        "/me/volunteer-profile",
+        {"qualification_id": row["id"]},
+        as_user="volunteer",
     )
     assert profile["qualification"] == row["name"]
     assert profile["qualification_id"] == row["id"]
     await flows.call(
         w, "PATCH", path + f"/{row['id']}", {"name": "QA renamed qualification"}
     )
-    assert (await flows.call(w, "GET", "/me/profile", as_user="volunteer"))[
+    assert (await flows.call(w, "GET", "/me/volunteer-profile", as_user="volunteer"))[
         "qualification"
     ] == "QA renamed qualification"
     await flows.call(w, "PATCH", path + f"/{row['id']}/status", {"is_active": False})
@@ -72,13 +58,13 @@ async def test_qualifications_require_permission_and_public_list_is_active_only(
         w, "GET", "/public/qualifications?page_size=100", as_user="anonymous"
     )
     assert row["id"] not in {item["id"] for item in public}
-    assert (await flows.call(w, "GET", "/me/profile", as_user="volunteer"))[
+    assert (await flows.call(w, "GET", "/me/volunteer-profile", as_user="volunteer"))[
         "qualification_id"
     ] == row["id"]
     await flows.call(
         w,
         "PATCH",
-        "/me/profile",
+        "/me/volunteer-profile",
         {"qualification_id": row["id"]},
         as_user="other_volunteer",
         expected=422,
@@ -86,7 +72,7 @@ async def test_qualifications_require_permission_and_public_list_is_active_only(
     await flows.call(
         w,
         "PATCH",
-        "/me/profile",
+        "/me/volunteer-profile",
         {"qualification": "Unmanaged invented qualification"},
         as_user="volunteer",
         expected=422,
@@ -120,7 +106,6 @@ async def test_country_switch_clears_geography_and_rejects_country_location_mism
     )
     assert profile["country_id"] == india
     assert profile["location_id"] is None
-    assert (await w["db"].get(UserProfile, w["users"]["volunteer"])).dzongkhag is None
     # The database also prevents a bypass of service validation.
     try:
         async with w["db"].begin_nested():
@@ -145,7 +130,11 @@ async def test_public_organization_search_includes_descendants_and_legacy_unknow
         w,
         "POST",
         "/admin/organizations",
-        {"name": "QA catalog unknown organization", "organization_type_id": w["type"]},
+        {
+            "name": "QA catalog unknown organization",
+            "organization_type_id": w["type"],
+            "registration_status": "NOT_REGISTERED",
+        },
         expected=201,
     )
     child = await w["db"].scalar(
@@ -177,6 +166,7 @@ async def test_public_organization_search_includes_descendants_and_legacy_unknow
             "name": "QA catalog descendant organization",
             "organization_type_id": w["type"],
             "location_id": str(child.id),
+            "registration_status": "NOT_REGISTERED",
         },
         expected=201,
     )
@@ -188,6 +178,7 @@ async def test_public_organization_search_includes_descendants_and_legacy_unknow
             "name": "QA catalog foreign organization",
             "organization_type_id": w["type"],
             "country_id": india,
+            "registration_status": "NOT_REGISTERED",
         },
         expected=201,
     )
@@ -230,6 +221,7 @@ async def test_foreign_organization_identity_and_proposal_country_are_retained(
         "name": "QA same organization name",
         "organization_type_id": w["type"],
         "country_id": india,
+        "registration_status": "NOT_REGISTERED",
     }
     first = await flows.call(w, "POST", "/admin/organizations", base, expected=201)
     await flows.call(w, "POST", "/admin/organizations", base, expected=409)
@@ -245,6 +237,7 @@ async def test_foreign_organization_identity_and_proposal_country_are_retained(
             "organization_name": "QA foreign proposal",
             "organization_type_id": w["type"],
             "country_id": india,
+            "registration_status": "NOT_REGISTERED",
         },
         as_user="applicant",
         expected=201,

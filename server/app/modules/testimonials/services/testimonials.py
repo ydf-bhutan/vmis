@@ -1,12 +1,13 @@
 import uuid
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from typing import Any
 
 from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.onboarding.services.audit_capture import record
+from app.modules.audit.capture import capture
 from app.modules.onboarding.services.common import WorkflowActor, lock_users
 from app.modules.testimonials import repositories as repo
 from app.modules.testimonials.models import Testimonial, TestimonialStatusEvent
@@ -46,6 +47,25 @@ async def write(db: AsyncSession):
     except BaseException:
         await db.rollback()
         raise
+
+
+async def audit(
+    db: AsyncSession,
+    actor: WorkflowActor,
+    row: Testimonial,
+    action: str,
+    changes: dict[str, Any],
+) -> None:
+    """Stage one event. The story, lessons and author details stay out."""
+    await capture(
+        db,
+        actor_user_id=actor.user_id,
+        actor_roles=actor.roles,
+        action=action,
+        entity_type="testimonial",
+        entity_id=row.id,
+        changes=changes,
+    )
 
 
 def display_name(user: User | None) -> str | None:
@@ -137,6 +157,7 @@ async def create(db: AsyncSession, actor: WorkflowActor, data: TestimonialCreate
                 to_status="PENDING",
             )
         )
+        await audit(db, actor, row, "testimonial_submitted", {"status": row.status})
         identifier = row.id
     return await retrieve(db, identifier)
 
@@ -181,13 +202,12 @@ async def create_on_behalf(
                 to_status=status,
             )
         )
-        await record(
+        await audit(
             db,
-            actor_user_id=actor.user_id,
-            action="testimonial_added",
-            entity_type="testimonial",
-            entity_id=row.id,
-            changes={"status": status, "consent_confirmed": True},
+            actor,
+            row,
+            "testimonial_added",
+            {"status": status, "consent_confirmed": True},
         )
         identifier = row.id
     return await retrieve(db, identifier)
@@ -203,14 +223,7 @@ async def remove(db: AsyncSession, actor: WorkflowActor, identifier: uuid.UUID) 
             return
         row.deleted_at = datetime.now(UTC)
         row.deleted_by_user_id = actor.user_id
-        await record(
-            db,
-            actor_user_id=actor.user_id,
-            action="testimonial_deleted",
-            entity_type="testimonial",
-            entity_id=row.id,
-            changes={"status": row.status},
-        )
+        await audit(db, actor, row, "testimonial_deleted", {"status": row.status})
 
 
 async def withdraw(db: AsyncSession, actor: WorkflowActor, identifier: uuid.UUID):
@@ -232,6 +245,13 @@ async def withdraw(db: AsyncSession, actor: WorkflowActor, identifier: uuid.UUID
                 from_status=previous,
                 to_status="WITHDRAWN",
             )
+        )
+        await audit(
+            db,
+            actor,
+            row,
+            "testimonial_withdrawn",
+            {"from": previous, "to": row.status},
         )
     return await retrieve(db, identifier)
 
@@ -276,6 +296,13 @@ async def change_status(
                 from_status=previous,
                 to_status=target.value,
             )
+        )
+        await audit(
+            db,
+            actor,
+            row,
+            f"testimonial_{target.value.lower()}",
+            {"from": previous, "to": row.status},
         )
     return await retrieve(db, identifier)
 

@@ -67,6 +67,8 @@ class ActionHandler[Arguments: BaseModel](ABC):
     arguments: type[Arguments]
     # Every listed permission is required, in addition to the actions capability.
     permissions: ClassVar[frozenset[str]] = frozenset()
+    # Personal inbox and bookmark changes stay out of the audit history.
+    audited: ClassVar[bool] = True
 
     def allowed(self, permissions: frozenset[str]) -> bool:
         return self.permissions <= permissions

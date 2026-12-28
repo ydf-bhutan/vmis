@@ -78,6 +78,12 @@ async def test_report_exports_and_deletion_retain_title_without_conclusions(work
         )
         assert response.status_code == 200
         assert response.content.startswith(b"PK")
+    pdf = await client.post(
+        "/api/v1/admin/reports/pdf-exports",
+        headers=workflow["headers"]["admin"],
+        json={"kind": "system", "report_id": report["id"]},
+    )
+    assert pdf.status_code == 204
     deleted = await client.delete(path, headers=workflow["headers"]["admin"])
     assert deleted.status_code == 204
     await db.commit()
@@ -90,12 +96,13 @@ async def test_report_exports_and_deletion_retain_title_without_conclusions(work
     assert sorted(log.action for log in logs) == [
         "REPORT_EXPORT_ISSUED",
         "REPORT_EXPORT_ISSUED",
+        "REPORT_EXPORT_ISSUED",
         "create",
         "delete",
     ]
     assert sorted(
         log.changes["format"] for log in logs if log.action == "REPORT_EXPORT_ISSUED"
-    ) == ["docx", "xlsx"]
+    ) == ["docx", "pdf", "xlsx"]
     for log in logs:
         assert log.target_snapshot["name"] == "Monthly activities"
         assert "Private report conclusions" not in str(log.changes)
@@ -116,6 +123,25 @@ async def test_collection_exports_capture_format_without_search_text(workflow):
         )
         assert response.status_code == 200
         assert response.content
+    response = await workflow["client"].get(
+        "/api/v1/admin/reports/export/events.csv",
+        headers=workflow["headers"]["admin"],
+        params={"output": "pdf"},
+    )
+    assert response.status_code == 200
+    root = "/admin/reports/pdf-exports"
+    recorded = await workflow["client"].post(
+        f"/api/v1{root}",
+        headers=workflow["headers"]["admin"],
+        json={"kind": "overview"},
+    )
+    assert recorded.status_code == 204
+    await flows.call(workflow, "POST", root, {"kind": "system"}, expected=422)
+    missing = {"kind": "system", "report_id": str(uuid.uuid4())}
+    await flows.call(workflow, "POST", root, missing, expected=404)
+    await flows.call(
+        workflow, "POST", root, {"kind": "overview"}, as_user="volunteer", expected=403
+    )
     await db.commit()
     await drain_batch(db)
     history = list(
@@ -129,7 +155,9 @@ async def test_collection_exports_capture_format_without_search_text(workflow):
     assert sorted((row.changes["kind"], row.changes["format"]) for row in history) == [
         ("events", "csv"),
         ("events", "docx"),
+        ("events", "pdf"),
         ("events", "xlsx"),
+        ("overview", "pdf"),
         ("overview", "xlsx"),
     ]
     assert all("private search text" not in str(row.changes) for row in history)

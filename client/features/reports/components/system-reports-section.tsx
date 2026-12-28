@@ -53,6 +53,7 @@ import {
   deleteSystemReport,
   exportSystemReportDocx,
   exportSystemReportXlsx,
+  recordPdfExport,
   getSystemReport,
   getSystemReports,
   saveSystemReport,
@@ -179,6 +180,7 @@ export function SystemReportsSection({ filters }: { filters: ReportFilters }) {
   async function downloadPdf(item: SystemReportListItem) {
     try {
       const report = await getSystemReport(item.id)
+      await recordPdfExport({ kind: "system", report_id: item.id })
       const { jsPDF } = await import("jspdf")
       const document = new jsPDF({ orientation: "landscape" })
       let y = 16

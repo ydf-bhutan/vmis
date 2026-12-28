@@ -57,6 +57,7 @@ from app.modules.reports.schemas import (
     ConsolidatedReportInput,
     ConsolidatedReportRead,
     ConsolidatedTransitionInput,
+    PdfExportInput,
     ReportFilters,
     ReportsOverview,
     ReportTransitionInput,
@@ -535,6 +536,25 @@ async def get_overview(
     if date_from and date_to and date_from > date_to:
         raise HTTPException(422, "date_from must not be after date_to")
     return ApiResponse(data=await repo.overview(db, filters, scope))
+
+
+@router.post("/pdf-exports", status_code=204)
+async def record_pdf_export(
+    data: PdfExportInput,
+    actor: WorkflowActor = Depends(require_actor_permission("reports.read")),
+    db: AsyncSession = Depends(get_db),
+):
+    """Record a report PDF before the browser creates it."""
+    if data.report_id is not None:
+        await get_system_report(db, actor, data.report_id)
+    await record_access(
+        db,
+        actor.user_id,
+        "REPORT_EXPORT_ISSUED",
+        "report_export" if data.report_id is None else "system_report",
+        data.report_id or uuid.UUID(int=1),
+        {"format": "pdf", "kind": data.kind},
+    )
 
 
 @router.get("/overview/export.xlsx")
@@ -1062,6 +1082,7 @@ async def export_report_rows(
     report_status: Literal["DRAFT", "SUBMITTED", "RETURNED", "APPROVED"] | None = None,
     search: str | None = Query(default=None, max_length=200),
     sort_order: Literal["asc", "desc"] = "desc",
+    output: Literal["csv", "pdf"] = "csv",
     actor: WorkflowActor = Depends(require_actor_permission("reports.read")),
     db: AsyncSession = Depends(get_db),
 ):
@@ -1134,7 +1155,7 @@ async def export_report_rows(
         "REPORT_EXPORT_ISSUED",
         "report_export",
         uuid.UUID(int=1),
-        {"format": "csv", "kind": kind},
+        {"format": output, "kind": kind},
     )
     return response
 

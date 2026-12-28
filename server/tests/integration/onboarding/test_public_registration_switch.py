@@ -1,7 +1,7 @@
 import pytest
 from sqlalchemy import func, select
 
-from app.modules.onboarding.models import AuditLog
+from app.modules.audit.models import AuditOutbox
 from app.modules.roles.models import Role
 from app.modules.users.models import User
 from tests.support import onboarding as flows
@@ -83,6 +83,6 @@ async def test_switch_needs_permission_and_is_kept_by_older_clients(workflow):
     assert kept["allow_public_registration"] is False
     assert await w["db"].scalar(
         select(func.count())
-        .select_from(AuditLog)
-        .where(AuditLog.entity_type == "onboarding_policy")
+        .select_from(AuditOutbox)
+        .where(AuditOutbox.payload["entity_type"].astext == "onboarding_policy")
     )

@@ -71,10 +71,10 @@ async def retrieve_category(
 )
 async def post_category(
     data: ResourceCategoryCreate,
-    _: User = Depends(require_permission("resource_categories.create")),
+    actor: User = Depends(require_permission("resource_categories.create")),
     session: AsyncSession = Depends(get_db),
 ) -> ApiResponse[ResourceCategoryRead]:
-    category = await create_resource_category(session, data)
+    category = await create_resource_category(session, data, actor=actor)
     return ApiResponse[ResourceCategoryRead](
         message="Resource category created successfully",
         data=ResourceCategoryRead.model_validate(category),
@@ -85,10 +85,10 @@ async def post_category(
 async def put_category(
     category_id: uuid.UUID,
     data: ResourceCategoryUpdate,
-    _: User = Depends(require_permission("resource_categories.update")),
+    actor: User = Depends(require_permission("resource_categories.update")),
     session: AsyncSession = Depends(get_db),
 ) -> ApiResponse[ResourceCategoryRead]:
-    category = await update_resource_category(session, category_id, data)
+    category = await update_resource_category(session, category_id, data, actor=actor)
     return ApiResponse[ResourceCategoryRead](
         message="Resource category updated successfully",
         data=ResourceCategoryRead.model_validate(category),
@@ -99,10 +99,12 @@ async def put_category(
 async def patch_category_status(
     category_id: uuid.UUID,
     data: ResourceStatusUpdate,
-    _: User = Depends(require_permission("resource_categories.deactivate")),
+    actor: User = Depends(require_permission("resource_categories.deactivate")),
     session: AsyncSession = Depends(get_db),
 ) -> ApiResponse[ResourceCategoryRead]:
-    category = await set_resource_category_status(session, category_id, data.is_active)
+    category = await set_resource_category_status(
+        session, category_id, data.is_active, actor=actor
+    )
     return ApiResponse[ResourceCategoryRead](
         message="Resource category status updated successfully",
         data=ResourceCategoryRead.model_validate(category),
@@ -112,10 +114,10 @@ async def patch_category_status(
 @router.delete("/{category_id}", response_model=ApiResponse[None])
 async def remove_category(
     category_id: uuid.UUID,
-    _: User = Depends(require_permission("resource_categories.delete")),
+    actor: User = Depends(require_permission("resource_categories.delete")),
     session: AsyncSession = Depends(get_db),
 ) -> ApiResponse[None]:
-    await delete_resource_category(session, category_id)
+    await delete_resource_category(session, category_id, actor=actor)
     return ApiResponse[None](
         message="Resource category deleted successfully", data=None
     )

@@ -6,6 +6,7 @@ from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
+from app.modules.audit.capture import capture
 from app.modules.coordinators.services.scope import (
     consent_scope,
     membership_scope,
@@ -135,6 +136,7 @@ async def history(
     comment: str | None = None,
     previous: str | None = None,
     comment_html: str | None = None,
+    changed_fields: list[str] | None = None,
 ) -> None:
     db.add(
         Action(
@@ -161,6 +163,11 @@ async def history(
         action,
         recipient=row.volunteer_user_id,
         data={"from": previous, "to": row.status},
+        # Field names only; guardian details stay in the consent record.
+        audit_changes=None
+        if changed_fields is None
+        else {"changed_fields": changed_fields},
+        recorder=capture,
     )
     if action in {"SUBMITTED", "RESUBMITTED"}:
         from app.modules.onboarding.models import WorkflowEvent
@@ -246,14 +253,22 @@ async def apply_edit(
     row = await owned_current(db, actor, lock=True)
     if row.status != "REVISION_REQUIRED":
         raise HTTPException(409, "Only revision-required consent may be edited")
-    await history(db, actor, row, "UPDATED")
+    values = data.model_dump(exclude_unset=True)
+    if values.get("guardian_email"):
+        values["guardian_email"] = str(values["guardian_email"])
+    await history(
+        db,
+        actor,
+        row,
+        "UPDATED",
+        changed_fields=sorted(
+            key for key, value in values.items() if getattr(row, key) != value
+        ),
+    )
     if data.document_file_id:
         await files.promote_file(
             actor, data.document_file_id, allowed_purposes={"GUARDIAN_CONSENT"}
         )
-    values = data.model_dump(exclude_unset=True)
-    if values.get("guardian_email"):
-        values["guardian_email"] = str(values["guardian_email"])
     changes(row, values)
     row.updated_at = now()
     return row

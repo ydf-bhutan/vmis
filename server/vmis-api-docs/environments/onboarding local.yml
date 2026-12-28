@@ -30,6 +30,10 @@ variables:
     value: ''
   - name: supporting_file_id
     value: ''
+  - name: psea_certificate_file_id
+    value: ''
+  - name: psea_version
+    value: ''
   - name: membership_id
     value: ''
   - name: assignment_id
@@ -55,6 +59,8 @@ variables:
   - name: admin_token
     secret: true
   - name: cluster_coordinator_token
+    secret: true
+  - name: dzongkhag_coordinator_token
     secret: true
   - name: unrelated_coordinator_token
     secret: true

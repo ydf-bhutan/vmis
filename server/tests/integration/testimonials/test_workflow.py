@@ -83,7 +83,7 @@ async def actors(db_session):
         admin=await user_with_rights(
             "reviewer",
             "TESTIMONIAL_REVIEWER",
-            ["read_all", "publish", "reject", "unpublish"],
+            ["moderate"],
         ),
         viewer=await user_with_rights("viewer", "TESTIMONIAL_VIEWER", ["read_all"]),
         outsider=await user_with_rights("outsider", "TESTIMONIAL_OUTSIDER", []),
@@ -222,7 +222,7 @@ async def test_authorization_and_invalid_transition_leave_history_unchanged(
 async def test_owner_delete_removes_private_and_public_visibility_but_retains_admin_history(
     api_client, actors, db_session, initial
 ):
-    from app.modules.onboarding.models import AuditLog
+    from app.modules.audit.models import AuditOutbox
 
     row = await submit(api_client, actors.owner)
     path = f"{ADMIN}/{row['id']}"
@@ -293,9 +293,10 @@ async def test_owner_delete_removes_private_and_public_visibility_but_retains_ad
     identifier = uuid.UUID(row["id"])
     audits = await db_session.scalar(
         select(func.count())
-        .select_from(AuditLog)
+        .select_from(AuditOutbox)
         .where(
-            AuditLog.entity_id == identifier, AuditLog.action == "testimonial_deleted"
+            AuditOutbox.payload["entity_id"].astext == str(identifier),
+            AuditOutbox.payload["action"].astext == "testimonial_deleted",
         )
     )
     assert audits == 1
@@ -308,8 +309,12 @@ async def test_owner_delete_enforces_auth_permission_and_ownership(api_client, a
     row = await submit(api_client, actors.owner)
     path = f"{OWN}/{row['id']}"
     assert (await api_client.delete(path)).status_code == 401
-    for actor in (actors.admin, actors.viewer, actors.outsider):
+    for actor in (actors.viewer, actors.outsider):
         assert (await api_client.delete(path, headers=actor.headers)).status_code == 403
+    # Moderation includes the own-story rights, so another person's story is not found.
+    assert (
+        await api_client.delete(path, headers=actors.admin.headers)
+    ).status_code == 404
     for actor in (actors.other, actors.dzongkhag):
         assert (await api_client.delete(path, headers=actor.headers)).status_code == 404
         own = await submit(api_client, actor)
@@ -333,9 +338,9 @@ async def test_owner_delete_rolls_back_when_audit_cannot_be_written(
     row = await submit(api_client, actors.owner)
 
     async def invalid_audit(db, **values):
-        raise IntegrityError("INSERT INTO audit_logs", {}, Exception("synthetic"))
+        raise IntegrityError("INSERT INTO audit_outbox", {}, Exception("synthetic"))
 
-    monkeypatch.setattr(service, "record", invalid_audit)
+    monkeypatch.setattr(service, "capture", invalid_audit)
     response = await api_client.delete(
         f"{OWN}/{row['id']}", headers=actors.owner.headers
     )
@@ -387,6 +392,7 @@ async def test_search_status_role_date_filters_and_pagination(
     record.created_at = start
     record2 = await db_session.get(StoryRecord, uuid.UUID(second["id"]))
     record2.created_at = start + timedelta(days=1)
+    actors.owner.user.volunteer_enrolled_at = start
     await db_session.commit()
     for filters in (
         {"search": "%_"},
@@ -556,8 +562,12 @@ async def test_withdrawal_enforces_auth_permission_and_current_ownership(
     row = await submit(api_client, actors.owner)
     path = f"{OWN}/{row['id']}/withdraw"
     assert (await api_client.post(path)).status_code == 401
-    for actor in (actors.admin, actors.viewer, actors.outsider):
+    for actor in (actors.viewer, actors.outsider):
         assert (await api_client.post(path, headers=actor.headers)).status_code == 403
+    # Moderation includes the own-story rights, so another person's story is not found.
+    assert (
+        await api_client.post(path, headers=actors.admin.headers)
+    ).status_code == 404
     for actor in (actors.other, actors.dzongkhag):
         assert (await api_client.post(path, headers=actor.headers)).status_code == 404
         own = await submit(api_client, actor)

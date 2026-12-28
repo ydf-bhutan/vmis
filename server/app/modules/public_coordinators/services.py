@@ -3,6 +3,7 @@ import uuid
 from fastapi import HTTPException
 from sqlalchemy import select
 
+from app.modules.audit.capture import capture
 from app.modules.files.constants import FileStatus
 from app.modules.notifications.schemas import NotificationSend
 from app.modules.notifications.services.notifications import NotificationService
@@ -136,6 +137,41 @@ async def locked_profile(db, user_id, expected, *, create=False):
     return profile, user
 
 
+AUDIT_ACTIONS = {
+    "submit": "SUBMITTED",
+    "publish": "PUBLISHED",
+    "publish-direct": "PUBLISHED_DIRECTLY",
+    "request-changes": "CHANGES_REQUESTED",
+    "reject": "REJECTED",
+    "hide": "UNPUBLISHED",
+}
+
+
+def audit_state(profile, revision):
+    return {
+        "status": revision.status if revision else None,
+        "is_published": profile.is_published,
+        "version": profile.version,
+    }
+
+
+async def audit(db, actor, profile, revision, action, before, **details):
+    """Record states and field names; profile text and feedback stay in the domain."""
+    await capture(
+        db,
+        actor_user_id=actor.user_id,
+        actor_roles=actor.roles,
+        action=action,
+        entity_type="public_coordinator_profile",
+        entity_id=profile.user_id,
+        changes={
+            "before": before,
+            "after": audit_state(profile, revision),
+            **details,
+        },
+    )
+
+
 def event(db, actor, profile, revision, action, feedback=None):
     db.add(
         Event(
@@ -170,6 +206,7 @@ async def save(db, files, actor, user_id, data, *, admin=False):
             if profile.draft_revision_id
             else None
         )
+        before = audit_state(profile, previous)
         # An existing attached portrait may be retained by an admin editing another
         # person's profile. A NEW portrait must belong to the acting uploader.
         if data.portrait_file_id:
@@ -198,6 +235,19 @@ async def save(db, files, actor, user_id, data, *, admin=False):
         await db.flush()
         profile.draft_revision_id = revision.id
         event(db, actor, profile, revision, "SAVED")
+        await audit(
+            db,
+            actor,
+            profile,
+            revision,
+            "SAVED",
+            before,
+            changed_fields=[
+                field
+                for field in ("introduction", "portrait_file_id", "quote")
+                if getattr(previous, field, None) != getattr(revision, field)
+            ],
+        )
     return await detail(db, actor, user_id, admin=admin)
 
 
@@ -232,6 +282,7 @@ async def act(db, actor, user_id, version, action, *, admin=False, feedback=None
         if revision is None:
             raise HTTPException(409, "Save a public profile first")
         was_published = profile.is_published
+        before = audit_state(profile, revision)
         if action == "publish-direct":
             # A permitted reviewer publishes the current draft without waiting for
             # a coordinator submission. The same content rules as review apply.
@@ -309,6 +360,7 @@ async def act(db, actor, user_id, version, action, *, admin=False, feedback=None
             "DIRECT_PUBLISH" if action == "publish-direct" else action.upper(),
             feedback.strip() if feedback else None,
         )
+        await audit(db, actor, profile, revision, AUDIT_ACTIONS[action], before)
         await notify(
             db,
             actor,

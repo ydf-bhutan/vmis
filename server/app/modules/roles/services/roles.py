@@ -4,7 +4,7 @@ from fastapi import HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.onboarding.services.audit_capture import record
+from app.modules.audit.capture import capture
 from app.modules.permissions.catalog import PERMISSION_GROUPS
 from app.modules.permissions.models import Permission
 from app.modules.permissions.repositories.permissions import (
@@ -143,7 +143,7 @@ async def create_role(
     try:
         if actor is not None:
             await session.flush()
-            await record(
+            await capture(
                 session,
                 actor_user_id=actor.id,
                 action="ROLE_CREATED",
@@ -197,6 +197,13 @@ async def update_role(
         "name": role.name,
         "permissions": sorted(grant.permission.code for grant in role.permissions),
     }
+    current = {
+        "name": data.name,
+        "permissions": sorted(permission.code for permission in permissions),
+    }
+    changed_fields = [key for key in previous if previous[key] != current[key]]
+    if role.description != data.description:
+        changed_fields.append("description")
     role.name = data.name
     role.description = data.description
     permission_by_id = {item.permission_id: item for item in role.permissions}
@@ -208,8 +215,8 @@ async def update_role(
     ]
     assert {item.permission_id for item in role.permissions} == selected
     try:
-        if actor is not None:
-            await record(
+        if actor is not None and changed_fields:
+            await capture(
                 session,
                 actor_user_id=actor.id,
                 action="ROLE_UPDATED",
@@ -217,13 +224,15 @@ async def update_role(
                 entity_id=role.id,
                 target={"name": role.name},
                 changes={
+                    "changed_fields": sorted(changed_fields),
                     "before": previous,
-                    "after": {
-                        "name": role.name,
-                        "permissions": sorted(
-                            permission.code for permission in permissions
-                        ),
-                    },
+                    "after": current,
+                    "added": sorted(
+                        set(current["permissions"]) - set(previous["permissions"])
+                    ),
+                    "removed": sorted(
+                        set(previous["permissions"]) - set(current["permissions"])
+                    ),
                 },
             )
         await session.commit()
@@ -254,7 +263,7 @@ async def set_role_status(
     previous = role.is_active
     role.is_active = is_active
     if actor is not None and previous != is_active:
-        await record(
+        await capture(
             session,
             actor_user_id=actor.id,
             action="ROLE_STATUS_UPDATED",
@@ -285,7 +294,7 @@ async def update_role_permissions(
     previous_codes = {grant.permission.code for grant in role.permissions}
     next_codes = {permission.code for permission in permissions}
     if actor is not None and previous_codes != next_codes:
-        await record(
+        await capture(
             session,
             actor_user_id=actor.id,
             action="ROLE_PERMISSIONS_UPDATED",
@@ -324,7 +333,7 @@ async def delete_role(
             "this role.",
         )
     if actor is not None:
-        await record(
+        await capture(
             session,
             actor_user_id=actor.id,
             action="ROLE_DELETED",

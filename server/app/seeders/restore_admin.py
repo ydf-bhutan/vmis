@@ -3,13 +3,16 @@
 import argparse
 import asyncio
 import uuid
+from datetime import UTC, datetime
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import selectinload
 from starlette.concurrency import run_in_threadpool
 
 from app.core.config import get_settings
 from app.db.session import get_session_factory
+from app.modules.audit.capture import capture
+from app.modules.auth.models import AuthSession
 from app.modules.auth.services.password_attempts import reset_password_attempts
 from app.modules.auth.services.security import hash_password
 from app.modules.permissions import models as permission_models  # noqa: F401
@@ -17,6 +20,8 @@ from app.modules.permissions.models import Permission
 from app.modules.roles.models import Role, RolePermission
 from app.modules.roles.repositories.roles import assign_account_role
 from app.modules.users.models import User, UserStatus
+
+RECOVERY = "Administrator recovery"
 
 
 async def restore_admin(
@@ -70,25 +75,37 @@ async def restore_admin(
         if admin_role is None:
             raise SystemExit("ADMIN role does not exist; no changes made")
 
+        previous_status = user.status.value
         user.email = email
         user.username = username
         user.password_hash = await run_in_threadpool(hash_password, password)
         user.status = UserStatus.ACTIVE
         reset_password_attempts(user)
+        # The credentials changed, so earlier sessions and access tokens must end.
+        user.password_changed_at = datetime.now(UTC)
+        user.auth_version = (user.auth_version or 0) + 1
+        revoked = await session.scalars(
+            update(AuthSession)
+            .where(AuthSession.user_id == user.id, AuthSession.revoked_at.is_(None))
+            .values(revoked_at=user.password_changed_at)
+            .returning(AuthSession.id)
+        )
+        sessions_revoked = len(revoked.all())
         if settings.admin_first_name:
             user.profile.first_name = settings.admin_first_name.strip()
         if settings.admin_last_name:
             user.profile.last_name = settings.admin_last_name.strip()
 
         await assign_account_role(session, user.id, admin_role)
+        granted: list[str] = []
         if restore_role_management:
-            permission_ids = await session.scalars(
-                select(Permission.id).where(
+            permissions = await session.execute(
+                select(Permission.id, Permission.code).where(
                     Permission.code.in_({"access.view", "access.manage"}),
                     Permission.is_active.is_(True),
                 )
             )
-            for permission_id in permission_ids:
+            for permission_id, code in permissions.all():
                 if (
                     await session.get(RolePermission, (admin_role.id, permission_id))
                     is None
@@ -98,6 +115,33 @@ async def restore_admin(
                             role_id=admin_role.id, permission_id=permission_id
                         )
                     )
+                    granted.append(code)
+        await session.flush()
+        await capture(
+            session,
+            actor_user_id=None,
+            system_name=RECOVERY,
+            action="ADMIN_ACCESS_RESTORED",
+            entity_type="user",
+            entity_id=user.id,
+            changes={
+                "previous_status": previous_status,
+                "status": user.status.value,
+                "role": "ADMIN",
+                "password_changed": True,
+                "sessions_revoked": sessions_revoked,
+            },
+        )
+        if granted:
+            await capture(
+                session,
+                actor_user_id=None,
+                system_name=RECOVERY,
+                action="ROLE_PERMISSIONS_UPDATED",
+                entity_type="role",
+                entity_id=admin_role.id,
+                changes={"added": sorted(granted)},
+            )
         await session.commit()
 
     print(f"Administrator {user_id} restored successfully")

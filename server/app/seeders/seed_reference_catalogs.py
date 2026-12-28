@@ -9,6 +9,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_session_factory
+from app.modules.audit.seeds import record_catalog_seed
 from app.modules.event_types.models.event_type import EventType
 from app.modules.focus_areas.models.focus_area import FocusArea
 from app.modules.gnh_pillars.models.gnh_pillar import GnhPillar
@@ -39,9 +40,16 @@ async def seed(db: AsyncSession) -> None:
         .joinpath("reference_catalogs.json")
         .read_text(encoding="utf-8")
     )
+    created: dict[str, int] = {}
     for name, model in MODELS.items():
         if data[name]:
-            await db.execute(insert(model).values(data[name]).on_conflict_do_nothing())
+            inserted = await db.scalars(
+                insert(model)
+                .values(data[name])
+                .on_conflict_do_nothing()
+                .returning(model.__table__.c.id)
+            )
+            created[name] = len(inserted.all())
     await db.execute(
         text("""
         SELECT setval(
@@ -52,6 +60,7 @@ async def seed(db: AsyncSession) -> None:
         )
     """)
     )
+    await record_catalog_seed(db, created)
     await db.commit()
 
 

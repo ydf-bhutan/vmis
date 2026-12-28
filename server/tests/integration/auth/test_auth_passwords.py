@@ -6,11 +6,11 @@ import pytest
 from sqlalchemy import select
 
 from app.modules.audit.ingestion import drain_batch
-from app.modules.audit.models import AuditOutbox
+from app.modules.audit.models import AuditLog, AuditOutbox
 from app.modules.auth.models import AuthSession
 from app.modules.auth.services import passwords
 from app.modules.auth.services.security import REFRESH_COOKIE_NAME, verify_password
-from app.modules.onboarding.models import AuditLog, WorkflowEvent
+from app.modules.onboarding.models import WorkflowEvent
 from app.modules.users.models import UserStatus
 from tests.support.auth import NEW_PASSWORD, PASSWORD, bearer, sign_in
 

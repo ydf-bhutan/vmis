@@ -203,6 +203,7 @@ class SaveEvent(ActionHandler[EventArguments]):
     description = "Offer to save an upcoming event to the user's saved events."
     arguments = EventArguments
     permissions = frozenset({"activities.read"})
+    audited = False
 
     async def prepare(self, db, actor, arguments):
         event = await event_service.volunteer_event_detail(
@@ -230,6 +231,7 @@ class UnsaveEvent(ActionHandler[EventArguments]):
     description = "Offer to remove an event from the user's saved events."
     arguments = EventArguments
     permissions = frozenset({"activities.read"})
+    audited = False
 
     async def prepare(self, db, actor, arguments):
         event = await event_service.volunteer_event_detail(

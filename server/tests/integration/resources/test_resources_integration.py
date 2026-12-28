@@ -4,7 +4,7 @@ from datetime import date
 import pytest_asyncio
 from sqlalchemy import select
 
-from app.modules.onboarding.models import AuditLog
+from app.modules.audit.models import AuditOutbox
 from app.modules.resource_categories.models import ResourceCategory
 from app.modules.roles.models import Role
 from tests.support import onboarding as flows
@@ -381,9 +381,9 @@ async def test_delete_requires_permission_and_removes_public_and_private_access(
     assert public_download.status_code == 404
     assert not await flows.call(w, "GET", "/resources?search=Volunteer%20handbook")
     assert await w["db"].scalar(
-        select(AuditLog).where(
-            AuditLog.action == "resource_deleted",
-            AuditLog.entity_id == uuid.UUID(row["id"]),
+        select(AuditOutbox).where(
+            AuditOutbox.payload["action"].astext == "resource_deleted",
+            AuditOutbox.payload["entity_id"].astext == row["id"],
         )
     )
 

@@ -2,7 +2,7 @@ import uuid
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class ReportFilters(BaseModel):
@@ -229,6 +229,19 @@ class SystemReportInput(BaseModel):
     date_from: date
     date_to: date
     conclusions: str = Field(default="", max_length=20000)
+
+
+class PdfExportInput(BaseModel):
+    """A PDF the browser is about to build from data it already holds."""
+
+    kind: Literal["overview", "system"]
+    report_id: uuid.UUID | None = None
+
+    @model_validator(mode="after")
+    def require_matching_report(self) -> "PdfExportInput":
+        if (self.kind == "system") != (self.report_id is not None):
+            raise ValueError("Provide report_id only for a system report")
+        return self
 
 
 class SystemReportListItem(BaseModel):

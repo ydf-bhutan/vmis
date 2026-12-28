@@ -5,7 +5,8 @@ x-backend: &backend
 
 x-runtime: &runtime
   APP_ENV: production
-  DATABASE_URL: postgresql+asyncpg://vmis:${VMIS_DATABASE_PASSWORD:?}@postgres:5432/vmis
+  # Unset, services connect as the schema owner. See docs/AUDIT_LOGGING.md.
+  DATABASE_URL: ${VMIS_APP_DATABASE_URL:-postgresql+asyncpg://vmis:${VMIS_DATABASE_PASSWORD:?}@postgres:5432/vmis}
   JWT_SECRET_KEY: ${JWT_SECRET_KEY:?}
   MFA_ENCRYPTION_KEYS: ${MFA_ENCRYPTION_KEYS:-}
   FRONTEND_URL: ${FRONTEND_URL:?}
@@ -115,6 +116,8 @@ services:
     command: ["python", "-m", "app.scripts.release_database", "--apply"]
     environment:
       <<: *runtime
+      # Migrations and grants need the schema owner.
+      DATABASE_URL: postgresql+asyncpg://vmis:${VMIS_DATABASE_PASSWORD:?}@postgres:5432/vmis
       VMIS_BOOTSTRAP_ADMIN: ${VMIS_BOOTSTRAP_ADMIN:-false}
       VMIS_SEED_REFERENCE_DATA: ${VMIS_SEED_REFERENCE_DATA:-false}
       VMIS_SEED_PRESENTATION_EVENTS: ${VMIS_SEED_PRESENTATION_EVENTS:-false}
@@ -165,6 +168,7 @@ services:
     command: ["python", "-m", "app.scripts.notification_worker", "--queue-group", "audit"]
     environment:
       <<: *runtime
+      DATABASE_URL: ${VMIS_AUDIT_DATABASE_URL:-postgresql+asyncpg://vmis:${VMIS_DATABASE_PASSWORD:?}@postgres:5432/vmis}
       CELERY_WORKER_CONCURRENCY: "1"
     depends_on: *runtime-dependencies
     healthcheck:
@@ -220,6 +224,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
       POSTGRES_INITDB_ARGS: --data-checksums
       VMIS_DATABASE_PASSWORD: ${VMIS_DATABASE_PASSWORD:?}
+      VMIS_APP_DATABASE_PASSWORD: ${VMIS_APP_DATABASE_PASSWORD:-}
+      VMIS_AUDIT_DATABASE_PASSWORD: ${VMIS_AUDIT_DATABASE_PASSWORD:-}
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:

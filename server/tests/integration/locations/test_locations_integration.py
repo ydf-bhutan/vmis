@@ -13,11 +13,13 @@ from sqlalchemy.orm import aliased, configure_mappers
 
 from app.core.config import get_settings
 from app.main import app
+from app.modules.audit.models import AuditOutbox
 from app.modules.locations.models import Country, Location, LocationType
 from app.modules.locations.schemas.location import LocationCreate
 from app.modules.locations.services import (
     location_service,
 )
+from app.modules.permissions.catalog import RETIRED_CODES, effective_permissions
 from app.modules.permissions.models import Permission
 from app.modules.roles.models import Role, RolePermission
 from app.modules.users.models import User
@@ -36,24 +38,29 @@ from tests.support.geography import (
 )
 
 
-async def test_delete_unused_records_is_permanent_and_audited(api):
-    from app.modules.onboarding.models import AuditLog
+async def staged(api, entity_id, action):
+    """Read events committed for the audit worker."""
+    return list(
+        await api[1].scalars(
+            select(AuditOutbox.payload).where(
+                AuditOutbox.payload["entity_id"].astext == entity_id,
+                AuditOutbox.payload["action"].astext == action,
+            )
+        )
+    )
 
+
+async def test_delete_unused_records_is_permanent_and_audited(api):
     c, rt, ct, lt, root, child, leaf = await graph(api)
     for row in (leaf, child, root):
         await request_ok(api, "DELETE", ADMIN + f"/{row['id']}")
         assert (
             await api[0].get(ADMIN + f"/{row['id']}", headers=api[2])
         ).status_code == 404
-        audit = await api[1].scalar(
-            select(AuditLog).where(
-                AuditLog.entity_id == uuid.UUID(row["id"]),
-                AuditLog.action == "LOCATION_DELETED",
-            )
-        )
-        assert audit.actor_user_id is not None
-        assert audit.changes["before"]["name"] == row["name"]
-        assert audit.changes["after"] is None
+        [audit] = await staged(api, row["id"], "LOCATION_DELETED")
+        assert audit["actor_user_id"] is not None
+        assert audit["changes"]["before"]["name"] == row["name"]
+        assert audit["changes"]["after"] is None
     for parent, child_type in ((rt, ct), (ct, lt)):
         await request_ok(
             api, "DELETE", ADMIN + f"/parent-rules/{parent['id']}/{child_type['id']}"
@@ -63,12 +70,7 @@ async def test_delete_unused_records_is_permanent_and_audited(api):
         assert await api[1].get(LocationType, uuid.UUID(row["id"])) is None
     await request_ok(api, "DELETE", ADMIN + f"/countries/{c['id']}")
     assert await api[1].get(Country, uuid.UUID(c["id"])) is None
-    assert await api[1].scalar(
-        select(AuditLog.id).where(
-            AuditLog.entity_id == uuid.UUID(c["id"]),
-            AuditLog.action == "COUNTRY_DELETED",
-        )
-    )
+    assert len(await staged(api, c["id"], "COUNTRY_DELETED")) == 1
 
 
 async def test_delete_blocks_inactive_children_types_rules_and_historical_assignments(
@@ -77,7 +79,6 @@ async def test_delete_blocks_inactive_children_types_rules_and_historical_assign
     from datetime import UTC, datetime
 
     from app.modules.coordinators.models import AdministrativeAreaCoordinatorAssignment
-    from app.modules.onboarding.models import AuditLog
 
     c, _rt, _ct, lt, root, child, leaf = await graph(api)
     await request_ok(api, "POST", ADMIN + f"/{root['id']}/deactivate?cascade=true")
@@ -101,15 +102,7 @@ async def test_delete_blocks_inactive_children_types_rules_and_historical_assign
     await api[1].commit()
     response = await api[0].delete(ADMIN + f"/{leaf['id']}", headers=api[2])
     assert response.status_code == 409 and "assignments" in response.json()["detail"]
-    assert (
-        await api[1].scalar(
-            select(AuditLog.id).where(
-                AuditLog.entity_id == uuid.UUID(leaf["id"]),
-                AuditLog.action == "LOCATION_DELETED",
-            )
-        )
-        is None
-    )
+    assert await staged(api, leaf["id"], "LOCATION_DELETED") == []
 
 
 async def test_delete_unused_type_still_requires_removing_parent_rules(api):
@@ -750,11 +743,11 @@ async def test_rbac_seeder_grants_existing_admin_role(api, monkeypatch):
                     select(Permission.code)
                     .join(RolePermission, RolePermission.permission_id == Permission.id)
                     .join(Role, Role.id == RolePermission.role_id)
-                    .where(Role.code == "ADMIN", Permission.module == "locations")
+                    .where(Role.code == "ADMIN", Permission.is_active.is_(True))
                 )
             ).all()
         )
-        assert codes == set(LOCATION_PERMISSIONS)
+        assert set(LOCATION_PERMISSIONS) - RETIRED_CODES <= effective_permissions(codes)
     finally:
         get_settings.cache_clear()
 
@@ -929,6 +922,7 @@ async def test_import_rejects_ambiguous_alias_without_creating_duplicates(api):
             parent_id=root["id"],
             name="Different import child",
         ),
+        actor_id=uuid.uuid4(),
     )
     before = await api[1].scalar(
         select(func.count())

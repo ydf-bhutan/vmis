@@ -58,6 +58,11 @@ async def _end_coordinator_assignments(
                 assignment_id,
                 "DEACTIVATED",
                 data={"type": assignment_type, "reason": "account_deleted"},
+                audit_changes={
+                    "before": {"is_active": True},
+                    "after": {"is_active": False},
+                },
+                reason_code="ACCOUNT_DELETED",
                 recorder=capture,
             )
 

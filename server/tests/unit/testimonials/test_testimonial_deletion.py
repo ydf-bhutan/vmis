@@ -37,7 +37,10 @@ async def test_deletion_locks_record_and_retains_content_status_and_audit(
     monkeypatch.setattr(service, "retrieve", lookup)
     db = AsyncMock()
     db.add = Mock()
-    db.execute.return_value = Mock(one_or_none=Mock(return_value=None))
+    db.execute.return_value = Mock(
+        one_or_none=Mock(return_value=None),
+        mappings=Mock(return_value=Mock(one_or_none=Mock(return_value=None))),
+    )
     db.scalars.return_value = []
     await service.remove(db, actor, row.id)
     lookup.assert_awaited_once_with(db, row.id, lock=True)
@@ -45,11 +48,11 @@ async def test_deletion_locks_record_and_retains_content_status_and_audit(
     assert row.deleted_by_user_id == actor.user_id
     assert row.status == status
     assert row.experience_description == "Retained story"
-    audit = db.add.call_args.args[0]
-    assert audit.action == "testimonial_deleted"
-    assert audit.actor_user_id == actor.user_id
-    assert audit.entity_id == row.id
-    assert audit.changes == {"status": status}
+    audit = db.add.call_args.args[0].payload
+    assert audit["action"] == "testimonial_deleted"
+    assert audit["actor_user_id"] == str(actor.user_id)
+    assert audit["entity_id"] == str(row.id)
+    assert audit["changes"] == {"status": status}
     db.commit.assert_awaited_once()
 
 

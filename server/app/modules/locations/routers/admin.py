@@ -84,10 +84,10 @@ async def list_countries(
 @router.post("/countries", status_code=201, response_model=ApiResponse[CountryResponse])
 async def create_country(
     data: CountryCreate,
-    _: User = Depends(require_permission("locations.countries.create")),
+    actor: User = Depends(require_permission("locations.countries.create")),
     session: AsyncSession = Depends(get_db),
 ):
-    return {"data": await country_service.create(session, data)}
+    return {"data": await country_service.create(session, data, actor_id=actor.id)}
 
 
 @router.get("/countries/{country_id}", response_model=ApiResponse[CountryResponse])
@@ -105,10 +105,14 @@ async def get_country(
 async def update_country(
     country_id: uuid.UUID,
     data: CountryUpdate,
-    _: User = Depends(require_permission("locations.countries.update")),
+    actor: User = Depends(require_permission("locations.countries.update")),
     session: AsyncSession = Depends(get_db),
 ):
-    return {"data": await country_service.update(session, country_id, data)}
+    return {
+        "data": await country_service.update(
+            session, country_id, data, actor_id=actor.id
+        )
+    }
 
 
 @router.delete("/countries/{country_id}", response_model=ApiResponse[None])
@@ -126,10 +130,14 @@ async def delete_country(
 )
 async def activate_country(
     country_id: uuid.UUID,
-    _: User = Depends(require_permission("locations.countries.activate")),
+    actor: User = Depends(require_permission("locations.countries.activate")),
     session: AsyncSession = Depends(get_db),
 ):
-    return {"data": await country_service.set_active(session, country_id, True)}
+    return {
+        "data": await country_service.set_active(
+            session, country_id, True, actor_id=actor.id
+        )
+    }
 
 
 @router.post(
@@ -137,10 +145,14 @@ async def activate_country(
 )
 async def deactivate_country(
     country_id: uuid.UUID,
-    _: User = Depends(require_permission("locations.countries.deactivate")),
+    actor: User = Depends(require_permission("locations.countries.deactivate")),
     session: AsyncSession = Depends(get_db),
 ):
-    return {"data": await country_service.set_active(session, country_id, False)}
+    return {
+        "data": await country_service.set_active(
+            session, country_id, False, actor_id=actor.id
+        )
+    }
 
 
 @router.get("/types", response_model=PaginatedApiResponse[LocationTypeResponse])
@@ -175,10 +187,12 @@ async def list_types(
 )
 async def create_type(
     data: LocationTypeCreate,
-    _: User = Depends(require_permission("locations.types.create")),
+    actor: User = Depends(require_permission("locations.types.create")),
     session: AsyncSession = Depends(get_db),
 ):
-    return {"data": await location_type_service.create(session, data)}
+    return {
+        "data": await location_type_service.create(session, data, actor_id=actor.id)
+    }
 
 
 @router.get("/types/{type_id}", response_model=ApiResponse[LocationTypeResponse])
@@ -196,10 +210,14 @@ async def get_type(
 async def update_type(
     type_id: uuid.UUID,
     data: LocationTypeUpdate,
-    _: User = Depends(require_permission("locations.types.update")),
+    actor: User = Depends(require_permission("locations.types.update")),
     session: AsyncSession = Depends(get_db),
 ):
-    return {"data": await location_type_service.update(session, type_id, data)}
+    return {
+        "data": await location_type_service.update(
+            session, type_id, data, actor_id=actor.id
+        )
+    }
 
 
 @router.delete("/types/{type_id}", response_model=ApiResponse[None])
@@ -217,10 +235,14 @@ async def delete_type(
 )
 async def activate_type(
     type_id: uuid.UUID,
-    _: User = Depends(require_permission("locations.types.activate")),
+    actor: User = Depends(require_permission("locations.types.activate")),
     session: AsyncSession = Depends(get_db),
 ):
-    return {"data": await location_type_service.set_active(session, type_id, True)}
+    return {
+        "data": await location_type_service.set_active(
+            session, type_id, True, actor_id=actor.id
+        )
+    }
 
 
 @router.post(
@@ -228,10 +250,14 @@ async def activate_type(
 )
 async def deactivate_type(
     type_id: uuid.UUID,
-    _: User = Depends(require_permission("locations.types.deactivate")),
+    actor: User = Depends(require_permission("locations.types.deactivate")),
     session: AsyncSession = Depends(get_db),
 ):
-    return {"data": await location_type_service.set_active(session, type_id, False)}
+    return {
+        "data": await location_type_service.set_active(
+            session, type_id, False, actor_id=actor.id
+        )
+    }
 
 
 @router.get("/parent-rules", response_model=ApiResponse[list[ParentRuleResponse]])
@@ -253,10 +279,14 @@ async def list_rules(
 )
 async def create_rule(
     data: ParentRuleCreate,
-    _: User = Depends(require_permission("locations.parent_rules.manage")),
+    actor: User = Depends(require_permission("locations.parent_rules.manage")),
     session: AsyncSession = Depends(get_db),
 ):
-    return {"data": await location_type_service.create_rule(session, data)}
+    return {
+        "data": await location_type_service.create_rule(
+            session, data, actor_id=actor.id
+        )
+    }
 
 
 @router.delete(
@@ -265,10 +295,12 @@ async def create_rule(
 async def remove_rule(
     parent_type_id: uuid.UUID,
     child_type_id: uuid.UUID,
-    _: User = Depends(require_permission("locations.parent_rules.manage")),
+    actor: User = Depends(require_permission("locations.parent_rules.manage")),
     session: AsyncSession = Depends(get_db),
 ):
-    await location_type_service.remove_rule(session, parent_type_id, child_type_id)
+    await location_type_service.remove_rule(
+        session, parent_type_id, child_type_id, actor_id=actor.id
+    )
     return {"data": None}
 
 
@@ -308,10 +340,10 @@ async def list_locations(
 @router.post("", status_code=201, response_model=ApiResponse[LocationResponse])
 async def create_location(
     data: LocationCreate,
-    _: User = Depends(require_permission("locations.areas.create")),
+    actor: User = Depends(require_permission("locations.areas.create")),
     session: AsyncSession = Depends(get_db),
 ):
-    return {"data": await location_service.create(session, data)}
+    return {"data": await location_service.create(session, data, actor_id=actor.id)}
 
 
 @router.get("/tree", response_model=ApiResponse[list[LocationTreeNode]])
@@ -350,10 +382,14 @@ async def get_location(
 async def update_location(
     location_id: uuid.UUID,
     data: LocationUpdate,
-    _: User = Depends(require_permission("locations.areas.update")),
+    actor: User = Depends(require_permission("locations.areas.update")),
     session: AsyncSession = Depends(get_db),
 ):
-    return {"data": await location_service.update(session, location_id, data)}
+    return {
+        "data": await location_service.update(
+            session, location_id, data, actor_id=actor.id
+        )
+    }
 
 
 @router.delete("/{location_id}", response_model=ApiResponse[None])
@@ -370,31 +406,39 @@ async def delete_location(
 async def move(
     location_id: uuid.UUID,
     data: LocationMove,
-    _: User = Depends(require_permission("locations.areas.move")),
+    actor: User = Depends(require_permission("locations.areas.move")),
     session: AsyncSession = Depends(get_db),
 ):
-    return {"data": await location_service.move(session, location_id, data)}
+    return {
+        "data": await location_service.move(
+            session, location_id, data, actor_id=actor.id
+        )
+    }
 
 
 @router.post("/{location_id}/activate", response_model=ApiResponse[LocationResponse])
 async def activate(
     location_id: uuid.UUID,
-    _: User = Depends(require_permission("locations.areas.activate")),
+    actor: User = Depends(require_permission("locations.areas.activate")),
     session: AsyncSession = Depends(get_db),
 ):
-    return {"data": await location_service.set_active(session, location_id, True)}
+    return {
+        "data": await location_service.set_active(
+            session, location_id, True, actor_id=actor.id
+        )
+    }
 
 
 @router.post("/{location_id}/deactivate", response_model=ApiResponse[LocationResponse])
 async def deactivate(
     location_id: uuid.UUID,
     cascade: bool = False,
-    _: User = Depends(require_permission("locations.areas.deactivate")),
+    actor: User = Depends(require_permission("locations.areas.deactivate")),
     session: AsyncSession = Depends(get_db),
 ):
     return {
         "data": await location_service.set_active(
-            session, location_id, False, cascade=cascade
+            session, location_id, False, cascade=cascade, actor_id=actor.id
         )
     }
 

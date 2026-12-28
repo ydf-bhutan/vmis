@@ -10,9 +10,9 @@ from pydantic import ValidationError
 
 from app.core.config import Settings
 from app.modules.announcements.services.sanitizer import sanitize_html
+from app.modules.audit.models import AuditOutbox
 from app.modules.files.policies import UploadPolicyRegistry
 from app.modules.files.policies.access import FileActor
-from app.modules.onboarding.models import AuditLog
 from app.modules.resources.models import Resource
 from app.modules.resources.schemas import ReferenceRead, ResourceCreate, ResourceUpdate
 from app.modules.resources.services import resources as service_module
@@ -173,5 +173,6 @@ async def test_delete_checks_permission_and_records_audit(monkeypatch):
     retrieve.assert_awaited_once_with(database, identifier, lock=True)
     assert row.deleted_at is not None and row.deleted_by_user_id == actor.user_id
     audit = database.add.call_args.args[0]
-    assert isinstance(audit, AuditLog) and audit.action == "resource_deleted"
+    assert isinstance(audit, AuditOutbox)
+    assert audit.payload["action"] == "resource_deleted"
     database.commit.assert_awaited_once()

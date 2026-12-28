@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
 from app.db.session import get_db
+from app.modules.audit.capture import capture
 from app.modules.emails.models import EmailJob
 from app.modules.emails.schemas import EmailJobRead, EmailQueueStats, JobStatus
 from app.modules.emails.services.settings import effective_email_settings
@@ -109,6 +110,7 @@ async def manage(
             raise HTTPException(
                 409, "Email job cannot perform this action in its current state"
             )
+        previous = job.status
         job.status = "PENDING" if retry else "CANCELLED"
         if retry:
             job.available_at, job.attempts, job.last_error_code = now(), 0, None
@@ -119,6 +121,8 @@ async def manage(
             identifier,
             "RETRIED" if retry else "CANCELLED",
             data={"status": job.status},
+            recorder=capture,
+            audit_changes={"previous_status": previous},
         )
     return job
 

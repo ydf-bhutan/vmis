@@ -7,9 +7,9 @@ import pytest_asyncio
 from sqlalchemy import select
 
 from app.modules.audit.ingestion import drain_batch
+from app.modules.audit.models import AuditLog
 from app.modules.event_types.models import EventType
 from app.modules.events.models import Event
-from app.modules.onboarding.models.audit_log import AuditLog
 from app.modules.roles.models import Role
 from app.modules.roles.repositories.roles import assign_account_role
 from app.modules.service_hours.models import CoordinatorServiceContribution

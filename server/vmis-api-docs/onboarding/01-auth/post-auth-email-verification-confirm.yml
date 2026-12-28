@@ -46,3 +46,15 @@ docs: |
   and is limited to five requests per account per hour. Codes are single-use and replaced on resend.
   Email delivery must be configured and the existing notification/email worker supervised.
   QUEUED does not mean delivered. No plaintext code is stored in job/outbox context.
+
+  ## Authorization
+
+  Requires the verification credential from the session request.
+
+  ## Response
+
+  Expected HTTP **200** once the email is verified. Errors use `detail`.
+
+  ## Security
+
+  Codes are single-use and tied to the account and its email. Never commit a code or token.

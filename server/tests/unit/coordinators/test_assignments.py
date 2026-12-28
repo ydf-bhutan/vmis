@@ -261,24 +261,27 @@ async def test_last_assignment_restores_the_user_role(monkeypatch, area, case):
     db = AsyncMock()
     user_id = uuid.uuid4()
     role = SimpleNamespace(id=uuid.uuid4())
-    default = SimpleNamespace(id=uuid.uuid4())
+    participant = SimpleNamespace(id=uuid.uuid4(), code="VOLUNTEER")
     db.scalar.side_effect = [uuid.uuid4()] if case == "remaining" else [None, role]
     db.get.return_value = None if case == "missing" else SimpleNamespace()
     replace = AsyncMock()
     emit = AsyncMock()
     monkeypatch.setattr(service, "assign_account_role", replace)
-    monkeypatch.setattr(service, "get_default_role", AsyncMock(return_value=default))
+    monkeypatch.setattr(
+        service, "get_participant_role", AsyncMock(return_value=participant)
+    )
     monkeypatch.setattr(service, "emit", emit)
     reviewer = actor()
     await service.revoke_assignment_role_if_unused(db, reviewer, user_id, area=area)
     if case == "ended":
         replace.assert_awaited_once_with(
-            db, user_id, default, assigned_by=reviewer.user_id
+            db, user_id, participant, assigned_by=reviewer.user_id
         )
         assert emit.await_args.args[4] == "ROLE_REVOKED"
         assert emit.await_args.kwargs["data"]["role"] == (
             "DZONGKHAG_COORDINATOR" if area else "CLUSTER_COORDINATOR"
         )
+        assert emit.await_args.kwargs["data"]["restored_role"] == "VOLUNTEER"
     else:
         replace.assert_not_awaited()
         emit.assert_not_awaited()

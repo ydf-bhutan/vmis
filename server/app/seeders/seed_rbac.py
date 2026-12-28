@@ -10,6 +10,8 @@ from starlette.concurrency import run_in_threadpool
 
 from app.core.config import get_settings
 from app.db.session import get_session_factory
+from app.modules.audit.capture import capture
+from app.modules.audit.seeds import record_seed
 from app.modules.auth.models import AuthSession
 from app.modules.auth.services.security import hash_password
 from app.modules.permissions.catalog import PERMISSION_GROUPS
@@ -22,6 +24,7 @@ from app.modules.users.models import User, UserProfile, UserStatus
 ADMIN_ROLE = "ADMIN"
 PERMISSIONS = {code: (name, name) for code, (_, name, _) in PERMISSION_GROUPS.items()}
 ROLE_PERMISSIONS = DEFAULT_GRANTS
+ACCESS_SEED = "Access seed"
 
 
 def required_admin_settings() -> tuple[str, str, str, str, str]:
@@ -63,6 +66,7 @@ def required_admin_settings() -> tuple[str, str, str, str, str]:
 
 
 async def seed_catalog(session: AsyncSession) -> dict[str, Role]:
+    created = {"permissions_created": 0, "roles_created": 0}
     permissions: dict[str, Permission] = {}
     for code, (name, description) in PERMISSIONS.items():
         category, _, _ = PERMISSION_GROUPS[code]
@@ -80,6 +84,7 @@ async def seed_catalog(session: AsyncSession) -> dict[str, Role]:
                 is_active=True,
             )
             session.add(permission)
+            created["permissions_created"] += 1
         else:
             permission.name = name
             permission.description = description
@@ -99,6 +104,7 @@ async def seed_catalog(session: AsyncSession) -> dict[str, Role]:
                 is_active=True,
             )
             session.add(role)
+            created["roles_created"] += 1
             await session.flush()
             session.add_all(
                 RolePermission(role_id=role.id, permission_id=permissions[key].id)
@@ -106,6 +112,13 @@ async def seed_catalog(session: AsyncSession) -> dict[str, Role]:
             )
         roles[code] = role
 
+    await record_seed(
+        session,
+        action="REFERENCE_ACCESS_SEEDED",
+        entity_type="access_import",
+        counts=created,
+        system_name=ACCESS_SEED,
+    )
     return roles
 
 
@@ -147,6 +160,15 @@ async def seed(session: AsyncSession) -> None:
         admin.profile = UserProfile(first_name=first_name, last_name=last_name)
         session.add(admin)
         await session.flush()
+        await capture(
+            session,
+            actor_user_id=None,
+            system_name=ACCESS_SEED,
+            action="CREATED",
+            entity_type="user",
+            entity_id=admin.id,
+            changes={"status": admin.status.value, "role": ADMIN_ROLE},
+        )
 
     current_role = await session.scalar(
         select(UserRole.role_id).where(UserRole.user_id == admin.id).with_for_update()
@@ -165,7 +187,19 @@ async def seed(session: AsyncSession) -> None:
             .values(revoked_at=timestamp)
         )
     if current_role != roles[ADMIN_ROLE].id:
+        previous_role = await session.scalar(
+            select(Role.code).where(Role.id == current_role)
+        )
         await assign_account_role(session, admin.id, roles[ADMIN_ROLE])
+        await capture(
+            session,
+            actor_user_id=None,
+            system_name=ACCESS_SEED,
+            action="ROLE_GRANTED",
+            entity_type="user_role",
+            entity_id=admin.id,
+            changes={"role": ADMIN_ROLE, "from": previous_role},
+        )
     await session.commit()
 
 

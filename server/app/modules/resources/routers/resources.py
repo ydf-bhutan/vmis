@@ -277,6 +277,13 @@ async def add_attachment(
         if row.status == "ARCHIVED":
             raise HTTPException(409, "Restore the resource before adding attachments")
         await service.attach(files, actor, row, data.file_id)
+        await service.audit(
+            files.db,
+            actor,
+            row,
+            "resource_updated",
+            {"changed_fields": ["attachments"]},
+        )
     row = await service.retrieve(files.db, resource_id)
     return ApiResponse(
         data=await service.read(files.db, row), message="Attachment added"

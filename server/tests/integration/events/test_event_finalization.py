@@ -7,10 +7,11 @@ import pytest_asyncio
 from sqlalchemy import select
 
 from app.modules.audit.ingestion import drain_batch
+from app.modules.audit.models import AuditLog
 from app.modules.event_types.models import EventType
 from app.modules.events.models import Event, EventRegistration, EventSettings
+from app.modules.events.services.events import finalize_due_event_attendance
 from app.modules.events.services.settings import finalize_due_events
-from app.modules.onboarding.models.audit_log import AuditLog
 from tests.support import onboarding as flows
 
 pytestmark = flows.pytestmark
@@ -154,6 +155,29 @@ async def test_completed_events_are_finalized_after_the_waiting_period(events):
     assert await finalize_due_events(db) == 1
     await db.refresh(recent)
     assert recent.status == "ARCHIVED"
+
+
+async def test_automatic_completion_is_recorded_once_as_the_system(events):
+    db = events["db"]
+    event = await _event(
+        events,
+        ended_days_ago=1,
+        status="OPEN",
+        completed_at=None,
+        attendance_finalized_at=None,
+    )
+    assert await finalize_due_event_attendance(db) == 1
+    assert await finalize_due_event_attendance(db) == 0
+    await drain_batch(db)
+    [audit] = (
+        await db.scalars(select(AuditLog).where(AuditLog.entity_id == event.id))
+    ).all()
+    assert audit.action == "EVENT_COMPLETED" and audit.actor_user_id is None
+    assert audit.actor_snapshot["name"] == "Event completion"
+    assert audit.changes == {
+        "before": {"status": "OPEN"},
+        "after": {"status": "COMPLETED"},
+    }
 
 
 async def test_manual_finalizing_is_for_completed_events_only(events):

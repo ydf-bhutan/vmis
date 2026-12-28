@@ -2,6 +2,8 @@
 
 import re
 import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import HTTPException
@@ -10,6 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.shared import PaginationParams, paginate_statement
+from app.shared.catalog_audit import catalog_state, record_catalog_change
 from app.shared.catalog_limits import CATALOG_NAME_MAX_LENGTH
 
 
@@ -64,20 +67,35 @@ async def get_record(
     return row
 
 
-async def _commit(session: AsyncSession, label: str) -> None:
+@asynccontextmanager
+async def _write(session: AsyncSession, label: str) -> AsyncIterator[None]:
+    """Commit the change with its audit event, or roll both back."""
     try:
+        yield
         await session.commit()
     except IntegrityError as exc:
         await session.rollback()
-        if (
-            getattr(exc.orig, "sqlstate", None) == "23505"
-            or getattr(exc.orig, "pgcode", None) == "23505"
-        ):
+        state = getattr(exc.orig, "sqlstate", None) or getattr(exc.orig, "pgcode", None)
+        if state == "23505":
             raise HTTPException(409, f"{label} already exists") from exc
+        if state == "23503":
+            raise HTTPException(
+                409, f"{label} is in use; deactivate it instead"
+            ) from exc
+        raise
+    except BaseException:
+        await session.rollback()
         raise
 
 
-async def create_record(session: AsyncSession, model: type[Any], data: Any, label: str):
+async def create_record(
+    session: AsyncSession,
+    model: type[Any],
+    data: Any,
+    label: str,
+    *,
+    actor_id: uuid.UUID,
+):
     if len(data.name) > CATALOG_NAME_MAX_LENGTH:
         raise HTTPException(
             422, f"{label} name must be {CATALOG_NAME_MAX_LENGTH} characters or fewer"
@@ -98,14 +116,22 @@ async def create_record(session: AsyncSession, model: type[Any], data: Any, labe
             raise HTTPException(409, f"{label} already exists")
         values["code"] = code
     row = model(**values, is_active=True)
-    session.add(row)
-    await _commit(session, label)
+    async with _write(session, label):
+        session.add(row)
+        await session.flush()
+        await record_catalog_change(session, row, actor_id, "CREATED")
     await session.refresh(row)
     return row
 
 
 async def update_record(
-    session: AsyncSession, model: type[Any], record_id: uuid.UUID, data: Any, label: str
+    session: AsyncSession,
+    model: type[Any],
+    record_id: uuid.UUID,
+    data: Any,
+    label: str,
+    *,
+    actor_id: uuid.UUID,
 ):
     if len(data.name) > CATALOG_NAME_MAX_LENGTH:
         raise HTTPException(
@@ -120,9 +146,11 @@ async def update_record(
     )
     if duplicate:
         raise HTTPException(409, f"{label} name already exists")
-    row.name = data.name
-    row.description = data.description
-    await _commit(session, label)
+    before = catalog_state(row)
+    async with _write(session, label):
+        row.name = data.name
+        row.description = data.description
+        await record_catalog_change(session, row, actor_id, "UPDATED", before=before)
     await session.refresh(row)
     return row
 
@@ -133,28 +161,29 @@ async def update_status(
     record_id: uuid.UUID,
     is_active: bool,
     label: str,
+    *,
+    actor_id: uuid.UUID,
 ):
     row = await get_record(session, model, record_id, label, lock=True)
-    row.is_active = is_active
-    await session.commit()
+    before = catalog_state(row)
+    async with _write(session, label):
+        row.is_active = is_active
+        await record_catalog_change(
+            session, row, actor_id, "STATUS_UPDATED", before=before
+        )
     await session.refresh(row)
     return row
 
 
 async def delete_record(
-    session: AsyncSession, model: type[Any], record_id: uuid.UUID, label: str
+    session: AsyncSession,
+    model: type[Any],
+    record_id: uuid.UUID,
+    label: str,
+    *,
+    actor_id: uuid.UUID,
 ) -> None:
     row = await get_record(session, model, record_id, label, lock=True)
-    await session.delete(row)
-    try:
-        await session.commit()
-    except IntegrityError as exc:
-        await session.rollback()
-        if (
-            getattr(exc.orig, "sqlstate", None) == "23503"
-            or getattr(exc.orig, "pgcode", None) == "23503"
-        ):
-            raise HTTPException(
-                409, f"{label} is in use; deactivate it instead"
-            ) from exc
-        raise
+    async with _write(session, label):
+        await record_catalog_change(session, row, actor_id, "DELETED")
+        await session.delete(row)

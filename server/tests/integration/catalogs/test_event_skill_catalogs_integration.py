@@ -8,8 +8,6 @@ from sqlalchemy import select, text
 
 from app.modules.permissions.models import Permission
 from app.modules.roles.models import Role, RolePermission
-from app.seeders.event_skill_permissions import EVENT_SKILL_PERMISSIONS
-from app.seeders.occupation_permissions import OCCUPATION_PERMISSIONS
 from tests.support import geography
 
 pytestmark = geography.pytestmark
@@ -18,12 +16,11 @@ pytestmark = geography.pytestmark
 @pytest_asyncio.fixture
 async def catalogs(api):
     role = await api[1].scalar(select(Role).where(Role.code == "TEST_LOCATION_MANAGER"))
-    for code in EVENT_SKILL_PERMISSIONS | OCCUPATION_PERMISSIONS:
-        permission = await api[1].scalar(
-            select(Permission).where(Permission.code == code)
-        )
-        assert permission is not None, "Migrate the disposable database to head first"
-        api[1].add(RolePermission(role_id=role.id, permission_id=permission.id))
+    permission = await api[1].scalar(
+        select(Permission).where(Permission.code == "catalogs.manage")
+    )
+    assert permission is not None, "Migrate the disposable database to head first"
+    api[1].add(RolePermission(role_id=role.id, permission_id=permission.id))
     await api[1].commit()
     return api
 
@@ -110,14 +107,12 @@ async def test_catalog_search_pagination_and_status(catalogs, route):
     assert desc["data"][0]["name"] == "QA Percent%_"
 
 
-@pytest.mark.parametrize(
-    "route,limit", [("event-types", 100), ("skills", 150), ("occupations", 150)]
-)
-async def test_catalog_validation(catalogs, route, limit):
+@pytest.mark.parametrize("route", ["event-types", "skills", "occupations"])
+async def test_catalog_validation(catalogs, route):
     c = catalogs
     for body in [
         {"name": " "},
-        {"name": "x" * (limit + 1)},
+        {"name": "x" * 256},
         {"name": "QA", "description": "x" * 10001},
         {"name": "QA", "is_active": False},
         {"name": "QA", "code": "UNEXPECTED"},
@@ -127,6 +122,7 @@ async def test_catalog_validation(catalogs, route, limit):
         await call(c, route, "POST", {"name": "QA boundaries", "description": " "}, 201)
     )["data"]
     assert row["description"] is None
+    await call(c, route, "POST", {"name": "x" * 255}, 201)
     path = route + "/" + row["id"]
     await call(c, path, "PUT", {"name": "QA", "is_active": False}, 422)
     await call(c, path + "/status", "PATCH", {"is_active": "false"}, 422)
@@ -160,33 +156,23 @@ async def test_every_catalog_action_enforces_authentication_and_permission(
         await call(catalogs, target, method, body, 403, headers=catalogs[3])
 
 
-@pytest.mark.parametrize(
-    "route,module",
-    [
-        ("event-types", "event_types"),
-        ("skills", "skills"),
-        ("occupations", "occupations"),
-    ],
-)
-async def test_update_permission_cannot_change_status_or_delete(
-    catalogs, route, module
-):
+@pytest.mark.parametrize("route", ["event-types", "skills", "occupations"])
+async def test_view_permission_cannot_change_catalog_records(catalogs, route):
     c = catalogs
     row = (await call(c, route, "POST", {"name": "QA separate grants"}, 201))["data"]
+    # The role keeps catalogs.view, the read half of the grouped permissions.
     role = await c[1].scalar(select(Role).where(Role.code == "TEST_LOCATION_MANAGER"))
-    for action in ("deactivate", "delete"):
-        permission = await c[1].scalar(
-            select(Permission).where(Permission.code == module + "." + action)
-        )
-        grant = await c[1].get(RolePermission, (role.id, permission.id))
-        await c[1].delete(grant)
+    manage = await c[1].scalar(
+        select(Permission).where(Permission.code == "catalogs.manage")
+    )
+    await c[1].delete(await c[1].get(RolePermission, (role.id, manage.id)))
     await c[1].commit()
     path = route + "/" + row["id"]
-    await call(c, path, "PUT", {"name": "QA editing allowed"})
-    await call(c, path, "PUT", {"name": "QA bypass", "is_active": False}, 422)
+    await call(c, route, "POST", {"name": "QA new"}, 403)
+    await call(c, path, "PUT", {"name": "QA editing"}, 403)
     await call(c, path + "/status", "PATCH", {"is_active": False}, 403)
     await call(c, path, "DELETE", expected=403)
-    assert (await call(c, path))["data"]["is_active"] is True
+    assert (await call(c, path))["data"] == row
 
 
 @pytest.mark.parametrize(
