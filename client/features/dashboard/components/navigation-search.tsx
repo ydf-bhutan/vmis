@@ -10,6 +10,7 @@ import {
 import { useRouter } from "next/navigation"
 import { Search } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { confirmLeave } from "@/lib/leave-guard"
 import { SidebarMenuButton, useSidebar } from "@/components/ui/sidebar"
 import {
   Command,
@@ -95,7 +96,7 @@ export function NavigationSearchProvider({
                     onSelect={() => {
                       setOpen(false)
                       setOpenMobile(false)
-                      router.push(item.href)
+                      confirmLeave(() => router.push(item.href))
                     }}
                     className="gap-3"
                   >

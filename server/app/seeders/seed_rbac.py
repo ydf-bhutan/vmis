@@ -22,7 +22,9 @@ from app.modules.roles.repositories.roles import assign_account_role
 from app.modules.users.models import User, UserProfile, UserStatus
 
 ADMIN_ROLE = "ADMIN"
-PERMISSIONS = {code: (name, name) for code, (_, name, _) in PERMISSION_GROUPS.items()}
+PERMISSIONS = {
+    code: (group.name, group.description) for code, group in PERMISSION_GROUPS.items()
+}
 ROLE_PERMISSIONS = DEFAULT_GRANTS
 ACCESS_SEED = "Access seed"
 
@@ -69,7 +71,7 @@ async def seed_catalog(session: AsyncSession) -> dict[str, Role]:
     created = {"permissions_created": 0, "roles_created": 0}
     permissions: dict[str, Permission] = {}
     for code, (name, description) in PERMISSIONS.items():
-        category, _, _ = PERMISSION_GROUPS[code]
+        category = PERMISSION_GROUPS[code].category
         module = code.partition(".")[0]
         permission = await session.scalar(
             select(Permission).where(Permission.code == code)

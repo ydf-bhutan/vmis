@@ -8,6 +8,8 @@ import { setAccessToken } from "@/features/auth/lib/access-token"
 import { renderWithProviders } from "@/tests/render"
 import { server } from "@/tests/mocks/server"
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }))
+
 const base = "https://api.vmis.test/api/v1/me/account"
 const onClose = vi.fn()
 const data = {

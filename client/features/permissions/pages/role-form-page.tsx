@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState, type FormEvent } from "react"
+import { useMemo, useRef, useState, type FormEvent } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { z } from "zod"
@@ -11,6 +11,8 @@ import { ArrowLeft, SlidersHorizontal, Trash2 } from "lucide-react"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { userQueryKeys } from "@/features/users/api/query-keys"
 import { PageTitle } from "@/components/page-title"
+import { FormActions } from "@/components/form-actions"
+import { useFormChanges } from "@/hooks/use-form-changes"
 import {
   AlertDialog,
   AlertDialogBackdrop,
@@ -188,6 +190,9 @@ function RoleEditor({
     initialRole?.permissions ?? []
   )
   const [errors, setErrors] = useState<FormErrors>({})
+  const nameRef = useRef<HTMLInputElement>(null)
+  const descriptionRef = useRef<HTMLTextAreaElement>(null)
+  const permissionsRef = useRef<HTMLDivElement>(null)
   const isEdit = mode === "edit"
   const systemRole = initialRole?.is_system_role === true
   const saveMutation = useMutation({
@@ -243,6 +248,17 @@ function RoleEditor({
     },
   })
 
+  const changes = useFormChanges(
+    { name, description, permissions },
+    (values) => {
+      setName(values.name)
+      setDescription(values.description)
+      setPermissions(values.permissions)
+      setErrors({})
+    }
+  )
+  const selectionSummary = `${permissions.length} ${permissions.length === 1 ? "permission" : "permissions"} selected`
+
   function changePermissions(nextPermissions: PermissionCode[]) {
     setPermissions(nextPermissions)
     setErrors((current) => ({ ...current, permissions: undefined }))
@@ -269,6 +285,10 @@ function RoleEditor({
       nextErrors.name = "A role with this name already exists."
     }
     setErrors(nextErrors)
+    // Save may be far from the field, so bring the first problem to the user.
+    if (nextErrors.name) nameRef.current?.focus()
+    else if (nextErrors.description) descriptionRef.current?.focus()
+    else if (nextErrors.permissions) permissionsRef.current?.focus()
     return Object.keys(nextErrors).length === 0
   }
 
@@ -311,29 +331,85 @@ function RoleEditor({
         <ArrowLeft className="size-4" /> Back
       </Button>
 
-      <div className="mt-6 mb-8">
-        <PageTitle icon={SlidersHorizontal}>
-          {systemRole
-            ? initialRole?.name
-            : isEdit
-              ? "Edit Role"
-              : "Add New Role"}
-        </PageTitle>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {systemRole
-            ? initialRole?.description
-            : "Set the role details and choose its permissions."}
-        </p>
+      <div className="mt-6 mb-8 flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <PageTitle icon={SlidersHorizontal}>
+            {systemRole
+              ? initialRole?.name
+              : isEdit
+                ? "Edit Role"
+                : "Add New Role"}
+          </PageTitle>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {systemRole
+              ? initialRole?.description
+              : "Name the role, then choose what people with it can do."}
+          </p>
+        </div>
+        {isEdit && !systemRole && access.can("roles.delete") ? (
+          <AlertDialog
+            open={deleteDialogOpen}
+            onOpenChange={setDeleteDialogOpen}
+          >
+            <AlertDialogTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={deleteMutation.isPending}
+                />
+              }
+            >
+              <Trash2 className="size-4" /> Delete Role
+            </AlertDialogTrigger>
+            <AlertDialogPortal>
+              <AlertDialogBackdrop />
+              <AlertDialogPopup>
+                <div className="space-y-2">
+                  <AlertDialogTitle>Delete this role?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    This permanently deletes “{initialRole?.name}”. This action
+                    cannot be undone. Roles assigned to users cannot be deleted;
+                    reassign those users first.
+                  </AlertDialogDescription>
+                </div>
+                <div className="flex justify-end gap-2">
+                  <AlertDialogCancel
+                    render={
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={deleteMutation.isPending}
+                      />
+                    }
+                  >
+                    Cancel
+                  </AlertDialogCancel>
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    loading={deleteMutation.isPending}
+                    disabled={deleteMutation.isPending}
+                    onClick={() => roleId && deleteMutation.mutate(roleId)}
+                  >
+                    Delete Role
+                  </Button>
+                </div>
+              </AlertDialogPopup>
+            </AlertDialogPortal>
+          </AlertDialog>
+        ) : null}
       </div>
 
-      <form noValidate onSubmit={handleSubmit} className="space-y-6">
+      <form noValidate onSubmit={handleSubmit} className="space-y-8">
         {!systemRole && (
-          <div className="space-y-5 border-b border-border pb-6">
+          <div className="space-y-5 border-b border-border pb-8">
             <div className="space-y-2">
               <Label htmlFor="role-name">
                 Role Name <span aria-hidden="true">*</span>
               </Label>
               <Input
+                ref={nameRef}
                 id="role-name"
                 name="name"
                 value={name}
@@ -366,6 +442,7 @@ function RoleEditor({
                 </span>
               </Label>
               <Textarea
+                ref={descriptionRef}
                 id="role-description"
                 name="description"
                 value={description}
@@ -376,8 +453,8 @@ function RoleEditor({
                     description: undefined,
                   }))
                 }}
-                placeholder="e.g., admin can create, delete, edit and update the event"
-                rows={4}
+                placeholder="e.g. Coordinates volunteers and events for one school"
+                rows={3}
                 maxLength={1500}
                 aria-invalid={Boolean(errors.description)}
                 aria-describedby={
@@ -407,87 +484,52 @@ function RoleEditor({
           </div>
         )}
 
-        <PermissionSelector
-          groups={groups}
-          value={permissions}
-          onChange={changePermissions}
-          error={errors.permissions}
-        />
-
-        <div className="flex flex-col-reverse gap-3 border-t border-border pt-5 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            {isEdit && !systemRole && access.can("roles.delete") ? (
-              <AlertDialog
-                open={deleteDialogOpen}
-                onOpenChange={setDeleteDialogOpen}
-              >
-                <AlertDialogTrigger
-                  render={
-                    <Button
-                      type="button"
-                      variant="destructive"
-                      disabled={deleteMutation.isPending}
-                    />
-                  }
-                >
-                  <Trash2 className="size-4" /> Delete Role
-                </AlertDialogTrigger>
-                <AlertDialogPortal>
-                  <AlertDialogBackdrop />
-                  <AlertDialogPopup>
-                    <div className="space-y-2">
-                      <AlertDialogTitle>Delete this role?</AlertDialogTitle>
-                      <AlertDialogDescription>
-                        This permanently deletes “{initialRole?.name}”. This
-                        action cannot be undone. Roles assigned to users cannot
-                        be deleted; reassign those users first.
-                      </AlertDialogDescription>
-                    </div>
-                    <div className="flex justify-end gap-2">
-                      <AlertDialogCancel
-                        render={
-                          <Button
-                            type="button"
-                            variant="outline"
-                            disabled={deleteMutation.isPending}
-                          />
-                        }
-                      >
-                        Cancel
-                      </AlertDialogCancel>
-                      <Button
-                        type="button"
-                        variant="destructive"
-                        loading={deleteMutation.isPending}
-                        disabled={deleteMutation.isPending}
-                        onClick={() => roleId && deleteMutation.mutate(roleId)}
-                      >
-                        Delete Role
-                      </Button>
-                    </div>
-                  </AlertDialogPopup>
-                </AlertDialogPortal>
-              </AlertDialog>
-            ) : null}
-          </div>
-          <div className="flex flex-col-reverse gap-2 sm:flex-row">
-            <Button
-              variant="outline"
-              nativeButton={false}
-              render={<Link href="/dashboard/roles-permissions" />}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              loading={saveMutation.isPending}
-              disabled={saveMutation.isPending}
-              className="bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
-            >
-              {isEdit ? "Save Changes" : "Create Role"}
-            </Button>
-          </div>
+        <div
+          ref={permissionsRef}
+          tabIndex={-1}
+          className="scroll-mt-20 outline-none"
+        >
+          <PermissionSelector
+            groups={groups}
+            value={permissions}
+            onChange={changePermissions}
+            error={errors.permissions}
+          />
         </div>
+
+        <FormActions
+          changes={changes}
+          editing={isEdit}
+          pending={saveMutation.isPending}
+          saved={saveMutation.isSuccess || deleteMutation.isSuccess}
+          detail={selectionSummary}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p
+              className="text-sm text-muted-foreground tabular-nums"
+              aria-live="polite"
+            >
+              {selectionSummary}
+            </p>
+            <div className="flex gap-2">
+              <Button
+                variant="outline"
+                nativeButton={false}
+                render={<Link href="/dashboard/roles-permissions" />}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                loading={saveMutation.isPending}
+                disabled={saveMutation.isPending}
+                className="bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
+              >
+                Create Role
+              </Button>
+            </div>
+          </div>
+        </FormActions>
       </form>
     </main>
   )

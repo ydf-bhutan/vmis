@@ -20,6 +20,7 @@ import { ProfileField, ProfileSection } from "@/components/profile-section"
 import { ReviewAvatar } from "@/features/management/components/review-avatar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { confirmLeave } from "@/lib/leave-guard"
 import { Card, CardContent } from "@/components/ui/card"
 import { Switch } from "@/components/ui/switch"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -246,6 +247,16 @@ export function UserDetailsPage({
                 )}
               </div>
             </div>
+            {editing && !profilePending && (
+              <Button
+                type="button"
+                variant="outline"
+                className="shrink-0"
+                onClick={() => confirmLeave(stopEditing)}
+              >
+                Close
+              </Button>
+            )}
             {!editing && (actions.length > 0 || canEdit) && (
               <div className="flex shrink-0 flex-wrap items-center gap-2">
                 <AccountActions actions={actions} />
@@ -270,7 +281,6 @@ export function UserDetailsPage({
           profile={profile}
           formId="user-detail-form"
           statusControl={accountStatusControl}
-          onCancel={stopEditing}
           onSaved={stopEditing}
         />
       ) : (

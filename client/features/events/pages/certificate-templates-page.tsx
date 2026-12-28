@@ -32,6 +32,9 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
+import { FormActions } from "@/components/form-actions"
+import { useFormChanges } from "@/hooks/use-form-changes"
+import { confirmLeave } from "@/lib/leave-guard"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -274,13 +277,17 @@ function CertificateTemplatesContent() {
     enabled: Boolean(user.data?.id),
   })
   const [kind, setKind] = useState<CertificateKind>("EVENT")
-  const [editing, setEditing] = useState<Draft | null>(null)
+  const [editing, setEditing] = useState<{
+    draft: Draft
+    changesOnly: boolean
+  } | null>(null)
 
   if (editing)
     return (
       <main className="p-5 sm:p-7 lg:p-8">
         <TemplateEditor
-          initial={editing}
+          initial={editing.draft}
+          changesOnly={editing.changesOnly}
           onClose={() => setEditing(null)}
           canActivate={permissions.can("certificate_templates.activate")}
         />
@@ -329,7 +336,9 @@ function CertificateTemplatesContent() {
               <KindOverview
                 kind={value}
                 templates={query.data.filter((row) => row.kind === value)}
-                onEdit={(draft) => setEditing(draft)}
+                onEdit={(draft, changesOnly = false) =>
+                  setEditing({ draft, changesOnly })
+                }
               />
             )}
           </TabsContent>
@@ -346,7 +355,7 @@ function KindOverview({
 }: {
   kind: CertificateKind
   templates: CertificateTemplate[]
-  onEdit: (draft: Draft) => void
+  onEdit: (draft: Draft, changesOnly?: boolean) => void
 }) {
   const user = useCurrentUser()
   const permissions = usePermissions()
@@ -447,7 +456,7 @@ function KindOverview({
             </dl>
             {canCreate && (
               <div className="flex flex-wrap gap-2">
-                <Button onClick={() => onEdit(draftFrom(kind, active))}>
+                <Button onClick={() => onEdit(draftFrom(kind, active), true)}>
                   <Pencil />
                   Edit template
                 </Button>
@@ -655,10 +664,13 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 
 function TemplateEditor({
   initial,
+  changesOnly,
   onClose,
   canActivate,
 }: {
   initial: Draft
+  /** New templates and copies of other versions can be saved as they are. */
+  changesOnly: boolean
   onClose: () => void
   canActivate: boolean
 }) {
@@ -703,6 +715,14 @@ function TemplateEditor({
       })
       onClose()
     },
+  })
+
+  const changes = useFormChanges({ draft, activateAfter }, (values) => {
+    setDraft(values.draft)
+    setActivateAfter(values.activateAfter)
+    setCustomTitle(!TITLE_PRESETS.includes(values.draft.title))
+    setShowErrors(false)
+    save.reset()
   })
 
   function update(values: Partial<Draft>) {
@@ -1056,19 +1076,6 @@ function TemplateEditor({
               {errorText(save.error, "The template could not be saved.")}
             </p>
           )}
-          <div className="flex flex-wrap gap-2">
-            <Button type="submit" disabled={save.isPending || uploading}>
-              {save.isPending ? "Saving…" : "Save template"}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={save.isPending}
-              onClick={onClose}
-            >
-              Cancel
-            </Button>
-          </div>
         </div>
 
         <div className="min-w-0 space-y-3 lg:sticky lg:top-4">
@@ -1101,6 +1108,29 @@ function TemplateEditor({
                 ? "Complete the highlighted fields to update the preview."
                 : "Shown with a sample volunteer. Each issued certificate gets its own ID and QR code."}
           </p>
+        </div>
+        <div className="lg:col-span-full">
+          <FormActions
+            changes={changes}
+            editing={changesOnly}
+            pending={save.isPending || uploading}
+            saved={save.isSuccess}
+            submitLabel="Save template"
+          >
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={save.isPending}
+                onClick={() => confirmLeave(onClose)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={save.isPending || uploading}>
+                {save.isPending ? "Saving…" : "Save template"}
+              </Button>
+            </div>
+          </FormActions>
         </div>
       </form>
     </CatalogEditorSection>

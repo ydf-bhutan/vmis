@@ -1,4 +1,5 @@
 "use client"
+import { useFormChanges } from "@/hooks/use-form-changes"
 import { CatalogEditorSection as RecordPage } from "@/features/catalog-management/components/catalog-editor-section"
 import { CATALOG_NAME_MAX_LENGTH } from "@/features/catalog-management/lib/catalog-limits"
 import { useState, type FormEvent } from "react"
@@ -64,6 +65,13 @@ function LocationEditor({
   const currentType = types.find((type) => type.id === typeId),
     parents = allowedParentTypes(currentType, types, rules),
     rootAllowed = Boolean(typeId) && canBeRoot(typeId, rules)
+  const changes = useFormChanges({ typeId, parent, values }, (next) => {
+    setTypeId(next.typeId)
+    setParent(next.parent)
+    setValues(next.values)
+    setErrors({})
+    setError("")
+  })
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (mutation.isPending) return
@@ -218,6 +226,8 @@ function LocationEditor({
           pending={mutation.isPending}
           error={error}
           onClose={onClose}
+          changes={changes}
+          editing={Boolean(row)}
         />
       </form>
     </RecordPage>

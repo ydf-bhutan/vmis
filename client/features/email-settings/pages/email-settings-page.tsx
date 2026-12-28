@@ -7,6 +7,7 @@ import { toast } from "sonner"
 
 import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
+import { FormActions } from "@/components/form-actions"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -169,6 +170,7 @@ function EmailSettingsContent() {
             key={`${userId}:${settings.data.version}:${reload}`}
             initial={settings.data}
             onSave={updated}
+            onDiscard={() => setReload((value) => value + 1)}
             onReload={async () => {
               const result = await settings.refetch()
               if (result.error) throw result.error
@@ -303,10 +305,13 @@ function SettingsEditor({
   initial,
   onSave,
   onReload,
+  onDiscard,
 }: {
   initial: EmailSettings
   onSave: (next: EmailSettings) => void
   onReload: () => Promise<void>
+  /** Reopens the form with the saved values. */
+  onDiscard: () => void
 }) {
   const {
     version,
@@ -324,6 +329,14 @@ function SettingsEditor({
   const [isResetting, setIsResetting] = useState(false)
   const [reloading, setReloading] = useState(false)
   const [saving, setSaving] = useState(false)
+  // Most inputs are uncontrolled, so typing marks the form as changed.
+  const [typed, setTyped] = useState(false)
+  const dirty =
+    typed ||
+    enabled !== defaults.email_enabled ||
+    host !== defaults.email_smtp_host ||
+    security !== defaults.email_smtp_security ||
+    auth !== defaults.email_smtp_auth
   const [saveError, setSaveError] = useState<unknown>(null)
   const reset = useMutation({
     mutationFn: resetEmailSettings,
@@ -399,7 +412,15 @@ function SettingsEditor({
   }
 
   return (
-    <form onSubmit={submit} autoComplete="off" className="space-y-6">
+    <form
+      onSubmit={submit}
+      onChange={(event) => {
+        const field: EventTarget = event.target
+        if (field instanceof HTMLInputElement && field.name) setTyped(true)
+      }}
+      autoComplete="off"
+      className="space-y-6"
+    >
       <fieldset disabled={busy} className="min-w-0 space-y-6">
         <SettingsSection
           title="Sender and SMTP"
@@ -551,9 +572,6 @@ function SettingsEditor({
         </p>
       )}
       <div className="flex flex-wrap gap-3">
-        <Button type="submit" disabled={busy}>
-          {saving ? "Saving…" : "Save email settings"}
-        </Button>
         {source === "saved" && (
           <Button
             type="button"
@@ -584,6 +602,12 @@ function SettingsEditor({
           </Button>
         )}
       </div>
+      <FormActions
+        changes={{ dirty, discard: onDiscard }}
+        pending={saving}
+        disabled={busy}
+        submitLabel="Save email settings"
+      />
       {isResetting && (
         <ReviewConfirmation
           title="Restore environment defaults?"

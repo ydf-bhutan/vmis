@@ -1,13 +1,15 @@
 import { screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { http, HttpResponse } from "msw/http"
-import { beforeEach, expect, it } from "vitest"
+import { beforeEach, expect, it, vi } from "vitest"
 
 import { setAccessToken } from "@/features/auth/lib/access-token"
 import type { EmailSettings } from "@/features/email-settings/api/email-settings-api"
 import { EmailSettingsPage } from "@/features/email-settings/pages/email-settings-page"
 import { server } from "@/tests/mocks/server"
 import { renderWithProviders } from "@/tests/render"
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }))
 
 const origin = "https://api.vmis.test/api/v1"
 const endpoint = `${origin}/admin/email-settings`

@@ -54,7 +54,7 @@ test("staff can create a role only after selecting a permission", async ({
     .getByRole("textbox", { name: "Search permissions" })
     .fill("reports.view")
   await page
-    .getByRole("button", { name: "Select displayed permissions" })
+    .getByRole("button", { name: "Select results", exact: true })
     .click()
   const [created] = await Promise.all([
     apiResponse(page, "POST", "/roles"),

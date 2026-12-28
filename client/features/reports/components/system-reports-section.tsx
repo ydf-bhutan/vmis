@@ -14,6 +14,8 @@ import { toast } from "sonner"
 import { Plus } from "lucide-react"
 import { ListEmptyState } from "@/components/empty-state"
 import { Button } from "@/components/ui/button"
+import { UnsavedChangesGuard } from "@/components/unsaved-changes-guard"
+import { confirmLeave } from "@/lib/leave-guard"
 import {
   AlertDialog,
   AlertDialogBackdrop,
@@ -228,11 +230,25 @@ export function SystemReportsSection({ filters }: { filters: ReportFilters }) {
     }
   }
 
+  const unsaved = editingId
+    ? loadedId === editingId &&
+      selected.data?.id === editingId &&
+      (title !== selected.data.title ||
+        conclusions !== selected.data.conclusions ||
+        period !== selected.data.period ||
+        dateFrom !== selected.data.date_from ||
+        dateTo !== selected.data.date_to)
+    : Boolean(title || conclusions)
+
   function edit(report: SystemReportListItem) {
-    setTitle("")
-    setConclusions("")
-    setLoadedId(null)
-    setEditingId(report.id)
+    const open = () => {
+      setTitle("")
+      setConclusions("")
+      setLoadedId(null)
+      setEditingId(report.id)
+    }
+    if (unsaved) confirmLeave(open)
+    else open()
   }
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -248,6 +264,7 @@ export function SystemReportsSection({ filters }: { filters: ReportFilters }) {
 
   const content = (
     <div className="space-y-5">
+      <UnsavedChangesGuard when={unsaved && !save.isPending} />
       <Card>
         <CardHeader>
           <CardTitle>

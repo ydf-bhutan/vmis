@@ -8,6 +8,8 @@ import { toast } from "sonner"
 import { z } from "zod"
 import { DescriptionEditor } from "@/components/description-editor"
 import { Button } from "@/components/ui/button"
+import { FormActions } from "@/components/form-actions"
+import { useFormChanges } from "@/hooks/use-form-changes"
 import { Calendar } from "@/components/ui/calendar"
 import { FieldError } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
@@ -115,6 +117,37 @@ export function AnnouncementForm({
   // The version this edit started from. A background refresh must not move
   // it, or a save could silently overwrite someone else's changes.
   const [openedVersion] = useState(record?.updated_at)
+
+  // The editor reads its content once, so discarding opens a fresh one.
+  const [editorKey, setEditorKey] = useState(0)
+  const changes = useFormChanges(
+    {
+      title,
+      description,
+      targetAll,
+      roleIds,
+      locationIds,
+      organizationIds,
+      pinned,
+      pinnedUntil,
+      removed,
+      files,
+    },
+    (values) => {
+      setTitle(values.title)
+      setDescription(values.description)
+      setEditorKey((key) => key + 1)
+      setTargetAll(values.targetAll)
+      setRoleIds(values.roleIds)
+      setLocationIds(values.locationIds)
+      setOrganizationIds(values.organizationIds)
+      setPinned(values.pinned)
+      setPinnedUntil(values.pinnedUntil)
+      setRemoved(values.removed)
+      setFiles(values.files)
+      setErrors({})
+    }
+  )
 
   const kept = (record?.attachments ?? []).filter(
     (item) => !removed.includes(item.id)
@@ -282,6 +315,7 @@ export function AnnouncementForm({
                 </span>
               </Label>
               <DescriptionEditor
+                key={editorKey}
                 id="announcement-description"
                 labelId="announcement-description-label"
                 errorId="announcement-description-error"
@@ -463,48 +497,34 @@ export function AnnouncementForm({
             </FormSection>
           )}
 
-          <div className="flex flex-wrap justify-end gap-3 border-t pt-6">
-            {errors.form && (
-              <p className="w-full text-sm text-destructive" role="alert">
-                {errors.form}
-              </p>
-            )}
-            {editing ? (
-              <>
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => router.push(backHref)}
-                >
-                  Cancel
-                </Button>
+          {errors.form && (
+            <p className="text-sm text-destructive" role="alert">
+              {errors.form}
+            </p>
+          )}
+          <FormActions
+            changes={changes}
+            editing={editing}
+            pending={busy}
+            saved={mutation.isSuccess}
+            submitLabel={status === "DRAFT" ? "Save draft" : "Save changes"}
+          >
+            <div className="flex flex-wrap justify-end gap-3 border-t pt-6">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() => mutation.mutate("DRAFT")}
+              >
+                Save as draft
+              </Button>
+              {canPublish && (
                 <Button type="submit" disabled={busy}>
-                  {busy
-                    ? "Saving…"
-                    : status === "DRAFT"
-                      ? "Save draft"
-                      : "Save changes"}
+                  {busy ? "Saving…" : "Publish announcement"}
                 </Button>
-              </>
-            ) : (
-              <>
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => mutation.mutate("DRAFT")}
-                >
-                  Save as draft
-                </Button>
-                {canPublish && (
-                  <Button type="submit" disabled={busy}>
-                    {busy ? "Saving…" : "Publish announcement"}
-                  </Button>
-                )}
-              </>
-            )}
-          </div>
+              )}
+            </div>
+          </FormActions>
         </form>
       </CatalogEditorSection>
     </main>

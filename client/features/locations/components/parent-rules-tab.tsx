@@ -1,4 +1,5 @@
 "use client"
+import { useFormChanges } from "@/hooks/use-form-changes"
 import { Network } from "lucide-react"
 import { CatalogEditorSection as RecordPage } from "@/features/catalog-management/components/catalog-editor-section"
 import { useState, type FormEvent, type ReactNode } from "react"
@@ -52,6 +53,10 @@ function ParentRuleForm({
     [error, setError] = useState(""),
     [errors, setErrors] = useState<FormErrors>({})
   const parentType = [...pairs.keys()].find((type) => type.id === parent)
+  const changes = useFormChanges({ parent, child }, (next) => {
+    setParent(next.parent)
+    setChild(next.child)
+  })
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (mutation.isPending) return
@@ -120,6 +125,7 @@ function ParentRuleForm({
           pending={mutation.isPending}
           error={error}
           onClose={onClose}
+          changes={changes}
         />
       </form>
     </RecordPage>

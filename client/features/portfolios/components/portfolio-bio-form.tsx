@@ -1,19 +1,12 @@
 "use client"
 
-import { useEffect, useId, useState, type FormEvent } from "react"
+import { useId, useState, type FormEvent } from "react"
 import { useMutation } from "@tanstack/react-query"
 import { UserRound } from "lucide-react"
 import { toast } from "sonner"
 import { z } from "zod"
-import { Button } from "@/components/ui/button"
-import {
-  AlertDialog,
-  AlertDialogBackdrop,
-  AlertDialogDescription,
-  AlertDialogPopup,
-  AlertDialogPortal,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog"
+import { FormActions } from "@/components/form-actions"
+import { useFormChanges } from "@/hooks/use-form-changes"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { RecordPage } from "@/features/management/components/record-page"
@@ -35,7 +28,6 @@ export function PortfolioBioForm({
   const [original] = useState(() => data.profile?.bio ?? "")
   const [bio, setBio] = useState(original)
   const [error, setError] = useState("")
-  const [discarding, setDiscarding] = useState(false)
   const refresh = useRefreshAccount()
   const mutation = useMutation({
     mutationFn: (value: string | null) =>
@@ -46,23 +38,11 @@ export function PortfolioBioForm({
       onClose()
     },
   })
-  const dirty = bio !== original
-
-  useEffect(() => {
-    if (!dirty) return
-    const preventDiscard = (event: BeforeUnloadEvent) => {
-      event.preventDefault()
-      event.returnValue = ""
-    }
-    window.addEventListener("beforeunload", preventDiscard)
-    return () => window.removeEventListener("beforeunload", preventDiscard)
-  }, [dirty])
-
-  function close() {
-    if (mutation.isPending) return
-    if (dirty) setDiscarding(true)
-    else onClose()
-  }
+  const changes = useFormChanges(bio, (value) => {
+    setBio(value)
+    setError("")
+    mutation.reset()
+  })
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -77,95 +57,61 @@ export function PortfolioBioForm({
   }
 
   return (
-    <>
-      <RecordPage
-        title="Edit your bio"
-        description="Write a short introduction for your profile."
-        icon={UserRound}
-        onClose={close}
-        pending={mutation.isPending}
-      >
-        <form className="space-y-5" onSubmit={submit}>
-          <div className="space-y-2">
-            <Label htmlFor={id}>Bio</Label>
-            <Textarea
-              id={id}
-              value={bio}
-              onChange={(event) => {
-                setBio(event.target.value)
-                setError("")
-              }}
-              maxLength={2000}
-              rows={7}
-              disabled={mutation.isPending}
-              aria-invalid={Boolean(error)}
-              aria-describedby={`${id}-help${error ? ` ${id}-error` : ""}`}
-              placeholder="Share a little about yourself and what motivates you."
-            />
-            <div className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
-              <p id={`${id}-help`}>
-                Coordinators and authorized programme staff can see your bio.
-              </p>
-              <p aria-live="polite">
-                {bio.length.toLocaleString()} / 2,000 characters
-              </p>
-            </div>
-            {error && (
-              <p
-                id={`${id}-error`}
-                role="alert"
-                className="text-xs text-destructive"
-              >
-                {error}
-              </p>
-            )}
+    <RecordPage
+      title="Edit your bio"
+      description="Write a short introduction for your profile."
+      icon={UserRound}
+      onClose={onClose}
+      pending={mutation.isPending}
+    >
+      <form className="space-y-5" onSubmit={submit}>
+        <div className="space-y-2">
+          <Label htmlFor={id}>Bio</Label>
+          <Textarea
+            id={id}
+            value={bio}
+            onChange={(event) => {
+              setBio(event.target.value)
+              setError("")
+            }}
+            maxLength={2000}
+            rows={7}
+            disabled={mutation.isPending}
+            aria-invalid={Boolean(error)}
+            aria-describedby={`${id}-help${error ? ` ${id}-error` : ""}`}
+            placeholder="Share a little about yourself and what motivates you."
+          />
+          <div className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
+            <p id={`${id}-help`}>
+              Coordinators and authorized programme staff can see your bio.
+            </p>
+            <p aria-live="polite">
+              {bio.length.toLocaleString()} / 2,000 characters
+            </p>
           </div>
-          {mutation.isError && (
-            <p role="alert" className="text-sm text-destructive">
-              {managementError(mutation.error)}
+          {error && (
+            <p
+              id={`${id}-error`}
+              role="alert"
+              className="text-xs text-destructive"
+            >
+              {error}
             </p>
           )}
-          <div className="flex justify-end gap-3 border-t pt-5">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={close}
-              disabled={mutation.isPending}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              disabled={mutation.isPending || !dirty || Boolean(error)}
-            >
-              {mutation.isPending ? "Saving…" : "Save bio"}
-            </Button>
-          </div>
-        </form>
-      </RecordPage>
-      <AlertDialog open={discarding} onOpenChange={setDiscarding}>
-        <AlertDialogPortal>
-          <AlertDialogBackdrop />
-          <AlertDialogPopup>
-            <AlertDialogTitle>Discard your changes?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Your unsaved bio changes will be lost.
-            </AlertDialogDescription>
-            <div className="flex justify-end gap-3">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setDiscarding(false)}
-              >
-                Keep editing
-              </Button>
-              <Button type="button" variant="destructive" onClick={onClose}>
-                Discard changes
-              </Button>
-            </div>
-          </AlertDialogPopup>
-        </AlertDialogPortal>
-      </AlertDialog>
-    </>
+        </div>
+        {mutation.isError && (
+          <p role="alert" className="text-sm text-destructive">
+            {managementError(mutation.error)}
+          </p>
+        )}
+        <FormActions
+          changes={changes}
+          pending={mutation.isPending}
+          saved={mutation.isSuccess}
+          submitLabel="Save bio"
+          disabled={Boolean(error)}
+        />
+      </form>
+    </RecordPage>
   )
 }

@@ -7,6 +7,8 @@ import { ClipboardList } from "lucide-react"
 import { toast } from "sonner"
 import { StatusBadge } from "@/components/ui/status-badge"
 import { Button } from "@/components/ui/button"
+import { UnsavedChangesGuard } from "@/components/unsaved-changes-guard"
+import { confirmLeave } from "@/lib/leave-guard"
 import { Input } from "@/components/ui/input"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
@@ -157,6 +159,16 @@ function ApplicationCorrections({
   }
   return (
     <form onSubmit={submit} className="space-y-4">
+      <UnsavedChangesGuard
+        when={
+          !mutation.isSuccess &&
+          (designation !== (application.designation ?? "") ||
+            affiliation !==
+              (application.organization_affiliation_confirmed === true) ||
+            reason !== application.reason ||
+            Boolean(supporting))
+        }
+      />
       <p className="text-sm text-muted-foreground">
         Correct the information requested by your reviewer. Existing documents
         are kept unless you choose replacements. The application target stays
@@ -235,7 +247,7 @@ function ApplicationCorrections({
           type="button"
           variant="outline"
           disabled={mutation.isPending}
-          onClick={onClose}
+          onClick={() => confirmLeave(onClose)}
         >
           Keep for now
         </Button>

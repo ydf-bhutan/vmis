@@ -4,6 +4,7 @@ import { useEffect, useRef, type ReactNode } from "react"
 import { ArrowLeft, ClipboardList, type LucideIcon } from "lucide-react"
 import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
+import { confirmLeave } from "@/lib/leave-guard"
 import { Card, CardContent } from "@/components/ui/card"
 
 // Page composition uses the installed shadcn primitives. There is no overlay.
@@ -32,7 +33,7 @@ export function RecordPage({
         <Button
           type="button"
           variant="outline"
-          onClick={onClose}
+          onClick={() => confirmLeave(onClose)}
           disabled={pending}
         >
           <ArrowLeft className="size-4" /> Back
@@ -49,7 +50,8 @@ export function RecordPage({
           <p className="mt-1 text-sm text-muted-foreground">{description}</p>
         </div>
       </div>
-      <Card>
+      {/* Visible overflow lets the floating save bar follow the page scroll. */}
+      <Card className="overflow-visible">
         <CardContent className="min-w-0">{children}</CardContent>
       </Card>
     </section>

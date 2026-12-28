@@ -15,6 +15,8 @@ import { toast } from "sonner"
 import { z } from "zod"
 
 import { Button } from "@/components/ui/button"
+import { FormActions } from "@/components/form-actions"
+import { useFormChanges } from "@/hooks/use-form-changes"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -40,6 +42,14 @@ function OrganizationTypeForm({
     description?: string
   }>({})
   const [saving, setSaving] = useState(false)
+
+  const [saved, setSaved] = useState(false)
+  const changes = useFormChanges({ name, description }, (values) => {
+    setName(values.name)
+    setDescription(values.description)
+    setError("")
+    setFieldErrors({})
+  })
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -87,6 +97,7 @@ function OrganizationTypeForm({
           ? "Organization / Institution type updated."
           : "Organization / Institution type added."
       )
+      setSaved(true)
       router.push("/dashboard/organization-types")
     } catch (cause) {
       setError(
@@ -174,7 +185,12 @@ function OrganizationTypeForm({
           {error}
         </p>
       ) : null}
-      <div className="flex justify-end gap-2">
+      <FormActions
+        changes={changes}
+        editing={Boolean(organizationType)}
+        pending={saving}
+        saved={saved}
+      >
         <div className="flex justify-end gap-2">
           <Button
             type="button"
@@ -190,17 +206,10 @@ function OrganizationTypeForm({
             disabled={saving}
             className="bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
           >
-            {saving
-              ? "Saving..."
-              : organizationType
-                ? "Save Changes"
-                : "Add Type"}
+            {saving ? "Saving..." : "Add Type"}
           </Button>
         </div>
-      </div>
-      <p className="text-xs text-muted-foreground">
-        Changes are saved in VMIS.
-      </p>
+      </FormActions>
     </form>
   )
 }

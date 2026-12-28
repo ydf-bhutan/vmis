@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, type FormEvent } from "react"
+import { useState, type FormEvent } from "react"
 import { useRouter } from "next/navigation"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Lock, Settings2 } from "lucide-react"
@@ -8,6 +8,8 @@ import { toast } from "sonner"
 import { z } from "zod"
 
 import { Button } from "@/components/ui/button"
+import { FormActions } from "@/components/form-actions"
+import { useFormChanges } from "@/hooks/use-form-changes"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
@@ -113,24 +115,10 @@ function SettingsEditor({
   const access = usePermissions()
   const queryClient = useQueryClient()
   const [values, setValues] = useState(() => toForm(initial))
-  const [baseline, setBaseline] = useState(() => toForm(initial))
   const [updatedAt, setUpdatedAt] = useState(initial.updated_at)
-  const [confirmation, setConfirmation] = useState<"reload" | "leave" | null>(
-    null
-  )
+  const [reloading, setReloading] = useState(false)
   const [validation, setValidation] = useState("")
-  const dirty = JSON.stringify(values) !== JSON.stringify(baseline)
   const canEdit = access.can("events.settings.update")
-
-  useEffect(() => {
-    if (!dirty) return
-    const warn = (event: BeforeUnloadEvent) => {
-      event.preventDefault()
-      event.returnValue = ""
-    }
-    window.addEventListener("beforeunload", warn)
-    return () => window.removeEventListener("beforeunload", warn)
-  }, [dirty])
 
   const mutation = useMutation({
     mutationFn: (settings: z.infer<typeof schema>) =>
@@ -138,16 +126,22 @@ function SettingsEditor({
     onSuccess: (saved) => {
       const next = toForm(saved)
       setValues(next)
-      setBaseline(next)
+      changes.markSaved(next)
       setUpdatedAt(saved.updated_at)
       queryClient.setQueryData(eventKeys.settings(userId), saved)
       toast.success("Event settings saved.")
     },
   })
 
+  const changes = useFormChanges(values, (next) => {
+    setValues(next)
+    mutation.reset()
+    setValidation("")
+  })
+
   function submit(event: FormEvent) {
     event.preventDefault()
-    if (!canEdit || mutation.isPending || !dirty) return
+    if (!canEdit || mutation.isPending || !changes.dirty) return
     const days = values.auto_finalize_after_days.trim()
     const gap = values.minimum_gap_minutes.trim()
     const result = schema.safeParse({
@@ -178,9 +172,7 @@ function SettingsEditor({
       title="Event settings"
       icon={Settings2}
       description="Set scheduling rules and choose when to finalize completed events."
-      onClose={() =>
-        dirty ? setConfirmation("leave") : router.push("/dashboard")
-      }
+      onClose={() => router.push("/dashboard")}
       pending={mutation.isPending}
     >
       <form noValidate className="space-y-6" onSubmit={submit}>
@@ -302,34 +294,11 @@ function SettingsEditor({
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => setConfirmation("reload")}
+                onClick={() => setReloading(true)}
               >
                 Reload latest settings
               </Button>
             )}
-          </div>
-        )}
-        {canEdit && (
-          <div className="flex flex-wrap justify-end gap-3 border-t pt-5">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={mutation.isPending || !dirty}
-              onClick={() => {
-                setValues(baseline)
-                mutation.reset()
-                setValidation("")
-              }}
-            >
-              Discard changes
-            </Button>
-            <Button
-              type="submit"
-              loading={mutation.isPending}
-              disabled={!dirty}
-            >
-              Save settings
-            </Button>
           </div>
         )}
         {updatedAt && (
@@ -337,25 +306,23 @@ function SettingsEditor({
             Last updated {formatDate(updatedAt)}
           </p>
         )}
+        {canEdit && (
+          <FormActions
+            changes={changes}
+            pending={mutation.isPending}
+            submitLabel="Save settings"
+          />
+        )}
       </form>
-      {confirmation && (
+      {reloading && (
         <ReviewConfirmation
-          title={
-            confirmation === "reload"
-              ? "Reload latest settings?"
-              : "Discard your changes?"
-          }
+          title="Reload latest settings?"
           description="Your unsaved changes will be discarded."
-          confirmLabel={
-            confirmation === "reload" ? "Reload settings" : "Discard and leave"
-          }
+          confirmLabel="Reload settings"
           withComment={false}
           pending={mutation.isPending}
-          onCancel={() => setConfirmation(null)}
-          onConfirm={async () => {
-            if (confirmation === "reload") await onReload()
-            else router.push("/dashboard")
-          }}
+          onCancel={() => setReloading(false)}
+          onConfirm={onReload}
         />
       )}
     </CatalogEditorSection>

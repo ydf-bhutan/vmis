@@ -526,9 +526,11 @@ describe("combined owner profile and separate settings", () => {
       await screen.findByLabelText("Education and experience")
     ).toBeVisible()
     expect(screen.queryByLabelText("Interests")).not.toBeInTheDocument()
-    await user.click(
-      screen.getByRole("button", { name: "Save programme details" })
+    await user.type(
+      screen.getByLabelText("Education and experience"),
+      " Updated"
     )
+    await user.click(screen.getByRole("button", { name: "Save changes" }))
     await waitFor(() => expect(saved).toBeDefined())
     expect(saved).not.toHaveProperty("interests")
   })

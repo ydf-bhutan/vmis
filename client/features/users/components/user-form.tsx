@@ -5,6 +5,8 @@ import { toast } from "sonner"
 import { IdCard, ShieldCheck } from "lucide-react"
 import { ProfileField, ProfileSection } from "@/components/profile-section"
 import { Button } from "@/components/ui/button"
+import { FormActions } from "@/components/form-actions"
+import { useFormChanges } from "@/hooks/use-form-changes"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Choice } from "@/features/locations/components/management-controls"
@@ -31,7 +33,6 @@ type Props = {
   profile?: Portfolio
   formId?: string
   statusControl?: ReactNode
-  onCancel: () => void
   onSaved: () => void
 }
 export function UserForm({
@@ -39,7 +40,6 @@ export function UserForm({
   profile,
   formId = "account-form",
   statusControl,
-  onCancel,
   onSaved,
 }: Props) {
   const client = useQueryClient(),
@@ -95,6 +95,13 @@ export function UserForm({
       toast.success("Account updated.")
       onSaved()
     },
+  })
+  const changes = useFormChanges({ draft, profileDraft }, (values) => {
+    setDraft(values.draft)
+    setProfileDraft(values.profileDraft)
+    setProfileErrors({})
+    setValidation("")
+    mutation.reset()
   })
   const accountFields = (
     <>
@@ -255,19 +262,11 @@ export function UserForm({
             {validation || managementError(mutation.error)}
           </p>
         )}
-        <div className="flex justify-end gap-3">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onCancel}
-            disabled={mutation.isPending}
-          >
-            Cancel
-          </Button>
-          <Button type="submit" disabled={mutation.isPending}>
-            {mutation.isPending ? "Saving…" : "Save Changes"}
-          </Button>
-        </div>
+        <FormActions
+          changes={changes}
+          pending={mutation.isPending}
+          saved={mutation.isSuccess}
+        />
       </form>
     </div>
   )

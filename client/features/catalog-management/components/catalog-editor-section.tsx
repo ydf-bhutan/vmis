@@ -4,6 +4,7 @@ import { useEffect, useRef, type ReactNode } from "react"
 import { ArrowLeft, MapPinned, type LucideIcon } from "lucide-react"
 import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
+import { confirmLeave } from "@/lib/leave-guard"
 
 // Flat editor composition matching the Skills / GNH catalog pages.
 export function CatalogEditorSection({
@@ -32,7 +33,11 @@ export function CatalogEditorSection({
       aria-label={title}
       className={`mx-auto w-full min-w-0 ${wide ? "max-w-[1500px]" : "max-w-[900px]"}`}
     >
-      <Button variant="outline" onClick={onClose} disabled={pending}>
+      <Button
+        variant="outline"
+        onClick={() => confirmLeave(onClose)}
+        disabled={pending}
+      >
         <ArrowLeft className="size-4" />
         Back
       </Button>

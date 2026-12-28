@@ -1,6 +1,9 @@
 "use client"
 import { useId, useState, useRef } from "react"
 import { Button } from "@/components/ui/button"
+import { UnsavedChangesGuard } from "@/components/unsaved-changes-guard"
+import { useFormChanges } from "@/hooks/use-form-changes"
+import { confirmLeave } from "@/lib/leave-guard"
 import { StepProgress } from "@/components/step-progress"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import { RegistrationField } from "@/features/registration/components/registration-field"
@@ -195,6 +198,20 @@ export function OrganizationForm({
     setErrors({})
     goToStep(next)
   }
+  // Saving happens on the last step, so this form keeps its step buttons and
+  // only warns before leaving.
+  const changes = useFormChanges(
+    {
+      details,
+      fields,
+      logoId,
+      certificateId,
+      certificateFile,
+      location: location?.id,
+      country,
+    },
+    () => undefined
+  )
   async function submit(event: React.FormEvent) {
     event.preventDefault()
     if (mutation.isPending || logoBusy || uploadingCertificate || lock.current)
@@ -460,7 +477,7 @@ export function OrganizationForm({
             type="button"
             variant="outline"
             disabled={mutation.isPending || logoBusy || uploadingCertificate}
-            onClick={onClose}
+            onClick={() => confirmLeave(onClose)}
           >
             Cancel
           </Button>
@@ -490,6 +507,7 @@ export function OrganizationForm({
           </Button>
         </div>
       </form>
+      <UnsavedChangesGuard when={changes.dirty && !mutation.isSuccess} />
     </CatalogEditorSection>
   )
 }

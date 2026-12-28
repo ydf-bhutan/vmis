@@ -7,6 +7,8 @@ import { Settings2 } from "lucide-react"
 import { toast } from "sonner"
 import { z } from "zod"
 import { Button } from "@/components/ui/button"
+import { FormActions } from "@/components/form-actions"
+import { useFormChanges } from "@/hooks/use-form-changes"
 import { Switch } from "@/components/ui/switch"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -84,6 +86,7 @@ function PolicyEditor({ initial }: { initial: Policy }) {
       ).data,
     onSuccess: async (data) => {
       setValues(data)
+      changes.markSaved(data)
       toast.success("Onboarding settings saved.")
       await Promise.all([
         client.invalidateQueries({ queryKey: ["registration"] }),
@@ -93,6 +96,10 @@ function PolicyEditor({ initial }: { initial: Policy }) {
         client.invalidateQueries({ queryKey: ["onboarding-settings"] }),
       ])
     },
+  })
+  const changes = useFormChanges(values, (next) => {
+    setValues(next)
+    setError("")
   })
   const canEdit = access.can("onboarding.settings.update")
   return (
@@ -353,13 +360,11 @@ function PolicyEditor({ initial }: { initial: Policy }) {
           </Button>
         </div>
       )}
-      {canEdit && (
-        <div className="flex flex-wrap justify-end gap-3 border-t pt-5">
-          <Button type="submit" disabled={mutation.isPending}>
-            {mutation.isPending ? "Saving…" : "Save settings"}
-          </Button>
-        </div>
-      )}
+      <FormActions
+        changes={changes}
+        pending={mutation.isPending}
+        submitLabel="Save settings"
+      />
     </form>
   )
 }

@@ -1,8 +1,8 @@
 "use client"
 
 import { useId, useState } from "react"
-import { Search } from "lucide-react"
 import { EmptyState } from "@/components/empty-state"
+import { SearchField } from "@/components/search-field"
 import {
   Accordion,
   AccordionContent,
@@ -11,7 +11,6 @@ import {
 } from "@/components/ui/accordion"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { cn } from "@/lib/utils"
 import type { PermissionGroup } from "../data/permission-groups"
@@ -46,8 +45,9 @@ export function PermissionSelector({ groups, value, onChange, error }: Props) {
   const visibleCodes = visible.flatMap((group) =>
     group.permissions.map((permission) => permission.code)
   )
-  const allDisplayedSelected =
+  const allVisibleSelected =
     visibleCodes.length > 0 && visibleCodes.every((code) => selected.has(code))
+  const allOpen = groups.every((group) => open.includes(group.module))
 
   function setSelection(codes: PermissionCode[], checked: boolean) {
     const affected = new Set(codes)
@@ -65,78 +65,101 @@ export function PermissionSelector({ groups, value, onChange, error }: Props) {
     >
       <legend className="text-base font-semibold">Permissions</legend>
       <p className="mt-1 text-sm text-muted-foreground">
-        Choose what this role can access.
+        Choose what people with this role can see and do.
       </p>
+      {error && (
+        <p
+          id={`${id}-error`}
+          role="alert"
+          className="mt-2 text-sm text-destructive"
+        >
+          {error}
+        </p>
+      )}
       <div className="mt-5 mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative w-full sm:max-w-sm">
-          <Search
-            aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-          />
-          <Input
-            aria-label="Search permissions"
-            placeholder="Search permissions"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            className="bg-card pl-9"
-          />
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-end">
-          <span
-            className="text-sm text-muted-foreground tabular-nums"
-            aria-live="polite"
-          >
-            {selected.size} selected
-          </span>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={!visibleCodes.length}
-            onClick={() => setSelection(visibleCodes, !allDisplayedSelected)}
-          >
-            {allDisplayedSelected
-              ? "Clear displayed permissions"
-              : "Select displayed permissions"}
-          </Button>
+        <SearchField
+          label="Search permissions"
+          value={search}
+          onChange={setSearch}
+          onKeyDown={(event) => {
+            // Searching must not submit the surrounding role form.
+            if (event.key === "Enter") event.preventDefault()
+          }}
+        />
+        <div className="flex flex-wrap items-center gap-2">
+          {!query ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() =>
+                setOpen(allOpen ? [] : groups.map((group) => group.module))
+              }
+            >
+              {allOpen ? "Collapse all" : "Expand all"}
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={!visibleCodes.length}
+              onClick={() => setSelection(visibleCodes, !allVisibleSelected)}
+            >
+              {allVisibleSelected ? "Clear results" : "Select results"}
+            </Button>
+          )}
         </div>
       </div>
       {visible.length ? (
         <Accordion
           multiple
           value={query ? visible.map((group) => group.module) : open}
-          onValueChange={setOpen}
+          onValueChange={(next) => {
+            // Search results always stay open; keep the previous layout for later.
+            if (!query) setOpen(next)
+          }}
           className={cn(
             "overflow-hidden rounded-lg border bg-card",
             error && "border-destructive"
           )}
         >
           {visible.map((group) => {
-            const count = group.permissions.filter(({ code }) =>
-              selected.has(code)
-            ).length
+            const codes = group.permissions.map(({ code }) => code)
+            const count = codes.filter((code) => selected.has(code)).length
+            const allSelected = count === codes.length
             return (
               <AccordionItem key={group.module} value={group.module}>
-                <AccordionTrigger className="items-center gap-3 px-4 py-3.5 text-sm font-semibold hover:bg-muted/40 sm:px-5">
-                  <span className="flex min-w-0 flex-1 items-center justify-between gap-3">
-                    <span className="text-left">{group.title}</span>
-                    <span className="shrink-0 text-xs font-normal text-muted-foreground tabular-nums">
-                      {count} / {group.permissions.length} selected
-                    </span>
-                  </span>
-                </AccordionTrigger>
-                <AccordionContent>
-                  <div className="grid gap-1 px-3 pb-3 sm:grid-cols-2 sm:px-4">
+                <div className="flex items-center pl-4 hover:bg-muted/40 sm:pl-5">
+                  <Checkbox
+                    checked={allSelected}
+                    indeterminate={count > 0 && !allSelected}
+                    onCheckedChange={() => setSelection(codes, !allSelected)}
+                    aria-label={`Select all ${group.title} permissions`}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <AccordionTrigger className="items-center gap-3 px-3 py-3.5 font-semibold sm:pr-5">
+                      <span className="min-w-0 flex-1">{group.title}</span>
+                      <span
+                        className={cn(
+                          "shrink-0 text-xs font-normal tabular-nums",
+                          count ? "text-foreground" : "text-muted-foreground"
+                        )}
+                      >
+                        {count} of {codes.length}
+                      </span>
+                    </AccordionTrigger>
+                  </div>
+                </div>
+                <AccordionContent className="pb-0">
+                  <div className="divide-y border-t">
                     {group.permissions.map((permission) => {
                       const key = `${id}-${permission.code}`
                       return (
                         <Label
                           key={permission.code}
                           htmlFor={key}
-                          className={cn(
-                            "flex min-h-11 min-w-0 cursor-pointer items-start gap-3 rounded-md px-3 py-3 transition-colors hover:bg-muted",
-                            selected.has(permission.code) && "bg-muted/50"
-                          )}
+                          className="min-w-0 cursor-pointer items-start gap-3 py-3 pr-4 pl-11 transition-colors hover:bg-muted/40 sm:pr-5 sm:pl-12"
                         >
                           <Checkbox
                             id={key}
@@ -144,6 +167,7 @@ export function PermissionSelector({ groups, value, onChange, error }: Props) {
                             onCheckedChange={(checked) =>
                               setSelection([permission.code], checked)
                             }
+                            aria-labelledby={`${key}-label`}
                             aria-describedby={
                               permission.description
                                 ? `${key}-description`
@@ -152,13 +176,16 @@ export function PermissionSelector({ groups, value, onChange, error }: Props) {
                             className="mt-0.5"
                           />
                           <span className="min-w-0">
-                            <span className="block leading-5 break-words">
+                            <span
+                              id={`${key}-label`}
+                              className="block leading-5 break-words"
+                            >
                               {permission.label}
                             </span>
                             {permission.description && (
                               <span
                                 id={`${key}-description`}
-                                className="mt-1 block text-xs leading-relaxed font-normal text-muted-foreground"
+                                className="mt-0.5 block leading-5 font-normal text-muted-foreground"
                               >
                                 {permission.description}
                               </span>
@@ -186,15 +213,6 @@ export function PermissionSelector({ groups, value, onChange, error }: Props) {
             </Button>
           }
         />
-      )}
-      {error && (
-        <p
-          id={`${id}-error`}
-          role="alert"
-          className="mt-2 text-sm text-destructive"
-        >
-          {error}
-        </p>
       )}
     </fieldset>
   )

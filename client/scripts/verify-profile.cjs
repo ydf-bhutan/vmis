@@ -879,7 +879,7 @@ async function main() {
           .getByLabel("Reason for joining Y-VIA", { exact: true })
           .fill("A saved profile motivation")
         await page
-          .getByRole("button", { name: "Save programme details", exact: true })
+          .getByRole("button", { name: "Save changes", exact: true })
           .click()
         await page.waitForURL((url) => url.pathname === "/dashboard/profile")
         await page

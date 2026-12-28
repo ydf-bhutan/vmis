@@ -1,6 +1,7 @@
 "use client"
 
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -35,6 +36,8 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
+import { FormActions } from "@/components/form-actions"
+import { useFormChanges } from "@/hooks/use-form-changes"
 import { Calendar } from "@/components/ui/calendar"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
@@ -124,6 +127,8 @@ function ResourceFormHeading({
   )
 }
 
+type MaterialType = "DOCUMENTS" | "VIDEO" | "PLATFORM"
+
 export function ResourceFormPage({ resourceId }: { resourceId?: string }) {
   const editing = Boolean(resourceId)
   const access = usePermissions()
@@ -138,9 +143,7 @@ export function ResourceFormPage({ resourceId }: { resourceId?: string }) {
   const [description, setDescription] = useState("")
   const [youtubeUrl, setYoutubeUrl] = useState("")
   const [platformUrl, setPlatformUrl] = useState("")
-  const [materialType, setMaterialType] = useState<
-    "DOCUMENTS" | "VIDEO" | "PLATFORM"
-  >("DOCUMENTS")
+  const [materialType, setMaterialType] = useState<MaterialType>("DOCUMENTS")
   const [dateInputError, setDateInputError] = useState("")
   const [accessAll, setAccessAll] = useState(true)
   const [isPublic, setIsPublic] = useState(false)
@@ -154,35 +157,65 @@ export function ResourceFormPage({ resourceId }: { resourceId?: string }) {
 
   useEffect(() => () => activeUpload.current?.abort(), [resourceId])
 
+  const values = {
+    name,
+    categoryId,
+    resourceDate,
+    description,
+    youtubeUrl,
+    platformUrl,
+    materialType,
+    accessAll,
+    isPublic,
+    roleIds,
+    files,
+  }
+  const applyValues = useCallback((next: typeof values) => {
+    setName(next.name)
+    setCategoryId(next.categoryId)
+    setResourceDate(next.resourceDate)
+    setDescription(next.description)
+    setYoutubeUrl(next.youtubeUrl)
+    setPlatformUrl(next.platformUrl)
+    setMaterialType(next.materialType)
+    setAccessAll(next.accessAll)
+    setIsPublic(next.isPublic)
+    setRoleIds(next.roleIds)
+    setFiles(next.files)
+    setErrors({})
+    setDateInputError("")
+  }, [])
+  const changes = useFormChanges(values, applyValues)
+  const { markSaved } = changes
+
   useLayoutEffect(() => {
     if (!resource.data || initialized.current === resource.data.id) return
     initialized.current = resource.data.id
-    setFiles([])
     setProgress({})
-    setErrors({})
-    setDateInputError("")
     uploadedFiles.current.clear()
-    setName(resource.data.name)
-    setCategoryId(resource.data.category.id)
-    setResourceDate(resource.data.resource_date)
-    setDescription(resource.data.description)
-    setYoutubeUrl(
-      resource.data.youtube_video_id
+    const loaded = {
+      name: resource.data.name,
+      categoryId: resource.data.category.id,
+      resourceDate: resource.data.resource_date,
+      description: resource.data.description,
+      youtubeUrl: resource.data.youtube_video_id
         ? `https://www.youtube.com/watch?v=${resource.data.youtube_video_id}`
-        : ""
-    )
-    setPlatformUrl(resource.data.learning_platform_url ?? "")
-    setMaterialType(
-      resource.data.learning_platform_url && !resource.data.attachments.length
+        : "",
+      platformUrl: resource.data.learning_platform_url ?? "",
+      materialType: (resource.data.learning_platform_url &&
+      !resource.data.attachments.length
         ? "PLATFORM"
         : resource.data.youtube_video_id && !resource.data.attachments.length
           ? "VIDEO"
-          : "DOCUMENTS"
-    )
-    setAccessAll(resource.data.access_all)
-    setIsPublic(resource.data.is_public)
-    setRoleIds(resource.data.roles.map((role) => role.id))
-  }, [resource.data])
+          : "DOCUMENTS") as MaterialType,
+      accessAll: resource.data.access_all,
+      isPublic: resource.data.is_public,
+      roleIds: resource.data.roles.map((role) => role.id),
+      files: [],
+    }
+    applyValues(loaded)
+    markSaved(loaded)
+  }, [resource.data, applyValues, markSaved])
 
   function validate() {
     const next: Record<string, string> = {}
@@ -941,62 +974,75 @@ export function ResourceFormPage({ resourceId }: { resourceId?: string }) {
           </section>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-5">
-          <div>
-            {editing && access.can("resources.delete") && (
+        {editing && access.can("resources.delete") && (
+          <div className="border-t pt-5">
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={busy}
+              onClick={() => setConfirmDelete(true)}
+            >
+              <Trash2 /> Delete resource
+            </Button>
+          </div>
+        )}
+        <FormActions
+          extra={
+            record?.status === "DRAFT" &&
+            !changes.dirty && (
               <Button
                 type="button"
-                variant="destructive"
                 disabled={busy}
-                onClick={() => setConfirmDelete(true)}
+                onClick={() => submitResource("ACTIVE")}
               >
-                <Trash2 /> Delete resource
+                Publish resource
               </Button>
-            )}
-            {!editing && (
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busy}
-                onClick={() => submitResource("DRAFT")}
-              >
-                Save draft
-              </Button>
-            )}
-            {editing && record?.status === "DRAFT" && (
+            )
+          }
+          changes={changes}
+          editing={editing}
+          pending={busy}
+          saved={save.isSuccess}
+          disabled={archived}
+          submitLabel="Save changes"
+          secondary={
+            record?.status === "DRAFT" && (
               <Button
                 type="button"
                 variant="outline"
                 disabled={busy}
                 onClick={() => submitResource("ACTIVE")}
               >
-                Publish resource
+                Save and publish
               </Button>
-            )}
-          </div>
-          <div className="flex gap-2">
+            )
+          }
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-5">
             <Button
-              nativeButton={false}
-              render={<Link href="/dashboard/resources" />}
               type="button"
               variant="outline"
               disabled={busy}
+              onClick={() => submitResource("DRAFT")}
             >
-              Cancel
+              Save draft
             </Button>
-            <Button
-              type="submit"
-              disabled={busy || archived}
-              loading={save.isPending}
-            >
-              {busy
-                ? "Saving..."
-                : editing
-                  ? "Save changes"
-                  : "Publish resource"}
-            </Button>
+            <div className="flex gap-2">
+              <Button
+                nativeButton={false}
+                render={<Link href="/dashboard/resources" />}
+                type="button"
+                variant="outline"
+                disabled={busy}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={busy} loading={save.isPending}>
+                {busy ? "Saving..." : "Publish resource"}
+              </Button>
+            </div>
           </div>
-        </div>
+        </FormActions>
       </form>
 
       <AlertDialog

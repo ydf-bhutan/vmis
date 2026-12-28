@@ -11,6 +11,7 @@ import { ListEmptyState } from "@/components/empty-state"
 import { ListToolbar } from "@/components/list-toolbar"
 import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
+import { confirmLeave } from "@/lib/leave-guard"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
 import {
@@ -599,7 +600,7 @@ function ReportsContent({
   }, [filters])
 
   return (
-    <div className="mx-auto w-full max-w-[1500px] space-y-6 p-5 sm:p-7 lg:p-8">
+    <div className="mx-auto w-full max-w-[1500px] space-y-6 p-5 pb-24 sm:p-7 sm:pb-24 lg:p-8 lg:pb-24">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1">
           <PageTitle icon={FileText}>{definition.title}</PageTitle>
@@ -656,8 +657,10 @@ function ReportsContent({
             "submissions",
           ].includes(kind)}
           onChange={(next) => {
-            setFilters(next)
-            setPage(1)
+            confirmLeave(() => {
+              setFilters(next)
+              setPage(1)
+            })
           }}
         />
       )}
@@ -824,7 +827,8 @@ function ReportsContent({
         <Tabs
           value={reportTab}
           onValueChange={(value) => {
-            if (value === "yvia" || value === "upshift") setReportTab(value)
+            if (value === "yvia" || value === "upshift")
+              confirmLeave(() => setReportTab(value))
           }}
         >
           <TabsList>

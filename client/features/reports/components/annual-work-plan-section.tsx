@@ -6,6 +6,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
+import { FormActions } from "@/components/form-actions"
+import { confirmLeave } from "@/lib/leave-guard"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -86,7 +88,7 @@ export function AnnualWorkPlanSection({
           className="flex flex-wrap items-end gap-2"
           onSubmit={(event) => {
             event.preventDefault()
-            setYear(Number(inputYear))
+            confirmLeave(() => setYear(Number(inputYear)))
           }}
         >
           <div className="grid gap-2">
@@ -449,9 +451,6 @@ function PlanEditor({ owner, year }: { owner: string; year: number }) {
         ))}
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={save.isPending || !edited}>
-          Save plan
-        </Button>
         <Button
           type="button"
           variant="outline"
@@ -461,6 +460,18 @@ function PlanEditor({ owner, year }: { owner: string; year: number }) {
           Download XLSX
         </Button>
       </div>
+      <FormActions
+        contentBelow
+        changes={{
+          dirty: Boolean(edited),
+          discard() {
+            setEdited(null)
+            return () => setEdited(edited)
+          },
+        }}
+        pending={save.isPending}
+        submitLabel="Save plan"
+      />
     </form>
   )
 }

@@ -4,7 +4,7 @@ import json
 from fnmatch import fnmatchcase
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any
+from typing import Any, NamedTuple
 
 from app.modules.permissions.groups import GROUPS
 
@@ -17,18 +17,27 @@ RETIRED_CODES = frozenset(
 )
 CAPABILITIES = tuple(_catalog["capabilities"])
 
+
+class AssignablePermission(NamedTuple):
+    category: str
+    name: str
+    description: str
+    operations: str
+
+
 PERMISSION_GROUPS = {
-    code: (category, *definition.split("|"))
+    code: AssignablePermission(category, *definition)
     for category, items in GROUPS.items()
     for code, definition in items.items()
 }
+PERMISSION_ORDER = {code: index for index, code in enumerate(PERMISSION_GROUPS)}
 GROUP_OPERATIONS = {
     code: frozenset(
         operation
         for operation in DEFINITIONS.keys() - RETIRED_CODES
-        if any(fnmatchcase(operation, pattern) for pattern in patterns.split())
+        if any(fnmatchcase(operation, pattern) for pattern in group.operations.split())
     )
-    for code, (_, _, patterns) in PERMISSION_GROUPS.items()
+    for code, group in PERMISSION_GROUPS.items()
 }
 OPERATION_GROUPS = {
     operation: frozenset(

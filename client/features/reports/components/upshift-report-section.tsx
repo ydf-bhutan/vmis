@@ -6,6 +6,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
+import { FormActions } from "@/components/form-actions"
+import { confirmLeave } from "@/lib/leave-guard"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -127,8 +129,11 @@ export function UpshiftReportSection({
             type="month"
             value={selectedMonth}
             onChange={(event) => {
-              setMonth(event.target.value)
-              onMonthChange?.(event.target.value)
+              const next = event.target.value
+              confirmLeave(() => {
+                setMonth(next)
+                onMonthChange?.(next)
+              })
             }}
           />
         </div>
@@ -555,11 +560,6 @@ function UpshiftEditor({
         </TabsContent>
       </Tabs>
       <div className="flex flex-wrap gap-2">
-        {draft.can_edit && (
-          <Button type="submit" disabled={save.isPending || !edited}>
-            Save UPSHIFT report
-          </Button>
-        )}
         {(
           [
             ["docx", "Download progress DOCX"],
@@ -577,6 +577,20 @@ function UpshiftEditor({
           </Button>
         ))}
       </div>
+      {draft.can_edit && (
+        <FormActions
+          contentBelow
+          changes={{
+            dirty: Boolean(edited),
+            discard() {
+              setEdited(null)
+              return () => setEdited(edited)
+            },
+          }}
+          pending={save.isPending}
+          submitLabel="Save UPSHIFT report"
+        />
+      )}
     </form>
   )
 }

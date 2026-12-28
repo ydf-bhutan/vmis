@@ -7,6 +7,7 @@ import { authenticatedApiRequest } from "@/lib/api/authenticated-request"
 
 import { YviaPeriodSection } from "./yvia-period-section"
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }))
 vi.mock("@/features/users/hooks/use-current-user", () => ({
   useCurrentUser: () => ({ data: { id: "fixture-coordinator" } }),
 }))

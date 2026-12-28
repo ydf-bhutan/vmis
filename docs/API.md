@@ -68,7 +68,7 @@ The website uses the anonymous `/api/v1/public/resources` list, `/categories`, `
 | Event management                                | [Events API](../server/app/modules/events/routers); create/edit drafts, submission/review, list/detail and lifecycle actions                                |
 | Catalogs / recognition rules                    | Split domain routers and [catalog public reads](../server/app/modules/catalogs/routers); named/opportunity/qualification/badge features                     |
 | Files                                           | [file routes](../server/app/modules/files/routers); registration/avatar/artwork and domain document controls                                                |
-| Inbox/admin sends/audit                         | [notifications](../server/app/modules/notifications/routers), [onboarding audit](../server/app/modules/onboarding/routers/audit.py); notifications/audit UI |
+| Inbox/admin sends/audit                         | [notifications](../server/app/modules/notifications/routers), [audit](../server/app/modules/audit/router.py); notifications/audit UI |
 
 Shortlist candidate queries accept `country_id` and `location_id` for current
 addresses; location matches include descendants. Volunteer shortlists also accept
@@ -199,7 +199,7 @@ Known differences such as account-keyed versus older unscoped query families and
 
 ## Permission catalog and editor lookups
 
-Permission responses include `module_name`, `risk` and `capabilities` alongside the existing atomic `code`, name and description. A capability contains `id`, `name`, `description`, `codes` and `risk`; selecting one explicitly selects its atomic codes. Role write payloads still use permission UUIDs. Disabled/retired codes cannot be newly assigned. Both creation and replacement of role grants require `permissions.update` in addition to the corresponding role write right.
+Permission responses include `module_name`, `risk`, `sort_order` (display order) and `capabilities` alongside the existing atomic `code`, name and description. A capability contains `id`, `name`, `description`, `codes` and `risk`; selecting one explicitly selects its atomic codes. Role write payloads still use permission UUIDs. Disabled/retired codes cannot be newly assigned. Both creation and replacement of role grants require `permissions.update` in addition to the corresponding role write right.
 
 `GET /api/v1/lookups/roles` requires `roles.assign` and returns an `ApiResponse` array of active `{id,name,is_active}` choices, restricted to assignable role types for live administrative-area coordinators. It exposes no role permission lists.
 

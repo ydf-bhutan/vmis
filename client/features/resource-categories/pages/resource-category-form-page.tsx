@@ -16,6 +16,8 @@ import { useRouter } from "next/navigation"
 import { ArrowLeft, Folder } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { FormActions } from "@/components/form-actions"
+import { useFormChanges } from "@/hooks/use-form-changes"
 import { FieldError } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -60,11 +62,23 @@ export function ResourceCategoryFormPage({ categoryId }: Props) {
     {}
   )
 
+  const changes = useFormChanges({ name, description, isActive }, (values) => {
+    setName(values.name)
+    setDescription(values.description)
+    setIsActive(values.isActive)
+    setErrors({})
+  })
+
   if (categoryQuery.data && hydratedCategory !== categoryQuery.data.id) {
     const category = categoryQuery.data
     setName(category.name)
     setDescription(category.description ?? "")
     setIsActive(category.is_active)
+    changes.markSaved({
+      name: category.name,
+      description: category.description ?? "",
+      isActive: category.is_active,
+    })
     setHydratedCategory(category.id)
   }
 
@@ -199,7 +213,7 @@ export function ResourceCategoryFormPage({ categoryId }: Props) {
         </p>
       </div>
 
-      <form onSubmit={handleSubmit} noValidate>
+      <form onSubmit={handleSubmit} noValidate className="space-y-5">
         <div className="space-y-6">
           <div className="space-y-2">
             <Label htmlFor="resource-category-name">
@@ -295,18 +309,25 @@ export function ResourceCategoryFormPage({ categoryId }: Props) {
           ) : null}
         </div>
 
-        <div className="mt-5 flex flex-wrap justify-end gap-3">
-          <Button
-            variant="outline"
-            nativeButton={false}
-            render={<Link href="/dashboard/resource-categories" />}
-          >
-            Cancel
-          </Button>
-          <Button type="submit" loading={saveMutation.isPending}>
-            {isEdit ? "Apply Changes" : "Add Category"}
-          </Button>
-        </div>
+        <FormActions
+          changes={changes}
+          editing={isEdit}
+          pending={saveMutation.isPending}
+          saved={saveMutation.isSuccess}
+        >
+          <div className="flex flex-wrap justify-end gap-3">
+            <Button
+              variant="outline"
+              nativeButton={false}
+              render={<Link href="/dashboard/resource-categories" />}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" loading={saveMutation.isPending}>
+              Add Category
+            </Button>
+          </div>
+        </FormActions>
       </form>
     </main>
   )

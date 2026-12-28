@@ -2,7 +2,8 @@
 import { useState, type FormEvent } from "react"
 import { useMutation } from "@tanstack/react-query"
 import { toast } from "sonner"
-import { Button } from "@/components/ui/button"
+import { FormActions } from "@/components/form-actions"
+import { useFormChanges } from "@/hooks/use-form-changes"
 import { managementError } from "@/features/management/lib/workflow"
 import { useRefreshAccount } from "@/features/account/hooks/use-account"
 import { RecordPage } from "@/features/management/components/record-page"
@@ -27,6 +28,10 @@ export function PortfolioProgrammeForm({
       toast.success("Your programme details have been saved.")
       onClose()
     },
+  })
+  const changes = useFormChanges(draft, (values) => {
+    setDraft(values)
+    mutation.reset()
   })
   function submit(event: FormEvent) {
     event.preventDefault()
@@ -53,19 +58,12 @@ export function PortfolioProgrammeForm({
             {managementError(mutation.error)}
           </p>
         )}
-        <div className="flex justify-end gap-3">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onClose}
-            disabled={mutation.isPending}
-          >
-            Cancel
-          </Button>
-          <Button type="submit" disabled={mutation.isPending}>
-            {mutation.isPending ? "Saving…" : "Save programme details"}
-          </Button>
-        </div>
+        <FormActions
+          changes={changes}
+          pending={mutation.isPending}
+          saved={mutation.isSuccess}
+          submitLabel="Save changes"
+        />
       </form>
     </RecordPage>
   )

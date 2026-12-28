@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from app.modules.permissions.catalog import (
     DEFINITIONS,
     PERMISSION_GROUPS,
+    PERMISSION_ORDER,
     capabilities_for,
 )
 
@@ -32,13 +33,11 @@ class PermissionRead(BaseModel):
     created_at: datetime
     module_name: str = ""
     risk: str = "standard"
+    sort_order: int = 0
     capabilities: list[PermissionCapability] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def use_reviewed_metadata(self) -> "PermissionRead":
-        # Existing installations may still have the previous group labels.
-        if self.code in {"events.attendance", "events.lifecycle"}:
-            self.name = self.description = PERMISSION_GROUPS[self.code][1]
         definition = DEFINITIONS.get(self.code)
         if definition:
             self.name = definition["name"]
@@ -51,4 +50,12 @@ class PermissionRead(BaseModel):
             self.capabilities = [
                 PermissionCapability(**item) for item in capabilities_for(self.code)
             ]
+        # Assignable permissions share codes with some operations above. Their own
+        # labels win, and also replace older labels stored by existing installations.
+        group = PERMISSION_GROUPS.get(self.code)
+        if group:
+            self.name = group.name
+            self.description = group.description
+            self.category = group.category
+            self.sort_order = PERMISSION_ORDER[self.code]
         return self

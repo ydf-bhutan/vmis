@@ -15,6 +15,7 @@ export type Permission = {
   created_at: string
   module_name?: string
   risk?: string
+  sort_order?: number
   capabilities?: PermissionCapability[]
 }
 

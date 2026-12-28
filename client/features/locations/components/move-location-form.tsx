@@ -1,4 +1,5 @@
 "use client"
+import { useFormChanges } from "@/hooks/use-form-changes"
 import { CatalogEditorSection as RecordPage } from "@/features/catalog-management/components/catalog-editor-section"
 import { useState, type FormEvent } from "react"
 import {
@@ -50,6 +51,10 @@ export function MoveLocationForm({
       rules.data ?? []
     ),
     rootAllowed = canBeRoot(row.location_type_id, rules.data ?? [])
+  const changes = useFormChanges({ parent, root }, (next) => {
+    setParent(next.parent)
+    setRoot(next.root)
+  })
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (mutation.isPending) return
@@ -145,6 +150,7 @@ export function MoveLocationForm({
             pending={mutation.isPending}
             error={error}
             onClose={onClose}
+            changes={changes}
           />
         </form>
       </QueryState>

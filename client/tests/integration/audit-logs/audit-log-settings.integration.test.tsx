@@ -1,12 +1,14 @@
 ﻿import { screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { http, HttpResponse } from "msw"
-import { beforeEach, expect, it } from "vitest"
+import { beforeEach, expect, it, vi } from "vitest"
 
 import { AuditLogSettingsPage } from "@/features/audit-logs/pages/audit-log-settings-page"
 import { setAccessToken } from "@/features/auth/lib/access-token"
 import { server } from "@/tests/mocks/server"
 import { renderWithProviders } from "@/tests/render"
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }))
 
 const origin = "https://api.vmis.test/api/v1"
 const endpoint = `${origin}/admin/audit-log-settings`

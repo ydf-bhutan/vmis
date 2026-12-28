@@ -15,6 +15,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
+import { FormActions } from "@/components/form-actions"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -375,19 +376,27 @@ export function ConsolidatedReportEditor({
               </Button>
             )}
             <Button
-              variant="outline"
-              disabled={save.isPending}
-              onClick={() => save.mutate({ workflow_action: "SAVE_DRAFT" })}
-            >
-              Save draft
-            </Button>
-            <Button
               disabled={save.isPending || data.stats.source_reports < 1}
               onClick={() => save.mutate({ workflow_action: "SUBMIT" })}
             >
               Submit to Administrator
             </Button>
           </div>
+        )}
+        {editable && (
+          <FormActions
+            contentBelow
+            changes={{
+              dirty: JSON.stringify(draft) !== JSON.stringify(serverDraft),
+              discard() {
+                setEdits(null)
+                return () => setEdits(edits)
+              },
+            }}
+            pending={save.isPending}
+            submitLabel="Save draft"
+            onSave={() => save.mutate({ workflow_action: "SAVE_DRAFT" })}
+          />
         )}
         <div className="space-y-3">
           <h3 className="font-medium">Source school and cluster reports</h3>

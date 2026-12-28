@@ -3,6 +3,9 @@ import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { ClipboardList } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { FormActions } from "@/components/form-actions"
+import { useFormChanges } from "@/hooks/use-form-changes"
+import { confirmLeave } from "@/lib/leave-guard"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
@@ -110,6 +113,10 @@ function ShortlistForm({
         : createShortlist({ name: name.trim(), purpose: purpose.trim() }, kind),
     [["management", "volunteer-shortlists", kind]]
   )
+  const changes = useFormChanges({ name, purpose }, (values) => {
+    setName(values.name)
+    setPurpose(values.purpose)
+  })
   const archived = row?.status === "ARCHIVED"
   return (
     <form
@@ -169,30 +176,28 @@ function ShortlistForm({
           {purpose.length}/2000 characters.
         </p>
       </div>
-      <div className="flex flex-wrap justify-end gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          disabled={mutation.isPending}
-          onClick={() =>
-            router.push(
-              row ? `${shortlistDetailBase}/${row.id}` : shortlistListRoute
-            )
-          }
-        >
-          Cancel
-        </Button>
-        <Button
-          type="submit"
-          disabled={!name.trim() || mutation.isPending || archived}
-        >
-          {mutation.isPending
-            ? "Saving…"
-            : row
-              ? "Save changes"
-              : "Create shortlist"}
-        </Button>
-      </div>
+      <FormActions
+        changes={changes}
+        editing={Boolean(row)}
+        pending={mutation.isPending}
+        saved={mutation.isSuccess}
+        disabled={!name.trim() || archived}
+        submitLabel="Save changes"
+      >
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={mutation.isPending}
+            onClick={() => confirmLeave(() => router.push(shortlistListRoute))}
+          >
+            Cancel
+          </Button>
+          <Button type="submit" disabled={!name.trim() || mutation.isPending}>
+            {mutation.isPending ? "Saving…" : "Create shortlist"}
+          </Button>
+        </div>
+      </FormActions>
     </form>
   )
 }

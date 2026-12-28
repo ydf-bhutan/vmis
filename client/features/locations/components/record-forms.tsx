@@ -8,6 +8,9 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Button } from "@/components/ui/button"
+import { FormActions } from "@/components/form-actions"
+import { useFormChanges, type FormChanges } from "@/hooks/use-form-changes"
+import { confirmLeave } from "@/lib/leave-guard"
 import { useLocationMutation } from "@/features/locations/hooks/use-location-mutations"
 import {
   countrySchema,
@@ -112,10 +115,15 @@ export function FormFooter({
   pending,
   error,
   onClose,
+  changes,
+  editing = false,
 }: {
   pending: boolean
   error: string
   onClose: () => void
+  changes: FormChanges
+  /** Editing a saved record uses the floating save bar. */
+  editing?: boolean
 }) {
   return (
     <>
@@ -125,19 +133,21 @@ export function FormFooter({
       >
         {error}
       </p>
-      <div className="flex justify-end gap-2 border-t pt-4">
-        <Button
-          type="button"
-          variant="outline"
-          onClick={onClose}
-          disabled={pending}
-        >
-          Cancel
-        </Button>
-        <Button type="submit" disabled={pending}>
-          {pending ? "Saving…" : "Save"}
-        </Button>
-      </div>
+      <FormActions changes={changes} editing={editing} pending={pending}>
+        <div className="flex justify-end gap-2 border-t pt-4">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => confirmLeave(onClose)}
+            disabled={pending}
+          >
+            Cancel
+          </Button>
+          <Button type="submit" disabled={pending}>
+            {pending ? "Saving…" : "Save"}
+          </Button>
+        </div>
+      </FormActions>
     </>
   )
 }
@@ -158,6 +168,11 @@ export function CountryForm({
   })
   const [errors, setErrors] = useState<FormErrors>({}),
     [error, setError] = useState("")
+  const changes = useFormChanges(values, (next) => {
+    setValues(next)
+    setErrors({})
+    setError("")
+  })
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (mutation.isPending) return
@@ -229,6 +244,8 @@ export function CountryForm({
           pending={mutation.isPending}
           error={error}
           onClose={onClose}
+          changes={changes}
+          editing={Boolean(row)}
         />
       </form>
     </RecordPage>
@@ -256,6 +273,11 @@ export function LocationTypeForm({
   })
   const [errors, setErrors] = useState<FormErrors>({}),
     [error, setError] = useState("")
+  const changes = useFormChanges(values, (next) => {
+    setValues(next)
+    setErrors({})
+    setError("")
+  })
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (mutation.isPending) return
@@ -355,6 +377,8 @@ export function LocationTypeForm({
           pending={mutation.isPending}
           error={error}
           onClose={onClose}
+          changes={changes}
+          editing={Boolean(row)}
         />
       </form>
     </RecordPage>

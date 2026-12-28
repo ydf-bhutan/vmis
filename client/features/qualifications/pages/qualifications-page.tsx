@@ -11,6 +11,9 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { GraduationCap, Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { FormActions } from "@/components/form-actions"
+import { useFormChanges } from "@/hooks/use-form-changes"
+import { confirmLeave } from "@/lib/leave-guard"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
@@ -72,6 +75,11 @@ function QualificationForm({
   const [name, setName] = useState(record?.name ?? ""),
     [description, setDescription] = useState(record?.description ?? ""),
     [error, setError] = useState("")
+  const changes = useFormChanges({ name, description }, (values) => {
+    setName(values.name)
+    setDescription(values.description)
+    setError("")
+  })
   async function submit(event: React.FormEvent) {
     event.preventDefault()
     if (lock.current || mutation.isPending) return
@@ -160,23 +168,26 @@ function QualificationForm({
             {error}
           </p>
         )}
-        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-          <Button
-            type="button"
-            variant="outline"
-            disabled={mutation.isPending}
-            onClick={onClose}
-          >
-            Cancel
-          </Button>
-          <Button type="submit" disabled={mutation.isPending}>
-            {mutation.isPending
-              ? "Saving..."
-              : record
-                ? "Save Changes"
-                : "Add Qualification"}
-          </Button>
-        </div>
+        <FormActions
+          changes={changes}
+          editing={Boolean(record)}
+          pending={mutation.isPending}
+          saved={mutation.isSuccess}
+        >
+          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={mutation.isPending}
+              onClick={() => confirmLeave(onClose)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" disabled={mutation.isPending}>
+              {mutation.isPending ? "Saving..." : "Add Qualification"}
+            </Button>
+          </div>
+        </FormActions>
       </form>
     </RecordPage>
   )

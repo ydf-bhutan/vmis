@@ -5,6 +5,7 @@ import { OrganizationForm } from "./organization-form"
 import type { Organization } from "../types/organization"
 
 const { save } = vi.hoisted(() => ({ save: vi.fn() }))
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }))
 vi.mock("@/features/users/hooks/use-current-user", () => ({
   useCurrentUser: () => ({ data: { id: "user-id" } }),
 }))

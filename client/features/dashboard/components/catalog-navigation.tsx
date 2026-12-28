@@ -5,6 +5,7 @@ import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { ChevronsUpDown } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { confirmLeave } from "@/lib/leave-guard"
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -137,7 +138,8 @@ export function CatalogNavigation({
                   .includes(query.trim().toLocaleLowerCase())
               }
               onValueChange={(item) => {
-                if (item && item.href !== current.href) router.push(item.href)
+                if (item && item.href !== current.href)
+                  confirmLeave(() => router.push(item.href))
               }}
             >
               <ComboboxTrigger

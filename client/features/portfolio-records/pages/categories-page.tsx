@@ -7,6 +7,9 @@ import { useMutation } from "@tanstack/react-query"
 import { Plus, Trophy } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
+import { FormActions } from "@/components/form-actions"
+import { useFormChanges } from "@/hooks/use-form-changes"
+import { confirmLeave } from "@/lib/leave-guard"
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
@@ -224,6 +227,10 @@ function CategoryForm({ row }: { row?: AchievementCategory }) {
       focusFormError(mapped)
     },
   })
+  const changes = useFormChanges(form, (values) => {
+    setForm(values)
+    setErrors({})
+  })
   function submit(event: FormEvent) {
     event.preventDefault()
     if (mutation.isPending) return
@@ -311,19 +318,26 @@ function CategoryForm({ row }: { row?: AchievementCategory }) {
             {managementError(mutation.error)}
           </p>
         )}
-        <div className="flex justify-end gap-3 border-t pt-5">
-          <Button
-            type="button"
-            variant="outline"
-            disabled={mutation.isPending}
-            onClick={() => router.push(base)}
-          >
-            Cancel
-          </Button>
-          <Button type="submit" loading={mutation.isPending}>
-            Save category
-          </Button>
-        </div>
+        <FormActions
+          changes={changes}
+          editing={Boolean(row)}
+          pending={mutation.isPending}
+          saved={mutation.isSuccess}
+        >
+          <div className="flex justify-end gap-3 border-t pt-5">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={mutation.isPending}
+              onClick={() => confirmLeave(() => router.push(base))}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" loading={mutation.isPending}>
+              Save category
+            </Button>
+          </div>
+        </FormActions>
       </form>
     </CatalogEditorSection>
   )

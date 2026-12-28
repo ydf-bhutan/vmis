@@ -8,6 +8,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Settings2 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
+import { FormActions } from "@/components/form-actions"
+import { useFormChanges } from "@/hooks/use-form-changes"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -152,6 +154,27 @@ function SettingsEditor({ initial }: { initial: Settings }) {
       ? ""
       : (initial.monthly_budget_cents / 100).toFixed(2)
   )
+  const changes = useFormChanges(
+    {
+      values,
+      editing,
+      editModel,
+      apiKey,
+      removeKey,
+      dailyLimit,
+      monthlyBudget,
+    },
+    (next) => {
+      setValues(next.values)
+      setEditing(next.editing)
+      setEditModel(next.editModel)
+      setApiKey(next.apiKey)
+      setRemoveKey(next.removeKey)
+      setDailyLimit(next.dailyLimit)
+      setMonthlyBudget(next.monthlyBudget)
+      setError("")
+    }
+  )
   const canEdit = access.can("assistant.settings.update")
   const mutation = useMutation({
     mutationFn: async (activate: boolean) =>
@@ -181,6 +204,15 @@ function SettingsEditor({ initial }: { initial: Settings }) {
       setValues(saved)
       setApiKey("")
       setRemoveKey(false)
+      changes.markSaved({
+        values: saved,
+        editing,
+        editModel,
+        apiKey: "",
+        removeKey: false,
+        dailyLimit,
+        monthlyBudget,
+      })
       toast.success("Vimo settings saved.")
       await client.invalidateQueries({ queryKey: ["assistant-settings"] })
     },
@@ -472,16 +504,13 @@ function SettingsEditor({ initial }: { initial: Settings }) {
           {error}
         </p>
       )}
-      {canEdit && (
-        <div className="flex flex-wrap justify-end gap-3 border-t pt-5">
-          <Button
-            type="submit"
-            value={editing === values.provider ? "activate" : "save"}
-            disabled={mutation.isPending}
-          >
-            {mutation.isPending ? "Saving…" : "Save settings"}
-          </Button>
-          {editing !== values.provider && (
+      <FormActions
+        changes={changes}
+        pending={mutation.isPending}
+        submitLabel="Save settings"
+        submitValue={editing === values.provider ? "activate" : "save"}
+        secondary={
+          editing !== values.provider && (
             <Button
               type="submit"
               value="activate"
@@ -490,9 +519,9 @@ function SettingsEditor({ initial }: { initial: Settings }) {
             >
               Save and use this provider
             </Button>
-          )}
-        </div>
-      )}
+          )
+        }
+      />
     </form>
   )
 }

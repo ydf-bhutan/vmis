@@ -7,6 +7,8 @@ import { toast } from "sonner"
 
 import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
+import { FormActions } from "@/components/form-actions"
+import { useFormChanges } from "@/hooks/use-form-changes"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -69,7 +71,7 @@ function AuditSettingsContent() {
   const last = settings?.last_run
 
   return (
-    <main className="mx-auto w-full max-w-[900px] space-y-7 p-5 sm:p-7 lg:p-8">
+    <main className="mx-auto w-full max-w-[900px] space-y-7 p-5 pb-24 sm:p-7 sm:pb-24 lg:p-8 lg:pb-24">
       <header className="space-y-1">
         <PageTitle icon={FileClock}>Audit Log Settings</PageTitle>
         <p className="text-sm text-muted-foreground">
@@ -190,6 +192,11 @@ function RetentionEditor({
     onSuccess: (data) => {
       setVersion(data.version)
       setInitial(data)
+      changes.markSaved({
+        days: String(data.retention_days),
+        schedule: data.schedule,
+        enabled: data.enabled,
+      })
       preview.reset()
       onSaved(data)
       toast.success("Audit log settings saved.")
@@ -205,6 +212,14 @@ function RetentionEditor({
     preview.variables.retention_days === daysValue &&
     preview.variables.enabled === enabled &&
     preview.variables.schedule === schedule
+
+  const changes = useFormChanges({ days, schedule, enabled }, (next) => {
+    setDays(next.days)
+    setSchedule(next.schedule)
+    setEnabled(next.enabled)
+    preview.reset()
+    save.reset()
+  })
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -303,9 +318,23 @@ function RetentionEditor({
           {error.message}
         </p>
       )}
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={!valid || busy || conflict}>
-          {save.isPending
+      {conflict && (
+        <Button
+          type="button"
+          variant="outline"
+          disabled={busy}
+          onClick={() => reload.mutate()}
+        >
+          Reload saved settings
+        </Button>
+      )}
+      <FormActions
+        contentBelow
+        changes={changes}
+        pending={busy}
+        disabled={!valid || conflict}
+        submitLabel={
+          save.isPending
             ? "Saving…"
             : preview.isPending
               ? "Checking cutoff…"
@@ -313,19 +342,9 @@ function RetentionEditor({
                 ? matchingPreview
                   ? "Confirm and save"
                   : "Preview cleanup"
-                : "Save settings"}
-        </Button>
-        {conflict && (
-          <Button
-            type="button"
-            variant="outline"
-            disabled={busy}
-            onClick={() => reload.mutate()}
-          >
-            Reload saved settings
-          </Button>
-        )}
-      </div>
+                : "Save settings"
+        }
+      />
     </form>
   )
 }

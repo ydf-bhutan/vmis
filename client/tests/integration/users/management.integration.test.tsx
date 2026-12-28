@@ -177,7 +177,10 @@ describe("read-only account management", () => {
     let firstName = await screen.findByRole("textbox", { name: /First name/ })
     await actor.clear(firstName)
     await actor.type(firstName, "Sonam")
-    await actor.click(screen.getByRole("button", { name: "Cancel" }))
+    await actor.click(screen.getByRole("button", { name: "Close" }))
+    await actor.click(
+      await screen.findByRole("button", { name: "Leave without saving" })
+    )
     expect(
       screen.queryByRole("textbox", { name: /First name/ })
     ).not.toBeInTheDocument()
@@ -528,7 +531,7 @@ describe("administrator profile details", () => {
     expect(
       await screen.findByRole("textbox", { name: "Short introduction" })
     ).toHaveValue("Enjoys mentoring")
-    await userEvent.click(screen.getByRole("button", { name: "Cancel" }))
+    await userEvent.click(screen.getByRole("button", { name: "Close" }))
     expect(await screen.findByRole("button", { name: "Edit" })).toBeVisible()
   })
 

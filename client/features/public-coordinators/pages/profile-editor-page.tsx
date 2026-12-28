@@ -16,6 +16,8 @@ import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { ReviewAvatar } from "@/features/management/components/review-avatar"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
 import { Button } from "@/components/ui/button"
+import { FormActions } from "@/components/form-actions"
+import { confirmLeave } from "@/lib/leave-guard"
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -93,7 +95,9 @@ function Editor({
         <Button
           variant="outline"
           className="mb-6"
-          onClick={() => router.push(publicCoordinatorDirectoryRoute)}
+          onClick={() =>
+            confirmLeave(() => router.push(publicCoordinatorDirectoryRoute))
+          }
         >
           <ArrowLeft /> Back
         </Button>
@@ -206,6 +210,26 @@ function ProfileForm({
     intro !== (profile.draft?.introduction ?? "") ||
     quote !== (profile.draft?.quote ?? "")
   const pending = save.isPending || action.isPending
+  function restore(next: { intro: string; quote: string; file: File | null }) {
+    setIntro(next.intro)
+    setQuote(next.quote)
+    setFile(next.file)
+    setLocalPortrait(next.file ? URL.createObjectURL(next.file) : "")
+    if (portraitInput.current) portraitInput.current.value = ""
+    setValidation("")
+    save.reset()
+  }
+  const changes = {
+    dirty,
+    discard() {
+      restore({
+        intro: profile.draft?.introduction ?? "",
+        quote: profile.draft?.quote ?? "",
+        file: null,
+      })
+      return () => restore({ intro, quote, file })
+    },
+  }
   // Reviewers can publish directly, except a submission still awaiting their
   // review (reviewed below) or the version that is already live.
   const canPublishNow =
@@ -220,6 +244,11 @@ function ProfileForm({
   const withinLimits = intro.length <= 300 && quote.length <= 160
   const canSave =
     withinLimits && (dirty || Boolean(avatarId && profile.draft?.introduction))
+  function saveChanges() {
+    if (fieldsLocked || pending || !canSave) return
+    setValidation("")
+    void save.mutateAsync().catch(() => undefined)
+  }
   const readyToSubmit = Boolean(
     intro.trim() && (file || avatarId || profile.draft?.portrait_file_id)
   )
@@ -297,9 +326,7 @@ function ProfileForm({
             className="min-w-0 space-y-6"
             onSubmit={(event) => {
               event.preventDefault()
-              if (fieldsLocked || pending || !canSave) return
-              setValidation("")
-              void save.mutateAsync().catch(() => undefined)
+              saveChanges()
             }}
           >
             <div className="space-y-3">
@@ -455,14 +482,13 @@ function ProfileForm({
                   Edit profile
                 </Button>
               )}
-              {(!adminId || dirty) && (
+              {!adminId && !dirty && canSave && (
                 <Button
-                  type="submit"
-                  form="public-coordinator-profile-form"
                   variant="outline"
-                  disabled={pending || !canSave}
+                  disabled={pending}
+                  onClick={saveChanges}
                 >
-                  {adminId ? "Save changes" : "Save draft"}
+                  Save draft
                 </Button>
               )}
               {!adminId && (
@@ -516,26 +542,10 @@ function ProfileForm({
             <div className="space-y-3">
               <h2 className="font-medium">Review submission</h2>
               {dirty && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-sm text-muted-foreground">
-                    Save or discard your edits before reviewing the submitted
-                    profile.
-                  </p>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      setIntro(profile.draft?.introduction ?? "")
-                      setQuote(profile.draft?.quote ?? "")
-                      setFile(null)
-                      setLocalPortrait("")
-                      if (portraitInput.current)
-                        portraitInput.current.value = ""
-                    }}
-                  >
-                    Discard edits
-                  </Button>
-                </div>
+                <p className="text-sm text-muted-foreground">
+                  Save or discard your edits before reviewing the submitted
+                  profile.
+                </p>
               )}
               <div className="flex flex-wrap gap-2">
                 <Button
@@ -647,6 +657,15 @@ function ProfileForm({
           </AccordionContent>
         </AccordionItem>
       </Accordion>
+      {canEdit && (
+        <FormActions
+          changes={changes}
+          pending={pending}
+          disabled={!canSave}
+          submitLabel={adminId ? "Save changes" : "Save draft"}
+          onSave={saveChanges}
+        />
+      )}
     </div>
   )
 }

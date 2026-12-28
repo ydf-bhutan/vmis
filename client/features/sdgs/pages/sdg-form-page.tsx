@@ -16,6 +16,8 @@ import { toast } from "sonner"
 import { z } from "zod"
 
 import { Button } from "@/components/ui/button"
+import { FormActions } from "@/components/form-actions"
+import { useFormChanges } from "@/hooks/use-form-changes"
 import { FieldError } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -65,6 +67,11 @@ function Form({ sdg }: { sdg?: Sdg }) {
     onError: (error) => toast.error(error.message),
   })
 
+  const changes = useFormChanges({ name, description }, (values) => {
+    setName(values.name)
+    setDescription(values.description)
+    setErrors({})
+  })
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const result = schema.safeParse({ name, description })
@@ -136,7 +143,12 @@ function Form({ sdg }: { sdg?: Sdg }) {
           />
         </div>
       </div>
-      <div className="flex justify-end gap-2">
+      <FormActions
+        changes={changes}
+        editing={Boolean(sdg)}
+        pending={saveMutation.isPending}
+        saved={saveMutation.isSuccess}
+      >
         <div className="flex justify-end gap-2">
           <Button
             type="button"
@@ -148,14 +160,10 @@ function Form({ sdg }: { sdg?: Sdg }) {
             Cancel
           </Button>
           <Button type="submit" disabled={saveMutation.isPending}>
-            {saveMutation.isPending
-              ? "Saving…"
-              : sdg
-                ? "Save Changes"
-                : "Add SDG"}
+            {saveMutation.isPending ? "Saving…" : "Add SDG"}
           </Button>
         </div>
-      </div>
+      </FormActions>
     </form>
   )
 }

@@ -4,6 +4,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { UserRound, AtSign, LoaderCircle } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { FormActions } from "@/components/form-actions"
+import { useFormChanges } from "@/hooks/use-form-changes"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { RecordPage } from "@/features/management/components/record-page"
@@ -83,6 +85,11 @@ export function ProfileEditForm({
         )
       }
     },
+  })
+  const changes = useFormChanges(draft, (values) => {
+    setDraft(values)
+    setTouched(false)
+    mutation.reset()
   })
   function submit(event: FormEvent) {
     event.preventDefault()
@@ -230,30 +237,20 @@ export function ProfileEditForm({
               {managementError(mutation.error)}
             </p>
           )}
-        <div className="flex flex-wrap justify-end gap-3">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onClose}
-            disabled={mutation.isPending}
-          >
-            Cancel
-          </Button>
-          <Button
-            type="submit"
-            disabled={
-              mutation.isPending ||
-              (mode === "account" &&
-                (Boolean(availability.error) ||
-                  availability.unchanged ||
-                  availability.checking ||
-                  availability.result?.available === false ||
-                  composing))
-            }
-          >
-            {mutation.isPending ? "Saving..." : "Save changes"}
-          </Button>
-        </div>
+        <FormActions
+          changes={changes}
+          pending={mutation.isPending}
+          saved={mutation.isSuccess}
+          submitLabel="Save changes"
+          disabled={
+            mode === "account" &&
+            (Boolean(availability.error) ||
+              availability.unchanged ||
+              availability.checking ||
+              availability.result?.available === false ||
+              composing)
+          }
+        />
       </form>
     </RecordPage>
   )

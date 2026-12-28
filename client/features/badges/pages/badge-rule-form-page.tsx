@@ -15,6 +15,9 @@ import { ArrowLeft, Trophy } from "lucide-react"
 import { toast } from "sonner"
 import { z } from "zod"
 import { Button } from "@/components/ui/button"
+import { FormActions } from "@/components/form-actions"
+import { useFormChanges } from "@/hooks/use-form-changes"
+import { confirmLeave } from "@/lib/leave-guard"
 import { FieldDescription, FieldError } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -141,6 +144,37 @@ function Form({
   const [selected, setSelected] = useState<File | null>(null)
   const uploaded = useRef<{ file: File; id: string } | null>(null)
   const [errors, setErrors] = useState<Record<string, string>>({})
+  const changes = useFormChanges(
+    {
+      name,
+      description,
+      recipient,
+      measurement,
+      threshold,
+      method,
+      awardCertificate,
+      effective,
+      expires,
+      active,
+      fileId,
+      selected,
+    },
+    (values) => {
+      setName(values.name)
+      setDescription(values.description)
+      setRecipient(values.recipient)
+      setMeasurement(values.measurement)
+      setThreshold(values.threshold)
+      setMethod(values.method)
+      setAwardCertificate(values.awardCertificate)
+      setEffective(values.effective)
+      setExpires(values.expires)
+      setActive(values.active)
+      setFileId(values.fileId)
+      setSelected(values.selected)
+      setErrors({})
+    }
+  )
   const canStatus = access.can("badge_rules.deactivate")
   const mutation = useMutation({
     mutationFn: async (values: z.infer<typeof schema>) => {
@@ -485,23 +519,28 @@ function Form({
             {mutation.error.message}
           </p>
         )}
-        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-          <Button
-            type="button"
-            variant="outline"
-            disabled={mutation.isPending}
-            onClick={() => router.push("/dashboard/badge-rules")}
-          >
-            Cancel
-          </Button>
-          <Button type="submit" disabled={mutation.isPending}>
-            {mutation.isPending
-              ? "Saving…"
-              : record
-                ? "Save Changes"
-                : "Add Rule"}
-          </Button>
-        </div>
+        <FormActions
+          changes={changes}
+          editing={Boolean(record)}
+          pending={mutation.isPending}
+          saved={mutation.isSuccess}
+        >
+          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={mutation.isPending}
+              onClick={() =>
+                confirmLeave(() => router.push("/dashboard/badge-rules"))
+              }
+            >
+              Cancel
+            </Button>
+            <Button type="submit" disabled={mutation.isPending}>
+              {mutation.isPending ? "Saving…" : "Add Rule"}
+            </Button>
+          </div>
+        </FormActions>
       </form>
     </main>
   )

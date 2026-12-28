@@ -16,6 +16,9 @@ import { toast } from "sonner"
 import { z } from "zod"
 
 import { Button } from "@/components/ui/button"
+import { FormActions } from "@/components/form-actions"
+import { useFormChanges } from "@/hooks/use-form-changes"
+import { confirmLeave } from "@/lib/leave-guard"
 import { FieldError } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -72,6 +75,11 @@ function Form({ kind, record }: { kind: CatalogKind; record?: CatalogRecord }) {
       router.push(`/dashboard/${kind}`)
     },
     onError: (error) => toast.error(error.message),
+  })
+  const changes = useFormChanges({ name, description }, (values) => {
+    setName(values.name)
+    setDescription(values.description)
+    setErrors({})
   })
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -170,19 +178,28 @@ function Form({ kind, record }: { kind: CatalogKind; record?: CatalogRecord }) {
             {mutation.error.message}
           </p>
         )}
-        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-          <Button
-            type="button"
-            variant="outline"
-            disabled={mutation.isPending}
-            onClick={() => router.push(`/dashboard/${kind}`)}
-          >
-            Cancel
-          </Button>
-          <Button type="submit" disabled={mutation.isPending}>
-            {mutation.isPending ? "Saving…" : record ? "Save Changes" : "Add"}
-          </Button>
-        </div>
+        <FormActions
+          changes={changes}
+          editing={Boolean(record)}
+          pending={mutation.isPending}
+          saved={mutation.isSuccess}
+        >
+          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={mutation.isPending}
+              onClick={() =>
+                confirmLeave(() => router.push(`/dashboard/${kind}`))
+              }
+            >
+              Cancel
+            </Button>
+            <Button type="submit" disabled={mutation.isPending}>
+              {mutation.isPending ? "Saving…" : "Add"}
+            </Button>
+          </div>
+        </FormActions>
       </form>
     </main>
   )

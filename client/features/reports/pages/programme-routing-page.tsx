@@ -7,6 +7,8 @@ import { ArrowLeft, Settings2 } from "lucide-react"
 import { toast } from "sonner"
 import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
+import { FormActions } from "@/components/form-actions"
+import { useFormChanges } from "@/hooks/use-form-changes"
 import { Label } from "@/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -63,6 +65,14 @@ function RoutingPage() {
       })
     },
   })
+  // Choosing the saved route again leaves nothing to save.
+  const changes = useFormChanges(
+    selection === query.data?.mode ? null : selection,
+    (next) => {
+      setSelection(next)
+      mutation.reset()
+    }
+  )
   return (
     <main className="mx-auto w-full max-w-[900px] space-y-6 p-5 sm:p-7 lg:p-8">
       <Button
@@ -150,15 +160,11 @@ function RoutingPage() {
               </Button>
             </div>
           )}
-          <div className="flex justify-end border-t pt-4">
-            <Button
-              type="submit"
-              loading={mutation.isPending}
-              disabled={!selection || selection === query.data.mode}
-            >
-              Save settings
-            </Button>
-          </div>
+          <FormActions
+            changes={changes}
+            pending={mutation.isPending}
+            submitLabel="Save settings"
+          />
         </form>
       )}
     </main>

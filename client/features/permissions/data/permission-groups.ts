@@ -10,10 +10,17 @@ export type PermissionGroup = {
   }[]
 }
 
+/** Groups active permissions by category, in the order the API defines. */
 export function getPermissionGroups(catalog: Permission[]): PermissionGroup[] {
   const groups = new Map<string, PermissionGroup>()
-  for (const permission of catalog) {
-    if (!permission.is_active) continue
+  const ordered = catalog
+    .filter((permission) => permission.is_active)
+    .sort(
+      (a, b) =>
+        (a.sort_order ?? 0) - (b.sort_order ?? 0) ||
+        a.name.localeCompare(b.name)
+    )
+  for (const permission of ordered) {
     const category = permission.category || "Other"
     const group = groups.get(category) ?? {
       module: category,
@@ -31,11 +38,4 @@ export function getPermissionGroups(catalog: Permission[]): PermissionGroup[] {
     groups.set(category, group)
   }
   return [...groups.values()]
-    .sort((a, b) => a.title.localeCompare(b.title))
-    .map((group) => ({
-      ...group,
-      permissions: group.permissions.sort((a, b) =>
-        a.label.localeCompare(b.label)
-      ),
-    }))
 }

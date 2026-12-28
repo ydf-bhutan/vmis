@@ -10,7 +10,11 @@ const groups: PermissionGroup[] = [
     title: "Accounts & Access",
     permissions: [
       { code: "accounts.view", label: "View user accounts" },
-      { code: "accounts.delete", label: "Delete user accounts" },
+      {
+        code: "accounts.delete",
+        label: "Delete user accounts",
+        description: "Remove user accounts while keeping their history.",
+      },
     ],
   },
 ]
@@ -50,9 +54,44 @@ describe("permission choices", () => {
     expect(
       screen.queryByRole("checkbox", { name: "View user accounts" })
     ).not.toBeInTheDocument()
-    await userEvent.click(
-      screen.getByRole("button", { name: "Clear displayed permissions" })
-    )
+    await userEvent.click(screen.getByRole("button", { name: "Clear results" }))
     expect(change).toHaveBeenCalledWith(["accounts.view", "reports.view"])
+  })
+
+  it("does not offer every permission in one click", () => {
+    render(<PermissionSelector groups={groups} value={[]} onChange={vi.fn()} />)
+    expect(
+      screen.queryByRole("button", { name: /^select/i })
+    ).not.toBeInTheDocument()
+  })
+
+  it("describes each permission", () => {
+    render(<PermissionSelector groups={groups} value={[]} onChange={vi.fn()} />)
+    expect(
+      screen.getByRole("checkbox", { name: "Delete user accounts" })
+    ).toHaveAccessibleDescription(
+      "Remove user accounts while keeping their history."
+    )
+  })
+
+  it("completes a partly selected group without touching other groups", async () => {
+    const change = vi.fn()
+    render(
+      <PermissionSelector
+        groups={groups}
+        value={["reports.view", "accounts.view"]}
+        onChange={change}
+      />
+    )
+    const group = screen.getByRole("checkbox", {
+      name: "Select all Accounts & Access permissions",
+    })
+    expect(group).toBePartiallyChecked()
+    await userEvent.click(group)
+    expect(change).toHaveBeenCalledWith([
+      "reports.view",
+      "accounts.view",
+      "accounts.delete",
+    ])
   })
 })

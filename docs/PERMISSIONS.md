@@ -12,6 +12,12 @@ The canonical registry is [catalog.json](../server/app/modules/permissions/catal
 
 Ten unavailable choices are retired: `activities.create`, `activities.update`, `activities.delete`, `checkins.read`, `hours.read`, `hours.verify`, `reports.read`, `settings.read`, `settings.update`, and `locations.areas.bulk_manage`. No executable API consumes them. Event attendance and event reports keep their implemented event permissions. Account security and personal notifications remain authenticated owner workflows. Retirement disables unsupported rights without deleting their historical role joins.
 
+### Role editor groups (28 December 2026)
+
+This supersedes the counts and editor modes above. The editor lists the assignable permissions in [groups.py](../server/app/modules/permissions/groups.py), which owns their category, name, description and display order (`sort_order` in the API). This metadata takes precedence over `catalog.json` and stored database labels, so relabelling needs no migration. `catalog.json` still describes the underlying operations.
+
+The system-wide permissions for proposals, memberships and guardian consent widen the records a reviewer can reach. Decisions also need the matching assigned-area permission; the descriptions say so.
+
 ## API coverage and intentional exceptions
 
 The reviewed [route policy](../server/tests/contracts/permissions/route-policy.json) covers **426 method/path operations**:

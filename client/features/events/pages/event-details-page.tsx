@@ -19,6 +19,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
+import { UnsavedChangesGuard } from "@/components/unsaved-changes-guard"
 import { RefreshButton } from "@/components/list-toolbar"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Label } from "@/components/ui/label"
@@ -447,6 +448,34 @@ function EventDetailsContent({
       )
     },
   })
+  const reportTextChanged = (value: string | null, saved: unknown) => {
+    const current = String(saved ?? "")
+    return (
+      value !== null &&
+      value !== current &&
+      cleanDescription(value).html !== cleanDescription(current).html
+    )
+  }
+  const reportUnsaved =
+    canSubmitReport &&
+    !reportMutation.isPending &&
+    !reportQuery.isFetching &&
+    (evidenceFiles.length > 0 ||
+      reportTextChanged(reportSummary, reportQuery.data?.event_summary) ||
+      reportTextChanged(reportResults, reportQuery.data?.results_challenges) ||
+      Object.entries(reportAdditionalFields).some(([field, value]) =>
+        reportTextChanged(
+          value,
+          reportQuery.data?.[field as keyof typeof reportQuery.data]
+        )
+      ) ||
+      reportInitiativeStatusValue !==
+        (reportQuery.data?.initiative_status ?? "") ||
+      (["funds_raised", "funds_received", "expenditure"] as const).some(
+        (field) =>
+          Number(reportBudgetValue(field)) !==
+          Number(reportQuery.data?.[field] ?? 0)
+      ))
   function resetReportEditor() {
     setReportSummary(null)
     setReportResults(null)
@@ -791,6 +820,7 @@ function EventDetailsContent({
 
   return (
     <main className="mx-auto w-full max-w-[1500px] min-w-0 space-y-5 p-5 sm:p-7 lg:p-8">
+      <UnsavedChangesGuard when={reportUnsaved} />
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <Button

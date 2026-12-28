@@ -16,6 +16,9 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
+import { FormActions } from "@/components/form-actions"
+import { UnsavedChangesGuard } from "@/components/unsaved-changes-guard"
+import { confirmLeave } from "@/lib/leave-guard"
 import { RefreshButton } from "@/components/list-toolbar"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
@@ -247,7 +250,7 @@ export function YviaPeriodSection({
             variant={editorOpen ? "outline" : "default"}
             onClick={() => {
               if (editorOpen) {
-                setEditorOpen(false)
+                confirmLeave(() => setEditorOpen(false))
               } else {
                 setSelectedReportId(null)
                 setPeriodStart(date_from)
@@ -289,14 +292,16 @@ export function YviaPeriodSection({
               type="button"
               variant="outline"
               disabled={!periodStart || !periodEnd || periodStart > periodEnd}
-              onClick={() => {
-                setSelectedReportId(null)
-                onSelect({
-                  organization_id,
-                  date_from: periodStart,
-                  date_to: periodEnd,
+              onClick={() =>
+                confirmLeave(() => {
+                  setSelectedReportId(null)
+                  onSelect({
+                    organization_id,
+                    date_from: periodStart,
+                    date_to: periodEnd,
+                  })
                 })
-              }}
+              }
             >
               Continue
             </Button>
@@ -375,15 +380,17 @@ export function YviaPeriodSection({
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
                             <DropdownMenuItem
-                              onClick={() => {
-                                setSelectedReportId(item.report_id)
-                                onSelect({
-                                  organization_id: item.organization_id,
-                                  date_from: item.date_from,
-                                  date_to: item.date_to,
+                              onClick={() =>
+                                confirmLeave(() => {
+                                  setSelectedReportId(item.report_id)
+                                  onSelect({
+                                    organization_id: item.organization_id,
+                                    date_from: item.date_from,
+                                    date_to: item.date_to,
+                                  })
+                                  setEditorOpen(true)
                                 })
-                                setEditorOpen(true)
-                              }}
+                              }
                             >
                               Manage report
                             </DropdownMenuItem>
@@ -600,6 +607,7 @@ function PeriodDocumentEditor({
 
   return (
     <div className="space-y-5 border-t pt-5">
+      <UnsavedChangesGuard when={Boolean(file)} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="font-medium">{report.organization}</h3>
@@ -1004,25 +1012,43 @@ function PeriodEditor({
             Download report
           </Button>
         )}
-        {report.actions.map((action) => (
-          <Button
-            key={action}
-            size="sm"
-            variant={
-              action === "return" || action === "save" ? "outline" : "default"
-            }
-            disabled={
-              save.isPending ||
-              (action === "return" && !reason.trim()) ||
-              (action === "submit" &&
-                (!draft.overview.trim() || !evidence.activities.length))
-            }
-            onClick={() => save.mutate(action)}
-          >
-            {actionLabels[action]}
-          </Button>
-        ))}
+        {/* The dock saves edits; an untouched report can still be started. */}
+        {report.actions
+          .filter((action) => action !== "save" || (!edited && !report.version))
+          .map((action) => (
+            <Button
+              key={action}
+              size="sm"
+              variant={
+                action === "return" || action === "save" ? "outline" : "default"
+              }
+              disabled={
+                save.isPending ||
+                (action === "return" && !reason.trim()) ||
+                (action === "submit" &&
+                  (!draft.overview.trim() || !evidence.activities.length))
+              }
+              onClick={() => save.mutate(action)}
+            >
+              {actionLabels[action]}
+            </Button>
+          ))}
       </div>
+      {canEdit && (
+        <FormActions
+          contentBelow
+          changes={{
+            dirty: Boolean(edited),
+            discard() {
+              setEdited(null)
+              return () => setEdited(edited)
+            },
+          }}
+          pending={save.isPending}
+          submitLabel={actionLabels.save}
+          onSave={() => save.mutate("save")}
+        />
+      )}
     </div>
   )
 }

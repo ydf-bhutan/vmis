@@ -1,6 +1,7 @@
 """The assignable permission catalog and the operations it authorizes."""
 
 import uuid
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -20,9 +21,12 @@ from app.modules.onboarding.services.common import (
 from app.modules.permissions.catalog import (
     DEFINITIONS,
     GROUP_OPERATIONS,
+    PERMISSION_GROUPS,
+    PERMISSION_ORDER,
     RETIRED_CODES,
     effective_permissions,
 )
+from app.modules.permissions.schemas import PermissionRead
 from app.modules.roles.defaults import DEFAULT_GRANTS
 from app.modules.roles.repositories.roles import get_permissions_by_ids
 from app.seeders.seed_rbac import PERMISSIONS, ROLE_PERMISSIONS
@@ -42,6 +46,27 @@ def test_catalog_defines_grants_and_covers_supported_operations():
     assert set(PERMISSIONS) == set(GROUP_OPERATIONS)
     assert set().union(*GROUP_OPERATIONS.values()) == DEFINITIONS.keys() - RETIRED_CODES
     assert all(GROUP_OPERATIONS.values())
+
+
+@pytest.mark.parametrize("code", PERMISSION_GROUPS)
+def test_editor_metadata_replaces_stored_labels(code: str):
+    """Some codes are also operations, whose own category must not be shown."""
+    now = datetime.now(UTC)
+    group = PERMISSION_GROUPS[code]
+    read = PermissionRead(
+        id=uuid.uuid4(),
+        code=code,
+        name="Old name",
+        description="Old name",
+        category="Old category",
+        module="old",
+        is_active=True,
+        updated_at=now,
+        created_at=now,
+    )
+    assert (read.category, read.name, read.description) == group[:3]
+    assert read.sort_order == PERMISSION_ORDER[code]
+    assert read.description and read.description != read.name
 
 
 def test_resource_deletion_requires_its_own_grant():

@@ -1,7 +1,7 @@
 import { screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { http, HttpResponse } from "msw"
-import { expect, it } from "vitest"
+import { expect, it, vi } from "vitest"
 import { setAccessToken } from "@/features/auth/lib/access-token"
 import { ConsolidatedReportEditor } from "@/features/reports/components/consolidated-report-editor"
 import type {
@@ -10,6 +10,8 @@ import type {
 } from "@/features/reports/types"
 import { server } from "@/tests/mocks/server"
 import { renderWithProviders } from "@/tests/render"
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }))
 
 it("keeps newer edits after a first save and uses the acknowledged report ID when refresh fails", async () => {
   const origin = "https://api.vmis.test"

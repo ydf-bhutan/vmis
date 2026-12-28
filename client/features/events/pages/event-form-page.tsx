@@ -21,6 +21,8 @@ import { ArrowLeft, ArrowRight, CalendarDays, Info, Save } from "lucide-react"
 import { toast } from "sonner"
 import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
+import { FormActions } from "@/components/form-actions"
+import { confirmLeave } from "@/lib/leave-guard"
 import { StepProgress } from "@/components/step-progress"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { FieldError } from "@/components/ui/field"
@@ -534,6 +536,28 @@ function EventFormContent({
   )
 }
 
+type EditorState = {
+  values: FormValues
+  attachments: AttachmentDraft[]
+  bannerImage: AttachmentDraft | null
+  selectedOrganizations: EventAudienceTarget[]
+  selectedDzongkhags: EventAudienceTarget[]
+}
+
+function fingerprintDraft({
+  values,
+  attachments,
+  bannerImage,
+}: Pick<EditorState, "values" | "attachments" | "bannerImage">) {
+  return JSON.stringify({
+    values,
+    attachments: attachments.map(({ name, size }) => ({ name, size })),
+    bannerImage: bannerImage
+      ? { name: bannerImage.name, size: bannerImage.size }
+      : null,
+  })
+}
+
 function EventFormEditor({
   initialId,
   initialRecord,
@@ -730,16 +754,45 @@ function EventFormEditor({
   const [selectedDzongkhags, setSelectedDzongkhags] = useState<
     EventAudienceTarget[]
   >(() => initialRecord?.audience_dzongkhags ?? [])
-  const draftFingerprint = JSON.stringify({
+  const draftFingerprint = fingerprintDraft({
     values,
-    attachments: attachments.map(({ name, size }) => ({ name, size })),
-    bannerImage: bannerImage
-      ? {
-          name: bannerImage.name,
-          size: bannerImage.size,
-        }
-      : null,
+    attachments,
+    bannerImage,
   })
+  // Drafts save themselves; a published event is saved with the floating dock.
+  const [editorKey, setEditorKey] = useState(0)
+  const editorState: EditorState = {
+    values,
+    attachments,
+    bannerImage,
+    selectedOrganizations,
+    selectedDzongkhags,
+  }
+  const [savedState, setSavedState] = useState(editorState)
+  function restoreEditor(next: EditorState) {
+    setValues(next.values)
+    setAttachments(next.attachments)
+    setBannerImage(next.bannerImage)
+    setLocalBannerUrl(
+      next.bannerImage?.file
+        ? URL.createObjectURL(next.bannerImage.file)
+        : undefined
+    )
+    setSelectedOrganizations(next.selectedOrganizations)
+    setSelectedDzongkhags(next.selectedDzongkhags)
+    setQuestionEditing(false)
+    setFieldErrors({})
+    setError("")
+    // The rich text editor only reads its value when it mounts.
+    setEditorKey((key) => key + 1)
+  }
+  const liveChanges = {
+    dirty: liveEdit && draftFingerprint !== fingerprintDraft(savedState),
+    discard() {
+      restoreEditor(savedState)
+      return () => restoreEditor(editorState)
+    },
+  }
   const lastSavedDraftFingerprint = useRef(draftFingerprint)
   const lastAutoSaveAttempt = useRef<string | null>(null)
   const resumeStepLoaded = useRef(!initialId)
@@ -1376,6 +1429,20 @@ function EventFormEditor({
         fingerprint: submittedFingerprint,
       })
       lastSavedDraftFingerprint.current = submittedFingerprint
+      setSavedState({
+        ...editorState,
+        attachments: attachments
+          .filter((item) => item.id || item.file)
+          .map(({ name, size }, index) => ({ id: fileIds[index], name, size })),
+        bannerImage:
+          bannerImage && bannerFileId
+            ? {
+                id: bannerFileId,
+                name: bannerImage.name,
+                size: bannerImage.size,
+              }
+            : null,
+      })
       return record
     } catch (cause) {
       if (handleScheduleConflict(cause)) return null
@@ -1439,7 +1506,7 @@ function EventFormEditor({
 
   async function leaveEditor() {
     if (liveEdit) {
-      router.push("/dashboard/events")
+      confirmLeave(() => router.push("/dashboard/events"))
       return
     }
     const saved = await saveDraft({ silent: true })
@@ -1584,7 +1651,7 @@ function EventFormEditor({
         disabled={questionEditing || saving || publishMutation.isPending}
         onSelect={(index) => void navigateToStep(index)}
       />
-      <section>
+      <section key={editorKey}>
         {step === 0 && (
           <div className="space-y-6">
             <EventFormBasicsStep context={stepContext} />
@@ -1619,19 +1686,7 @@ function EventFormEditor({
           </FieldError>
         )}
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t pt-5">
-          {liveEdit ? (
-            <Button
-              type="button"
-              variant="outline"
-              disabled={questionEditing || saving || publishMutation.isPending}
-              onClick={() => void savePublishedChanges()}
-              loading={saving}
-              className="gap-2"
-            >
-              <Save className="size-4" />
-              Save changes
-            </Button>
-          ) : (
+          {!liveEdit && (
             <Button
               type="button"
               variant="outline"
@@ -1706,6 +1761,15 @@ function EventFormEditor({
             </p>
           )}
       </section>
+      {liveEdit && (
+        <FormActions
+          changes={liveChanges}
+          pending={saving}
+          disabled={questionEditing}
+          submitLabel="Save changes"
+          onSave={() => void savePublishedChanges()}
+        />
+      )}
     </main>
   )
 }

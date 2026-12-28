@@ -1,29 +1,18 @@
 "use client"
 
-import {
-  useEffect,
-  useId,
-  useState,
-  type FormEvent,
-  type ReactNode,
-} from "react"
+import { useId, useState, type FormEvent, type ReactNode } from "react"
 import { useMutation } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { Save, UserRound } from "lucide-react"
 import { z } from "zod"
 import type { CountryCode } from "libphonenumber-js/max"
 import { Button } from "@/components/ui/button"
+import { FormActions } from "@/components/form-actions"
+import { useFormChanges } from "@/hooks/use-form-changes"
+import { confirmLeave } from "@/lib/leave-guard"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { RecordPage } from "@/features/management/components/record-page"
-import {
-  AlertDialog,
-  AlertDialogPortal,
-  AlertDialogBackdrop,
-  AlertDialogPopup,
-  AlertDialogTitle,
-  AlertDialogDescription,
-} from "@/components/ui/alert-dialog"
 import { Choice } from "@/features/locations/components/management-controls"
 import { useCountryOptions } from "@/features/locations/hooks/use-public-locations"
 import { managementError } from "@/features/management/lib/workflow"
@@ -97,7 +86,6 @@ export function PortfolioPersonalForm({
     countryForPhone(original.phone)
   )
   const [errors, setErrors] = useState<Record<string, string>>({})
-  const [discarding, setDiscarding] = useState(false)
   const refresh = useRefreshAccount()
   const countries = useCountryOptions()
   const mutation = useMutation<
@@ -129,30 +117,19 @@ export function PortfolioPersonalForm({
       else onClose()
     },
   })
-  const dirty =
-    JSON.stringify(draft) !== JSON.stringify(original) ||
-    (complete && JSON.stringify(names) !== JSON.stringify(originalNames))
-  useEffect(() => {
-    if (!dirty) return
-    const preventDiscard = (event: BeforeUnloadEvent) => {
-      event.preventDefault()
-      event.returnValue = ""
-    }
-    window.addEventListener("beforeunload", preventDiscard)
-    return () => window.removeEventListener("beforeunload", preventDiscard)
-  }, [dirty])
+  const changes = useFormChanges({ draft, names }, (values) => {
+    setDraft(values.draft)
+    setNames(values.names)
+    setPhoneCountry(countryForPhone(values.draft.phone))
+    setErrors({})
+    mutation.reset()
+  })
   const selectedCountry =
     countries.data?.find((country) => country.id === draft.country_id) ??
     (data.country?.id === draft.country_id ? data.country : null)
   const bhutan = selectedCountry?.is_bhutan
   const change = (field: keyof typeof draft, value: string) =>
     setDraft((current) => ({ ...current, [field]: value }))
-  function close() {
-    if (!mutation.isPending) {
-      if (dirty) setDiscarding(true)
-      else onClose()
-    }
-  }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (mutation.isPending) return
@@ -251,162 +228,166 @@ export function PortfolioPersonalForm({
     )
   }
   return (
-    <>
-      <RecordPage
-        title={complete ? "Complete your profile" : "Edit personal details"}
-        icon={UserRound}
-        description={
-          complete
-            ? "Step 1 of 3: Add your personal details and current address. Fields marked * are required."
-            : coordinatorApplication
-              ? "Save your personal and contact details to continue your coordinator application."
-              : "Keep your personal and contact details up to date."
-        }
-        onClose={close}
-        pending={mutation.isPending}
-      >
-        {progress}
-        <form onSubmit={submit} className="space-y-7">
-          <section className="space-y-4">
-            <h2 className="font-semibold">Personal information</h2>
-            {complete && (
-              <div className="grid gap-4 sm:grid-cols-2">
-                {(
-                  [
-                    ["first_name", "First name"],
-                    ["last_name", "Last name"],
-                  ] as const
-                ).map(([key, label]) => (
-                  <div className="space-y-2" key={key}>
-                    <Label htmlFor={`${prefix}-${key}`}>
-                      {label}
-                      {key === "first_name" ? " *" : ""}
-                    </Label>
-                    <Input
-                      id={`${prefix}-${key}`}
-                      value={names[key]}
-                      onChange={(event) =>
-                        setNames((current) => ({
-                          ...current,
-                          [key]: event.target.value,
-                        }))
-                      }
-                      required={key === "first_name"}
-                      maxLength={100}
-                      disabled={mutation.isPending}
-                      autoComplete={
-                        key === "first_name" ? "given-name" : "family-name"
-                      }
-                      aria-invalid={Boolean(errors[key])}
-                      aria-describedby={
-                        errors[key] ? `${prefix}-${key}-error` : undefined
-                      }
-                    />
-                    {errors[key] && (
-                      <p
-                        id={`${prefix}-${key}-error`}
-                        role="alert"
-                        className="text-xs text-destructive"
-                      >
-                        {errors[key]}
-                      </p>
-                    )}
-                  </div>
-                ))}
-              </div>
+    <RecordPage
+      title={complete ? "Complete your profile" : "Edit personal details"}
+      icon={UserRound}
+      description={
+        complete
+          ? "Step 1 of 3: Add your personal details and current address. Fields marked * are required."
+          : coordinatorApplication
+            ? "Save your personal and contact details to continue your coordinator application."
+            : "Keep your personal and contact details up to date."
+      }
+      onClose={onClose}
+      pending={mutation.isPending}
+    >
+      {progress}
+      <form onSubmit={submit} className="space-y-7">
+        <section className="space-y-4">
+          <h2 className="font-semibold">Personal information</h2>
+          {complete && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              {(
+                [
+                  ["first_name", "First name"],
+                  ["last_name", "Last name"],
+                ] as const
+              ).map(([key, label]) => (
+                <div className="space-y-2" key={key}>
+                  <Label htmlFor={`${prefix}-${key}`}>
+                    {label}
+                    {key === "first_name" ? " *" : ""}
+                  </Label>
+                  <Input
+                    id={`${prefix}-${key}`}
+                    value={names[key]}
+                    onChange={(event) =>
+                      setNames((current) => ({
+                        ...current,
+                        [key]: event.target.value,
+                      }))
+                    }
+                    required={key === "first_name"}
+                    maxLength={100}
+                    disabled={mutation.isPending}
+                    autoComplete={
+                      key === "first_name" ? "given-name" : "family-name"
+                    }
+                    aria-invalid={Boolean(errors[key])}
+                    aria-describedby={
+                      errors[key] ? `${prefix}-${key}-error` : undefined
+                    }
+                  />
+                  {errors[key] && (
+                    <p
+                      id={`${prefix}-${key}-error`}
+                      role="alert"
+                      className="text-xs text-destructive"
+                    >
+                      {errors[key]}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+          {!coordinatorApplication && (
+            <ProfileNationalityFields
+              countryId={draft.nationality_country_id}
+              status={draft.cid_status}
+              cid={draft.cid}
+              onChange={(nationality_country_id, cid_status, cid) =>
+                setDraft((current) => ({
+                  ...current,
+                  nationality_country_id,
+                  cid_status,
+                  cid,
+                }))
+              }
+              errors={errors}
+              disabled={mutation.isPending}
+            />
+          )}
+          <div className="grid gap-4 sm:grid-cols-2">
+            {text(
+              "date_of_birth",
+              "Date of birth",
+              "date",
+              requireContactDetails || Boolean(original.date_of_birth)
+            )}
+            <Choice
+              label="Gender"
+              required={requireContactDetails}
+              value={draft.gender || "none"}
+              onChange={(value) =>
+                change("gender", value === "none" ? "" : value)
+              }
+              disabled={mutation.isPending}
+              options={genderOptions}
+            />
+            {errors.gender && (
+              <p role="alert" className="text-xs text-destructive">
+                {errors.gender}
+              </p>
             )}
             {!coordinatorApplication && (
-              <ProfileNationalityFields
-                countryId={draft.nationality_country_id}
-                status={draft.cid_status}
-                cid={draft.cid}
-                onChange={(nationality_country_id, cid_status, cid) =>
-                  setDraft((current) => ({
-                    ...current,
-                    nationality_country_id,
-                    cid_status,
-                    cid,
-                  }))
+              <Choice
+                label="Marital status"
+                value={draft.marital_status || "none"}
+                onChange={(value) =>
+                  change("marital_status", value === "none" ? "" : value)
                 }
-                errors={errors}
                 disabled={mutation.isPending}
+                options={maritalStatusOptions}
               />
             )}
-            <div className="grid gap-4 sm:grid-cols-2">
-              {text(
-                "date_of_birth",
-                "Date of birth",
-                "date",
-                requireContactDetails || Boolean(original.date_of_birth)
-              )}
-              <Choice
-                label="Gender"
-                required={requireContactDetails}
-                value={draft.gender || "none"}
-                onChange={(value) =>
-                  change("gender", value === "none" ? "" : value)
-                }
-                disabled={mutation.isPending}
-                options={genderOptions}
-              />
-              {errors.gender && (
-                <p role="alert" className="text-xs text-destructive">
-                  {errors.gender}
-                </p>
-              )}
-              {!coordinatorApplication && (
-                <Choice
-                  label="Marital status"
-                  value={draft.marital_status || "none"}
-                  onChange={(value) =>
-                    change("marital_status", value === "none" ? "" : value)
-                  }
-                  disabled={mutation.isPending}
-                  options={maritalStatusOptions}
-                />
-              )}
-            </div>
-          </section>
+          </div>
+        </section>
+        <section className="space-y-4 border-t pt-5">
+          <h2 className="font-semibold">Contact information</h2>
+          <ProfilePhoneField
+            value={draft.phone}
+            country={phoneCountry}
+            onChange={(value) => change("phone", value)}
+            onCountryChange={setPhoneCountry}
+            error={errors.phone}
+            onError={(phone) => setErrors((current) => ({ ...current, phone }))}
+            required={requireContactDetails}
+            disabled={mutation.isPending}
+          />
+        </section>
+        {!coordinatorApplication && (
           <section className="space-y-4 border-t pt-5">
-            <h2 className="font-semibold">Contact information</h2>
-            <ProfilePhoneField
-              value={draft.phone}
-              country={phoneCountry}
-              onChange={(value) => change("phone", value)}
-              onCountryChange={setPhoneCountry}
-              error={errors.phone}
-              onError={(phone) =>
-                setErrors((current) => ({ ...current, phone }))
+            <h2 className="font-semibold">Current address</h2>
+            <ProfileAddressFields
+              value={draft}
+              onChange={(next) =>
+                setDraft((current) => ({ ...current, ...next }))
               }
-              required={requireContactDetails}
+              bhutan={Boolean(bhutan)}
+              countrySelected={Boolean(selectedCountry)}
+              error={errors.address_text}
               disabled={mutation.isPending}
             />
           </section>
-          {!coordinatorApplication && (
-            <section className="space-y-4 border-t pt-5">
-              <h2 className="font-semibold">Current address</h2>
-              <ProfileAddressFields
-                value={draft}
-                onChange={(next) =>
-                  setDraft((current) => ({ ...current, ...next }))
-                }
-                bhutan={Boolean(bhutan)}
-                countrySelected={Boolean(selectedCountry)}
-                error={errors.address_text}
-                disabled={mutation.isPending}
-              />
-            </section>
-          )}
-          {mutation.isError && (
-            <p role="alert" className="text-sm text-destructive">
-              {managementError(mutation.error)}
-            </p>
-          )}
+        )}
+        {mutation.isError && (
+          <p role="alert" className="text-sm text-destructive">
+            {managementError(mutation.error)}
+          </p>
+        )}
+        <FormActions
+          changes={changes}
+          editing={!requireContactDetails}
+          pending={mutation.isPending}
+          saved={mutation.isSuccess}
+          submitLabel="Save changes"
+        >
           <div className="flex justify-end gap-3 border-t pt-5">
             <Button
               type="button"
               variant="outline"
-              onClick={close}
+              onClick={() => confirmLeave(onClose)}
               disabled={mutation.isPending}
             >
               Cancel
@@ -415,38 +396,15 @@ export function PortfolioPersonalForm({
               type="submit"
               disabled={
                 mutation.isPending ||
-                (!complete && !dirty && Boolean(data.profile))
+                (!complete && !changes.dirty && Boolean(data.profile))
               }
             >
               <Save className="size-4" />
-              {mutation.isPending
-                ? "Saving…"
-                : requireContactDetails
-                  ? "Save and continue"
-                  : "Save changes"}
+              {mutation.isPending ? "Saving…" : "Save and continue"}
             </Button>
           </div>
-        </form>
-      </RecordPage>
-      <AlertDialog open={discarding} onOpenChange={setDiscarding}>
-        <AlertDialogPortal>
-          <AlertDialogBackdrop />
-          <AlertDialogPopup>
-            <AlertDialogTitle>Discard your changes?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Your unsaved profile details will be lost.
-            </AlertDialogDescription>
-            <div className="flex justify-end gap-3">
-              <Button variant="outline" onClick={() => setDiscarding(false)}>
-                Keep editing
-              </Button>
-              <Button variant="destructive" onClick={onClose}>
-                Discard changes
-              </Button>
-            </div>
-          </AlertDialogPopup>
-        </AlertDialogPortal>
-      </AlertDialog>
-    </>
+        </FormActions>
+      </form>
+    </RecordPage>
   )
 }

@@ -306,7 +306,7 @@ async function main() {
         path: path.join(output, `edit-profile-${width}.png`),
         fullPage: true,
       })
-      await editor.getByRole("button", { name: "Cancel", exact: true }).click()
+      await editor.getByRole("button", { name: "Back", exact: true }).click()
       await s.context.close()
       results.push(
         `Profile, Security, full-page editor, keyboard tabs and overflow at ${width}px`
@@ -337,7 +337,7 @@ async function main() {
     await editor
       .getByRole("textbox", { name: "First name *", exact: true })
       .fill("Updated")
-    await editor.getByRole("button", { name: "Cancel", exact: true }).click()
+    await editor.getByRole("button", { name: "Back", exact: true }).click()
     await s.page
       .getByRole("alertdialog")
       .getByRole("button", { name: "Keep editing" })
