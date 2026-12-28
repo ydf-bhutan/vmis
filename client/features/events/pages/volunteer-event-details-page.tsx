@@ -1,5 +1,6 @@
 "use client"
 
+import { useRouter } from "next/navigation"
 import { showScheduleConflict } from "@/features/events/lib/event-form-errors"
 
 import { EventBannerBackground } from "@/features/events/components/event-banner-background"
@@ -200,6 +201,7 @@ function VolunteerEventDetailsContent({
   eventId: string
   attendanceToken?: string
 }) {
+  const router = useRouter()
   const access = usePermissions()
   const onboarding = useMyOnboarding()
   const [requirementsOpen, setRequirementsOpen] = useState(false)
@@ -329,7 +331,7 @@ function VolunteerEventDetailsContent({
           return
         }
       }
-      if (showScheduleConflict(error)) return
+      if (showScheduleConflict(error, router.push)) return
       toast.error(error.message)
     },
   })

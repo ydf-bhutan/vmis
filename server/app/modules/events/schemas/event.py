@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import (
+    AwareDatetime,
     BaseModel,
     ConfigDict,
     Field,
@@ -102,6 +103,36 @@ class EventFeedbackQuestionsInput(BaseModel):
         ids = [question.id for question in self.questions]
         if len(ids) != len(set(ids)):
             raise ValueError("Feedback question IDs must be unique")
+        return self
+
+
+class ScheduleWindow(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    start_at: AwareDatetime
+    end_at: AwareDatetime
+
+    @model_validator(mode="after")
+    def valid_window(self):
+        if self.end_at <= self.start_at:
+            raise ValueError("End time must be after start time")
+        return self
+
+
+class EventScheduleCheck(ScheduleWindow):
+    event_id: uuid.UUID | None = None
+    sessions: list[ScheduleWindow] = Field(default_factory=list, max_length=366)
+
+    @model_validator(mode="after")
+    def valid_sessions(self):
+        if self.sessions and (
+            self.sessions[0].start_at != self.start_at
+            or self.sessions[-1].end_at != self.end_at
+            or any(
+                a.end_at > b.start_at for a, b in zip(self.sessions, self.sessions[1:])
+            )
+        ):
+            raise ValueError("Sessions must match the event dates and be in order")
         return self
 
 

@@ -1,5 +1,6 @@
 "use client"
 
+import { useRouter } from "next/navigation"
 import { showScheduleConflict } from "@/features/events/lib/event-form-errors"
 
 import { ListToolbar } from "@/components/list-toolbar"
@@ -73,6 +74,7 @@ export function VolunteerEventsPage() {
 }
 
 function VolunteerEventsContent() {
+  const router = useRouter()
   const access = usePermissions()
   const onboarding = useMyOnboarding()
   const [requirementsOpen, setRequirementsOpen] = useState(false)
@@ -173,7 +175,7 @@ function VolunteerEventsContent() {
           return
         }
       }
-      if (showScheduleConflict(error)) return
+      if (showScheduleConflict(error, router.push)) return
       toast.error(error.message || "Could not update your registration.")
     },
   })

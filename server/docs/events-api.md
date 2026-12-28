@@ -26,6 +26,7 @@ visible event. Guests sign in to check eligibility and register.
 | GET | `/` | `events.read` | Searchable, filterable, paginated event list |
 | GET | `/calendar` | `events.read` | Return visible events overlapping a requested date range for calendar views |
 | GET | `/submission-policy` | `events.create`, `events.update`, or `events.publish` | Read the publisher's current audience options |
+| POST | `/schedule-check` | `events.create` for new events or `events.update` with management access for an existing event | Preview timezone-aware `start_at`, `end_at`, optional `sessions` and `event_id`. Returns true or 409 with `SCHEDULE_CONFLICT`. Does not reserve time. |
 | GET | `/settings` | `events.settings.read` | Read automatic record finalization settings |
 | PUT | `/settings` | `events.settings.update` | Change automatic record finalization settings |
 | POST | `/` | `events.create` | Create an event draft |

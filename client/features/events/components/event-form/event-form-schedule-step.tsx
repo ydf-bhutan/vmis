@@ -367,9 +367,13 @@ export function EventFormScheduleStep({
             )
           }
           disabled={(date) => date < firstAllowedEventDate(values.timezoneName)}
-          aria-invalid={Boolean(fieldErrors.startAt)}
+          aria-invalid={Boolean(fieldErrors.startAt || fieldErrors.schedule)}
           aria-describedby={
-            fieldErrors.startAt ? "event-start-error" : undefined
+            fieldErrors.startAt
+              ? "event-start-error"
+              : fieldErrors.schedule
+                ? "event-schedule-error"
+                : undefined
           }
         />
         {fieldErrors.startAt && (
@@ -412,18 +416,33 @@ export function EventFormScheduleStep({
               minimumDate.setTime(startDate.getTime())
             return date < minimumDate
           }}
-          aria-invalid={Boolean(fieldErrors.endAt)}
-          aria-describedby={fieldErrors.endAt ? "event-end-error" : undefined}
+          aria-invalid={Boolean(fieldErrors.endAt || fieldErrors.schedule)}
+          aria-describedby={
+            fieldErrors.endAt
+              ? "event-end-error"
+              : fieldErrors.schedule
+                ? "event-schedule-error"
+                : undefined
+          }
         />
         {fieldErrors.endAt && (
           <FieldError id="event-end-error">{fieldErrors.endAt}</FieldError>
         )}
       </div>
-      {fieldErrors.schedule && (
-        <div className="sm:col-span-2">
-          <FieldError>{fieldErrors.schedule}</FieldError>
-        </div>
-      )}
+      {fieldErrors.schedule ? (
+        <FieldError id="event-schedule-error" className="sm:col-span-2">
+          {fieldErrors.schedule.replace(/^Schedule conflict\.\s*/i, "")}
+        </FieldError>
+      ) : context.checkingSchedule || context.scheduleUnavailable ? (
+        <p
+          role="status"
+          className="text-sm text-muted-foreground sm:col-span-2"
+        >
+          {context.checkingSchedule
+            ? "Checking schedule…"
+            : "Couldn’t check the schedule. VMIS will check again when you submit."}
+        </p>
+      ) : null}
       {spansDates && (
         <div className="flex items-start gap-3 rounded-md border bg-card p-3 sm:col-span-2">
           <Checkbox

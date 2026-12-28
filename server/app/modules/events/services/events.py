@@ -118,7 +118,10 @@ from app.modules.events.schemas import (
     EventWaitlistPromotionInput,
     EventWaitlistPromotionRead,
 )
-from app.modules.events.schemas.event import EventReportRevisionInput
+from app.modules.events.schemas.event import (
+    EventReportRevisionInput,
+    EventScheduleCheck,
+)
 from app.modules.events.services.certificate_designs import (
     INTRO as CERTIFICATE_INTRO,
 )
@@ -688,7 +691,9 @@ async def register_for_event(
         raise HTTPException(409, "This event is full")
     join_waitlist = join_waitlist and is_full
     if not join_waitlist:
-        conflict = await schedule_conflict(db, event.id, event, user_id, personal=True)
+        conflict = await schedule_conflict(
+            db, event.id, event, user_id, personal=True, registering=True
+        )
         if conflict:
             raise HTTPException(409, conflict)
     if registration:
@@ -4880,6 +4885,31 @@ async def _notify_recipients(
     notification = data.model_copy(update={"recipient_ids": [recipient_ids[0]]})
     async for _ in NotificationService(db).send_many(notification, recipients()):
         pass
+
+
+async def preview_event_schedule(
+    db: AsyncSession, data: EventScheduleCheck, actor_id: uuid.UUID
+) -> None:
+    if data.event_id is None:
+        conflict = await schedule_conflict(
+            db, None, data, actor_id, personal=True, preview=True
+        )
+        if conflict:
+            raise HTTPException(409, conflict)
+        return
+    event = await get_event(db, data.event_id)
+    if event is None:
+        raise HTTPException(404, "Event not found")
+    await require_event_management_access(db, event, actor_id)
+    if (
+        event.status == "OPEN"
+        and (event.start_at, event.end_at) == (data.start_at, data.end_at)
+        and [(s.start_at, s.end_at) for s in event.sessions]
+        == [(s.start_at, s.end_at) for s in data.sessions]
+    ):
+        # An unrelated edit must not reapply a newly increased scheduling gap.
+        return
+    await check_coordinators(db, event, actor_id, data, preview=True)
 
 
 async def _validate_published_edit(

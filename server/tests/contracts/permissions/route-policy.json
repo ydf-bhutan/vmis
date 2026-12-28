@@ -3024,6 +3024,20 @@
     "policy": "permission-and-domain-scope"
   },
   {
+    "method": "POST",
+    "path": "/api/v1/events/schedule-check",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "events.create",
+        "events.update"
+      ]
+    ],
+    "endpoint": "app.modules.events.routers.events.check_event_schedule",
+    "policy": "permission-and-domain-scope"
+  },
+  {
     "method": "GET",
     "path": "/api/v1/events/settings",
     "authenticated": true,

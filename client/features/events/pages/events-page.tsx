@@ -1,5 +1,6 @@
 "use client"
 
+import { useRouter } from "next/navigation"
 import { showScheduleConflict } from "@/features/events/lib/event-form-errors"
 import {
   BulkSelectionCell,
@@ -184,6 +185,7 @@ export function EventsPage() {
 }
 
 function EventsContent() {
+  const router = useRouter()
   const access = usePermissions()
   const currentUser = useCurrentUser()
   const queryClient = useQueryClient()
@@ -282,7 +284,7 @@ function EventsContent() {
       await queryClient.invalidateQueries({ queryKey: eventKeys.all })
     },
     onError: (error, variables) => {
-      showScheduleConflict(error)
+      showScheduleConflict(error, router.push)
       const message =
         error instanceof Error
           ? error.message

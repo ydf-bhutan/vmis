@@ -9,7 +9,7 @@ from sqlalchemy import BigInteger, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.events.models import Event, EventRegistration, EventSession
-from app.modules.events.schemas.event import EventDraftInput
+from app.modules.events.schemas.event import EventDraftInput, EventScheduleCheck
 from app.modules.events.services.settings import read_event_settings
 from app.modules.service_hours.models import (
     CoordinatorServiceContribution as Contribution,
@@ -39,18 +39,20 @@ def conflicts(
 
 async def schedule_conflict(
     db: AsyncSession,
-    event_id: UUID,
-    schedule: Event | EventDraftInput,
+    event_id: UUID | None,
+    schedule: Event | EventDraftInput | EventScheduleCheck,
     user_id: UUID,
     *,
     personal: bool = False,
+    registering: bool = False,
+    preview: bool = False,
 ) -> dict[str, str] | None:
     if not schedule.start_at or not schedule.end_at:
         return None
     # The event row lock only serializes changes to one event. Lock each person's
     # calendar until commit, failing fast to avoid deadlocks across waitlists.
     key = int.from_bytes(user_id.bytes[:8], "big", signed=True)
-    if not await db.scalar(
+    if not preview and not await db.scalar(
         select(func.pg_try_advisory_xact_lock(cast(key, BigInteger)))
     ):
         raise HTTPException(
@@ -92,16 +94,41 @@ async def schedule_conflict(
         for first, last in windows:
             if not conflicts(first, last, other_start, other_end, gap):
                 continue
-            detail = "A coordinator has another event"
-            if personal:
+            overlap = first < other_end and other_start < last
+            gap_label = {1: "1 minute", 60: "1 hour"}.get(minutes, f"{minutes} minutes")
+            if registering and overlap:
+                role = "registered for" if participant else "coordinating"
+                detail = f"You’re already {role} “{title}” at this time."
+            elif registering:
+                detail = (
+                    f"You need at least {gap_label} between this event and “{title}”."
+                )
+            elif personal:
                 begin = other_start.astimezone(BHUTAN)
                 finish = other_end.astimezone(BHUTAN)
-                detail = f'You have "{title}" from {begin:%d %b %Y, %I:%M %p} to {finish:%d %b %Y, %I:%M %p} (Bhutan time)'
-            message = (
-                f"Schedule conflict. {detail} that overlaps this event."
-                if first < other_end and other_start < last
-                else f"Schedule conflict. {detail}. Allow at least {minutes} minutes between events on the same day."
-            )
+                if begin.date() == finish.date():
+                    start_label = begin.strftime(
+                        "%I:%M" if begin.hour // 12 == finish.hour // 12 else "%I:%M %p"
+                    ).lstrip("0")
+                    end_label = finish.strftime("%I:%M %p").lstrip("0")
+                    period = f"{begin:%d %b %Y}, {start_label}–{end_label}"
+                else:
+                    period = f"{begin:%d %b %Y, %I:%M %p} – {finish:%d %b %Y, %I:%M %p}"
+                if overlap:
+                    detail = (
+                        f"This time overlaps with “{title}” ({period} GMT+6). "
+                        "Choose a different time."
+                    )
+                else:
+                    detail = (
+                        f"Leave at least {gap_label} between this event "
+                        f"and “{title}” ({period} GMT+6)."
+                    )
+            elif overlap:
+                detail = "A coordinator is busy at this time. Choose a different time."
+            else:
+                detail = f"A coordinator needs at least {gap_label} between events."
+            message = f"Schedule conflict. {detail}"
             result = {"code": "SCHEDULE_CONFLICT", "message": message}
             if personal:
                 result["related_path"] = (
@@ -117,7 +144,9 @@ async def check_coordinators(
     db: AsyncSession,
     event: Event,
     actor_id: UUID,
-    proposal: EventDraftInput | None = None,
+    proposal: EventDraftInput | EventScheduleCheck | None = None,
+    *,
+    preview: bool = False,
 ) -> None:
     managers = await db.scalars(
         select(Contribution.user_id).where(
@@ -126,7 +155,12 @@ async def check_coordinators(
     )
     for user_id in sorted({event.created_by_user_id, *managers}):
         conflict = await schedule_conflict(
-            db, event.id, proposal or event, user_id, personal=user_id == actor_id
+            db,
+            event.id,
+            proposal or event,
+            user_id,
+            personal=user_id == actor_id,
+            preview=preview,
         )
         if conflict:
             raise HTTPException(409, conflict)

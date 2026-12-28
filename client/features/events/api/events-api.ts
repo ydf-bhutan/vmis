@@ -713,6 +713,20 @@ export async function getEventSummary(
     )
   ).data
 }
+type ScheduleWindow = { start_at: string; end_at: string }
+
+export async function checkEventSchedule(
+  schedule: ScheduleWindow & { event_id?: string; sessions: ScheduleWindow[] },
+  signal: AbortSignal
+) {
+  return (
+    await authenticatedApiRequest<ApiResponse<boolean>>(
+      "/api/v1/events/schedule-check",
+      { method: "POST", body: JSON.stringify(schedule), signal }
+    )
+  ).data
+}
+
 export async function getEventSubmissionPolicy(signal?: AbortSignal) {
   return (
     await authenticatedApiRequest<ApiResponse<EventSubmissionPolicy>>(

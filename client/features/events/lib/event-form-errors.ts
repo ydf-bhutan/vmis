@@ -2,11 +2,35 @@ import { toast } from "sonner"
 import { ApiError } from "@/lib/api/http"
 import type { EventField } from "@/features/events/components/event-form/event-form-types"
 
-export function showScheduleConflict(error: unknown) {
+export function showScheduleConflict(
+  error: unknown,
+  navigate: (path: string) => void
+) {
   if (!(error instanceof ApiError) || error.code !== "SCHEDULE_CONFLICT")
     return false
   const path = error.relatedPath
-  toast.error(error.message, {
+  toast.error("Schedule conflict", {
+    description: error.message.replace(/^Schedule conflict\.\s*/i, ""),
+    style: {
+      display: "grid",
+      gridTemplateColumns: "auto minmax(0, 1fr)",
+      alignItems: "start",
+      rowGap: "0.75rem",
+      overflowWrap: "anywhere",
+    },
+    classNames: {
+      icon: "mt-0.5",
+      description: "mt-1 whitespace-pre-line text-muted-foreground",
+    },
+    actionButtonStyle: {
+      gridColumn: 2,
+      justifySelf: "start",
+      margin: 0,
+      minHeight: "2rem",
+      height: "auto",
+      padding: "0.375rem 0.75rem",
+      borderRadius: "var(--radius)",
+    },
     duration: 10000,
     action: path
       ? {
@@ -14,7 +38,7 @@ export function showScheduleConflict(error: unknown) {
             path === "/dashboard/my-participation"
               ? "View my participation"
               : "View event",
-          onClick: () => window.open(path, "_blank", "noopener,noreferrer"),
+          onClick: () => navigate(path),
         }
       : undefined,
   })

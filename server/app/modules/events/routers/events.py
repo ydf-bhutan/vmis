@@ -95,6 +95,7 @@ from app.modules.events.schemas.event import (
     EventEditorOptions,
     EventFeedbackAnswerRead,
     EventReportRevisionInput,
+    EventScheduleCheck,
 )
 from app.modules.events.schemas.settings import EventSettingsRead, EventSettingsUpdate
 from app.modules.events.services import certificate_issuance, certificate_requests
@@ -1753,6 +1754,21 @@ async def create_event_draft(
             session, data, actor.id, draft_id=data.draft_id
         ),
     )
+
+
+@router.post("/schedule-check", response_model=ApiResponse[bool])
+async def check_event_schedule(
+    data: EventScheduleCheck,
+    response: Response,
+    actor: FileActor = Depends(
+        require_any_file_permission("events.create", "events.update")
+    ),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[bool]:
+    response.headers["Cache-Control"] = "no-store"
+    actor.require("events.update" if data.event_id else "events.create")
+    await service.preview_event_schedule(session, data, actor.user_id)
+    return ApiResponse(data=True)
 
 
 @router.get("/submission-policy", response_model=ApiResponse[EventSubmissionPolicy])
