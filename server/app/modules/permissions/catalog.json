@@ -2451,13 +2451,12 @@
     },
     {
       "id": "events.lifecycle",
-      "name": "Publish and close events",
+      "name": "Publish and cancel events",
       "codes": [
         "events.publish",
-        "events.cancel",
-        "events.archive"
+        "events.cancel"
       ],
-      "description": "Submit or publish events, cancel published events, and finalize the records of completed events. Approval remains separate.",
+      "description": "Submit or publish events and cancel published events. Approval remains separate.",
       "risk": "sensitive"
     },
     {
@@ -2685,11 +2684,12 @@
     },
     {
       "id": "checkins.record",
-      "name": "Mark participant attendance",
+      "name": "Mark attendance and finalize records",
       "codes": [
-        "checkins.record"
+        "checkins.record",
+        "events.archive"
       ],
-      "description": "Mark participants present or absent within your event-management scope. Volunteer self-service QR attendance is part of personal event participation.",
+      "description": "Mark participants present or absent within your scope. Event creators and administrators can finalize completed events once attendance reviews are resolved.",
       "risk": "standard"
     },
     {

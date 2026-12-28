@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 class EventSettingsRead(BaseModel):
     auto_finalize_enabled: bool
     auto_finalize_after_days: int
+    minimum_gap_minutes: int
     version: int
     updated_at: datetime | None
 
@@ -15,4 +16,5 @@ class EventSettingsUpdate(BaseModel):
 
     auto_finalize_enabled: bool
     auto_finalize_after_days: int = Field(ge=1, le=90)
+    minimum_gap_minutes: int | None = Field(default=None, ge=0, le=1440, strict=True)
     version: int = Field(ge=0)

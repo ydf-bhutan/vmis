@@ -1,4 +1,7 @@
 "use client"
+
+import { useRouter } from "next/navigation"
+import { showScheduleConflict } from "@/features/events/lib/event-form-errors"
 import {
   BulkSelectionCell,
   BulkSelectionHead,
@@ -182,6 +185,7 @@ export function EventsPage() {
 }
 
 function EventsContent() {
+  const router = useRouter()
   const access = usePermissions()
   const currentUser = useCurrentUser()
   const queryClient = useQueryClient()
@@ -272,11 +276,15 @@ function EventsContent() {
         DELETE: "Event deleted.",
       }
       toast.success(messages[variables.kind])
+      if (variables.kind === "ARCHIVE") {
+        void queryClient.invalidateQueries({ queryKey: ["service-hours"] })
+      }
       if (variables.kind === "DELETE" && records.length === 1 && page > 1)
         setPage(page - 1)
       await queryClient.invalidateQueries({ queryKey: eventKeys.all })
     },
     onError: (error, variables) => {
+      showScheduleConflict(error, router.push)
       const message =
         error instanceof Error
           ? error.message
@@ -1278,9 +1286,10 @@ function EventsContent() {
       disabled={
         Boolean(action) || mutation.isPending || eventsQuery.isPlaceholderData
       }
-      onComplete={() =>
-        queryClient.invalidateQueries({ queryKey: eventKeys.all })
-      }
+      onComplete={() => {
+        void queryClient.invalidateQueries({ queryKey: ["service-hours"] })
+        return queryClient.invalidateQueries({ queryKey: eventKeys.all })
+      }}
     >
       {content}
     </CatalogBulkProvider>

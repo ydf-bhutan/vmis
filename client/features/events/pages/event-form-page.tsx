@@ -1,6 +1,14 @@
 "use client"
 
-import { useEffect, useRef, useState, type SetStateAction } from "react"
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type SetStateAction,
+} from "react"
+import { useDebouncedValue } from "@/features/locations/hooks/use-debounced-value"
+import { ApiError } from "@/lib/api/http"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import {
@@ -43,6 +51,7 @@ import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { useCountryOptions } from "@/features/locations/hooks/use-public-locations"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import {
+  checkEventSchedule,
   eventKeys,
   getAudienceDzongkhags,
   getAudienceOrganizations,
@@ -626,6 +635,63 @@ function EventFormEditor({
   })
   const [localBannerUrl, setLocalBannerUrl] = useState<string>()
   const [step, setStep] = useState(0)
+  const { startAt, endAt, timezoneName, singleOvernightSession, sessions } =
+    values
+  const schedule = useMemo(() => {
+    if (!startAt || !endAt) return null
+    try {
+      const windowFor = (start: string, end: string) => ({
+        start_at: localDateTimeToIso(start, timezoneName),
+        end_at: localDateTimeToIso(end, timezoneName),
+      })
+      const range = windowFor(startAt, endAt)
+      if (Date.parse(range.end_at) <= Date.parse(range.start_at)) return null
+      const days = singleOvernightSession
+        ? []
+        : sessions.map((session) => windowFor(session.startAt, session.endAt))
+      if (
+        days.some((day) => Date.parse(day.end_at) <= Date.parse(day.start_at))
+      )
+        return null
+      return { ...range, sessions: days, event_id: initialId }
+    } catch {
+      // The date inputs validate incomplete or invalid local times.
+      return null
+    }
+  }, [
+    startAt,
+    endAt,
+    timezoneName,
+    singleOvernightSession,
+    sessions,
+    initialId,
+  ])
+  const debounced = useDebouncedValue(schedule, 300)
+  const preview = useQuery({
+    queryKey: [
+      ...eventKeys.all,
+      "schedule-check",
+      currentUser.data?.id,
+      schedule,
+    ],
+    queryFn: ({ signal }) => checkEventSchedule(schedule!, signal),
+    enabled: Boolean(
+      schedule && schedule === debounced && currentUser.data?.id
+    ),
+    retry: false,
+    placeholderData: undefined,
+  })
+  const checkingSchedule = Boolean(
+    schedule &&
+    (schedule !== debounced || preview.isPending || preview.isFetching)
+  )
+  const conflict =
+    !checkingSchedule &&
+    preview.error instanceof ApiError &&
+    preview.error.code === "SCHEDULE_CONFLICT"
+      ? preview.error
+      : null
+  const scheduleBlocked = checkingSchedule || Boolean(conflict)
   const [error, setError] = useState("")
   const [fieldErrors, setFieldErrors] = useState<
     Partial<Record<EventField, string>>
@@ -835,6 +901,7 @@ function EventFormEditor({
       router.push(`/dashboard/events?created=${encodeURIComponent(record.id)}`)
     },
     onError: (cause) => {
+      if (handleScheduleConflict(cause)) return
       const mapped = eventFormError(cause)
       if (mapped) {
         setFieldErrors(mapped.fields)
@@ -847,6 +914,16 @@ function EventFormEditor({
       }
     },
   })
+
+  function handleScheduleConflict(cause: unknown) {
+    if (!(cause instanceof ApiError) || cause.code !== "SCHEDULE_CONFLICT")
+      return false
+    setStep(1)
+    setError("")
+    setFieldErrors({ schedule: cause.message })
+    if (schedule) void preview.refetch()
+    return true
+  }
 
   function update<K extends keyof FormValues>(key: K, value: FormValues[K]) {
     setValues((current) => ({ ...current, [key]: value }))
@@ -863,7 +940,13 @@ function EventFormEditor({
       const next = { ...current }
       if (field in next) delete next[field as EventField]
       if (key === "startAt") delete next.registrationClosesAt
-      if (key === "startAt" || key === "endAt" || key === "sessions")
+      if (
+        key === "startAt" ||
+        key === "endAt" ||
+        key === "sessions" ||
+        key === "timezoneName" ||
+        key === "singleOvernightSession"
+      )
         delete next.schedule
       if (key === "minAge" || key === "maxAge") {
         delete next.ageEligibility
@@ -1172,6 +1255,10 @@ function EventFormEditor({
   async function navigateToStep(target: number) {
     if (target > step) {
       for (let previous = 0; previous < target; previous += 1) {
+        if (previous === 1 && scheduleBlocked) {
+          setStep(1)
+          return
+        }
         const errors = validateStep(previous)
         if (Object.keys(errors).length > 0) {
           setStep(previous)
@@ -1291,6 +1378,7 @@ function EventFormEditor({
       lastSavedDraftFingerprint.current = submittedFingerprint
       return record
     } catch (cause) {
+      if (handleScheduleConflict(cause)) return null
       const message =
         cause instanceof Error
           ? cause.message
@@ -1359,6 +1447,7 @@ function EventFormEditor({
   }
 
   async function continueStep() {
+    if (step === 1 && scheduleBlocked) return
     const validation = validateStep(step)
     if (Object.keys(validation).length > 0) {
       setFieldErrors(validation)
@@ -1371,6 +1460,7 @@ function EventFormEditor({
     setStep((current) => Math.min(steps.length - 1, current + 1))
   }
   async function publish() {
+    if (scheduleBlocked) return setStep(1)
     for (const invalidStep of [0, 1, 2, 3]) {
       const errors = validateStep(invalidStep)
       if (Object.keys(errors).length > 0) {
@@ -1384,6 +1474,7 @@ function EventFormEditor({
     if (saved) publishMutation.mutate(saved.id)
   }
   async function savePublishedChanges() {
+    if (scheduleBlocked) return setStep(1)
     for (const invalidStep of [0, 1, 2, 3]) {
       const errors = validateStep(invalidStep)
       if (Object.keys(errors).length > 0) {
@@ -1403,7 +1494,11 @@ function EventFormEditor({
     submissionPolicy: submissionPolicy.data,
     feedbackQuestionsLocked: initialRecord?.feedback_questions_locked ?? false,
     onQuestionEditingChange: setQuestionEditing,
-    fieldErrors,
+    fieldErrors: conflict
+      ? { ...fieldErrors, schedule: conflict.message }
+      : fieldErrors,
+    checkingSchedule,
+    scheduleUnavailable: !checkingSchedule && preview.isError && !conflict,
     update,
     options,
     attachments,
@@ -1570,7 +1665,9 @@ function EventFormEditor({
             {step < steps.length - 1 ? (
               <Button
                 type="button"
-                disabled={saving || options.isPending}
+                disabled={
+                  saving || options.isPending || (step === 1 && scheduleBlocked)
+                }
                 onClick={() => void continueStep()}
                 className="gap-2"
               >

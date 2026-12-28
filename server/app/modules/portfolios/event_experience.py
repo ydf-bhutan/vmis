@@ -125,7 +125,11 @@ async def list_experience(
             )
         else:
             credited_windows = creator_windows.get(event.id, [])
-            if record and record.status == "VERIFIED":
+            if (
+                record
+                and record.status == "VERIFIED"
+                and (event.created_by_user_id != user_id or credited_windows)
+            ):
                 credited_windows = credited_windows + contribution_windows(record)
             items.append(
                 EventExperience(

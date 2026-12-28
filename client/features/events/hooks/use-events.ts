@@ -6,12 +6,14 @@ import {
   type QueryClient,
 } from "@tanstack/react-query"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
+import type { EventReportScope } from "@/features/events/api/events-api"
 import {
   eventKeys,
   getEvent,
   getEventCalendar,
   getEventReport,
   getEventReports,
+  getEventReportSummary,
   getEventFeedback,
   getEventFeedbackSummary,
   getMyEventFeedback,
@@ -142,17 +144,45 @@ export function useEventReport(
     enabled: Boolean(id && userId && enabled),
   })
 }
-export function useEventReports(page: number, search: string, status: string) {
+export function useEventReportSummary(
+  search = "",
+  scope: EventReportScope = "all",
+  enabled = true
+) {
+  const currentUser = useCurrentUser()
+  return useQuery({
+    queryKey: eventKeys.reportSummary(
+      currentUser.data?.id ?? "signed-out",
+      search.trim(),
+      scope
+    ),
+    queryFn: ({ signal }) => getEventReportSummary(search, scope, signal),
+    enabled: enabled && Boolean(currentUser.data?.id),
+    staleTime: 30000,
+    refetchInterval: 60000,
+  })
+}
+export function useEventReports(
+  page: number,
+  search: string,
+  status: string,
+  scope: EventReportScope
+) {
   const currentUser = useCurrentUser()
   return useQuery({
     queryKey: eventKeys.reports(
       currentUser.data?.id ?? "signed-out",
       page,
       search,
-      status
+      status,
+      scope
     ),
-    queryFn: ({ signal }) => getEventReports(page, search, status, signal),
+    queryFn: ({ signal }) =>
+      getEventReports(page, search, status, scope, signal),
     enabled: Boolean(currentUser.data?.id),
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchInterval: 60000,
   })
 }
 export function useEventFeedback(
@@ -228,7 +258,8 @@ export function useEventParticipants(
   search: string,
   attendance: string,
   registrationStatus: string,
-  sessionId: string
+  sessionId: string,
+  enabled = true
 ) {
   const currentUser = useCurrentUser()
   return useQuery({
@@ -251,7 +282,7 @@ export function useEventParticipants(
         sessionId,
         signal
       ),
-    enabled: Boolean(id && currentUser.data?.id),
+    enabled: enabled && Boolean(id && currentUser.data?.id),
     // Attendance can be scanned from a volunteer's separate device. Refresh
     // the active roster so check-out times and review status stay current.
     refetchInterval: 10_000,

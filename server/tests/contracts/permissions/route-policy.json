@@ -3003,6 +3003,17 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/events/reports/summary",
+    "authenticated": true,
+    "all": [
+      "events.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.event_report_summary",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/events/saved",
     "authenticated": true,
     "all": [
@@ -3010,6 +3021,20 @@
     ],
     "any": [],
     "endpoint": "app.modules.events.routers.events.saved_volunteer_events",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/events/schedule-check",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "events.create",
+        "events.update"
+      ]
+    ],
+    "endpoint": "app.modules.events.routers.events.check_event_schedule",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3591,6 +3616,17 @@
   },
   {
     "method": "POST",
+    "path": "/api/v1/events/{event_id}/report/revision",
+    "authenticated": true,
+    "all": [
+      "events.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.revise_event_report",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
     "path": "/api/v1/events/{event_id}/review",
     "authenticated": true,
     "all": [
@@ -3697,6 +3733,17 @@
     ],
     "any": [],
     "endpoint": "app.modules.events.routers.events.volunteer_event_detail",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/events/{event_id}/waitlist/promote",
+    "authenticated": true,
+    "all": [
+      "checkins.record"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.promote_event_waitlist",
     "policy": "permission-and-domain-scope"
   },
   {

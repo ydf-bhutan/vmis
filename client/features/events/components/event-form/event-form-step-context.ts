@@ -26,6 +26,8 @@ export type EventFormStepContext = {
   dzongkhagCoordinator: boolean
   submissionPolicy?: EventSubmissionPolicy
   fieldErrors: FieldErrors
+  checkingSchedule?: boolean
+  scheduleUnavailable?: boolean
   update: <K extends keyof FormValues>(key: K, value: FormValues[K]) => void
   options: ReturnType<typeof useEventOptions>
   attachments: AttachmentDraft[]

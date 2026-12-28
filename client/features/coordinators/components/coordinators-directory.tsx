@@ -94,7 +94,7 @@ export function CoordinatorsDirectory({
         </div>
 
         {!featured && (
-          <div className="mt-8 max-w-5xl">
+          <div className="mt-8">
             <ListToolbar
               onRefresh={() => void query.refetch()}
               refreshing={query.isFetching}

@@ -32,6 +32,7 @@ const MIN_FINALIZE_DAYS = 1
 const MAX_FINALIZE_DAYS = 90
 
 const schema = z.object({
+  minimum_gap_minutes: z.number().int().min(0).max(1440),
   auto_finalize_enabled: z.boolean(),
   auto_finalize_after_days: z
     .number()
@@ -42,6 +43,7 @@ const schema = z.object({
 })
 
 type FormValues = {
+  minimum_gap_minutes: string
   auto_finalize_enabled: boolean
   // Kept as text so a half-typed number is not replaced while editing.
   auto_finalize_after_days: string
@@ -52,6 +54,7 @@ function toForm(settings: EventSettings): FormValues {
   return {
     auto_finalize_enabled: settings.auto_finalize_enabled,
     auto_finalize_after_days: String(settings.auto_finalize_after_days),
+    minimum_gap_minutes: String(settings.minimum_gap_minutes ?? 60),
     version: settings.version,
   }
 }
@@ -146,13 +149,17 @@ function SettingsEditor({
     event.preventDefault()
     if (!canEdit || mutation.isPending || !dirty) return
     const days = values.auto_finalize_after_days.trim()
+    const gap = values.minimum_gap_minutes.trim()
     const result = schema.safeParse({
       ...values,
+      minimum_gap_minutes: /^\d+$/.test(gap) ? Number(gap) : Number.NaN,
       auto_finalize_after_days: /^\d+$/.test(days) ? Number(days) : Number.NaN,
     })
     if (!result.success) {
       setValidation(
-        `Enter a whole number of days from ${MIN_FINALIZE_DAYS} to ${MAX_FINALIZE_DAYS}.`
+        result.error.issues[0]?.path[0] === "minimum_gap_minutes"
+          ? "Enter a whole number of minutes from 0 to 1,440."
+          : `Enter a whole number of days from ${MIN_FINALIZE_DAYS} to ${MAX_FINALIZE_DAYS}.`
       )
       return
     }
@@ -170,13 +177,40 @@ function SettingsEditor({
     <CatalogEditorSection
       title="Event settings"
       icon={Settings2}
-      description="Choose when the records of completed events are finalized."
+      description="Set scheduling rules and choose when to finalize completed events."
       onClose={() =>
         dirty ? setConfirmation("leave") : router.push("/dashboard")
       }
       pending={mutation.isPending}
     >
       <form noValidate className="space-y-6" onSubmit={submit}>
+        <section className="space-y-2 border-b pb-6">
+          <Label htmlFor="minimum-gap">
+            Minimum time between events (minutes)
+          </Label>
+          <Input
+            id="minimum-gap"
+            className="max-w-40"
+            type="number"
+            min={0}
+            max={1440}
+            step={1}
+            value={values.minimum_gap_minutes}
+            disabled={disabled}
+            aria-describedby="minimum-gap-help"
+            onChange={(event) =>
+              setValues((current) => ({
+                ...current,
+                minimum_gap_minutes: event.target.value,
+              }))
+            }
+          />
+          <p id="minimum-gap-help" className="text-sm text-muted-foreground">
+            Applies to volunteers and coordinators on the same day in Bhutan.
+            Enter 0 to allow back-to-back events. Overlapping events are always
+            blocked.
+          </p>
+        </section>
         <section
           className="space-y-4 border-b pb-7"
           aria-labelledby="finalize-heading"

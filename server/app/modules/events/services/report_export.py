@@ -165,11 +165,25 @@ def build_event_report_docx(
         raise RuntimeError("The Y-VIA event report template is unavailable")
 
     with zipfile.ZipFile(TEMPLATE_PATH, "r") as source:
-        document = ET.fromstring(source.read("word/document.xml"))
-        for _, (prefix, uri) in ET.iterparse(
-            io.BytesIO(source.read("word/document.xml")), events=("start-ns",)
-        ):
+        template_xml = source.read("word/document.xml")
+        document = ET.fromstring(template_xml)
+        namespaces = dict(
+            pair
+            for _, pair in ET.iterparse(io.BytesIO(template_xml), events=("start-ns",))
+        )
+        for prefix, uri in namespaces.items():
             ET.register_namespace(prefix or "", uri)
+        # Word references some prefixes only in mc:Ignorable. ElementTree
+        # otherwise drops their declarations when serializing the filled form.
+        used = {
+            name[1:].split("}", 1)[0]
+            for node in document.iter()
+            for name in (node.tag, *node.attrib)
+            if name.startswith("{")
+        }
+        for prefix, uri in namespaces.items():
+            if prefix and uri not in used:
+                document.set(f"xmlns:{prefix}", uri)
 
         body = document.find("w:body", NS)
         if body is None:
@@ -224,6 +238,24 @@ def build_event_report_docx(
         tables = body.findall(".//w:tbl", NS)
         if len(tables) != 4:
             raise RuntimeError("The Y-VIA template table structure has changed")
+        # A single event fills one activity and one initiative. Spare entry
+        # rows and writing space in the blank form can orphan the annexes.
+        for table in tables[:2]:
+            for row in table.findall("./w:tr", NS)[2:]:
+                if not _text(row).strip():
+                    table.remove(row)
+        for table in tables[2:]:
+            for spacer in list(body)[list(body).index(table) + 1 :]:
+                if spacer.tag != W + "p" or any(
+                    child.tag != W + "pPr" for child in spacer
+                ):
+                    break
+                body.remove(spacer)
+        for heading in headings.values():
+            if re.match(r"^\d+\.", _text(heading).strip()):
+                props = heading.find("w:pPr", NS)
+                if props is not None and props.find("w:keepNext", NS) is None:
+                    props.insert(0, ET.Element(W + "keepNext"))
         activity_rows = tables[0].findall("./w:tr", NS)
         activity_cells = activity_rows[1].findall("./w:tc", NS)
         _set_cell(activity_cells[0], event.title)

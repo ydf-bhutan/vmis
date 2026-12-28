@@ -62,7 +62,8 @@ export class ApiError extends Error {
     public readonly status: number,
     public readonly code?: string,
     public readonly validationErrors: readonly ApiValidationIssue[] = [],
-    public readonly retryAfterSeconds?: number
+    public readonly retryAfterSeconds?: number,
+    public readonly relatedPath?: string
   ) {
     super(message)
     this.name = "ApiError"
@@ -229,7 +230,16 @@ export async function apiRequest<T>(
             )
             .map((issue) => ({ loc: issue.loc, msg: issue.msg }))
         : [],
-      retryAfter
+      retryAfter,
+      detail &&
+        typeof detail === "object" &&
+        "related_path" in detail &&
+        typeof detail.related_path === "string" &&
+        /^\/dashboard\/(my-participation|events\/[\da-f-]{36})$/.test(
+          detail.related_path
+        )
+        ? detail.related_path
+        : undefined
     )
   }
 

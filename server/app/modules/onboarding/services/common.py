@@ -145,6 +145,7 @@ async def emit(
     entity_id: uuid.UUID,
     action: str,
     *,
+    occurred_at: datetime | None = None,
     recipient: uuid.UUID | None = None,
     data: dict[str, Any] | None = None,
 ) -> None:
@@ -156,6 +157,8 @@ async def emit(
             action=action,
             entity_type=entity_type,
             entity_id=entity_id,
+            # Preserve the actual action order when a transaction records multiple revisions.
+            **({"created_at": occurred_at} if occurred_at is not None else {}),
             changes=safe,
         )
     )

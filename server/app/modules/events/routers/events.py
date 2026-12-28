@@ -64,6 +64,7 @@ from app.modules.events.schemas import (
     EventReportInput,
     EventReportListRead,
     EventReportRead,
+    EventReportSummary,
     EventReviewInput,
     EventServiceHoursInput,
     EventSessionAttachmentInput,
@@ -72,6 +73,8 @@ from app.modules.events.schemas import (
     EventSubmissionPolicy,
     EventSummary,
     EventVolunteerDetailRead,
+    EventWaitlistPromotionInput,
+    EventWaitlistPromotionRead,
     EventWithdrawalInput,
     IssuedCertificateRead,
     MyCertificateRead,
@@ -88,7 +91,12 @@ from app.modules.events.schemas.certificate_requests import (
     DirectCertificateIssuanceInput,
     EventCertificateRequestsRead,
 )
-from app.modules.events.schemas.event import EventEditorOptions, EventFeedbackAnswerRead
+from app.modules.events.schemas.event import (
+    EventEditorOptions,
+    EventFeedbackAnswerRead,
+    EventReportRevisionInput,
+    EventScheduleCheck,
+)
 from app.modules.events.schemas.settings import EventSettingsRead, EventSettingsUpdate
 from app.modules.events.services import certificate_issuance, certificate_requests
 from app.modules.events.services import events as service
@@ -127,6 +135,7 @@ from app.modules.onboarding.services.common import (
 )
 from app.modules.permissions.services import require_permission
 from app.modules.permissions.services.authorization import get_current_user
+from app.modules.service_hours.contributions import creator_credit_eligible
 from app.modules.users.models import User
 from app.shared import (
     ApiResponse,
@@ -1077,7 +1086,7 @@ async def event_participants(
     search: str | None = Query(default=None, max_length=255),
     attendance_status: Literal["NOT_MARKED", "PRESENT", "ABSENT", "REVIEW_REQUIRED"]
     | None = None,
-    registration_status: Literal["REGISTERED", "CANCELLED"] | None = None,
+    registration_status: Literal["REGISTERED", "WAITLISTED", "CANCELLED"] | None = None,
     session_id: uuid.UUID | None = None,
 ) -> PaginatedApiResponse[EventRegistrationRead]:
     response.headers["Cache-Control"] = "no-store"
@@ -1112,6 +1121,37 @@ async def event_participants(
         message="Event participants retrieved successfully",
         data=participants,
         meta=meta,
+    )
+
+
+@router.post(
+    "/{event_id}/waitlist/promote",
+    response_model=ApiResponse[EventWaitlistPromotionRead],
+)
+async def promote_event_waitlist(
+    event_id: uuid.UUID,
+    data: EventWaitlistPromotionInput,
+    response: Response,
+    actor: User = Depends(require_permission("checkins.record")),
+    session: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> ApiResponse[EventWaitlistPromotionRead]:
+    response.headers["Cache-Control"] = "no-store"
+    from app.modules.permissions.repositories import get_user_permission_codes
+
+    permissions = await get_user_permission_codes(session, actor.id)
+    if not {"events.read", "registrations.read"}.issubset(permissions):
+        raise HTTPException(403, "Participant access required")
+    if data.increase_capacity and "events.update" not in permissions:
+        raise HTTPException(
+            403, "Event editing permission is required to increase capacity"
+        )
+    promoted = await service.promote_waitlist_prefix(
+        session, event_id, actor.id, data, settings=settings
+    )
+    return ApiResponse(
+        message="Waitlist promotion completed",
+        data=promoted,
     )
 
 
@@ -1572,6 +1612,20 @@ async def event_summary(
     )
 
 
+@router.get("/reports/summary", response_model=ApiResponse[EventReportSummary])
+async def event_report_summary(
+    response: Response,
+    actor: User = Depends(require_permission("events.read")),
+    session: AsyncSession = Depends(get_db),
+    search: str | None = Query(default=None, max_length=255),
+    scope: Literal["all", "mine"] = "all",
+) -> ApiResponse[EventReportSummary]:
+    response.headers["Cache-Control"] = "no-store"
+    return ApiResponse(
+        data=await service.event_report_summary(session, actor.id, search, scope)
+    )
+
+
 @router.get(
     "/reports",
     response_model=PaginatedApiResponse[EventReportListRead],
@@ -1583,13 +1637,18 @@ async def list_submitted_event_reports(
     pagination: PaginationParams = Depends(pagination_params),
     search: str | None = Query(default=None, max_length=255),
     event_status: Literal["OPEN", "FULL", "COMPLETED", "ARCHIVED"] | None = None,
+    report_status: Literal[
+        "NOT_SUBMITTED", "DRAFT", "SUBMITTED", "RETURNED", "APPROVED"
+    ]
+    | None = None,
+    scope: Literal["all", "mine"] = "all",
 ) -> PaginatedApiResponse[EventReportListRead]:
     response.headers["Cache-Control"] = "no-store"
     data, meta = await service.list_event_reports(
-        session, pagination, actor.id, search, event_status
+        session, pagination, actor.id, search, event_status, report_status, scope
     )
     return PaginatedApiResponse(
-        message="Submitted event reports retrieved successfully",
+        message="Event reports retrieved successfully",
         data=data,
         meta=meta,
     )
@@ -1695,6 +1754,21 @@ async def create_event_draft(
             session, data, actor.id, draft_id=data.draft_id
         ),
     )
+
+
+@router.post("/schedule-check", response_model=ApiResponse[bool])
+async def check_event_schedule(
+    data: EventScheduleCheck,
+    response: Response,
+    actor: FileActor = Depends(
+        require_any_file_permission("events.create", "events.update")
+    ),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[bool]:
+    response.headers["Cache-Control"] = "no-store"
+    actor.require("events.update" if data.event_id else "events.create")
+    await service.preview_event_schedule(session, data, actor.user_id)
+    return ApiResponse(data=True)
 
 
 @router.get("/submission-policy", response_model=ApiResponse[EventSubmissionPolicy])
@@ -1932,14 +2006,15 @@ async def get_event(
     if event is None:
         raise HTTPException(404, "Event not found")
     is_admin, can_review = await service.event_visibility_context(session, actor.id)
-    await service.require_event_visible(
-        session,
-        event,
-        actor.id,
-        is_admin=is_admin,
-        can_review=can_review,
-        read_only=True,
-    )
+    if not await repo.can_review_report(session, actor.id, event_id):
+        await service.require_event_visible(
+            session,
+            event,
+            actor.id,
+            is_admin=is_admin,
+            can_review=can_review,
+            read_only=True,
+        )
     (
         registered_count,
         withdrawn_count,
@@ -1961,6 +2036,8 @@ async def get_event(
             participated_count=participated_count,
             absent_count=absent_count,
             attendance_review_count=attendance_review_count,
+            creator_credit_eligible=participated_count > 0
+            and await creator_credit_eligible(session, event.id),
             gender_counts=gender_counts,
             present_gender_counts=present_gender_counts,
             feedback_questions_locked=await service.feedback_questions_locked(
@@ -1996,13 +2073,28 @@ async def save_event_report(
     event_id: uuid.UUID,
     data: EventReportInput,
     response: Response,
-    actor: User = Depends(require_permission("events.update")),
+    actor: WorkflowActor = Depends(require_actor_permission("events.update")),
     session: AsyncSession = Depends(get_db),
 ) -> ApiResponse[EventReportRead]:
     response.headers["Cache-Control"] = "no-store"
     return ApiResponse(
         message="Event report submitted successfully",
-        data=await service.save_event_report(session, event_id, data, actor.id),
+        data=await service.save_event_report(session, event_id, data, actor),
+    )
+
+
+@router.post("/{event_id}/report/revision", response_model=ApiResponse[EventReportRead])
+async def revise_event_report(
+    event_id: uuid.UUID,
+    data: EventReportRevisionInput,
+    response: Response,
+    actor: WorkflowActor = Depends(require_actor_permission("events.update")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[EventReportRead]:
+    response.headers["Cache-Control"] = "no-store"
+    return ApiResponse(
+        message="Report revision action saved",
+        data=await service.revise_event_report(session, event_id, data, actor),
     )
 
 
@@ -2065,14 +2157,15 @@ async def get_event_report_attachment_download_url(
     ):
         raise HTTPException(404, "Event report attachment not found")
     is_admin, can_review = await service.event_visibility_context(session, user.id)
-    await service.require_event_visible(
-        session,
-        event,
-        user.id,
-        is_admin=is_admin,
-        can_review=can_review,
-        read_only=True,
-    )
+    if not await repo.can_review_report(session, user.id, event_id):
+        await service.require_event_visible(
+            session,
+            event,
+            user.id,
+            is_admin=is_admin,
+            can_review=can_review,
+            read_only=True,
+        )
 
     async def is_event_report_attachment(file: File) -> bool:
         return file.id == file_id and file.deleted_at is None

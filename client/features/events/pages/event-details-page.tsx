@@ -46,6 +46,8 @@ import {
   reviewEvent,
   reviewEventChangeRequest,
   saveEventReport,
+  reviseEventReport,
+  type ReportRevision,
 } from "@/features/events/api/events-api"
 import {
   uploadEventReportImage,
@@ -107,7 +109,7 @@ function EventDetailsContent({
   const access = usePermissions()
   const queryClient = useQueryClient()
   const router = useRouter()
-  const [activeTab, setActiveTab] = useState<EventDetailsTab>(initialTab)
+  const activeTab = initialTab
   const [reviewOpen, setReviewOpen] = useState(false)
   const [reviewDecision, setReviewDecision] = useState<"APPROVE" | "REJECT">(
     "REJECT"
@@ -231,11 +233,13 @@ function EventDetailsContent({
     (reportQuery.data?.initiative_status as
       "" | "PLANNED" | "ONGOING" | "COMPLETED" | undefined) ||
     ""
-  const canSubmitReport = Boolean(
+  const canManageReport = Boolean(
     event &&
     access.can("events.update") &&
-    (currentUser.data?.id === event.created_by_user_id ||
-      event.can_co_manage) &&
+    (currentUser.data?.id === event.created_by_user_id || event.can_co_manage)
+  )
+  const canSubmitReport = Boolean(
+    canManageReport &&
     (!reportQuery.data ||
       reportQuery.data.status === "DRAFT" ||
       reportQuery.data.status === "RETURNED")
@@ -398,6 +402,9 @@ function EventDetailsContent({
       })
     },
     onSuccess: async (saved, workflowAction) => {
+      void queryClient.invalidateQueries({ queryKey: eventKeys.reportTracker })
+      void queryClient.invalidateQueries({ queryKey: ["reports"] })
+      void queryClient.invalidateQueries({ queryKey: ["service-hours"] })
       setReportSummary(saved.event_summary)
       setReportResults(saved.results_challenges)
       setReportAdditionalFields({
@@ -440,6 +447,39 @@ function EventDetailsContent({
       )
     },
   })
+  function resetReportEditor() {
+    setReportSummary(null)
+    setReportResults(null)
+    setReportAdditionalFields({})
+    setReportInitiativeStatus("")
+    setReportBudget({
+      funds_raised: "",
+      funds_received: "",
+      expenditure: "",
+    })
+    setEvidenceFiles([])
+    setReportError("")
+    setReportSummaryError("")
+    setReportResultsError("")
+  }
+  const revisionMutation = useMutation({
+    mutationFn: (input: ReportRevision) => reviseEventReport(eventId, input),
+    onSuccess: async (saved) => {
+      resetReportEditor()
+      queryClient.setQueryData(
+        eventKeys.report(eventId, currentUser.data?.id ?? "signed-out"),
+        saved
+      )
+      toast.success("Report returned to draft.")
+      void queryClient.invalidateQueries({ queryKey: eventKeys.reportTracker })
+      void queryClient.invalidateQueries({ queryKey: ["service-hours"] })
+      await queryClient.invalidateQueries({ queryKey: ["reports"] })
+    },
+    onError: (error) => {
+      toast.error(error.message || "Could not update the report.")
+      void reportQuery.refetch()
+    },
+  })
   const reportDeleteMutation = useMutation({
     mutationFn: () => deleteEventReportDraft(eventId),
     onSuccess: async () => {
@@ -450,6 +490,7 @@ function EventDetailsContent({
       setReportBudget({ funds_raised: "", funds_received: "", expenditure: "" })
       setEvidenceFiles([])
       toast.success("Report draft deleted.")
+      void queryClient.invalidateQueries({ queryKey: eventKeys.reportTracker })
       await queryClient.invalidateQueries({
         queryKey: eventKeys.report(
           eventId,
@@ -703,6 +744,10 @@ function EventDetailsContent({
     reportAvailable: Boolean(reportAvailable),
     reportQuery,
     canSubmitReport,
+    resetReportEditor,
+    canManageReport,
+    reviseReport: revisionMutation.mutate,
+    revisionPending: revisionMutation.isPending,
     reportSummaryValue,
     reportResultsValue,
     reportAdditionalFields,
@@ -773,7 +818,10 @@ function EventDetailsContent({
             refreshLabel="Refresh event details"
           />
           {event.published_at && (
-            <EventShareButton path={eventSharePath(event)} title={event.title} />
+            <EventShareButton
+              path={eventSharePath(event)}
+              title={event.title}
+            />
           )}
           {(canEdit || canEditPublished) && (
             <Button
@@ -873,7 +921,6 @@ function EventDetailsContent({
         }
         onValueChange={(value) => {
           const nextTab = value as EventDetailsTab
-          setActiveTab(nextTab)
           router.replace(
             nextTab === "details"
               ? `/dashboard/events/${eventId}`
@@ -914,7 +961,7 @@ function EventDetailsContent({
                   ? event.service_hours
                   : null
               }
-              creatorCredited={status === "COMPLETED" || status === "ARCHIVED"}
+              creatorCredited={event.creator_credit_eligible === true}
               canReview={access.can("hours.verify")}
             />
           </TabsContent>

@@ -138,7 +138,6 @@ async def _bundle(
                     LEFT JOIN event_registrations er ON er.event_id=e.id
                     WHERE e.start_at::date >= :date_from AND e.start_at::date <= :date_to
                       AND rep.status IN ('SUBMITTED','APPROVED')
-                      AND rep.workflow_stage IN ('ADMIN_REVIEW','COMPLETE')
                     GROUP BY rep.id, e.id, e.title, e.start_at, rep.status
                     ORDER BY e.start_at, e.title
                     """
@@ -176,7 +175,6 @@ async def _bundle(
                         ON ed.event_id=e.id AND ed.dzongkhag_id=:dzongkhag_id
                       WHERE e.start_at::date >= :date_from AND e.start_at::date <= :date_to
                         AND rep.status IN ('SUBMITTED','APPROVED')
-                        AND rep.workflow_stage IN ('ADMIN_REVIEW','COMPLETE')
                     )
                     SELECT
                       (SELECT count(*) FROM events e

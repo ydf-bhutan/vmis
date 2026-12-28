@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 import pytest
 import pytest_asyncio
 from PIL import Image
-from sqlalchemy import select, update
+from sqlalchemy import select, text, update
 from sqlalchemy.exc import IntegrityError
 
 from app.modules.badge_rules.models import RecognitionLevel, RecognitionRule
@@ -29,6 +29,7 @@ from app.modules.events.models import (
     EventCertificateTemplateVersion,
     EventFeedback,
     EventRegistration,
+    EventReport,
     EventSession,
     EventSessionAttendance,
 )
@@ -240,6 +241,126 @@ async def test_admin_can_grant_and_revoke_event_coordinator_access(events):
     await flows.call(w, "GET", path, as_user="volunteer", expected=404)
 
 
+async def test_creator_credit_requires_completed_event_and_resolved_roster(events):
+    from app.modules.service_hours.contributions import creator_credit_windows
+    from app.modules.service_hours.directory import directory_hours
+
+    db = events["db"]
+    published = await published_event(events)
+    event = await db.get(Event, uuid.UUID(published["id"]))
+    creator = event.created_by_user_id
+    event.end_at = datetime.now(UTC) - timedelta(hours=1)
+    event.start_at = event.end_at - timedelta(hours=2)
+    event.registration_closes_at = event.start_at
+    event.service_hours = 2
+    event.status = "COMPLETED"
+    participant = EventRegistration(
+        event_id=event.id,
+        volunteer_user_id=events["users"]["volunteer"],
+        attendance_status="PRESENT",
+    )
+    db.add(participant)
+
+    async def check(expected):
+        await db.flush()
+        windows = await creator_credit_windows(db, creator, [event.id])
+        assert bool(windows.get(event.id)) == bool(expected)
+        assert (await directory_hours(db, [creator]))[creator][1] == expected
+
+    await check(2)
+    details = await flows.call(events, "GET", f"/events/{event.id}")
+    assert details["creator_credit_eligible"] is True
+    other = EventRegistration(
+        event_id=event.id, volunteer_user_id=events["users"]["applicant"]
+    )
+    db.add(other)
+    await check(0)
+    other.attendance_status = "ABSENT"
+    other.attendance_review_required = True
+    await check(0)
+    other.attendance_review_required = False
+    await check(2)
+    event.status = "ARCHIVED"
+    await check(2)
+    report = EventReport(
+        event_id=event.id,
+        submitted_by_user_id=creator,
+        event_summary="Summary",
+        results_challenges="Results",
+        status="DRAFT",
+    )
+    db.add(report)
+    await check(2)
+    report.status = "SUBMITTED"
+    await check(2)
+    event.status = "COMPLETED"
+    await check(2)
+    event.status = "ARCHIVED"
+    participant.attendance_review_required = True
+    await check(0)
+    participant.attendance_review_required = False
+    participant.attendance_status = "ABSENT"
+    await check(0)
+    participant.attendance_status = "PRESENT"
+    participant.status = "CANCELLED"
+    await check(0)
+    participant.status = "REGISTERED"
+    report.status = "RETURNED"
+    await check(2)
+    report.status = "APPROVED"
+    await check(2)
+    other.status = "CANCELLED"
+    day = EventSession(
+        event_id=event.id,
+        session_order=0,
+        session_date=event.start_at.date(),
+        start_at=event.start_at,
+        end_at=event.end_at,
+        service_hours=2,
+    )
+    db.add(day)
+    await check(0)
+    db.add(
+        EventSessionAttendance(
+            event_id=event.id,
+            event_session_id=day.id,
+            registration_id=participant.id,
+            attendance_status="PRESENT",
+        )
+    )
+    await check(2)
+
+
+async def test_coordinator_finalizes_only_owned_events(events):
+    w = events
+    db = w["db"]
+    role = await db.scalar(select(Role).where(Role.code == "DZONGKHAG_COORDINATOR"))
+    owner = w["users"]["applicant"]
+    await assign_account_role(db, owner, role)
+    db.add(
+        AdministrativeAreaCoordinatorAssignment(
+            user_id=owner,
+            administrative_area_id=uuid.UUID(w["area"]),
+            started_at=datetime.now(UTC),
+            assigned_by_user_id=w["users"]["admin"],
+            source="ADMIN_MANUAL",
+        )
+    )
+    await db.commit()
+    published = await published_event(w)
+    event = await db.get(Event, uuid.UUID(published["id"]))
+    event.end_at = datetime.now(UTC) - timedelta(hours=1)
+    event.start_at = event.end_at - timedelta(hours=2)
+    event.registration_closes_at = event.start_at
+    await db.commit()
+    path = f"/events/{event.id}/archive"
+    await flows.call(w, "POST", path, as_user="applicant", expected=404)
+    event.created_by_user_id = owner
+    await db.commit()
+    result = await flows.call(w, "POST", path, as_user="applicant")
+    assert result["status"] == "ARCHIVED"
+
+
 async def test_coordinator_contributions_review_and_overlap(events):
     from app.modules.service_hours.models import ServiceHourRecord
 
@@ -313,6 +434,16 @@ async def test_coordinator_contributions_review_and_overlap(events):
     event.registration_closes_at = start
     attendee = EventRegistration(
         event_id=event.id, volunteer_user_id=contributor.id, attendance_status="PRESENT"
+    )
+    event.status = "ARCHIVED"
+    db.add(
+        EventReport(
+            event_id=event.id,
+            submitted_by_user_id=contributor.id,
+            event_summary="Summary",
+            results_challenges="Results",
+            status="SUBMITTED",
+        )
     )
     db.add(attendee)
     await db.flush()
@@ -425,7 +556,10 @@ async def test_coordinator_contributions_review_and_overlap(events):
     assert float(after["verified_hours"]) == 2
     assert float(after["coordinator_hours"]) == 3
     assert float(after["combined_hours"]) == 3
-    assert after["badges"] == before["badges"]
+    # The two initial hours overlap entirely. Verified preparation adds one hour.
+    assert float(before["combined_hours"]) == 2
+    assert not any(b["name"] == level.name for b in before["badges"])
+    assert sum(b["name"] == level.name for b in after["badges"]) == 1
     experience_path = f"/admin/volunteers/{w['users']['volunteer']}/event-experience"
     participated = await flows.call(w, "GET", experience_path + "?kind=participated")
     assert len(participated) == 1
@@ -511,7 +645,7 @@ async def test_coordinator_contributions_review_and_overlap(events):
     assert len(paged.json()["data"]) == 1
     assert any(
         item["name"] == "Overlap test award" and float(item["remaining_hours"]) == 1
-        for item in after["milestones"]
+        for item in before["milestones"]
     )
 
     second_submission = await flows.call(
@@ -1460,7 +1594,7 @@ async def test_shortlist_age_and_qualification_filters(events, monkeypatch):
     assert [row["user_id"] for row in rows] == [str(profile.user_id)]
 
 
-async def test_cluster_dzongkhag_admin_report_handoff(events):
+async def test_cluster_report_corrections_and_periodic_handoff(events):
     w = events
     db = w["db"]
     cluster_id = w["users"]["other_volunteer"]
@@ -1527,6 +1661,23 @@ async def test_cluster_dzongkhag_admin_report_handoff(events):
     assert school_docx.status_code == 200
     with zipfile.ZipFile(io.BytesIO(school_docx.content)) as document:
         assert b"Workflow Organization" in document.read("word/document.xml")
+
+    async def tracked(status, user):
+        rows = await flows.call(
+            w, "GET", f"/events/reports?report_status={status}", as_user=user
+        )
+        return next(row for row in rows if row["event_id"] == str(event.id))
+
+    for user in ("other_volunteer", "other_applicant", "admin"):
+        missing = await tracked("NOT_SUBMITTED", user)
+        assert missing["report_id"] is None and missing["submitted_at"] is None
+        assert missing["can_edit"] == (user == "other_volunteer")
+        summary = await flows.call(w, "GET", "/events/reports/summary", as_user=user)
+        assert summary["not_submitted"] >= 1
+        assert summary["total"] == sum(
+            summary[k] for k in ("not_submitted", "draft", "returned", "submitted")
+        )
+
     draft = await flows.call(
         w,
         "PUT",
@@ -1539,6 +1690,10 @@ async def test_cluster_dzongkhag_admin_report_handoff(events):
         as_user="other_volunteer",
     )
     assert draft["status"] == "DRAFT"
+    private = await tracked("DRAFT", "other_applicant")
+    assert not private["can_open"] and private["report_id"] is None
+    assert private["submitted_by_name"] is None and private["review_comment"] is None
+    assert (await tracked("DRAFT", "other_volunteer"))["can_open"]
     deleted_draft = await w["client"].delete(
         f"/api/v1/events/{event.id}/report",
         headers=w["headers"]["other_volunteer"],
@@ -1556,7 +1711,74 @@ async def test_cluster_dzongkhag_admin_report_handoff(events):
     )
     assert report["status"] == "SUBMITTED"
     assert report["workflow_stage"] == "DZONGKHAG_REVIEW"
+    assert report["revision_action"] == "WITHDRAW"
+    report_path = f"/events/{event.id}/report"
+    period = event.start_at.date().isoformat()
+    revision_path = f"{report_path}/revision"
+    withdraw = {"action": "WITHDRAW", "submitted_at": report["submitted_at"]}
+    draft = await flows.call(
+        w, "POST", revision_path, withdraw, as_user="other_volunteer"
+    )
+    assert draft["status"] == "DRAFT" and draft["is_revision"]
+    await flows.call(
+        w,
+        "DELETE",
+        report_path,
+        as_user="other_volunteer",
+        expected=409,
+    )
+    assert draft["event_summary"] == report["event_summary"]
+    revised = await flows.call(
+        w,
+        "PUT",
+        report_path,
+        {
+            "event_summary": "Corrected activity.",
+            "results_challenges": "Participants completed the activity.",
+        },
+        as_user="other_volunteer",
+    )
+    assert revised["resubmitted_at"] == revised["submitted_at"]
+    assert revised["last_edited_at"] and revised["workflow_stage"] == "DZONGKHAG_REVIEW"
+    assert revised["revision_action"] == "WITHDRAW"
+    await flows.call(
+        w, "POST", revision_path, withdraw, as_user="other_volunteer", expected=409
+    )
+    sent = await db.scalars(
+        text("""
+        SELECT m.type FROM notification_messages m JOIN notification_receipts n ON m.id=n.message_id
+        WHERE n.user_id=:reviewer AND n.in_app AND m.idempotency_key LIKE :prefix
+    """),
+        {"reviewer": dzongkhag_id, "prefix": f"event-report:{report['id']}:%"},
+    )
+    assert set(sent) == {"EVENT_REPORT_WITHDRAW", "EVENT_REPORT_RESUBMIT"}
+    assert (
+        await db.scalar(
+            text(
+                "SELECT submission_history->0->>'event_summary' FROM event_reports WHERE id=:id"
+            ),
+            {"id": uuid.UUID(report["id"])},
+        )
+        == report["event_summary"]
+    )
     transition_path = f"/admin/reports/{report['id']}/transition"
+    rows = await flows.call(
+        w, "GET", "/events/reports?report_status=SUBMITTED", as_user="other_applicant"
+    )
+    assert any(
+        row["report_id"] == report["id"] and row["report_status"] == "SUBMITTED"
+        for row in rows
+    )
+    review = await flows.call(w, "GET", report_path, as_user="other_applicant")
+    assert review["can_return"]
+    await flows.call(w, "GET", f"/events/{event.id}", as_user="other_applicant")
+    await flows.call(
+        w,
+        "POST",
+        transition_path,
+        {"action": "RETURN", "comment": "Clarify outcome."},
+        expected=403,
+    )
     returned = await flows.call(
         w,
         "POST",
@@ -1564,11 +1786,13 @@ async def test_cluster_dzongkhag_admin_report_handoff(events):
         {"action": "RETURN", "comment": "Add the outcome evidence."},
         as_user="other_applicant",
     )
+    corrections = await tracked("RETURNED", "other_volunteer")
+    assert corrections["can_edit"] and not corrections["can_return"]
     assert returned["status"] == "RETURNED"
     await flows.call(
         w,
         "PUT",
-        f"/events/{event.id}/report",
+        report_path,
         {
             "event_summary": "Delivered the activity.",
             "results_challenges": "Participants completed the activity with verified attendance.",
@@ -1580,34 +1804,82 @@ async def test_cluster_dzongkhag_admin_report_handoff(events):
         "POST",
         transition_path,
         {"action": "FORWARD"},
+        expected=409,
         as_user="other_applicant",
     )
+    resubmitted = await flows.call(w, "GET", report_path, as_user="other_volunteer")
+    assert resubmitted["revision_action"] == "WITHDRAW"
+    await flows.call(
+        w,
+        "POST",
+        revision_path,
+        {"action": "REQUEST_CHANGES", "submitted_at": resubmitted["submitted_at"]},
+        as_user="other_volunteer",
+        expected=422,
+    )
+    reopened = await flows.call(
+        w,
+        "POST",
+        revision_path,
+        {"action": "WITHDRAW", "submitted_at": resubmitted["submitted_at"]},
+        as_user="other_volunteer",
+    )
+    assert reopened["status"] == "DRAFT"
+    resubmitted = await flows.call(
+        w,
+        "PUT",
+        report_path,
+        {
+            "event_summary": "Delivered the activity.",
+            "results_challenges": "Participants completed the activity with verified attendance.",
+        },
+        as_user="other_volunteer",
+    )
+    assert resubmitted["workflow_stage"] == "DZONGKHAG_REVIEW"
     returned_again = await flows.call(
         w,
         "POST",
         transition_path,
         {"action": "RETURN", "comment": "Clarify the final outcome."},
+        as_user="other_applicant",
     )
     assert returned_again["status"] == "RETURNED"
     await flows.call(
         w,
         "PUT",
-        f"/events/{event.id}/report",
+        report_path,
         {
             "event_summary": "Delivered the activity.",
             "results_challenges": "The final outcome was documented and checked.",
         },
         as_user="other_volunteer",
     )
-    approved = await flows.call(
-        w,
-        "POST",
-        transition_path,
-        {"action": "APPROVE"},
-    )
-    assert approved["status"] == "APPROVED"
+    await flows.call(w, "POST", transition_path, {"action": "APPROVE"}, expected=409)
+    complete = await flows.call(w, "GET", report_path, as_user="other_volunteer")
+    assert complete["status"] == "SUBMITTED"
+    history = complete["activity"]
+    assert sum(item["action"] == "submit" for item in history) == 1
+    assert sum(item["action"] == "resubmit" for item in history) == 4
+    assert [item["action"] for item in history] == [
+        "submit",
+        "resubmit",
+        "return",
+        "resubmit",
+        "resubmit",
+        "return",
+        "resubmit",
+    ]
+    assert history[2]["reason"] == "Add the outcome evidence."
+    assert history[5]["reason"] == "Clarify the final outcome."
+    assert history[-1]["changes"] == [
+        {
+            "field": "results_challenges",
+            "previous": resubmitted["results_challenges"],
+            "updated": complete["results_challenges"],
+        }
+    ]
+    assert "submission_history" not in complete
 
-    period = event.start_at.date().isoformat()
     preview = await flows.call(
         w,
         "GET",
@@ -1667,6 +1939,41 @@ async def test_cluster_dzongkhag_admin_report_handoff(events):
         {"action": "APPROVE"},
     )
     assert accepted["status"] == "APPROVED"
+
+    district = await published_event(w, as_user="other_applicant")
+    district_path = f"/events/{district['id']}"
+    await flows.call(w, "POST", district_path + "/review", {"decision": "APPROVE"})
+    activity = await db.get(Event, uuid.UUID(district["id"]))
+    activity.start_at = now - timedelta(hours=3)
+    activity.end_at = now - timedelta(hours=2)
+    activity.registration_closes_at = activity.start_at
+    await db.commit()
+    district_report = await flows.call(
+        w,
+        "PUT",
+        district_path + "/report",
+        {
+            "event_summary": "District workshop",
+            "results_challenges": "Documented findings.",
+        },
+        as_user="other_applicant",
+    )
+    assert district_report["workflow_stage"] == "ADMIN_REVIEW"
+    review = await flows.call(w, "GET", district_path + "/report")
+    assert review["can_return"]
+    change = f"/admin/reports/{review['id']}/transition"
+    request = {"action": "RETURN", "comment": "Please clarify the findings."}
+    await flows.call(
+        w,
+        "POST",
+        change,
+        {**request, "submitted_at": activity.start_at.isoformat()},
+        expected=409,
+    )
+    returned = await flows.call(
+        w, "POST", change, {**request, "submitted_at": review["submitted_at"]}
+    )
+    assert returned["status"] == "RETURNED"
 
 
 async def test_event_feedback_analytics_pages_and_exports(events):
@@ -1983,6 +2290,9 @@ async def test_attendance_feedback_report_and_certificate(events, monkeypatch):
             "expenditure": "75.00",
         },
     )
+    direct = await flows.call(w, "GET", f"/events/{event.id}/report")
+    assert direct["workflow_stage"] == "ADMIN_REVIEW"
+    assert direct["revision_action"] == "WITHDRAW"
     reports = await flows.call(w, "GET", "/events/reports")
     assert any(row["event_id"] == str(event.id) for row in reports)
     exported = await w["client"].get(
@@ -2631,7 +2941,7 @@ async def test_daily_attendance_review_correction_and_badge_threshold(
     )
     await db.commit()
 
-    simulated_now = days[0] - timedelta(microseconds=1)
+    simulated_now = days[0] - timedelta(minutes=30, microseconds=1)
 
     class EventClock(datetime):
         @classmethod

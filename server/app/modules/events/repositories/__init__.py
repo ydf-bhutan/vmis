@@ -3,7 +3,17 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import (
+    ColumnElement,
+    and_,
+    case,
+    column,
+    func,
+    literal,
+    or_,
+    select,
+    table,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -11,7 +21,11 @@ from app.db.models import register_models
 
 register_models()
 
-from app.modules.coordinators.services.scope import area_scope, organization_scope
+from app.modules.coordinators.services.scope import (
+    area_scope,
+    organization_scope,
+    role_exists,
+)
 from app.modules.event_types.models.event_type import EventType
 from app.modules.events.models import (
     Event,
@@ -181,14 +195,150 @@ async def report_statuses(
     return {event_id: status for event_id, status in rows}
 
 
-async def get_event_report(db: AsyncSession, event_id: uuid.UUID):
-    return await db.scalar(
+async def get_event_report(
+    db: AsyncSession, event_id: uuid.UUID, *, lock: bool = False
+):
+    statement = (
         select(EventReport)
         .where(EventReport.event_id == event_id)
         .options(
             selectinload(EventReport.attachments).selectinload(EventReportFile.file)
         )
     )
+    if lock:
+        statement = statement.with_for_update().execution_options(
+            populate_existing=True
+        )
+    return await db.scalar(statement)
+
+
+def report_reviewer(actor_id: uuid.UUID):
+    """Use the reporting view so organization events inherit their district."""
+    districts = table(
+        "event_reporting_dzongkhags", column("event_id"), column("dzongkhag_id")
+    )
+    return or_(
+        and_(
+            EventReport.workflow_stage == "ADMIN_REVIEW", role_exists(actor_id, "ADMIN")
+        ),
+        and_(
+            EventReport.workflow_stage == "DZONGKHAG_REVIEW",
+            select(districts.c.event_id)
+            .where(
+                districts.c.event_id == EventReport.event_id,
+                districts.c.dzongkhag_id.in_(area_scope(actor_id)),
+            )
+            .correlate(EventReport)
+            .exists(),
+        ),
+    )
+
+
+async def can_review_report(
+    db: AsyncSession, actor_id: uuid.UUID, event_id: uuid.UUID
+) -> bool:
+    from app.modules.permissions.repositories import get_user_permission_codes
+
+    if "reports.read" not in await get_user_permission_codes(db, actor_id):
+        return False
+    return bool(
+        await db.scalar(
+            select(EventReport.id).where(
+                EventReport.event_id == event_id,
+                EventReport.status.in_(("SUBMITTED", "RETURNED")),
+                EventReport.submitted_by_user_id != actor_id,
+                report_reviewer(actor_id),
+            )
+        )
+    )
+
+
+def _report_tracker(
+    actor_id: uuid.UUID, permissions: set[str], search: str | None, scope: str
+):
+    # Start from events so an absent report still contributes to the counts.
+    query = (
+        select(
+            Event.id.label("event_id"),
+            func.coalesce(EventReport.status, "NOT_SUBMITTED").label("report_status"),
+        )
+        .select_from(Event)
+        .outerjoin(EventReport, EventReport.event_id == Event.id)
+        .join(EventType, EventType.id == Event.event_type_id)
+        .where(
+            Event.published_at.is_not(None),
+            Event.cancelled_at.is_(None),
+            Event.status == "COMPLETED",
+        )
+    )
+    admin = "events.manage_all" in permissions
+    if not admin or scope == "mine":
+        visible = managed_event(actor_id, read_only=True)
+        if scope == "all" and "reports.read" in permissions:
+            districts = table(
+                "event_reporting_dzongkhags", column("event_id"), column("dzongkhag_id")
+            )
+            cluster = and_(
+                Event.id.in_(select(EventOrganization.event_id)),
+                Event.id.in_(
+                    select(districts.c.event_id).where(
+                        districts.c.dzongkhag_id.in_(area_scope(actor_id))
+                    )
+                ),
+            )
+            visible = or_(
+                visible,
+                cluster,
+                and_(
+                    EventReport.status.in_(("SUBMITTED", "RETURNED")),
+                    report_reviewer(actor_id),
+                ),
+            )
+        query = query.where(visible)
+    if search and search.strip():
+        term = f"%{search.strip()}%"
+        fields: list[ColumnElement[bool]] = [
+            Event.title.ilike(term),
+            EventType.name.ilike(term),
+            Event.venue_name.ilike(term),
+        ]
+        if admin:
+            fields.append(
+                and_(
+                    EventReport.status != "DRAFT",
+                    EventReport.submitted_by_user_id.in_(
+                        select(User.id)
+                        .outerjoin(UserProfile, UserProfile.user_id == User.id)
+                        .where(
+                            or_(
+                                User.email.ilike(term),
+                                UserProfile.full_name.ilike(term),
+                            )
+                        )
+                    ),
+                )
+            )
+        query = query.where(or_(*fields))
+    return query
+
+
+async def event_report_summary(
+    db: AsyncSession,
+    actor_id: uuid.UUID,
+    permissions: set[str],
+    search: str | None,
+    scope: str,
+):
+    rows = _report_tracker(actor_id, permissions, search, scope).subquery()
+    status = rows.c.report_status
+    query = select(
+        func.count().label("total"),
+        func.count().filter(status == "NOT_SUBMITTED").label("not_submitted"),
+        func.count().filter(status == "DRAFT").label("draft"),
+        func.count().filter(status.in_(("SUBMITTED", "APPROVED"))).label("submitted"),
+        func.count().filter(status == "RETURNED").label("returned"),
+    ).select_from(rows)
+    return (await db.execute(query)).mappings().one()
 
 
 async def list_event_reports(
@@ -196,34 +346,77 @@ async def list_event_reports(
     pagination: PaginationParams,
     *,
     actor_id: uuid.UUID,
-    is_admin: bool,
+    permissions: set[str],
     search: str | None,
-    event_status: str | None = None,
+    report_status: str | None,
+    event_status: str | None,
+    scope: str,
 ):
-    query = (
-        select(EventReport)
-        .join(Event, Event.id == EventReport.event_id)
-        .join(EventType, EventType.id == Event.event_type_id)
-        .options(selectinload(EventReport.event).selectinload(Event.event_type))
+    query = _report_tracker(actor_id, permissions, search, scope)
+    managed = managed_event(actor_id, read_only=True)
+    editable = and_(
+        literal("events.update" in permissions),
+        or_(
+            co_managed_event(actor_id),
+            and_(
+                Event.created_by_user_id == actor_id,
+                or_(
+                    role_exists(actor_id, "ADMIN"),
+                    Event.id.in_(
+                        select(EventOrganization.event_id).where(
+                            EventOrganization.organization_id.in_(
+                                organization_scope(actor_id)
+                            )
+                        )
+                    ),
+                    Event.id.in_(
+                        select(EventDzongkhag.event_id).where(
+                            EventDzongkhag.dzongkhag_id.in_(area_scope(actor_id))
+                        )
+                    ),
+                ),
+            ),
+        ),
     )
-    if not is_admin:
-        query = query.where(managed_event(actor_id, read_only=True))
-    else:
-        query = query.outerjoin(
-            User, User.id == EventReport.submitted_by_user_id
-        ).outerjoin(UserProfile, UserProfile.user_id == User.id)
-    if search and search.strip():
-        term = f"%{search.strip()}%"
-        search_fields = [Event.title.ilike(term), EventType.name.ilike(term)]
-        if is_admin:
-            search_fields.extend(
-                [User.email.ilike(term), UserProfile.full_name.ilike(term)]
-            )
-        query = query.where(or_(*search_fields))
-    if event_status:
+    reviewer = and_(
+        literal("reports.read" in permissions),
+        EventReport.status.in_(("SUBMITTED", "RETURNED")),
+        EventReport.submitted_by_user_id != actor_id,
+        report_reviewer(actor_id),
+    )
+    query = query.add_columns(
+        Event.title.label("event_title"),
+        EventType.name.label("event_type_name"),
+        Event.start_at.label("event_start_at"),
+        Event.end_at.label("event_end_at"),
+        Event.timezone_name,
+        Event.status.label("event_status"),
+        Event.venue_name.label("location"),
+        EventReport.id.label("report_id"),
+        EventReport.submitted_at,
+        EventReport.submitted_by_user_id,
+        EventReport.review_comment,
+        editable.label("can_edit"),
+        managed.label("managed"),
+        reviewer.label("reviewer"),
+    )
+    if event_status and event_status != "COMPLETED":
         query = query.where(Event.status == event_status)
-    query = query.order_by(EventReport.submitted_at.desc(), EventReport.id.desc())
-    return await paginate_statement(db, query, pagination)
+    if report_status == "NOT_SUBMITTED":
+        query = query.where(EventReport.id.is_(None))
+    elif report_status == "SUBMITTED":
+        query = query.where(EventReport.status.in_(("SUBMITTED", "APPROVED")))
+    elif report_status:
+        query = query.where(EventReport.status == report_status)
+    priority = case(
+        (EventReport.status == "RETURNED", 0),
+        (EventReport.id.is_(None), 1),
+        (EventReport.status == "DRAFT", 2),
+        else_=3,
+    )
+    return await paginate_mappings(
+        db, query.order_by(priority, Event.start_at.desc(), Event.id), pagination
+    )
 
 
 async def get_event_feedback(
@@ -1179,10 +1372,11 @@ async def event_participants(
         .outerjoin(UserProfile, UserProfile.user_id == User.id)
         .where(
             EventRegistration.event_id == event_id,
-            EventRegistration.status != "WAITLISTED",
             User.deleted_at.is_(None),
         )
     )
+    if registration_status != "WAITLISTED":
+        query = query.where(EventRegistration.status != "WAITLISTED")
     if registration_status:
         query = query.where(EventRegistration.status == registration_status)
     if session_id is not None:
@@ -1236,12 +1430,18 @@ async def event_participants(
         selectinload(EventRegistration.session_attendance).selectinload(
             EventSessionAttendance.session
         ),
-    ).order_by(
-        EventRegistration.status.desc(),
-        UserProfile.last_name,
-        UserProfile.first_name,
-        User.email,
     )
+    if registration_status == "WAITLISTED":
+        query = query.where(EventRegistration.waitlisted_at.is_not(None)).order_by(
+            EventRegistration.waitlisted_at, EventRegistration.id
+        )
+    else:
+        query = query.order_by(
+            EventRegistration.status.desc(),
+            UserProfile.last_name,
+            UserProfile.first_name,
+            User.email,
+        )
     return await paginate_statement(db, query, pagination)
 
 

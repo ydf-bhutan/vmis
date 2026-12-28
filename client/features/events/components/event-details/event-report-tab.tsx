@@ -2,6 +2,14 @@
 
 import type { EventDetailsTabsContext } from "./event-details-tabs-context"
 import { useState } from "react"
+import { useReportReturn } from "@/features/events/hooks/use-report-return"
+import {
+  Accordion,
+  AccordionItem,
+  AccordionTrigger,
+  AccordionContent,
+} from "@/components/ui/accordion"
+import { Person } from "@/features/management/components/workflow-ui"
 import { Button } from "@/components/ui/button"
 import { StepProgress } from "@/components/step-progress"
 import {
@@ -39,11 +47,26 @@ import {
   Download,
   FileImage,
   FileText,
+  Pencil,
   Send,
   Upload,
 } from "lucide-react"
-import { countWords, richTextToPlainText } from "@/lib/description"
+import {
+  cleanDescription,
+  countWords,
+  richTextToPlainText,
+} from "@/lib/description"
 import { EVENT_REPORT_WORD_LIMIT } from "@/features/events/lib/event-rich-text-limits"
+
+// Scope 90% of the theme type scale to the report accordions only.
+const reportTypeScale =
+  "[--text-xs:0.675rem] [--text-sm:0.7875rem] [--text-base:0.9rem] [--text-lg:1.0125rem] [--text-xl:1.125rem] [--text-2xl:1.35rem]"
+
+const activityLabels = {
+  submit: "Submitted",
+  resubmit: "Resubmitted",
+  return: "Returned for corrections",
+}
 
 const activityFields = [
   {
@@ -131,6 +154,19 @@ const otherReportFields = [
   },
 ] as const
 
+const changeLabels = new Map<string, string>([
+  ["event_summary", "Overview"],
+  ["results_challenges", "Key achievements"],
+  ["initiative_status", "Initiative status"],
+  ["funds_raised", "Funds raised"],
+  ["funds_received", "Funds received"],
+  ["expenditure", "Expenditure"],
+  ["attachments", "Supporting files"],
+  ...[...activityFields, ...initiativeFields, ...otherReportFields].map(
+    ({ key, label }) => [key, label] as const
+  ),
+])
+
 const reportSteps = [
   {
     title: "Overview & activities",
@@ -155,6 +191,11 @@ export function EventReportTab({
   context: EventDetailsTabsContext
 }) {
   const [reportStep, setReportStep] = useState(0)
+  const [revision, setRevision] = useState<
+    import("@/features/events/api/events-api").ReportRevision | null
+  >(null)
+  const [cancelOpen, setCancelOpen] = useState(false)
+  const [preview, setPreview] = useState(false)
   const [deleteDraftOpen, setDeleteDraftOpen] = useState(false)
   const {
     event,
@@ -163,6 +204,9 @@ export function EventReportTab({
     reportAvailable,
     reportQuery,
     canSubmitReport,
+    canManageReport,
+    reviseReport,
+    revisionPending,
     reportSummaryValue,
     reportResultsValue,
     reportAdditionalFields,
@@ -192,6 +236,31 @@ export function EventReportTab({
     downloadReportDocument,
     reportExportPending,
   } = context
+  const report = reportQuery.data
+  const { openReturn, returnDialog } = useReportReturn(reportQuery.refetch)
+  const editing = canSubmitReport && !(preview && report)
+  const history = report?.activity ?? []
+  const richText = (value?: string | null) =>
+    value ? (
+      <div
+        className="break-words whitespace-pre-wrap [&_a]:text-primary [&_a]:underline [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5"
+        dangerouslySetInnerHTML={{ __html: cleanDescription(value).html }}
+      />
+    ) : (
+      <span className="text-muted-foreground">Not reported</span>
+    )
+  const changeValue = (field: string, value: string) => {
+    if (!value) return <span className="text-muted-foreground">Empty</span>
+    if (field === "initiative_status") {
+      return value.charAt(0).toUpperCase() + value.slice(1).toLowerCase()
+    }
+    if (field === "attachments")
+      return <span className="whitespace-pre-wrap">{value}</span>
+    return richText(value)
+  }
+  const revisionAction = canManageReport
+    ? reportQuery.data?.revision_action
+    : null
   const errorSignature = `${reportSummaryError ?? ""}|${reportResultsError ?? ""}|${reportError ?? ""}`
   const [previousErrors, setPreviousErrors] = useState(errorSignature)
   if (previousErrors !== errorSignature) {
@@ -425,26 +494,68 @@ export function EventReportTab({
                     <CardTitle className="flex items-center gap-2">
                       <FileText className="size-4" />
                       Event report
+                      {report && (
+                        <StatusBadge>
+                          {
+                            {
+                              DRAFT: "Draft",
+                              RETURNED: "Returned",
+                              SUBMITTED: "Submitted",
+                              APPROVED: "Submitted",
+                            }[report.status]
+                          }
+                        </StatusBadge>
+                      )}
                     </CardTitle>
                     <CardDescription>
-                      Complete the event sections from the Y-VIA reporting
-                      template.
+                      {editing
+                        ? "Complete the event sections from the Y-VIA reporting template."
+                        : "Y-VIA activity and outcome report"}
                     </CardDescription>
                   </div>
                   {reportQuery.data && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="gap-2"
-                      loading={reportExportPending}
-                      disabled={reportExportPending}
-                      title="Word document in the Y-VIA report template"
-                      onClick={() => void downloadReportDocument()}
-                    >
-                      <FileText />
-                      Download report
-                    </Button>
+                    <div className="flex flex-wrap gap-2">
+                      {canSubmitReport && preview && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={() => setPreview(false)}
+                        >
+                          <Pencil aria-hidden="true" /> Edit report
+                        </Button>
+                      )}
+                      {revisionAction === "WITHDRAW" && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={revisionPending}
+                          loading={revisionPending}
+                          onClick={() => {
+                            if (reportQuery.data)
+                              setRevision({
+                                action: revisionAction,
+                                submitted_at: reportQuery.data.submitted_at,
+                              })
+                          }}
+                        >
+                          <Pencil aria-hidden="true" />
+                          Edit report
+                        </Button>
+                      )}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="gap-2"
+                        loading={reportExportPending}
+                        disabled={reportExportPending}
+                        title="Word document in the Y-VIA report template"
+                        onClick={() => void downloadReportDocument()}
+                      >
+                        <FileText />
+                        Download report
+                      </Button>
+                    </div>
                   )}
                 </div>
               </CardHeader>
@@ -466,60 +577,35 @@ export function EventReportTab({
                   </div>
                 ) : (
                   <>
-                    {reportQuery.data && (
-                      <div className="mb-5 rounded-lg border bg-muted/30 p-4">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <StatusBadge>
-                            {reportQuery.data.status.replaceAll("_", " ")}
-                          </StatusBadge>
-                          <p className="text-sm text-muted-foreground">
-                            Last saved{" "}
-                            {formatDate(reportQuery.data.submitted_at)}
-                          </p>
-                        </div>
-                        {reportQuery.data.status === "RETURNED" &&
-                          reportQuery.data.review_comment && (
-                            <p className="mt-3 text-sm">
-                              <span className="font-medium">
-                                Return reason:
-                              </span>{" "}
-                              {reportQuery.data.review_comment}
-                            </p>
-                          )}
-                        {reportQuery.data.attachments.length > 0 && (
-                          <ul className="mt-3 space-y-2">
-                            {reportQuery.data.attachments.map((file) => (
-                              <li
-                                key={file.id}
-                                className="flex flex-wrap items-center justify-between gap-3 rounded-md border bg-background p-3 text-sm"
-                              >
-                                <span className="flex items-center gap-2">
-                                  <FileImage className="size-4 text-muted-foreground" />
-                                  {file.original_filename}
-                                </span>
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="outline"
-                                  disabled={downloadingReportFileId === file.id}
-                                  onClick={() =>
-                                    void downloadReportAttachment(file.id)
-                                  }
-                                  className="gap-2"
-                                >
-                                  <Download className="size-4" />
-                                  {downloadingReportFileId === file.id
-                                    ? "Preparing…"
-                                    : "Download"}
-                                </Button>
-                              </li>
-                            ))}
-                          </ul>
-                        )}
+                    {report?.can_return && (
+                      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+                        <p className="text-sm text-muted-foreground">
+                          This report is complete. Return it only if corrections
+                          are needed.
+                        </p>
+                        <Button
+                          variant="outline"
+                          onClick={() =>
+                            openReturn(
+                              report.id,
+                              report.submitted_at,
+                              event.title
+                            )
+                          }
+                        >
+                          Return for changes
+                        </Button>
                       </div>
                     )}
-                    {canSubmitReport ? (
-                      <form onSubmit={submitReport} className="space-y-5">
+                    {returnDialog}
+                    {report?.status === "RETURNED" && report.review_comment && (
+                      <p className="mb-5 text-sm">
+                        <span className="font-medium">Return reason: </span>
+                        {report.review_comment}
+                      </p>
+                    )}
+                    {editing ? (
+                      <form onSubmit={submitReport} className="space-y-5 pb-6">
                         <StepProgress
                           label="Event report steps"
                           steps={reportSteps.map((item) => ({
@@ -640,7 +726,7 @@ export function EventReportTab({
                             <dl className="grid gap-x-8 gap-y-4 border-t pt-4 text-sm sm:grid-cols-2">
                               <div className="min-w-0 space-y-1">
                                 <dt className="text-xs font-bold tracking-wide text-muted-foreground">
-                                  Activity
+                                  Event title
                                 </dt>
                                 <dd className="font-medium break-words">
                                   {event.title}
@@ -985,18 +1071,30 @@ export function EventReportTab({
                           </p>
                         )}
                         <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            disabled={reportStep === 0 || reportPending}
-                            onClick={() =>
-                              setReportStep((current) =>
-                                Math.max(0, current - 1)
-                              )
-                            }
-                          >
-                            <ArrowLeft className="size-4" /> Previous
-                          </Button>
+                          <div className="flex flex-wrap gap-2">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              disabled={reportStep === 0 || reportPending}
+                              onClick={() =>
+                                setReportStep((current) =>
+                                  Math.max(0, current - 1)
+                                )
+                              }
+                            >
+                              <ArrowLeft className="size-4" /> Previous
+                            </Button>
+                            {report && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                disabled={reportPending || reportDeletePending}
+                                onClick={() => setCancelOpen(true)}
+                              >
+                                Cancel
+                              </Button>
+                            )}
+                          </div>
                           {reportStep < reportSteps.length - 1 ? (
                             <Button
                               type="button"
@@ -1007,19 +1105,20 @@ export function EventReportTab({
                               Continue <ArrowRight className="size-4" />
                             </Button>
                           ) : (
-                            <div className="flex gap-2">
-                              {reportQuery.data?.status === "DRAFT" && (
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  disabled={
-                                    reportPending || reportDeletePending
-                                  }
-                                  onClick={() => setDeleteDraftOpen(true)}
-                                >
-                                  Delete draft
-                                </Button>
-                              )}
+                            <div className="flex flex-wrap gap-2">
+                              {reportQuery.data?.status === "DRAFT" &&
+                                !reportQuery.data.is_revision && (
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    disabled={
+                                      reportPending || reportDeletePending
+                                    }
+                                    onClick={() => setDeleteDraftOpen(true)}
+                                  >
+                                    Delete draft
+                                  </Button>
+                                )}
                               <Button
                                 type="button"
                                 variant="outline"
@@ -1038,7 +1137,8 @@ export function EventReportTab({
                                 )}
                                 {reportPending
                                   ? "Saving…"
-                                  : reportQuery.data?.status === "RETURNED"
+                                  : reportQuery.data?.is_revision ||
+                                      reportQuery.data?.status === "RETURNED"
                                     ? "Resubmit report"
                                     : "Submit report"}
                               </Button>
@@ -1046,194 +1146,482 @@ export function EventReportTab({
                           )}
                         </div>
                       </form>
-                    ) : reportQuery.data ? (
-                      <div className="space-y-5">
-                        <div className="space-y-2">
-                          <h3 className="font-medium">1. Overview</h3>
-                          <div
-                            className="text-sm break-words whitespace-pre-wrap [&_a]:text-primary [&_a]:underline [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5"
-                            dangerouslySetInnerHTML={{
-                              __html: reportQuery.data.event_summary,
-                            }}
-                          />
-                        </div>
-                        <div className="space-y-2">
-                          <h3 className="font-medium">5. Key achievements</h3>
-                          <div
-                            className="text-sm break-words whitespace-pre-wrap [&_a]:text-primary [&_a]:underline [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5"
-                            dangerouslySetInnerHTML={{
-                              __html: reportQuery.data.results_challenges,
-                            }}
-                          />
-                        </div>
-                        <div className="space-y-2 rounded-lg border p-4">
-                          <h3 className="font-medium">
-                            2. Activities conducted
-                          </h3>
-                          <p className="text-sm text-muted-foreground">
-                            {event.title} · {formatDate(event.start_at)} –{" "}
-                            {formatDate(event.end_at)} ·{" "}
-                            {event.participated_count} confirmed present
-                          </p>
-                          <div>
-                            <h4 className="text-sm font-medium">Location</h4>
-                            {event.venue_name ? (
-                              <div
-                                className="text-sm break-words [&_li+li]:mt-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5"
-                                dangerouslySetInnerHTML={{
-                                  __html: event.venue_name,
-                                }}
-                              />
-                            ) : (
-                              <p className="text-sm text-muted-foreground">
-                                Location not recorded
-                              </p>
-                            )}
-                          </div>
-                          {(
-                            [
-                              [
-                                "Partners / stakeholders",
-                                reportQuery.data.activity_partners,
-                              ],
-                              [
-                                "Key outcomes",
-                                reportQuery.data.activity_key_outcomes,
-                              ],
-                            ] as const
-                          ).map(([title, html]) => (
-                            <div key={title}>
-                              <h4 className="text-sm font-medium">{title}</h4>
-                              <div
-                                className="text-sm break-words whitespace-pre-wrap"
-                                dangerouslySetInnerHTML={{ __html: html }}
-                              />
-                            </div>
-                          ))}
-                        </div>
-                        <div className="space-y-2 rounded-lg border p-4">
-                          <h3 className="font-medium">
-                            3. New initiatives introduced
-                          </h3>
-                          {(
-                            [
-                              ["Initiative", reportQuery.data.initiative_name],
-                              [
-                                "Objective",
-                                reportQuery.data.initiative_objective,
-                              ],
-                              ["Outcome", reportQuery.data.initiative_outcome],
-                              [
-                                "Value added",
-                                reportQuery.data.initiative_value_addition,
-                              ],
-                              ["Status", reportQuery.data.initiative_status],
-                              [
-                                "YDF alignment",
-                                reportQuery.data.initiative_ydf_alignment,
-                              ],
-                            ] as const
-                          ).map(
-                            ([title, html]) =>
-                              html && (
-                                <div key={title}>
-                                  <h4 className="text-sm font-medium">
-                                    {title}
-                                  </h4>
-                                  <div
-                                    className="text-sm break-words whitespace-pre-wrap"
-                                    dangerouslySetInnerHTML={{ __html: html }}
-                                  />
-                                </div>
-                              )
-                          )}
-                        </div>
-                        <div className="space-y-2 rounded-lg border p-4">
-                          <h3 className="font-medium">
-                            6–7. Challenges, risks &amp; opportunities
-                          </h3>
-                          {(
-                            [
-                              [
-                                "Challenges & risks",
-                                reportQuery.data.challenges_risks,
-                              ],
-                              ["Opportunities", reportQuery.data.opportunities],
-                            ] as const
-                          ).map(([title, html]) => (
-                            <div key={title}>
-                              <h4 className="text-sm font-medium">{title}</h4>
-                              <div
-                                className="text-sm break-words whitespace-pre-wrap"
-                                dangerouslySetInnerHTML={{ __html: html }}
-                              />
-                            </div>
-                          ))}
-                        </div>
-                        <div className="rounded-lg border p-4">
-                          <h3 className="font-medium">
-                            8. Budget &amp; financial update
-                          </h3>
-                          <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
-                            <div>
-                              <dt className="text-muted-foreground">
-                                Funds raised
-                              </dt>
-                              <dd>Nu. {reportQuery.data.funds_raised}</dd>
-                            </div>
-                            <div>
-                              <dt className="text-muted-foreground">
-                                Funds received
-                              </dt>
-                              <dd>Nu. {reportQuery.data.funds_received}</dd>
-                            </div>
-                            <div>
-                              <dt className="text-muted-foreground">
-                                Expenditure
-                              </dt>
-                              <dd>Nu. {reportQuery.data.expenditure}</dd>
-                            </div>
-                            <div>
-                              <dt className="text-muted-foreground">Balance</dt>
-                              <dd>Nu. {reportQuery.data.balance}</dd>
-                            </div>
-                          </dl>
-                        </div>
-                        {(
-                          [
-                            [
-                              "9. Upcoming plans",
-                              reportQuery.data.upcoming_plans,
-                            ],
-                            [
-                              "Testimonials or case studies",
-                              reportQuery.data.testimonials,
-                            ],
-                            [
-                              "Media coverage / links",
-                              reportQuery.data.media_links,
-                            ],
-                          ] as const
-                        ).map(([title, html]) => (
-                          <div key={title} className="space-y-2">
-                            <h3 className="font-medium">{title}</h3>
-                            <div
-                              className="text-sm break-words whitespace-pre-wrap"
-                              dangerouslySetInnerHTML={{ __html: html }}
-                            />
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
+                    ) : !report ? (
                       <p className="text-sm text-muted-foreground">
                         The event organizer can submit the report after
                         completing the event.
                       </p>
+                    ) : null}
+                    {report && (
+                      <Accordion
+                        multiple
+                        className={`text-sm ${reportTypeScale} gap-4 [&_[data-slot=accordion-content]]:mx-4 [&_[data-slot=accordion-content]]:border-t sm:[&_[data-slot=accordion-content]]:mx-5 [&_[data-slot=accordion-content]>div]:pb-5 [&_[data-slot=accordion-item]]:rounded-lg [&_[data-slot=accordion-item]]:border [&_[data-slot=accordion-trigger]]:gap-3 [&_[data-slot=accordion-trigger]]:p-4 sm:[&_[data-slot=accordion-trigger]]:px-5`}
+                      >
+                        {!editing && (
+                          <>
+                            <AccordionItem value="details">
+                              <AccordionTrigger>
+                                <span className="grid gap-1">
+                                  <span className="text-base font-semibold">
+                                    Report details
+                                  </span>
+                                  <span className="font-normal text-muted-foreground">
+                                    Overview, activities, initiatives and
+                                    registrations
+                                  </span>
+                                </span>
+                              </AccordionTrigger>
+                              <AccordionContent>
+                                <div className="divide-y leading-relaxed [&_h4]:font-semibold [&>section]:space-y-3 [&>section]:py-5 [&>section:last-child]:pb-0">
+                                  <section>
+                                    <h4>1. Overview</h4>
+                                    {richText(report.event_summary)}
+                                  </section>
+                                  <section>
+                                    <h4>2. Activities conducted</h4>
+                                    <dl className="space-y-3">
+                                      {(
+                                        [
+                                          ["Event title", event.title],
+                                          [
+                                            "Confirmed present",
+                                            event.participated_count,
+                                          ],
+                                          ["Start", formatDate(event.start_at)],
+                                          ["End", formatDate(event.end_at)],
+                                          ["Location", event.venue_name],
+                                          [
+                                            "Partners / stakeholders",
+                                            report.activity_partners,
+                                          ],
+                                          [
+                                            "Key outcomes",
+                                            report.activity_key_outcomes,
+                                          ],
+                                        ] as const
+                                      ).map(([title, value]) => (
+                                        <div
+                                          key={title}
+                                          className="grid gap-1 sm:grid-cols-[13rem_1fr] sm:gap-4"
+                                        >
+                                          <dt className="text-muted-foreground">
+                                            {title}
+                                          </dt>
+                                          <dd className="min-w-0">
+                                            {title === "Event title" ||
+                                            title === "Confirmed present"
+                                              ? value
+                                              : richText(value)}
+                                          </dd>
+                                        </div>
+                                      ))}
+                                    </dl>
+                                  </section>
+                                  <section>
+                                    <h4>3. New initiatives introduced</h4>
+                                    <dl className="space-y-3">
+                                      {(
+                                        [
+                                          [
+                                            "Initiative",
+                                            report.initiative_name,
+                                          ],
+                                          [
+                                            "Objective",
+                                            report.initiative_objective,
+                                          ],
+                                          [
+                                            "Outcome",
+                                            report.initiative_outcome,
+                                          ],
+                                          [
+                                            "Value added",
+                                            report.initiative_value_addition,
+                                          ],
+                                          [
+                                            "Status",
+                                            {
+                                              "": "",
+                                              PLANNED: "Planned",
+                                              ONGOING: "Ongoing",
+                                              COMPLETED: "Completed",
+                                            }[report.initiative_status],
+                                          ],
+                                          [
+                                            "YDF alignment",
+                                            report.initiative_ydf_alignment,
+                                          ],
+                                        ] as const
+                                      ).map(([title, value]) => (
+                                        <div
+                                          key={title}
+                                          className="grid gap-1 sm:grid-cols-[13rem_1fr] sm:gap-4"
+                                        >
+                                          <dt className="text-muted-foreground">
+                                            {title}
+                                          </dt>
+                                          <dd className="min-w-0">
+                                            {richText(value)}
+                                          </dd>
+                                        </div>
+                                      ))}
+                                    </dl>
+                                  </section>
+                                  <section>
+                                    <h4>
+                                      4. Volunteer &amp; coordinator
+                                      registration
+                                    </h4>
+                                    <dl className="space-y-3">
+                                      <div className="grid gap-1 sm:grid-cols-[13rem_1fr] sm:gap-4">
+                                        <dt className="text-muted-foreground">
+                                          Registered volunteers
+                                        </dt>
+                                        <dd>{event.registered_count}</dd>
+                                      </div>
+                                      <div className="grid gap-1 sm:grid-cols-[13rem_1fr] sm:gap-4">
+                                        <dt className="text-muted-foreground">
+                                          Coordinator registrations
+                                        </dt>
+                                        <dd>
+                                          Not tracked separately for events
+                                        </dd>
+                                      </div>
+                                    </dl>
+                                  </section>
+                                </div>
+                              </AccordionContent>
+                            </AccordionItem>
+                            <AccordionItem value="outcomes">
+                              <AccordionTrigger>
+                                <span className="grid gap-1">
+                                  <span className="text-base font-semibold">
+                                    Results and challenges
+                                  </span>
+                                  <span className="font-normal text-muted-foreground">
+                                    Key achievements, risks and opportunities
+                                  </span>
+                                </span>
+                              </AccordionTrigger>
+                              <AccordionContent>
+                                <div className="divide-y leading-relaxed [&_h4]:font-semibold [&>section]:space-y-3 [&>section]:py-5 [&>section:last-child]:pb-0">
+                                  {(
+                                    [
+                                      [
+                                        "5. Key achievements",
+                                        report.results_challenges,
+                                      ],
+                                      [
+                                        "6. Challenges & risks",
+                                        report.challenges_risks,
+                                      ],
+                                      [
+                                        "7. Opportunities",
+                                        report.opportunities,
+                                      ],
+                                    ] as const
+                                  ).map(([title, value]) => (
+                                    <section key={title}>
+                                      <h4>{title}</h4>
+                                      {richText(value)}
+                                    </section>
+                                  ))}
+                                </div>
+                              </AccordionContent>
+                            </AccordionItem>
+                            <AccordionItem value="plans">
+                              <AccordionTrigger>
+                                <span className="grid gap-1">
+                                  <span className="text-base font-semibold">
+                                    Budget and next steps
+                                  </span>
+                                  <span className="font-normal text-muted-foreground">
+                                    Financial update, upcoming plans and
+                                    supporting information
+                                  </span>
+                                </span>
+                              </AccordionTrigger>
+                              <AccordionContent>
+                                <div className="divide-y leading-relaxed [&_h4]:font-semibold [&>section]:space-y-3 [&>section]:py-5 [&>section:last-child]:pb-0">
+                                  <section>
+                                    <h4>8. Budget &amp; financial update</h4>
+                                    <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                                      {(
+                                        [
+                                          ["Funds raised", report.funds_raised],
+                                          [
+                                            "Funds received",
+                                            report.funds_received,
+                                          ],
+                                          ["Expenditure", report.expenditure],
+                                          ["Balance", report.balance],
+                                        ] as const
+                                      ).map(([title, value]) => (
+                                        <div key={title}>
+                                          <dt className="text-muted-foreground">
+                                            {title}
+                                          </dt>
+                                          <dd className="tabular-nums">
+                                            Nu. {value}
+                                          </dd>
+                                        </div>
+                                      ))}
+                                    </dl>
+                                  </section>
+                                  <section>
+                                    <h4>9. Upcoming plans</h4>
+                                    {richText(report.upcoming_plans)}
+                                  </section>
+                                  {report.testimonials && (
+                                    <section>
+                                      <h4>Testimonials or case studies</h4>
+                                      {richText(report.testimonials)}
+                                    </section>
+                                  )}
+                                  {report.media_links && (
+                                    <section>
+                                      <h4>Media coverage / links</h4>
+                                      {richText(report.media_links)}
+                                    </section>
+                                  )}
+                                </div>
+                              </AccordionContent>
+                            </AccordionItem>
+                          </>
+                        )}
+                        {report.attachments.length > 0 && (
+                          <AccordionItem value="attachments">
+                            <AccordionTrigger>
+                              <span className="grid gap-1">
+                                <span className="text-base font-semibold">
+                                  Attachments
+                                </span>
+                                <span className="font-normal text-muted-foreground">
+                                  {report.attachments.length}{" "}
+                                  {report.attachments.length === 1
+                                    ? "file"
+                                    : "files"}{" "}
+                                  available
+                                </span>
+                              </span>
+                            </AccordionTrigger>
+                            <AccordionContent>
+                              <ul className="mt-3 space-y-2">
+                                {report.attachments.map((file) => (
+                                  <li
+                                    key={file.id}
+                                    className="flex flex-wrap items-center justify-between gap-3 rounded-md border bg-background p-3 text-sm"
+                                  >
+                                    <span className="flex min-w-0 items-center gap-2 break-all">
+                                      <FileImage className="size-4 text-muted-foreground" />
+                                      {file.original_filename}
+                                    </span>
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="outline"
+                                      disabled={
+                                        downloadingReportFileId === file.id
+                                      }
+                                      onClick={() =>
+                                        void downloadReportAttachment(file.id)
+                                      }
+                                      className="gap-2"
+                                    >
+                                      <Download className="size-4" />
+                                      {downloadingReportFileId === file.id
+                                        ? "Preparing…"
+                                        : "Download"}
+                                    </Button>
+                                  </li>
+                                ))}
+                              </ul>
+                            </AccordionContent>
+                          </AccordionItem>
+                        )}
+                        <AccordionItem value="timeline">
+                          <AccordionTrigger>
+                            <span className="grid gap-1">
+                              <span className="text-base font-semibold">
+                                Timeline
+                              </span>
+                              <span className="font-normal text-muted-foreground">
+                                Submissions, resubmissions and returns for
+                                corrections
+                              </span>
+                            </span>
+                          </AccordionTrigger>
+                          <AccordionContent>
+                            <div className="pt-5 sm:px-4 sm:pt-7">
+                              {history.length > 0 ? (
+                                <ol
+                                  aria-label="Report history"
+                                  className="ml-1 space-y-6 border-l border-border pl-5"
+                                >
+                                  {history.map((entry, index) => (
+                                    <li
+                                      key={index}
+                                      className="relative min-w-0 space-y-1.5"
+                                    >
+                                      <span
+                                        aria-hidden="true"
+                                        className="absolute top-1 left-[-1.55rem] size-2.5 rounded-full border-2 border-primary bg-background"
+                                      />
+                                      <p className="text-sm leading-5 font-semibold [overflow-wrap:anywhere]">
+                                        {activityLabels[entry.action]}
+                                      </p>
+                                      <time
+                                        dateTime={entry.occurred_at}
+                                        className="block text-xs leading-5 text-muted-foreground"
+                                      >
+                                        {formatDate(entry.occurred_at)}
+                                      </time>
+                                      <Person
+                                        name={
+                                          entry.actor_name || "Name unavailable"
+                                        }
+                                        email={entry.actor_email || undefined}
+                                      />
+                                      {entry.action === "return" &&
+                                        entry.reason && (
+                                          <div className="rounded-lg border bg-muted/30 p-3 text-sm">
+                                            <p className="font-medium">
+                                              Reason for return
+                                            </p>
+                                            <p className="mt-1 [overflow-wrap:anywhere] whitespace-pre-wrap">
+                                              {entry.reason}
+                                            </p>
+                                          </div>
+                                        )}
+                                      {entry.action === "resubmit" &&
+                                        entry.changes &&
+                                        (entry.changes.length ? (
+                                          <div className="divide-y rounded-lg border text-sm">
+                                            {entry.changes.map((change) => (
+                                              <div
+                                                key={change.field}
+                                                className="space-y-2 p-3"
+                                              >
+                                                <p className="font-medium">
+                                                  {changeLabels.get(
+                                                    change.field
+                                                  ) ?? "Report field"}
+                                                </p>
+                                                <dl className="grid gap-3 sm:grid-cols-2">
+                                                  {(
+                                                    [
+                                                      "previous",
+                                                      "updated",
+                                                    ] as const
+                                                  ).map((key) => (
+                                                    <div
+                                                      key={key}
+                                                      className="min-w-0 space-y-1"
+                                                    >
+                                                      <dt className="text-xs text-muted-foreground">
+                                                        {key === "previous"
+                                                          ? "Previous value"
+                                                          : "Updated value"}
+                                                      </dt>
+                                                      <dd className="[overflow-wrap:anywhere]">
+                                                        {changeValue(
+                                                          change.field,
+                                                          change[key]
+                                                        )}
+                                                      </dd>
+                                                    </div>
+                                                  ))}
+                                                </dl>
+                                              </div>
+                                            ))}
+                                          </div>
+                                        ) : (
+                                          <p className="text-sm text-muted-foreground">
+                                            No report fields changed.
+                                          </p>
+                                        ))}
+                                    </li>
+                                  ))}
+                                </ol>
+                              ) : (
+                                <p className="text-sm text-muted-foreground">
+                                  No history recorded.
+                                </p>
+                              )}
+                            </div>
+                          </AccordionContent>
+                        </AccordionItem>
+                      </Accordion>
                     )}
                   </>
                 )}
               </CardContent>
             </Card>
+            <AlertDialog
+              open={revision !== null}
+              onOpenChange={(open) => {
+                if (!open) setRevision(null)
+              }}
+            >
+              <AlertDialogPortal>
+                <AlertDialogBackdrop />
+                <AlertDialogPopup>
+                  <AlertDialogTitle>Edit submitted report?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    This report will return to draft. You will need to resubmit
+                    it once your changes are complete.
+                  </AlertDialogDescription>
+                  <div className="flex flex-wrap justify-end gap-2">
+                    <AlertDialogCancel render={<Button variant="outline" />}>
+                      Cancel
+                    </AlertDialogCancel>
+                    <Button
+                      disabled={!revision || revisionPending}
+                      onClick={() => {
+                        if (!revision) return
+                        setPreview(false)
+                        reviseReport(revision)
+                        setReportStep(0)
+                        setRevision(null)
+                      }}
+                    >
+                      Continue editing
+                    </Button>
+                  </div>
+                </AlertDialogPopup>
+              </AlertDialogPortal>
+            </AlertDialog>
+            <AlertDialog open={cancelOpen} onOpenChange={setCancelOpen}>
+              <AlertDialogPortal>
+                <AlertDialogBackdrop />
+                <AlertDialogPopup>
+                  <AlertDialogTitle>Cancel editing?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    Unsaved changes and newly selected files will be discarded.{" "}
+                    {report?.is_revision && report.status === "DRAFT"
+                      ? "The saved report will stay in draft until you resubmit it."
+                      : "Your saved report will stay unchanged."}
+                  </AlertDialogDescription>
+                  <div className="flex flex-wrap justify-end gap-2">
+                    <AlertDialogCancel render={<Button variant="outline" />}>
+                      Keep editing
+                    </AlertDialogCancel>
+                    <Button
+                      variant="destructive"
+                      disabled={reportPending || reportDeletePending}
+                      onClick={() => {
+                        context.resetReportEditor()
+                        setReportStep(0)
+                        setPreview(true)
+                        setCancelOpen(false)
+                      }}
+                    >
+                      Discard changes
+                    </Button>
+                  </div>
+                </AlertDialogPopup>
+              </AlertDialogPortal>
+            </AlertDialog>
             <AlertDialog
               open={deleteDraftOpen}
               onOpenChange={setDeleteDraftOpen}

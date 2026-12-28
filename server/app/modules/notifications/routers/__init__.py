@@ -25,7 +25,7 @@ from app.modules.notifications.repositories import (
     inbox_statement,
     list_inbox,
     mark_all_read,
-    read,
+    read_inbox_rows,
     unread_count,
 )
 from app.modules.notifications.schemas import (
@@ -242,7 +242,7 @@ async def read_one(
         if row is None:
             raise HTTPException(404, "Notification not found")
         row.read_at = now() if data.is_read else None
-        result = read(row)
+        [result] = await read_inbox_rows(db, [row])
     return ApiResponse(data=result)
 
 

@@ -27,6 +27,7 @@ from app.modules.service_hours.models import (
     ServiceHourRecord,
 )
 from app.modules.users.models import User, UserStatus
+from app.modules.users.repositories.users import undeleted_user_exists
 
 Contribution = CoordinatorServiceContribution
 Interval = tuple[datetime, datetime]
@@ -149,14 +150,75 @@ def combined_hours(
     )
 
 
-def completed_creator_events(user_id: uuid.UUID):
+def creator_credit_requirements():
+    # A present registration may still have an unresolved day in a multi-day event.
+    roster = (
+        select(EventRegistration.id)
+        .where(
+            EventRegistration.event_id == Event.id,
+            EventRegistration.status == "REGISTERED",
+            undeleted_user_exists(EventRegistration.volunteer_user_id),
+        )
+        .correlate(Event)
+    )
+    missing_day = (
+        select(EventSession.id)
+        .where(
+            EventSession.event_id == Event.id,
+            ~select(EventSessionAttendance.id)
+            .where(
+                EventSessionAttendance.event_session_id == EventSession.id,
+                EventSessionAttendance.registration_id == EventRegistration.id,
+                EventSessionAttendance.attendance_status.in_(("PRESENT", "ABSENT")),
+                EventSessionAttendance.attendance_review_required.is_(False),
+            )
+            .correlate(EventSession, EventRegistration)
+            .exists(),
+        )
+        .correlate(Event, EventRegistration)
+        .exists()
+    )
     return (
-        Event.created_by_user_id == user_id,
         Event.status.in_(CONTRIBUTION_EVENT_STATUSES),
+        roster.where(EventRegistration.attendance_status == "PRESENT").exists(),
+        ~roster.where(
+            or_(
+                EventRegistration.attendance_review_required.is_(True),
+                EventRegistration.attendance_status == "NOT_MARKED",
+                missing_day,
+            )
+        ).exists(),
         Event.published_at.is_not(None),
         Event.cancelled_at.is_(None),
         Event.end_at <= datetime.now(UTC),
         Event.service_hours > 0,
+    )
+
+
+def completed_creator_events(user_id: uuid.UUID):
+    return (Event.created_by_user_id == user_id, *creator_credit_requirements())
+
+
+async def creator_credit_eligible(db: AsyncSession, event_id: uuid.UUID) -> bool:
+    return bool(
+        await db.scalar(
+            select(Event.id).where(Event.id == event_id, *creator_credit_requirements())
+        )
+    )
+
+
+def verified_contributions():
+    # A creator may also have a separately reviewed contribution for this event.
+    return (
+        select(Contribution)
+        .join(Event, Event.id == Contribution.event_id)
+        .where(
+            Contribution.status == "VERIFIED",
+            or_(
+                Contribution.user_id != Event.created_by_user_id,
+                and_(*creator_credit_requirements()),
+            ),
+        )
     )
 
 
@@ -220,9 +282,7 @@ async def coordinator_totals(
 ) -> tuple[Decimal, Decimal]:
     records = list(
         await db.scalars(
-            select(Contribution).where(
-                Contribution.user_id == user_id, Contribution.status == "VERIFIED"
-            )
+            verified_contributions().where(Contribution.user_id == user_id)
         )
     )
     windows = [window for record in records for window in contribution_windows(record)]
@@ -363,6 +423,15 @@ async def assign_contributor(
     )
     if manages_event is not None and user_id == event.created_by_user_id:
         raise HTTPException(409, "The event creator already coordinates this event.")
+    if manages_event and (existing is None or not existing.manages_event):
+        from app.modules.events.services.scheduling import schedule_conflict
+
+        await db.refresh(event, attribute_names=["sessions"])
+        conflict = await schedule_conflict(
+            db, event.id, event, user_id, personal=user_id == actor_id
+        )
+        if conflict:
+            raise HTTPException(409, conflict)
     if existing is not None:
         if manages_event is not None and existing.manages_event != manages_event:
             existing.manages_event = manages_event

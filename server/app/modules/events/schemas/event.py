@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import (
+    AwareDatetime,
     BaseModel,
     ConfigDict,
     Field,
@@ -102,6 +103,36 @@ class EventFeedbackQuestionsInput(BaseModel):
         ids = [question.id for question in self.questions]
         if len(ids) != len(set(ids)):
             raise ValueError("Feedback question IDs must be unique")
+        return self
+
+
+class ScheduleWindow(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    start_at: AwareDatetime
+    end_at: AwareDatetime
+
+    @model_validator(mode="after")
+    def valid_window(self):
+        if self.end_at <= self.start_at:
+            raise ValueError("End time must be after start time")
+        return self
+
+
+class EventScheduleCheck(ScheduleWindow):
+    event_id: uuid.UUID | None = None
+    sessions: list[ScheduleWindow] = Field(default_factory=list, max_length=366)
+
+    @model_validator(mode="after")
+    def valid_sessions(self):
+        if self.sessions and (
+            self.sessions[0].start_at != self.start_at
+            or self.sessions[-1].end_at != self.end_at
+            or any(
+                a.end_at > b.start_at for a, b in zip(self.sessions, self.sessions[1:])
+            )
+        ):
+            raise ValueError("Sessions must match the event dates and be in order")
         return self
 
 
@@ -493,6 +524,7 @@ class EventRead(BaseModel):
     participated_count: int = 0
     absent_count: int = 0
     attendance_review_count: int = 0
+    creator_credit_eligible: bool | None = None
     female_count: int = 0
     male_count: int = 0
     other_count: int = 0
@@ -679,7 +711,34 @@ class EventReportAttachmentRead(BaseModel):
     size_bytes: int | None
 
 
+class EventReportRevisionInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    action: Literal["WITHDRAW"]
+    submitted_at: datetime
+
+
+class EventReportChange(BaseModel):
+    field: str
+    previous: str
+    updated: str
+
+
+class EventReportActivity(BaseModel):
+    action: Literal["submit", "resubmit", "return"]
+    reason: str | None = None
+    changes: list[EventReportChange] | None = None
+    occurred_at: datetime
+    actor_name: str | None
+    actor_email: str | None
+
+
 class EventReportRead(BaseModel):
+    can_return: bool = False
+    activity: list[EventReportActivity] = Field(default_factory=list)
+    last_edited_at: datetime | None = None
+    resubmitted_at: datetime | None = None
+    revision_action: Literal["WITHDRAW"] | None = None
+    is_revision: bool = False
     id: uuid.UUID
     event_id: uuid.UUID
     submitted_by_user_id: uuid.UUID
@@ -709,8 +768,19 @@ class EventReportRead(BaseModel):
     attachments: list[EventReportAttachmentRead]
 
 
+class EventReportSummary(BaseModel):
+    total: int
+    not_submitted: int
+    draft: int
+    submitted: int
+    returned: int
+
+
 class EventReportListRead(BaseModel):
-    report_id: uuid.UUID
+    can_edit: bool
+    can_open: bool
+    can_return: bool = False
+    report_id: uuid.UUID | None
     event_id: uuid.UUID
     event_title: str
     event_type_name: str
@@ -718,9 +788,12 @@ class EventReportListRead(BaseModel):
     event_end_at: datetime | None
     timezone_name: str
     event_status: str
-    submitted_by_user_id: uuid.UUID
-    submitted_by_name: str
-    submitted_at: datetime
+    report_status: str
+    location: str | None
+    review_comment: str | None
+    submitted_by_user_id: uuid.UUID | None
+    submitted_by_name: str | None
+    submitted_at: datetime | None
 
 
 class EventFeedbackInput(BaseModel):
@@ -867,11 +940,12 @@ class EventRegistrationRead(BaseModel):
     gender: str | None
     avatar_file_id: uuid.UUID | None = None
     avatar_url: str | None = None
-    status: Literal["REGISTERED", "CANCELLED"]
+    status: Literal["REGISTERED", "WAITLISTED", "CANCELLED"]
     participation_basis: Literal["VOLUNTEER", "STAFF"] = "VOLUNTEER"
     attendance_status: str
     attendance_review_required: bool
     registered_at: datetime
+    waitlisted_at: datetime | None = None
     cancelled_at: datetime | None
     cancellation_reason: str | None
     check_in_at: datetime | None
@@ -906,6 +980,26 @@ class EventRegistrationResult(BaseModel):
     event_id: uuid.UUID
     status: Literal["REGISTERED", "WAITLISTED"]
     registered_at: datetime
+
+
+class WaitlistCapacityIncrease(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_capacity: int = Field(ge=1, le=50000)
+    expected_registered: int = Field(ge=0, le=50000)
+
+
+class EventWaitlistPromotionInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    count: int = Field(ge=1, le=100)
+    first_id: uuid.UUID
+    expected_total: int = Field(ge=1)
+    increase_capacity: WaitlistCapacityIncrease | None = None
+
+
+class EventWaitlistPromotionRead(BaseModel):
+    promoted_count: int
+    next_id: uuid.UUID | None
+    capacity: int | None
 
 
 class EventAttendanceUpdateInput(BaseModel):

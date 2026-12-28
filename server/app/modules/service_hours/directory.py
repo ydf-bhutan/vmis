@@ -2,7 +2,6 @@
 
 import uuid
 from collections import defaultdict
-from datetime import UTC, datetime
 from decimal import Decimal
 
 from sqlalchemy import func, select
@@ -10,11 +9,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.events.models import Event, EventSession
 from app.modules.service_hours.contributions import (
-    CONTRIBUTION_EVENT_STATUSES,
     contribution_windows,
+    creator_credit_requirements,
     creator_credit_window,
     duration,
     merge_windows,
+    verified_contributions,
 )
 from app.modules.service_hours.models import (
     CoordinatorServiceContribution,
@@ -38,9 +38,8 @@ async def directory_hours(
     participation = {user_id: hours for user_id, hours in rows}
     windows = defaultdict(list)
     contributions = await db.scalars(
-        select(CoordinatorServiceContribution).where(
+        verified_contributions().where(
             CoordinatorServiceContribution.user_id.in_(user_ids),
-            CoordinatorServiceContribution.status == "VERIFIED",
         )
     )
     for contribution in contributions:
@@ -58,11 +57,7 @@ async def directory_hours(
         .outerjoin(EventSession, EventSession.event_id == Event.id)
         .where(
             Event.created_by_user_id.in_(user_ids),
-            Event.status.in_(CONTRIBUTION_EVENT_STATUSES),
-            Event.published_at.is_not(None),
-            Event.cancelled_at.is_(None),
-            Event.end_at <= datetime.now(UTC),
-            Event.service_hours > 0,
+            *creator_credit_requirements(),
         )
         .order_by(Event.id, EventSession.start_at)
     )

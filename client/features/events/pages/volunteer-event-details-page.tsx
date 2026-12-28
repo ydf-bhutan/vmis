@@ -1,5 +1,8 @@
 "use client"
 
+import { useRouter } from "next/navigation"
+import { showScheduleConflict } from "@/features/events/lib/event-form-errors"
+
 import { EventBannerBackground } from "@/features/events/components/event-banner-background"
 import { EventShareButton } from "@/features/events/components/event-share-button"
 import { eventSharePath } from "@/features/events/lib/event-share"
@@ -198,6 +201,7 @@ function VolunteerEventDetailsContent({
   eventId: string
   attendanceToken?: string
 }) {
+  const router = useRouter()
   const access = usePermissions()
   const onboarding = useMyOnboarding()
   const [requirementsOpen, setRequirementsOpen] = useState(false)
@@ -327,6 +331,7 @@ function VolunteerEventDetailsContent({
           return
         }
       }
+      if (showScheduleConflict(error, router.push)) return
       toast.error(error.message)
     },
   })
@@ -439,14 +444,24 @@ function VolunteerEventDetailsContent({
     event.sessions.length > 0 ? attendanceSession : event
   const attendanceStartsAt = attendanceSchedule?.start_at
   const attendanceEndsAt = attendanceSchedule?.end_at
-  const attendanceOpensLater =
-    attendanceStartsAt && clockNow < Date.parse(attendanceStartsAt)
-  const attendanceClosed =
-    attendanceEndsAt && clockNow > Date.parse(attendanceEndsAt)
   const isCheckoutQr = attendanceIntent?.action === "CHECK_OUT"
   const attendanceStatus = attendanceScanResult ?? attendanceStatusQuery.data
   const checkedInAt = attendanceStatus?.check_in_at ?? null
   const checkedOutAt = attendanceStatus?.check_out_at ?? null
+  const hourMs = 60 * 60 * 1000
+  const scanLeadMs = checkedInAt ? hourMs : 30 * 60 * 1000
+  const attendanceOpensAt = attendanceStartsAt
+    ? new Date(Date.parse(attendanceStartsAt) - scanLeadMs).toISOString()
+    : null
+  const attendanceOpensLater =
+    attendanceOpensAt && clockNow < Date.parse(attendanceOpensAt)
+  const checkoutDeadline = attendanceEndsAt
+    ? new Date(Date.parse(attendanceEndsAt) + 3 * hourMs).toISOString()
+    : null
+  const attendanceClosesAt = checkedInAt ? checkoutDeadline : attendanceEndsAt
+  const attendanceClosed =
+    event.status === "ARCHIVED" ||
+    (attendanceClosesAt && clockNow > Date.parse(attendanceClosesAt))
   const registrationOpen =
     (event.status === "OPEN" || event.status === "FULL") &&
     Boolean(
@@ -688,7 +703,18 @@ function VolunteerEventDetailsContent({
                     </p>
                   ) : (
                     <p className="text-muted-foreground">
-                      Remember to check out before you leave.
+                      Scan the check-out code before you leave.
+                      {checkoutDeadline && (
+                        <>
+                          {" "}
+                          Check-out closes at{" "}
+                          {formatEventDate(
+                            checkoutDeadline,
+                            event.timezone_name
+                          )}
+                          .
+                        </>
+                      )}
                     </p>
                   )}
                 </div>
@@ -713,16 +739,15 @@ function VolunteerEventDetailsContent({
               </div>
             ) : attendanceClosed ? (
               <p className="text-sm text-muted-foreground">
-                This session has ended. Ask the event coordinator for help if
-                your attendance is missing.
+                Check-in is closed. Ask the event coordinator for help if your
+                attendance is missing.
               </p>
             ) : attendanceOpensLater ? (
               <p className="text-sm text-muted-foreground">
-                {isCheckoutQr ? "The session starts on " : "Check-in opens on "}
-                {formatEventDate(attendanceStartsAt, event.timezone_name)}.{" "}
-                {isCheckoutQr
-                  ? "Use the check-in QR code when the session starts, then scan this code before you leave."
-                  : "You can keep this page open and check in when it starts."}
+                Attendance scanning opens at{" "}
+                {formatEventDate(attendanceOpensAt, event.timezone_name)}. Use
+                the check-in QR code first, then scan the check-out code before
+                you leave.
               </p>
             ) : isCheckoutQr ? (
               <p className="text-sm text-muted-foreground">

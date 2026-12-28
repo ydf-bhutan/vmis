@@ -16,6 +16,7 @@ class EventSettings(Base):
     version: Mapped[int] = mapped_column(Integer, default=1)
     auto_finalize_enabled: Mapped[bool] = mapped_column(Boolean)
     auto_finalize_after_days: Mapped[int] = mapped_column(Integer)
+    minimum_gap_minutes: Mapped[int] = mapped_column(Integer, server_default="60")
     updated_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL")
     )
@@ -24,6 +25,9 @@ class EventSettings(Base):
     )
 
     __table_args__ = (
+        CheckConstraint(
+            "minimum_gap_minutes BETWEEN 0 AND 1440", name="ck_event_settings_gap"
+        ),
         CheckConstraint("id = 1 AND version > 0", name="ck_event_settings_singleton"),
         CheckConstraint(
             "auto_finalize_after_days BETWEEN 1 AND 90",

@@ -474,6 +474,13 @@ class EventReport(IdentityTimestamps, Base):
         ForeignKey("users.id", ondelete="SET NULL")
     )
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    first_review_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    change_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    resubmitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    submission_history: Mapped[list[dict]] = mapped_column(
+        JSONB, default=list, server_default=text("'[]'::jsonb"), deferred=True
+    )
 
     event: Mapped[Event] = relationship(back_populates="report")
     attachments: Mapped[list["EventReportFile"]] = relationship(

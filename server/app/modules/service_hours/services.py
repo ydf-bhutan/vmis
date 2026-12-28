@@ -486,9 +486,8 @@ async def my_service_hours(
         db, volunteer_user_id, verified_value
     )
     now = datetime.now(UTC)
-    # Reconcile rules added after the credit was earned, and coordinator credit
-    # that accrues when an event ends. Ordinary reads with no new eligible rule
-    # do not lock the user or write any records.
+    # Reconcile new rules and newly eligible creator hours. Ordinary reads
+    # with no new eligible rule do not lock the user or write any records.
     if await db.scalar(
         _unearned_automatic_hour_rules(volunteer_user_id, combined_hours, now)
         .exists()

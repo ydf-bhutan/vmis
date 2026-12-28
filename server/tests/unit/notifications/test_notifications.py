@@ -1,11 +1,14 @@
 import uuid
-from unittest.mock import MagicMock
+from datetime import UTC, datetime
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from celery import Celery
 from pydantic import ValidationError
 
 from app.core.config import Settings
+from app.modules.notifications.repositories import read_inbox_rows
 from app.modules.notifications.schemas import NotificationSend
 from app.modules.notifications.services.email_template import email_html
 from app.modules.notifications.services.runtime import (
@@ -135,3 +138,38 @@ async def test_managed_celery_child_lifecycle_and_secret_environment(monkeypatch
     assert "--pool=solo" in spawn.call_args.args[0]
     process.terminate.assert_called_once()
     assert worker_environment(configured)["NOTIFICATIONS_WORKER_IN_APP"] == "false"
+
+
+@pytest.mark.asyncio
+async def test_legacy_event_report_links_are_resolved_in_one_batch():
+    report_id, event_id = uuid.uuid4(), uuid.uuid4()
+    db = MagicMock()
+    db.execute = AsyncMock()
+    db.execute.return_value = MagicMock()
+    db.execute.return_value.all.return_value = [(report_id, event_id)]
+    old_path = "/dashboard/reports/documents"
+    rows = [
+        SimpleNamespace(
+            id=uuid.uuid4(),
+            message_id=uuid.uuid4(),
+            read_at=None,
+            created_at=datetime.now(UTC),
+            message=SimpleNamespace(
+                **data(
+                    type=kind,
+                    action_path=old_path,
+                    idempotency_key=f"event-report:{report_id}:{action}:timestamp",
+                )
+            ),
+        )
+        for kind, action in [
+            ("EVENT_REPORT_WITHDRAW", "withdraw"),
+            ("EVENT_REPORT_RESUBMIT", "resubmit"),
+            ("PERIODIC_REPORT", "resubmit"),
+        ]
+    ]
+    items = await read_inbox_rows(db, rows)
+    target = f"/dashboard/events/{event_id}?tab=report"
+    assert [item.action_path for item in items] == [target, target, old_path]
+    db.execute.assert_awaited_once()
+    assert all(row.message.action_path == old_path for row in rows)
