@@ -31,6 +31,12 @@ vimo=$VIMO_STREAM_NAMESPACE
 acl=/tmp/vmis-users.acl
 
 shared_keys="~${namespace}:celery:* ~${namespace}:tick-* ~vmis:read-cache:{production:${namespace}:* ~${vimo}:{vimo-streams}:*"
+# Beat and the workers coordinate each scheduled task through these keys. Keep the
+# queues in step with SCHEDULED_QUEUES in the notification scheduler.
+for queue in notifications maintenance audit audit_ingest; do
+    shared_keys="$shared_keys ~${namespace}:${queue}:running ~${namespace}:${queue}:scheduled"
+done
+shared_keys="$shared_keys ~${namespace}:maintenance-healthy ~${namespace}:audit-cleanup-healthy ~${namespace}:audit-ingest-healthy ~${namespace}:email:backlog-check"
 channels="&${namespace}:notifications:* &${namespace}:celery:/0.celery.pidbox &${namespace}:celery:/0.celeryev/* &${namespace}:celery:/0.celeryev/worker.*"
 # Kombu's queue existence probe (EXISTS) uses an unprefixed queue name.
 # Other broker keys and fanout channels retain the original global prefix.

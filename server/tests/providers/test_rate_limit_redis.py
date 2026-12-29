@@ -1,4 +1,5 @@
 import asyncio
+from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
 import pytest
@@ -14,6 +15,12 @@ from app.core.rate_limit_policies import Budget
 from app.core.read_cache import ReadCache
 from app.integrations.celery import celery_app
 from app.modules.assistant.services.admission import acquire, release
+from app.modules.notifications import tasks
+from app.modules.notifications.services.scheduler import (
+    SCHEDULED_QUEUES,
+    enqueue_tick,
+    scheduler_redis,
+)
 from app.modules.notifications.services.stream_leases import NotificationLease
 from tests.support.rate_limits import limiter_settings, redis_test_url
 
@@ -237,6 +244,31 @@ async def test_production_acl_for_limiter_broker_cache_and_streams():
     finally:
         await limiter.close()
         await cache.close()
+
+
+@pytest.mark.parametrize("task", SCHEDULED_QUEUES)
+async def test_production_acl_allows_scheduled_tasks(task, monkeypatch):
+    shared_url = redis_test_url("TEST_RATE_LIMIT_ACL_SHARED_URL", 56380)
+    settings = get_settings().model_copy(
+        update={
+            "redis_url": SecretStr(shared_url),
+            "notification_namespace": "vmis",
+            "notifications_enabled": True,
+        }
+    )
+    monkeypatch.setattr(tasks, "get_settings", lambda: settings)
+    monkeypatch.setattr(tasks, "get_session_factory", Mock(side_effect=RuntimeError))
+    queue = SCHEDULED_QUEUES[task]
+    celery = Mock()
+    with scheduler_redis(settings) as redis:
+        assert await asyncio.to_thread(enqueue_tick, redis, celery, settings, task)
+        celery.send_task.assert_called_once()
+        work = AsyncMock()
+        await tasks.run_scheduled(queue, work)
+        work.assert_awaited_once()
+        assert not redis.exists(f"vmis:{queue}:scheduled", f"vmis:{queue}:running")
+        if queue == "notifications":
+            assert redis.exists("vmis:email:backlog-check")
 
 
 def check_broker(url: str, suffix: str) -> None:
