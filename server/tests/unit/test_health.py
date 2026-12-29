@@ -2,6 +2,8 @@ import asyncio
 
 import pytest
 
+from app.core import health
+from app.core.config import Settings
 from app.core.health import Probe
 
 pytestmark = pytest.mark.asyncio
@@ -35,3 +37,42 @@ async def test_failed_check_is_not_cached():
     with pytest.raises(RuntimeError):
         await probe.get(broken)
     assert await probe.get(working) == {"status": "healthy"}
+
+
+@pytest.mark.parametrize(
+    "missing,delivery,status",
+    [
+        (None, b"healthy", "healthy"),
+        (None, None, "healthy"),
+        (None, b"failing", "failing"),
+        ("tick-healthy", b"healthy", "stale"),
+        ("tick-email-critical-healthy", b"healthy", "stale"),
+        ("tick-email-healthy", b"failing", "stale"),
+    ],
+)
+async def test_worker_health_covers_both_email_workers(
+    monkeypatch, missing, delivery, status
+):
+    class HealthRedis:
+        async def get(self, key):
+            name = key.removeprefix("vmis:")
+            if name == "tick-email-delivery":
+                return delivery
+            return None if name == missing else b"1"
+
+        async def aclose(self):
+            pass
+
+    monkeypatch.setattr(health.Redis, "from_url", lambda *a, **k: HealthRedis())
+    settings = Settings(
+        _env_file=None,
+        database_url="postgresql+asyncpg://local:local@127.0.0.1/vmis",
+        jwt_secret_key="synthetic-key-that-is-at-least-32-characters",
+        notifications_enabled=True,
+        notification_namespace="vmis",
+    )
+    result = await health.check_worker(settings)
+    assert result["status"] == status
+    monkeypatch.setattr(health, "worker_probe", Probe())
+    response = await health.worker(settings)
+    assert response.status_code == (200 if status == "healthy" else 503)

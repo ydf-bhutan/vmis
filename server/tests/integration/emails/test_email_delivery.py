@@ -276,7 +276,7 @@ async def test_lease_recovery_and_attempt_exhaustion(mail):
     assert row.status == "SENT" and row.attempts == 2
     second_id = await enqueue(w, "attempt-exhaustion")
     second = await w["db"].get(EmailJob, second_id)
-    second.attempts = 5
+    second.attempts = w["settings"].email_max_attempts
     await w["db"].commit()
     await EmailWorker(w["sessions"], w["settings"], sender).tick()
     assert second.status == "FAILED" and second.last_error_code == "ATTEMPTS_EXHAUSTED"

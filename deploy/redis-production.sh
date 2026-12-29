@@ -33,7 +33,7 @@ acl=/tmp/vmis-users.acl
 shared_keys="~${namespace}:celery:* ~${namespace}:tick-* ~vmis:read-cache:{production:${namespace}:* ~${vimo}:{vimo-streams}:*"
 # Beat and the workers coordinate each scheduled task through these keys. Keep the
 # queues in step with SCHEDULED_QUEUES in the notification scheduler.
-for queue in notifications maintenance audit audit_ingest; do
+for queue in notifications maintenance audit audit_ingest email_critical email; do
     shared_keys="$shared_keys ~${namespace}:${queue}:running ~${namespace}:${queue}:scheduled"
 done
 shared_keys="$shared_keys ~${namespace}:maintenance-healthy ~${namespace}:audit-cleanup-healthy ~${namespace}:audit-ingest-healthy ~${namespace}:email:backlog-check"

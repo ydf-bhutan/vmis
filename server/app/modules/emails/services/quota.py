@@ -3,14 +3,17 @@ import logging
 import uuid
 from datetime import datetime, timedelta
 
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql import ColumnElement
 
 from app.core.config import Settings
 from app.modules.emails.models import EmailJob, EmailSenderPause, EmailSendReservation
 
+# These concern the sender or server, not one email. Jobs wait without using attempts.
 SENDER_FAILURES = {
+    "SMTP_UNREACHABLE": 60,
+    "SMTP_SENDER_REJECTED": 300,
     "SMTP_AUTH_ERROR": 300,
     "SMTP_THROTTLED": 900,
     "SMTP_DAILY_LIMIT": 3600,
@@ -107,6 +110,7 @@ async def reserve(
     critical: bool = False,
     job_id: uuid.UUID | None = None,
     owner: uuid.UUID | None = None,
+    reservation_id: uuid.UUID | None = None,
 ) -> datetime | None:
     """Reserve both windows atomically, with a single recovering sender probe."""
     scope = sender_scope(settings)
@@ -167,14 +171,23 @@ async def reserve(
         pause.probe_id = job_id
         pause.retry_at = current + timedelta(seconds=settings.email_job_lease_seconds)
     db.add(
-        EmailSendReservation(sender_scope=scope, created_at=current, critical=critical)
+        EmailSendReservation(
+            id=reservation_id or uuid.uuid4(),
+            sender_scope=scope,
+            created_at=current,
+            critical=critical,
+        )
     )
     await db.commit()
     return None
 
 
 async def record_sender_result(
-    db: AsyncSession, settings: Settings, job_id: uuid.UUID, code: str | None
+    db: AsyncSession,
+    settings: Settings,
+    job_id: uuid.UUID,
+    code: str | None,
+    reservation_id: uuid.UUID | None = None,
 ) -> datetime | None:
     scope = sender_scope(settings)
     cooldown = SENDER_FAILURES.get(code or "")
@@ -188,6 +201,13 @@ async def record_sender_result(
     current = await lock_sender(db, scope)
     pause = await db.get(EmailSenderPause, scope, populate_existing=True)
     if cooldown and code:
+        if code == "SMTP_UNREACHABLE" and reservation_id:
+            # The provider never saw this attempt, so an outage must not use up quota.
+            await db.execute(
+                delete(EmailSendReservation).where(
+                    EmailSendReservation.id == reservation_id
+                )
+            )
         retry_at = current + timedelta(seconds=cooldown)
         if pause is None or pause.reason != code or pause.probe_id:
             logger.warning("email_sender_paused", extra={"error_code": code})

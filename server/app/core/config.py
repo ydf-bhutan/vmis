@@ -215,7 +215,7 @@ class Settings(BaseSettings):
     email_worker_poll_seconds: float = Field(default=2, ge=0.1, le=60)
     email_worker_batch_size: int = Field(default=50, ge=1, le=500)
     email_job_lease_seconds: int = Field(default=120, ge=30, le=900)
-    email_max_attempts: int = Field(default=5, ge=1, le=10)
+    email_max_attempts: int = Field(default=10, ge=1, le=10)
     email_retry_base_seconds: int = Field(default=30, ge=1, le=3600)
     email_retry_max_seconds: int = Field(default=3600, ge=30, le=86400)
     email_rate_per_minute: int = Field(default=20, ge=1, le=1000)

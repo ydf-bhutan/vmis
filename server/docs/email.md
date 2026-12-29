@@ -159,9 +159,11 @@ open database transaction. SMTP connections are reused but each handles one mess
 at a time, with parallelism provided by separate pooled connections.
 
 Exponential retry delay starts at 30 seconds, includes jitter and is capped at 3600
-seconds, with five attempts by default. Authentication or Google sender throttling
-defers the job and pauses that sender across replicas. The next retry uses a single
-probe lease. Operational failures use fixed error
+seconds, with ten attempts by default (about three hours). An unreachable server,
+authentication failure, rejected sender or Google sender throttling defers the job
+without using an attempt and pauses that sender across replicas. The next retry uses
+a single probe lease. Once connected, a failure counts against that message, so one
+bad email cannot block the queue. Operational failures use fixed error
 codes rather than remote SMTP replies, which can contain addresses or secrets.
 SMTP timeouts bound the whole connect/auth/send attempt to 30 seconds; the lease
 default is 120 seconds and must exceed twice that timeout.
@@ -171,9 +173,15 @@ mailbox, or by From address for IP relay. An advisory transaction lock serialize
 Defaults allow 20 attempts in a rolling minute and 400 in a rolling 24 hours; denied
 jobs defer until capacity is available without consuming a job attempt. The regular
 email worker cannot spend reserved account-email capacity. Reservations
-count unsuccessful sends conservatively and are cleaned after 48 hours. Use the
+count unsuccessful sends conservatively, except attempts that never connected, and are cleaned after 48 hours. Use the
 same canonical login account and database on every replica. External mail activity
 is outside this budget, so leave capacity for it.
+
+Every minute the dispatcher checks for a paused sender, a stalled queue, turned-off
+delivery, long waits at the sending limit and recent failures. It logs
+`email_delivery_problem` and notifies active users with `email_delivery.manage`
+in-app, at most once per problem every six hours. Rejected recipient addresses do
+not raise an alert.
 
 Horizontal workers improve processing concurrency and resilience; they do not
 increase Google's mailbox quotas. Google's [personal Gmail sending limits](https://support.google.com/mail/answer/22839?hl=en)

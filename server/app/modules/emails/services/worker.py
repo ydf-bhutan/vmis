@@ -103,6 +103,7 @@ class EmailWorker:
             )
 
     async def deliver(self, identifier: uuid.UUID):
+        reservation_id = uuid.uuid4()
         try:
             async with self.sessions() as db:
                 job = await db.scalar(
@@ -123,6 +124,7 @@ class EmailWorker:
                     critical=critical,
                     job_id=identifier,
                     owner=self.owner,
+                    reservation_id=reservation_id,
                 )
             if wait_until:
                 await self.finish(
@@ -143,7 +145,7 @@ class EmailWorker:
         except EmailDeliveryError as error:
             async with self.sessions() as db:
                 retry_at = await record_sender_result(
-                    db, self.settings, identifier, error.code
+                    db, self.settings, identifier, error.code, reservation_id
                 )
             if retry_at:
                 await self.finish(

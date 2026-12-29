@@ -8,6 +8,7 @@ from aiosmtplib.errors import (
     SMTPException,
     SMTPRecipientsRefused,
     SMTPResponseException,
+    SMTPSenderRefused,
 )
 
 from app.core.config import Settings
@@ -43,12 +44,14 @@ class SMTPTransport:
 
     async def send(self, message: EmailMessage) -> None:
         client = await self.slots.get()
+        connected = False
         try:
             async with asyncio.timeout(self.settings.email_smtp_timeout_seconds):
                 if client is None:
                     client = self.client()
                 if not client.is_connected:
                     await client.connect()
+                connected = True
                 refused, _ = await client.send_message(message)
                 if refused:
                     raise EmailDeliveryError("SMTP_RECIPIENT_REJECTED", False)
@@ -74,12 +77,20 @@ class SMTPTransport:
                         raise EmailDeliveryError("SMTP_DAILY_LIMIT") from None
                     if error.code == 421 and "4.7." in reply:
                         raise EmailDeliveryError("SMTP_THROTTLED") from None
+                # Nothing was offered to the server, so this is never one message's fault.
+                if not connected:
+                    raise EmailDeliveryError("SMTP_UNREACHABLE") from None
+                # Every message uses this address; 552 only means one is too large.
+                if isinstance(error, SMTPSenderRefused) and error.code != 552:
+                    raise EmailDeliveryError("SMTP_SENDER_REJECTED", False) from None
                 raise EmailDeliveryError(
                     "SMTP_TEMPORARY" if error.code < 500 else "SMTP_REJECTED",
                     error.code < 500,
                 ) from None
             if isinstance(error, (SMTPException, OSError, TimeoutError)):
-                raise EmailDeliveryError("SMTP_UNAVAILABLE") from None
+                raise EmailDeliveryError(
+                    "SMTP_UNAVAILABLE" if connected else "SMTP_UNREACHABLE"
+                ) from None
             raise
         finally:
             self.slots.put_nowait(client)

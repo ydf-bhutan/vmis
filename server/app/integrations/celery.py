@@ -49,6 +49,10 @@ celery_app.conf.update(
         "vmis.audit.ingest": {"queue": f"{prefix}.audit_ingest"},
         "vmis.notifications.tick": {"queue": f"{prefix}.notifications"},
         "vmis.notifications.maintenance": {"queue": f"{prefix}.maintenance"},
+        "vmis.notifications.email_critical_heartbeat": {
+            "queue": f"{prefix}.email_critical"
+        },
+        "vmis.notifications.email_heartbeat": {"queue": f"{prefix}.email"},
         "vmis.files.*": {"queue": f"{prefix}.files"},
     },
     task_time_limit=300,
@@ -59,6 +63,14 @@ celery_app.conf.update(
     beat_schedule={
         "audit-log-cleanup": {"task": "vmis.audit.cleanup", "schedule": 60},
         "audit-log-ingestion": {"task": "vmis.audit.ingest", "schedule": 5},
+        "critical-email-heartbeat": {
+            "task": "vmis.notifications.email_critical_heartbeat",
+            "schedule": 15,
+        },
+        "regular-email-heartbeat": {
+            "task": "vmis.notifications.email_heartbeat",
+            "schedule": 15,
+        },
         "notification-reconcile": {
             "task": "vmis.notifications.tick",
             "schedule": settings.notifications_poll_seconds,

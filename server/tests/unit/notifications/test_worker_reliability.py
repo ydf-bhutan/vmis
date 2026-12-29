@@ -110,6 +110,35 @@ def test_tick_does_not_multiply_through_retries():
     assert not hasattr(tasks.notification_tick, "autoretry_for")
 
 
+def test_every_scheduled_task_reaches_the_queue_it_reports_on():
+    scheduled = {entry["task"] for entry in celery_app.conf.beat_schedule.values()}
+    for task, queue in scheduler.SCHEDULED_QUEUES.items():
+        assert task in scheduled
+        assert queue in tasks.HEALTH_KEYS
+    routes = celery_app.conf.task_routes
+    for task, queue in {
+        scheduler.CRITICAL_EMAIL_HEARTBEAT: "email_critical",
+        scheduler.REGULAR_EMAIL_HEARTBEAT: "email",
+    }.items():
+        assert scheduler.SCHEDULED_QUEUES[task] == queue
+        assert routes[task]["queue"].rpartition(".")[2] == queue
+
+
+@pytest.mark.asyncio
+async def test_a_busy_email_worker_still_reports_that_it_is_alive(monkeypatch):
+    client = MagicMock(set=AsyncMock(), aclose=AsyncMock())
+    monkeypatch.setattr(tasks.Redis, "from_url", lambda *a, **k: client)
+    monkeypatch.setattr(tasks, "get_settings", settings)
+    monkeypatch.setattr(tasks, "_next_heartbeat", 0.0)
+    await tasks.record_email_activity("notifications")
+    client.set.assert_not_called()
+    await tasks.record_email_activity("email_critical")
+    await tasks.record_email_activity("email_critical")
+    client.set.assert_awaited_once_with(
+        "vmis:tick-email-critical-healthy", "1", ex=tasks.EMAIL_HEARTBEAT_SECONDS
+    )
+
+
 def test_exited_worker_is_restarted_with_backoff(monkeypatch):
     clock = [100.0]
     monkeypatch.setattr(runtime.time, "monotonic", lambda: clock[0])

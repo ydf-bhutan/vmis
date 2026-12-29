@@ -48,7 +48,9 @@ async def live():
 
 
 async def check_worker(settings: Settings) -> dict[str, object]:
+    """Report the dispatcher, both email workers and any email outage."""
     status = "disabled"
+    parts: dict[str, object] = {}
     if settings.notifications_enabled:
         redis = Redis.from_url(
             settings.redis_url.get_secret_value(),
@@ -56,15 +58,32 @@ async def check_worker(settings: Settings) -> dict[str, object]:
             socket_timeout=2,
         )
         try:
-            active = await redis.exists(
-                f"{settings.notification_namespace}:tick-healthy"
+            tick, critical, regular, delivery = await asyncio.gather(
+                *(
+                    redis.get(f"{settings.notification_namespace}:{key}")
+                    for key in (
+                        "tick-healthy",
+                        "tick-email-critical-healthy",
+                        "tick-email-healthy",
+                        "tick-email-delivery",
+                    )
+                )
             )
-            status = "healthy" if active else "stale"
+            parts = {
+                "dispatcher": "healthy" if tick else "stale",
+                "critical_email_worker": "healthy" if critical else "stale",
+                "regular_email_worker": "healthy" if regular else "stale",
+                "email_delivery": delivery.decode() if delivery else "unknown",
+            }
+            if "stale" in parts.values():
+                status = "stale"
+            else:
+                status = "failing" if delivery == b"failing" else "healthy"
         except (RedisError, OSError):
             status = "unavailable"
         finally:
             await redis.aclose()
-    return {"status": status}
+    return {"status": status, **parts}
 
 
 @router.get("/worker")
