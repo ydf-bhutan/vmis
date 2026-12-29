@@ -93,7 +93,9 @@ The development debug-token setting stays
 disabled by default and remains forbidden outside development.
 
 Review outcomes (approved, changes requested, rejected and similar) enqueue emails to
-the current account owner. Submitted and resubmitted receipts are in-app only.
+the current account owner. Submitted and resubmitted receipts,
+cancellations by the owner, entries published without review and automatic affiliation
+approvals are in-app only.
 Review requests wait REVIEW_EMAIL_DELAY_SECONDS (default 600), so everything submitted
 to a reviewer in that time shares one REVIEW_DIGEST email. Items already decided are
 left out, and an email with nothing left is cancelled. Review-required events
@@ -117,10 +119,13 @@ quota. Event emails are checked again before sending. They are cancelled with
 EVENT_NOTICE_NOT_CURRENT when the event is over or cancelled, or the volunteer no
 longer holds the place. A cancellation is sent until the event's planned end.
 
-New events submitted for approval (`event_submission`) and certificate requests
-(`certificate_request`) use the same review path: approvers with `events.approve` or
-`certificates.review_events` are told in-app and through the shared digest, never
-about their own submission.
+New events submitted for approval (`event_submission`), changes to published events
+(`event_change`), certificate requests (`certificate_request`), event reports
+(`event_report`) and public coordinator profiles (`public_profile`) use the same review
+path: the people who can review them are told in-app and through the shared digest,
+never about their own submission. When a Dzongkhag has no active coordinator to review
+an event report, admins are told in-app only, because they can assign one but cannot
+review the report.
 
 Unsupported audit topics are marked IGNORED rather than emailed indiscriminately.
 Malformed known events are marked FAILED/INVALID_EVENT. Other failures are

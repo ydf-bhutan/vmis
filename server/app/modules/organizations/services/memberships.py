@@ -101,12 +101,13 @@ async def apply_submission(
         row.id,
         "APPROVED" if row.status == "ACTIVE" else "SUBMITTED",
         recipient=actor.user_id,
-        data={"status": row.status, "organization_id": str(row.organization_id)},
-        recorder=capture,
-        audit_changes={
-            **audit_transition(row, None, previous_primary),
+        data={
+            "status": row.status,
+            "organization_id": str(row.organization_id),
             "automatic": row.status == "ACTIVE",
         },
+        recorder=capture,
+        audit_changes=audit_transition(row, None, previous_primary),
     )
     return row
 

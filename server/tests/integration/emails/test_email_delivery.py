@@ -552,3 +552,47 @@ async def test_decisions_made_together_share_one_email(mail):
     assert message["Subject"] == "You have 2 updates on your submissions"
     text = message.get_body(preferencelist=("plain",)).get_content()
     assert "affiliation is approved" in text and "is verified" in text
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(
+    not flows.file_tests.geography_tests.TEST_URL,
+    reason="Requires migrated disposable PostgreSQL",
+)
+async def test_outcomes_nobody_decided_stay_in_app(mail):
+    w = mail
+    volunteer = w["users"]["volunteer"]
+    outcomes = [
+        ("coordinator_application.CANCELLED", {}, False),
+        ("portfolio_record.PUBLISHED", {}, False),
+        ("organization_membership.APPROVED", {"automatic": True}, False),
+        ("organization_membership.APPROVED", {"automatic": False}, True),
+        ("organization_membership.REJECTED", {}, True),
+    ]
+    events = [
+        WorkflowEvent(
+            topic=topic,
+            recipient_user_id=volunteer,
+            payload={"entity_id": str(uuid.uuid4()), **extra},
+        )
+        for topic, extra, _ in outcomes
+    ]
+    w["db"].add_all(events)
+    await w["db"].commit()
+    await dispatch_batch(w["db"], w["settings"])
+    told = set(
+        await w["db"].scalars(
+            select(NotificationMessage.workflow_event_id)
+            .join(NotificationReceipt)
+            .where(NotificationReceipt.user_id == volunteer)
+        )
+    )
+    assert told == {event.id for event in events}
+    [job] = await w["db"].scalars(
+        select(EmailJob).where(EmailJob.recipient_user_id == volunteer)
+    )
+    assert set(job.context["event_ids"]) == {
+        str(event.id)
+        for event, (_, _, emailed) in zip(events, outcomes, strict=True)
+        if emailed
+    }

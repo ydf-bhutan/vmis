@@ -24,6 +24,8 @@ from app.modules.coordinators.models.area_assignment import (
 from app.modules.coordinators.models.organization_assignment import (
     OrganizationCoordinatorAssignment,
 )
+from app.modules.emails.models import EmailJob
+from app.modules.emails.services.templates import SuppressedEmail, render
 from app.modules.event_types.models import EventType
 from app.modules.events.models import (
     Event,
@@ -37,12 +39,15 @@ from app.modules.events.models import (
 )
 from app.modules.files.models import FileUploadSession
 from app.modules.locations.models import Location
+from app.modules.notifications.models import NotificationMessage, NotificationReceipt
+from app.modules.onboarding.models import WorkflowEvent
 from app.modules.public_coordinators.models import PublicCoordinatorProfile
 from app.modules.roles.models import Role, UserRole
 from app.modules.roles.repositories.roles import assign_account_role
 from app.modules.users.models import User, UserProfile, UserStatus
 from app.seeders.seed_bhutan_locations import seed as seed_geography
 from tests.support import onboarding as flows
+from tests.support.email import config
 
 pytestmark = flows.pytestmark
 
@@ -1185,6 +1190,16 @@ async def test_waitlist_promotes_after_confirmed_volunteer_withdraws(events):
         "REGISTRATION_CANCELLED",
         "WAITLIST_PROMOTED",
     ]
+    # Only the confirmed place is worth an email.
+    told = await db.execute(
+        select(NotificationMessage.type, NotificationReceipt.email_job_id)
+        .join(NotificationReceipt)
+        .where(NotificationReceipt.user_id == w["users"]["other_volunteer"])
+    )
+    assert {kind: job is not None for kind, job in told} == {
+        "EVENT_WAITLISTED": False,
+        "EVENT_WAITLIST_PROMOTED": True,
+    }
     promoted = next(item for item in history if item["action"] == "WAITLIST_PROMOTED")
     assert promoted["actor_type"] == "system"
     assert promoted["entity_id"] == queued["id"]
@@ -1991,11 +2006,16 @@ async def test_cluster_report_corrections_and_periodic_handoff(events):
     """),
         {"reviewer": dzongkhag_id, "prefix": f"event-report:{report['id']}:%"},
     )
-    assert set(sent) == {
-        "EVENT_REPORT_SUBMIT",
-        "EVENT_REPORT_WITHDRAW",
-        "EVENT_REPORT_RESUBMIT",
-    }
+    assert set(sent) == {"EVENT_REPORT_WITHDRAW"}
+    requests = await db.scalars(
+        select(WorkflowEvent.payload)
+        .where(WorkflowEvent.topic == "event_report.REVIEW_REQUIRED")
+        .order_by(WorkflowEvent.created_at)
+    )
+    assert [(item["revised"], item["unassigned"]) for item in requests] == [
+        (False, False),
+        (True, False),
+    ]
     assert (
         await db.scalar(
             text(
@@ -2033,6 +2053,19 @@ async def test_cluster_report_corrections_and_periodic_handoff(events):
     corrections = await tracked("RETURNED", "other_volunteer")
     assert corrections["can_edit"] and not corrections["can_return"]
     assert returned["status"] == "RETURNED"
+    returned_email = await db.scalar(
+        select(EmailJob)
+        .join(NotificationReceipt, NotificationReceipt.email_job_id == EmailJob.id)
+        .join(NotificationMessage)
+        .where(NotificationMessage.type == "EVENT_REPORT_RETURN")
+    )
+    assert returned_email.recipient_user_id == w["users"]["other_volunteer"]
+    settings = config(email_from_address="sender@example.com")
+    message = await render(db, returned_email, settings)
+    assert message["Subject"].startswith("Report needs corrections: ")
+    content = message.get_body(preferencelist=("plain",)).get_content()
+    assert f"/dashboard/events/{event.id}?tab=report" in content
+    assert "Event: " in content and "Add the outcome evidence" not in content
     await flows.call(
         w,
         "PUT",
@@ -2043,6 +2076,8 @@ async def test_cluster_report_corrections_and_periodic_handoff(events):
         },
         as_user="other_volunteer",
     )
+    with pytest.raises(SuppressedEmail):
+        await render(db, returned_email, settings)
     await flows.call(
         w,
         "POST",
@@ -2740,7 +2775,11 @@ async def test_attendance_feedback_report_and_certificate(events, monkeypatch):
     }
     delivered = (
         await db.execute(
-            select(NotificationMessage.type, NotificationReceipt.user_id)
+            select(
+                NotificationMessage.type,
+                NotificationReceipt.user_id,
+                NotificationReceipt.email_job_id.is_not(None),
+            )
             .join(NotificationReceipt)
             .where(
                 NotificationMessage.type.in_(
@@ -2754,9 +2793,9 @@ async def test_attendance_feedback_report_and_certificate(events, monkeypatch):
         )
     ).all()
     assert set(delivered) == {
-        ("EVENT_CERTIFICATES_REJECTED", coordinator_id),
-        ("EVENT_CERTIFICATES_APPROVED", coordinator_id),
-        ("CERTIFICATE_READY", w["users"]["volunteer"]),
+        ("EVENT_CERTIFICATES_REJECTED", coordinator_id, True),
+        ("EVENT_CERTIFICATES_APPROVED", coordinator_id, False),
+        ("CERTIFICATE_READY", w["users"]["volunteer"], True),
     }
 
     certificate = await flows.call(

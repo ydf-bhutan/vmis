@@ -106,7 +106,12 @@ Event notices sent by the events service:
 | Approved changes applied | Registered volunteers | Same as an edit without approval |
 | Proposed changes approved | The person who proposed them | In-app |
 | Proposed changes rejected | The person who proposed them | Both |
-| Event report submitted, resubmitted or withdrawn | Current-stage reviewers, except the submitter. If the Dzongkhag has no active coordinator who can review, admins are told instead | In-app |
+| Changes to a published event need approval | Event approvers, except the proposer | Both, in the shared reviewer email |
+| Event report submitted or resubmitted | Current-stage reviewers, except the submitter | Both, in the shared reviewer email. If the Dzongkhag has no active coordinator who can review, admins are told in-app only |
+| Event report withdrawn | Current-stage reviewers, except the submitter | In-app |
+| Event report returned for corrections | The person who submitted it | Both |
+| Joined the waitlist | The volunteer | In-app |
+| Certificate request approved | The person who requested it | In-app. Rejections also send email |
 
 Schedule, place and allowance are locked while volunteers are registered. Edits to capacity, registration deadline, skills or banner send nothing.
 

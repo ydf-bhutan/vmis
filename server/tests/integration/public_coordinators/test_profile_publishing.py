@@ -14,8 +14,10 @@ from app.modules.audit.models import AuditLog
 from app.modules.coordinators.models.organization_assignment import (
     OrganizationCoordinatorAssignment,
 )
+from app.modules.emails.models import EmailJob
 from app.modules.files.models import FileUploadSession
 from app.modules.notifications.models import NotificationMessage, NotificationReceipt
+from app.modules.notifications.services.dispatch import dispatch_batch
 from app.modules.roles.models import Role
 from app.modules.roles.repositories.roles import assign_account_role
 from tests.support import onboarding as flows
@@ -159,7 +161,16 @@ async def test_reviewer_edits_keep_a_submission_awaiting_review(directory):
         {"version": draft["version"]},
         as_user="other_applicant",
     )
-    assert await messages(w, "PUBLIC_COORDINATOR_PROFILE_SUBMITTED")
+    await dispatch_batch(w["db"], w["settings"])
+    [request] = await messages(w, "public_profile.REVIEW_REQUIRED")
+    assert "submitted a public coordinator profile." in request.body
+    assert request.action_path == (
+        f"/dashboard/coordinators/public-profiles/{w['coordinator']}?preview=1"
+    )
+    [job] = await w["db"].scalars(
+        select(EmailJob).where(EmailJob.recipient_user_id == w["users"]["admin"])
+    )
+    assert job.template_name == "REVIEW_DIGEST"
     corrected = await flows.call(
         w,
         "PUT",
@@ -181,7 +192,6 @@ async def test_reviewer_edits_keep_a_submission_awaiting_review(directory):
     assert approved["published"]["introduction"] == "I run the school volunteer clubs."
     assert await messages(w, "PUBLIC_COORDINATOR_PROFILE_PUBLISH")
     # Publishing clears the request for every reviewer, even after corrections.
-    [request] = await messages(w, "PUBLIC_COORDINATOR_PROFILE_SUBMITTED")
     read = list(
         await w["db"].scalars(
             select(NotificationReceipt.read_at).where(

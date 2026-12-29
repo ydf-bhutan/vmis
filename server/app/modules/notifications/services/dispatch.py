@@ -10,7 +10,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.modules.emails.models import EmailJob
 from app.modules.emails.schemas import EmailEnqueue
-from app.modules.emails.services.dispatch import ENTITIES, NOTIFY_ACTIONS, reviewer_page
+from app.modules.emails.services.dispatch import (
+    ENTITIES,
+    NOTIFY_ACTIONS,
+    review_reference,
+    reviewer_page,
+)
 from app.modules.emails.services.grouping import (
     queue_decision_emails,
     queue_review_emails,
@@ -33,6 +38,8 @@ from app.modules.users.models import User, UserProfile, UserStatus
 
 # The person has just submitted this in VMIS, so an email would only repeat it.
 RECEIPT_ACTIONS = {"SUBMITTED", "RESUBMITTED"}
+# The owner did this too, or it needed no decision from anyone.
+IN_APP_ACTIONS = RECEIPT_ACTIONS | {"CANCELLED", "PUBLISHED"}
 # Nothing is left to review after a decision, or once the owner withdraws.
 HANDLED_ACTIONS = (NOTIFY_ACTIONS - RECEIPT_ACTIONS) | {"WITHDRAWN", "LEFT"}
 # About three hours of retries, from 30 seconds up to an hour apart.
@@ -56,6 +63,7 @@ async def submission_details(
                 "user_id",
                 "created_by_user_id",
                 "requested_by_user_id",
+                "submitted_by_user_id",
             )
             if (value := getattr(entity, field, None))
         ),
@@ -102,11 +110,18 @@ def workflow_content(
         )
     label = WORKFLOW_LABELS[domain]
     if action == "REVIEW_REQUIRED" and event_title:
-        submitted = (
-            f'submitted the event "{event_title}" for approval.'
-            if domain == "event_submission"
-            else f'requested certificates for the event "{event_title}".'
-        )
+        report = "revised report" if event.payload.get("revised") else "report"
+        submitted = {
+            "event_submission": f'submitted the event "{event_title}" for approval.',
+            "event_change": f'proposed changes to the event "{event_title}".',
+            "event_report": f'submitted the {report} for the event "{event_title}".',
+            "certificate_request": f'requested certificates for the event "{event_title}".',
+        }[domain]
+        if event.payload.get("unassigned"):
+            return (
+                f"{sentence_case(label)} has no reviewer",
+                f"{submitter} {submitted} No active Dzongkhag coordinator can review it. Assign one to continue.",
+            )
         return (
             f"{sentence_case(label)} awaiting your review",
             f"{submitter} {submitted} Open it to review the details.",
@@ -206,7 +221,7 @@ async def dispatch_event(
                 body=body,
                 action_path=review_path(
                     domain,
-                    str(event.payload["entity_id"]),
+                    review_reference(event),
                     psea=event.payload.get("psea_version") is not None,
                 )
                 if action == "REVIEW_REQUIRED"
@@ -236,11 +251,14 @@ async def dispatch_event(
             if user.id not in preferences or preferences[user.id].email
         ]
         if action == "REVIEW_REQUIRED":
+            if event.payload.get("unassigned"):
+                # Admins cannot review these, so do not email a review request.
+                return len(recipients), not more
             await queue_review_emails(
                 db, event, wanted, settings.review_email_delay_seconds
             )
             return len(recipients), not more
-        if action in RECEIPT_ACTIONS:
+        if action in IN_APP_ACTIONS or event.payload.get("automatic"):
             return len(recipients), not more
         await queue_decision_emails(
             db, event, wanted, settings.notice_email_delay_seconds

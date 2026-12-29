@@ -7,7 +7,8 @@ from app.modules.audit.capture import capture
 from app.modules.files.constants import FileStatus
 from app.modules.notifications.schemas import NotificationSend
 from app.modules.notifications.services.notifications import NotificationService
-from app.modules.notifications.services.reviews import mark_requests_handled
+from app.modules.notifications.services.reviews import mark_review_handled
+from app.modules.onboarding.models import WorkflowEvent
 from app.modules.onboarding.services.common import WorkflowActor, mutation
 from app.modules.users.models import User
 
@@ -375,7 +376,6 @@ async def act(db, actor, user_id, version, action, *, admin=False, feedback=None
 
 
 OWN_PROFILE_PATH = "/dashboard/my-public-coordinator-profile"
-REVIEW_PATH = "/dashboard/coordinators/public-profiles"
 DECISIONS = {
     "publish": (
         "Your public profile is live",
@@ -410,35 +410,19 @@ async def notify(db, actor, user, profile, action, *, feedback, was_published):
     """Tell reviewers about submissions and coordinators about decisions."""
     key = f"public-coordinator:{profile.user_id}:{profile.version}"
     if action == "submit":
-        recipients = [
-            reviewer
-            for reviewer in await repo.reviewer_ids(db, MANAGE)
-            if reviewer != actor.user_id
-        ]
-        if not recipients:
-            return
-        name = display_name(user) or "A coordinator"
-        await NotificationService(db).send(
-            NotificationSend(
-                type="PUBLIC_COORDINATOR_PROFILE_SUBMITTED",
-                category="WORKFLOW",
-                title="Coordinator profile awaiting review",
-                body=f"{name} submitted a public coordinator profile for review.",
-                recipient_ids=recipients,
-                action_path=f"{REVIEW_PATH}/{profile.user_id}?preview=1",
-                idempotency_key=f"{key}:submitted",
+        db.add(
+            WorkflowEvent(
+                topic="public_profile.REVIEW_REQUIRED",
+                payload={
+                    "entity_id": str(profile.user_id),
+                    "submitted_by": str(actor.user_id),
+                },
             )
         )
+        await db.flush()
         return
     if action in DECISIONS:
-        # The profile may have changed version since it was submitted.
-        await mark_requests_handled(
-            db,
-            [
-                f"public-coordinator:{profile.user_id}:{version}:submitted"
-                for version in range(1, profile.version + 1)
-            ],
-        )
+        await mark_review_handled(db, "public_profile", profile.user_id)
     # Coordinators are not told about their own actions, or about hiding a
     # profile that was not public.
     if action not in DECISIONS or actor.user_id == profile.user_id:

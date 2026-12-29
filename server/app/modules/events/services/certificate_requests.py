@@ -542,6 +542,7 @@ async def decide_certificate_request(
             category="EVENT",
             title=f"Event certificate request {label}",
             body=body,
+            channels=["IN_APP"] if decision == "APPROVED" else ["IN_APP", "EMAIL"],
             recipient_ids=[request.requested_by_user_id],
             action_path=f"/dashboard/events/{event.id}",
             idempotency_key=f"event-certificates:{request.id}:{label}",

@@ -137,6 +137,7 @@ from app.modules.events.services.certificate_designs import (
 from app.modules.events.services.report_export import (
     build_event_report_docx,
 )
+from app.modules.events.services.report_reviewers import report_reviewers
 from app.modules.events.services.scheduling import check_coordinators, schedule_conflict
 from app.modules.events.services.settings import mark_finalized
 from app.modules.files.constants import GENERAL_PRIVATE_IMAGE, FileStatus
@@ -150,19 +151,12 @@ from app.modules.locations.models.location import Location
 from app.modules.locations.models.location_type import LocationType
 from app.modules.notifications.schemas import NotificationSend, subject_line
 from app.modules.notifications.services.notifications import NotificationService
-from app.modules.notifications.services.reviews import (
-    mark_report_handled,
-    mark_requests_handled,
-    mark_review_handled,
-)
+from app.modules.notifications.services.reviews import mark_review_handled
 from app.modules.onboarding.models import WorkflowEvent
 from app.modules.onboarding.services.common import WorkflowActor, emit, mutation
 from app.modules.organizations.models import OrganizationMembership
 from app.modules.organizations.models.organization import Organization
 from app.modules.organizations.models.organization_type import OrganizationType
-from app.modules.permissions.catalog import permission_groups_for
-from app.modules.permissions.models import Permission
-from app.modules.roles.models import Role, RolePermission, UserRole
 from app.modules.sdgs.models.sdg import Sdg
 from app.modules.service_hours.models import (
     CoordinatorServiceContribution,
@@ -761,11 +755,9 @@ async def register_for_event(
                 type="EVENT_WAITLISTED",
                 category="EVENT",
                 title="Added to event waitlist",
-                body=f'You joined the waitlist for "{event.title}".',
+                body=f'You joined the waitlist for "{event.title}". We will notify you if a place opens.',
                 recipient_ids=[user_id],
-                channels=["IN_APP", "EMAIL"],
-                email_subject=subject_line(f"You joined the waitlist: {event.title}"),
-                email_body=f'You joined the waitlist for "{event.title}". We will notify you if a place opens.',
+                channels=["IN_APP"],
                 action_path=f"/dashboard/volunteer-events/{event.id}",
                 idempotency_key=f"event-waitlist:{event.id}:{user_id}:{now.isoformat()}",
             ),
@@ -3996,88 +3988,36 @@ async def archive_submission(db: AsyncSession, report: EventReport) -> None:
 async def notify_report_reviewers(
     db: AsyncSession, report: EventReport, title: str, action: str
 ) -> None:
-    from sqlalchemy import text
-
-    from app.modules.coordinators.eligibility import (
-        assignment_in_term,
-        effective_role_code,
-    )
-    from app.modules.coordinators.models.area_assignment import (
-        AdministrativeAreaCoordinatorAssignment as Assignment,
-    )
-
-    now = datetime.now(UTC)
-    district = report.workflow_stage == "DZONGKHAG_REVIEW"
-
-    def reviewers(role: str):
-        return (
-            select(distinct(User.id))
-            .join(UserRole, UserRole.user_id == User.id)
-            .join(Role, Role.id == UserRole.role_id)
-            .join(RolePermission, RolePermission.role_id == Role.id)
-            .join(Permission, Permission.id == RolePermission.permission_id)
-            .where(
-                User.status == UserStatus.ACTIVE,
-                User.deleted_at.is_(None),
-                Role.is_active.is_(True),
-                Role.code == role,
-                Permission.is_active.is_(True),
-                Permission.code.in_(permission_groups_for("reports.read")),
-                UserRole.expires_at.is_(None) | (UserRole.expires_at > now),
-                # Nobody reviews their own report.
-                User.id != report.submitted_by_user_id,
-            )
-        )
-
-    role = "DZONGKHAG_COORDINATOR" if district else "ADMIN"
-    query = reviewers(role)
-    if district:
-        query = query.join(Assignment, Assignment.user_id == User.id).where(
-            assignment_in_term(Assignment, now),
-            effective_role_code(Role.code, User.id, now, correlate=(User, Role))
-            == role,
-            Assignment.administrative_area_id.in_(
-                text(
-                    "SELECT dzongkhag_id FROM event_reporting_dzongkhags WHERE event_id = :event_id"
-                ).bindparams(event_id=report.event_id)
-            ),
-        )
-    recipients = list(await db.scalars(query))
-    unassigned = district and not recipients
-    if unassigned:
-        # Only a coordinator can review at this stage, and an admin can assign one.
-        recipients = list(await db.scalars(reviewers("ADMIN")))
+    recipients, unassigned = await report_reviewers(db, report)
     if not recipients:
         return
-    heading, message = {
-        "submit": (
-            "Event report submitted",
-            "The report is ready for review.",
-        ),
-        "withdraw": (
-            "Event report withdrawn",
-            "The coordinator withdrew the report for editing.",
-        ),
-        "resubmit": (
-            "Event report resubmitted",
-            "The revised report is ready for review.",
-        ),
-    }[action]
-    if unassigned and action != "withdraw":
-        message += (
-            " No active Dzongkhag coordinator can review it. Assign one to continue."
+    if action != "withdraw":
+        db.add(
+            WorkflowEvent(
+                topic="event_report.REVIEW_REQUIRED",
+                payload={
+                    "entity_id": str(report.id),
+                    "reference": str(report.event_id),
+                    "revised": action == "resubmit",
+                    "unassigned": unassigned,
+                },
+            )
         )
+        await db.flush()
+        return
+    assert report.submitted_at is not None
+    await mark_review_handled(db, "event_report", report.id)
     await _notify_recipients(
         db,
         NotificationSend(
-            type=f"EVENT_REPORT_{action.upper()}",
+            type="EVENT_REPORT_WITHDRAW",
             category="EVENT",
-            title=heading,
-            body=f"{title}: {message}",
+            title="Event report withdrawn",
+            body=f"{title}: The coordinator withdrew the report for editing.",
             channels=["IN_APP"],
             recipient_ids=[recipients[0]],
             action_path=f"/dashboard/events/{report.event_id}?tab=report",
-            idempotency_key=f"event-report:{report.id}:{action}:{report.submitted_at.isoformat()}",
+            idempotency_key=f"event-report:{report.id}:withdraw:{report.submitted_at.isoformat()}",
         ),
         recipients,
     )
@@ -4102,8 +4042,6 @@ async def revise_event_report(
                 409, "The report changed. Refresh and check its review status."
             )
         action = "withdraw"
-        if report.submitted_at is not None:
-            await mark_report_handled(db, report.id, report.submitted_at)
         await notify_report_reviewers(db, report, event.title, action)
         await archive_submission(db, report)
         report.change_requested_at = None
@@ -5192,27 +5130,6 @@ def _changed_approval_fields(event: Event, data: EventDraftInput) -> list[str]:
     return changed
 
 
-async def _event_approval_recipients(db: AsyncSession) -> list[uuid.UUID]:
-    now = datetime.now(UTC)
-    return list(
-        await db.scalars(
-            select(distinct(User.id))
-            .join(UserRole, UserRole.user_id == User.id)
-            .join(Role, Role.id == UserRole.role_id)
-            .join(RolePermission, RolePermission.role_id == Role.id)
-            .join(Permission, Permission.id == RolePermission.permission_id)
-            .where(
-                User.status == UserStatus.ACTIVE,
-                User.deleted_at.is_(None),
-                Role.is_active.is_(True),
-                Permission.is_active.is_(True),
-                Permission.code.in_(permission_groups_for("events.approve")),
-                (UserRole.expires_at.is_(None)) | (UserRole.expires_at > now),
-            )
-        )
-    )
-
-
 async def _notify_volunteers_of_edit(
     db: AsyncSession, event: Event, actor_id: uuid.UUID, before: dict
 ) -> None:
@@ -5544,24 +5461,14 @@ async def update_draft(
                         "changed_fields": protected_changes,
                     },
                 )
-                approver_ids = await _event_approval_recipients(db)
-                await _notify_recipients(
-                    db,
-                    NotificationSend(
-                        type="EVENT_CHANGE_APPROVAL_REQUESTED",
-                        category="EVENT",
-                        title="Published event changes need review",
-                        body=f"Proposed changes to {event.title} are waiting for approval.",
-                        recipient_ids=[approver_ids[0]] if approver_ids else [actor_id],
-                        channels=["IN_APP", "EMAIL"],
-                        action_path=f"/dashboard/events/{event.id}",
-                        email_subject=subject_line(
-                            f"Event changes need review: {event.title}"
-                        ),
-                        email_body=f"Proposed changes to {event.title} are waiting for approval.",
-                        idempotency_key=f"event-change-approval-request:{request.id}",
-                    ),
-                    approver_ids,
+                db.add(
+                    WorkflowEvent(
+                        topic="event_change.REVIEW_REQUIRED",
+                        payload={
+                            "entity_id": str(request.id),
+                            "reference": str(event.id),
+                        },
+                    )
                 )
             else:
                 await _apply_input(db, event, data, actor_id)
@@ -5893,7 +5800,7 @@ async def review_event_change_request(
         entity_id=event.id,
         changes={"request_id": str(request.id), "from": "PENDING", "to": action},
     )
-    await mark_requests_handled(db, [f"event-change-approval-request:{request.id}"])
+    await mark_review_handled(db, "event_change", request.id)
     if action == "APPROVED":
         await _notify_volunteers_of_edit(db, event, actor_id, before_edit)
         if request.submitted_by_user_id != actor_id:
@@ -6262,14 +6169,9 @@ async def cancel_event(
             urgent=True,
         )
     await mark_review_handled(db, "event_submission", event.id)
-    await mark_requests_handled(
-        db,
-        [
-            f"event-change-approval-request:{item.id}"
-            for item in event.approval_requests
-            if item.request_type == "CHANGE"
-        ],
-    )
+    for item in event.approval_requests:
+        if item.request_type == "CHANGE" and item.status == "PENDING":
+            await mark_review_handled(db, "event_change", item.id)
     await capture(
         db,
         actor_user_id=actor_id,

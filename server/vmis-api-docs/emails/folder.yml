@@ -99,7 +99,9 @@ docs:
     disabled by default and remains forbidden outside development.
 
     Review outcomes (approved, changes requested, rejected and similar) enqueue emails to
-    the current account owner. Submitted and resubmitted receipts are in-app only.
+    the current account owner. Submitted and resubmitted receipts,
+    cancellations by the owner, entries published without review and automatic affiliation
+    approvals are in-app only.
     Review requests wait REVIEW_EMAIL_DELAY_SECONDS (default 600), so everything submitted
     to a reviewer in that time shares one REVIEW_DIGEST email. Items already decided are
     left out, and an email with nothing left is cancelled. Review-required events

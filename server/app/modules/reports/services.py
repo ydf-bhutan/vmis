@@ -7,10 +7,10 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.audit.capture import capture
-from app.modules.events.models import EventReport, EventReportAction
-from app.modules.notifications.schemas import NotificationSend
+from app.modules.events.models import Event, EventReport, EventReportAction
+from app.modules.notifications.schemas import NotificationSend, subject_line
 from app.modules.notifications.services.notifications import NotificationService
-from app.modules.notifications.services.reviews import mark_report_handled
+from app.modules.notifications.services.reviews import mark_review_handled
 from app.modules.onboarding.services.common import WorkflowActor, emit, mutation
 from app.modules.reports.repositories import ReportScope
 
@@ -96,7 +96,6 @@ async def transition_report(
             report.status != "RETURNED" or report.submitted_by_user_id != actor.user_id
         ):
             raise HTTPException(409, "Only the report owner can resubmit it")
-        from app.modules.events.models import Event
         from app.modules.events.services.events import (
             archive_submission,
             notify_report_reviewers,
@@ -119,14 +118,18 @@ async def transition_report(
     report.reviewed_at = datetime.now(UTC)
     async with mutation(db):
         if action == "RETURN":
-            await mark_report_handled(db, report.id, report.submitted_at)
+            await mark_review_handled(db, "event_report", report.id)
+            title = await db.scalar(
+                select(Event.title).where(Event.id == report.event_id)
+            )
             await NotificationService(db).send(
                 NotificationSend(
                     type="EVENT_REPORT_RETURN",
                     category="EVENT",
                     title="Event report returned for corrections",
-                    body="Open the report to review the reason and make corrections.",
-                    channels=["IN_APP"],
+                    body=f'Your report for "{title}" needs corrections. Open it to read the reason.',
+                    channels=["IN_APP", "EMAIL"],
+                    email_subject=subject_line(f"Report needs corrections: {title}"),
                     recipient_ids=[report.submitted_by_user_id],
                     action_path=f"/dashboard/events/{report.event_id}?tab=report",
                     idempotency_key=f"event-report:{report.id}:return:{report.submitted_at.isoformat()}",

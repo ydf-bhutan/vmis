@@ -157,6 +157,9 @@ WORKFLOW_LABELS = {
     "organization_membership": "Organization / Institution affiliation",
     "event_submission": "event",
     "certificate_request": "certificate request",
+    "event_change": "event change request",
+    "event_report": "event report",
+    "public_profile": "public coordinator profile",
 }
 REVIEW_PATHS = {
     "portfolio_record": "/dashboard/skills-achievements-review",
@@ -167,13 +170,21 @@ REVIEW_PATHS = {
     "organization_membership": "/dashboard/organization-memberships",
     "event_submission": "/dashboard/events",
     "certificate_request": "/dashboard/certificate-requests",
+    "event_change": "/dashboard/events",
+    "event_report": "/dashboard/events",
+    "public_profile": "/dashboard/coordinators/public-profiles",
 }
+REVIEW_QUERIES = {"event_report": "?tab=report", "public_profile": "?preview=1"}
+REVIEW_LISTS = {"event_report": "/dashboard/events/reports"}
 # These review pages open one record; the others open the queue.
 RECORD_REVIEW_DOMAINS = {
     "organization_membership",
     "volunteer_application",
     "event_submission",
     "certificate_request",
+    "event_change",
+    "event_report",
+    "public_profile",
 }
 OWNER_PATHS = {
     "portfolio_record": "/dashboard/my-skills-achievements",
@@ -347,7 +358,7 @@ def sentence_case(value: str) -> str:
 def review_path(domain: str, reference: str, *, psea: bool = False) -> str:
     path = REVIEW_PATHS[domain]
     if psea or domain in RECORD_REVIEW_DOMAINS:
-        path += f"/{quote(reference, safe='')}"
+        path += f"/{quote(reference, safe='')}{REVIEW_QUERIES.get(domain, '')}"
     return path
 
 
@@ -366,7 +377,8 @@ def review_digest_email(
             path = review_path(domain, references[0], psea=psea)
             links.append((sentence_case(label), root + path))
         else:
-            links.append((f"{len(references)} {label}s", root + REVIEW_PATHS[domain]))
+            path = REVIEW_LISTS.get(domain, REVIEW_PATHS[domain])
+            links.append((f"{len(references)} {label}s", root + path))
     title = f"You have {len(items)} items to review"
     return EmailTemplate(
         subject=title,
@@ -474,17 +486,6 @@ def notification_email(
 CANCEL_PLACE_STEP = "If you can no longer attend, cancel your registration in VMIS so that someone else can take your place."
 # `paragraphs` follow the saved message, which stays authoritative for its facts.
 NOTIFICATION_COPY = {
-    "EVENT_WAITLISTED": Copy(
-        "You are on the waitlist",
-        (
-            "You do not have a confirmed place yet, so please wait for our email before you make travel plans.",
-        ),
-        "View event details",
-        (
-            "You do not need to do anything. If a place opens for you, we will register you and let you know.",
-            "If your plans change, leave the waitlist in VMIS so that someone else can have the place.",
-        ),
-    ),
     "EVENT_WAITLIST_PROMOTED": Copy(
         "A place opened for you",
         ("Please check the details below and make sure that you can still attend.",),
@@ -532,15 +533,13 @@ NOTIFICATION_COPY = {
             "Look for another event in VMIS and register if one interests you.",
         ),
     ),
-    "EVENT_CHANGE_APPROVAL_REQUESTED": Copy(
-        "Event changes need your review",
+    "EVENT_REPORT_RETURN": Copy(
+        "Your event report needs corrections",
+        ("It has not been rejected. You can correct it and send it for review again.",),
+        "Open report",
         (
-            "The event is already published. The details below are the current ones, before any changes.",
-        ),
-        "Review changes",
-        (
-            "Open the event and compare the proposed changes with the current details.",
-            "Approve or reject the changes in VMIS.",
+            "Open the report in VMIS and read the reason.",
+            "Make the corrections, then submit it again.",
         ),
     ),
     "EVENT_APPROVED": Copy(
@@ -560,11 +559,6 @@ NOTIFICATION_COPY = {
             "Open the event and read the reviewer comment, if there is one.",
             "Update the details, then submit the event again.",
         ),
-    ),
-    "EVENT_CERTIFICATES_APPROVED": Copy(
-        "Your certificate request is approved",
-        ("Each volunteer will be told when their certificate is ready.",),
-        "View event",
     ),
     "EVENT_CERTIFICATES_REJECTED": Copy(
         "Your certificate request was not approved",

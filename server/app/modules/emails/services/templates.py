@@ -25,7 +25,7 @@ from app.modules.emails.schemas import (
     VerificationContext,
     WorkflowContext,
 )
-from app.modules.emails.services.dispatch import reviewers
+from app.modules.emails.services.dispatch import review_reference, reviewers
 from app.modules.emails.templates import (
     EmailTemplate,
     account_action_email,
@@ -41,7 +41,7 @@ from app.modules.emails.templates import (
     with_notification_copy,
     workflow_email,
 )
-from app.modules.events.models import Event, EventRegistration
+from app.modules.events.models import Event, EventRegistration, EventReport
 from app.modules.notifications.models import (
     NotificationMessage,
     NotificationPreference,
@@ -58,13 +58,14 @@ class SuppressedEmail(Exception):
     """A queued email is no longer valid or authorized to send."""
 
 
-EVENT_PATH = re.compile(r"/dashboard/(?:volunteer-)?events/([0-9a-f-]{36})")
+EVENT_PATH = re.compile(
+    r"/dashboard/(?:volunteer-)?events/([0-9a-f-]{36})(?:\?tab=report)?"
+)
 CANCELLED_KEY = re.compile(r"event-cancelled:([0-9a-f-]{36})")
 # These notices only make sense while the volunteer still holds this place.
 PLACE_NOTICES = {
     "EVENT_DETAILS_UPDATED": "REGISTERED",
     "EVENT_WAITLIST_PROMOTED": "REGISTERED",
-    "EVENT_WAITLISTED": "WAITLISTED",
 }
 
 
@@ -113,6 +114,15 @@ async def _require_current_event(
             )
         ):
             raise SuppressedEmail("EVENT_NOTICE_NOT_CURRENT")
+    elif notification.type == "EVENT_REPORT_RETURN":
+        match = EVENT_PATH.fullmatch(notification.action_path or "")
+        if match and await db.scalar(
+            select(EventReport.id).where(
+                EventReport.event_id == uuid.UUID(match[1]),
+                EventReport.status == "SUBMITTED",
+            )
+        ):
+            raise SuppressedEmail("EVENT_NOTICE_NOT_CURRENT")  # Already corrected.
     elif status := PLACE_NOTICES.get(notification.type):
         match = EVENT_PATH.fullmatch(notification.action_path or "")
         if match:
@@ -283,7 +293,7 @@ async def _review_digest(
             continue
         item = (
             event.topic.partition(".")[0],
-            str(event.payload["entity_id"]),
+            review_reference(event),
             event.payload.get("psea_version") is not None,
         )
         # A resubmission inside the waiting period refers to the same item.

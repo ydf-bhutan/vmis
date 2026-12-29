@@ -22,7 +22,7 @@ from app.modules.notifications.models import NotificationMessage, NotificationRe
 from app.modules.notifications.schemas import NotificationSend
 from app.modules.notifications.services.dispatch import dispatch_batch
 from app.modules.notifications.services.notifications import NotificationService
-from app.modules.notifications.services.reviews import mark_report_handled
+from app.modules.notifications.services.reviews import mark_review_handled
 from app.modules.roles.models import Role
 from app.modules.roles.repositories.roles import assign_account_role
 from app.modules.users.models import User, UserStatus
@@ -263,28 +263,22 @@ async def test_emails_about_a_place_need_the_volunteer_to_still_hold_it(w):
         event_id=uuid.UUID(event["id"]), volunteer_user_id=volunteer
     )
     w["db"].add(place)
-    jobs = {}
-    for kind in ("EVENT_WAITLISTED", "EVENT_WAITLIST_PROMOTED"):
-        await NotificationService(w["db"]).send(
-            NotificationSend(
-                type=kind,
-                category="EVENT",
-                title="Your place",
-                body="Synthetic notice.",
-                recipient_ids=[volunteer],
-                action_path=f"/dashboard/volunteer-events/{event['id']}",
-                idempotency_key=kind,
-            )
+    await NotificationService(w["db"]).send(
+        NotificationSend(
+            type="EVENT_WAITLIST_PROMOTED",
+            category="EVENT",
+            title="Your place",
+            body="Synthetic notice.",
+            recipient_ids=[volunteer],
+            action_path=f"/dashboard/volunteer-events/{event['id']}",
+            idempotency_key="synthetic-place",
         )
-        [jobs[kind]] = [
-            job for job in await emails(w, volunteer) if job not in jobs.values()
-        ]
-    # A confirmed place makes the waitlist email out of date, but not the other.
-    assert not await still_sent(w, jobs["EVENT_WAITLISTED"])
-    assert await still_sent(w, jobs["EVENT_WAITLIST_PROMOTED"])
+    )
+    [job] = await emails(w, volunteer)
+    assert await still_sent(w, job)
     place.status, place.cancelled_at = "CANCELLED", datetime.now(UTC)
     await w["db"].flush()
-    assert not await still_sent(w, jobs["EVENT_WAITLIST_PROMOTED"])
+    assert not await still_sent(w, job)
 
 
 async def test_rejected_changes_are_explained_to_the_person_who_proposed_them(w):
@@ -334,7 +328,9 @@ async def test_approved_changes_are_confirmed_to_the_person_who_proposed_them(w)
 
     async def change(**fields):
         await flows.call(w, "PUT", path, {**body, **fields}, as_user=COORDINATOR)
-        assert await unread(w, "EVENT_CHANGE_APPROVAL_REQUESTED")
+        await dispatch_batch(w["db"], w["settings"])
+        asked = await unread(w, "event_change.REVIEW_REQUIRED")
+        assert w["users"]["admin"] in asked and w["users"][COORDINATOR] not in asked
         proposed = await flows.call(w, "GET", f"{path}/change-request")
         await flows.call(
             w,
@@ -342,9 +338,25 @@ async def test_approved_changes_are_confirmed_to_the_person_who_proposed_them(w)
             f"{path}/change-request/review",
             {"request_id": proposed["request_id"], "decision": "APPROVE"},
         )
-        assert not await unread(w, "EVENT_CHANGE_APPROVAL_REQUESTED")
+        assert not await unread(w, "event_change.REVIEW_REQUIRED")
+
+    async def review_email():
+        [job] = [
+            job
+            for job in await emails(w, w["users"]["admin"])
+            if job.template_name == "REVIEW_DIGEST"
+        ]
+        return job
 
     await change(capacity=40)
+    asked = await notices(w, "event_change.REVIEW_REQUIRED")
+    assert (
+        f'{COORDINATOR} Test proposed changes to the event "River clean-up". '
+        "Open it to review the details."
+    ) in {text for _, text, _ in asked}
+    # The request joined the waiting review email, and is dropped once decided.
+    assert len((await review_email()).context["event_ids"]) == 2
+    assert not await still_sent(w, await review_email())
     [(user, text, emailed)] = await notices(w, "EVENT_CHANGE_APPROVED")
     assert user == w["users"][COORDINATOR] and not emailed
     assert text.startswith('YDF approved your proposed changes to "River clean-up".')
@@ -449,7 +461,8 @@ async def test_admins_hear_about_reports_no_dzongkhag_coordinator_can_review(w):
     db.add(report)
     await db.flush()
     await notify_report_reviewers(db, report, event["title"], "submit")
-    told = await notices(w, "EVENT_REPORT_SUBMIT")
+    await dispatch_batch(db, w["settings"])
+    told = await notices(w, "event_report.REVIEW_REQUIRED")
     # The workflow fixture also has a seeded admin.
     assert w["users"]["admin"] in {user for user, _, _ in told}
     assert not {w["users"][COORDINATOR], w["users"]["volunteer"]} & {
@@ -458,12 +471,23 @@ async def test_admins_hear_about_reports_no_dzongkhag_coordinator_can_review(w):
     assert all(
         "No active Dzongkhag coordinator can review it." in text for _, text, _ in told
     )
-    await mark_report_handled(db, report.id, report.submitted_at)
-    assert not await unread(w, "EVENT_REPORT_SUBMIT")
+    # They cannot review it, so they are not emailed a review request.
+    assert not await emails(w, w["users"]["admin"])
+    await mark_review_handled(db, "event_report", report.id)
+    assert not await unread(w, "event_report.REVIEW_REQUIRED")
 
     db.add(EventDzongkhag(event_id=report.event_id, dzongkhag_id=uuid.UUID(w["area"])))
     await db.flush()
     await notify_report_reviewers(db, report, event["title"], "resubmit")
-    [(user, text, _)] = await notices(w, "EVENT_REPORT_RESUBMIT")
-    assert user == w["users"][COORDINATOR]
-    assert text == "River clean-up: The revised report is ready for review."
+    await dispatch_batch(db, w["settings"])
+    assert await unread(w, "event_report.REVIEW_REQUIRED") == {w["users"][COORDINATOR]}
+    assert (
+        'Volunteer Test submitted the revised report for the event "River clean-up". '
+        "Open it to review the details."
+    ) in {text for _, text, _ in await notices(w, "event_report.REVIEW_REQUIRED")}
+    [job] = await emails(w, w["users"][COORDINATOR])
+    assert f"/dashboard/events/{event['id']}?tab=report" in await plain_text(w, job)
+    # A withdrawn or returned report no longer needs this review.
+    report.status = "RETURNED"
+    await db.flush()
+    assert not await still_sent(w, job)

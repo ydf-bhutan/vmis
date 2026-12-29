@@ -19,7 +19,12 @@ from app.modules.coordinators.services.scope import (
     membership_scope,
     role_exists,
 )
-from app.modules.events.models import Event, EventCertificateRequest
+from app.modules.events.models import (
+    Event,
+    EventApprovalRequest,
+    EventCertificateRequest,
+    EventReport,
+)
 from app.modules.locations.repositories.location_repository import ancestors
 from app.modules.onboarding.models import WorkflowEvent
 from app.modules.onboarding.services.common import WorkflowActor, now
@@ -34,6 +39,10 @@ from app.modules.permissions.models import Permission
 from app.modules.portfolio_records.models import PortfolioRecord
 from app.modules.portfolio_records.repositories import access_scope as record_scope
 from app.modules.portfolio_records.repositories import coordinator_subject
+from app.modules.public_coordinators.models import (
+    PublicCoordinatorProfile,
+    PublicCoordinatorRevision,
+)
 from app.modules.roles.models import Role, RolePermission, UserRole
 from app.modules.users.models import User, UserProfile, UserStatus
 from app.modules.users.repositories.users import undeleted_user_exists
@@ -48,12 +57,17 @@ ENTITIES = {
     "organization_membership": OrganizationMembership,
     "event_submission": Event,
     "certificate_request": EventCertificateRequest,
+    "event_change": EventApprovalRequest,
+    "event_report": EventReport,
+    "public_profile": PublicCoordinatorProfile,
 }
 # One organisation-wide permission decides who reviews these.
 REVIEW_PERMISSIONS = {
     "volunteer_application": "volunteers.applications_review",
     "event_submission": "events.approve",
     "certificate_request": "certificates.review_events",
+    "event_change": "events.approve",
+    "public_profile": "coordinators.assignments.manage",
 }
 NOTIFY_ACTIONS = {
     "SUBMITTED",
@@ -68,6 +82,11 @@ NOTIFY_ACTIONS = {
     "PSEA_REVISION_REQUESTED",
     "PSEA_REJECTED",
 }
+
+
+def review_reference(event: WorkflowEvent) -> str:
+    """The record its review page opens, when that is not the reviewed record."""
+    return str(event.payload.get("reference") or event.payload["entity_id"])
 
 
 def permission_users(code: str):
@@ -110,6 +129,9 @@ async def reviewer_page(
         | PortfolioRecord
         | Event
         | EventCertificateRequest
+        | EventApprovalRequest
+        | EventReport
+        | PublicCoordinatorProfile
         | None,
         await db.get(ENTITIES[entity_type], identifier),
     )
@@ -127,6 +149,27 @@ async def reviewer_page(
     elif isinstance(entity, EventCertificateRequest):
         if entity.decision != "PENDING":
             return [], None, False
+    elif isinstance(entity, EventApprovalRequest):
+        # Changes can only be approved while the event is still ahead.
+        if entity.status != "PENDING" or not await db.scalar(
+            select(Event.id).where(
+                Event.id == entity.event_id,
+                Event.status == "OPEN",
+                Event.start_at > now(),
+            )
+        ):
+            return [], None, False
+    elif isinstance(entity, EventReport):
+        if entity.status != "SUBMITTED":
+            return [], None, False
+    elif isinstance(entity, PublicCoordinatorProfile):
+        if not await db.scalar(
+            select(PublicCoordinatorRevision.id).where(
+                PublicCoordinatorRevision.id == entity.draft_revision_id,
+                PublicCoordinatorRevision.status == "PENDING",
+            )
+        ):
+            return [], None, False
     elif entity is None or entity.status != "PENDING":
         return [], None, False
     if isinstance(entity, (OrganizationRegistrationRequest, CoordinatorApplication)):
@@ -137,6 +180,8 @@ async def reviewer_page(
         owner = entity.created_by_user_id
     elif isinstance(entity, EventCertificateRequest):
         owner = entity.requested_by_user_id
+    elif isinstance(entity, (EventApprovalRequest, EventReport)):
+        owner = entity.submitted_by_user_id
     else:
         owner = entity.user_id
     if not await db.scalar(select(undeleted_user_exists(owner))):
@@ -284,10 +329,18 @@ async def reviewer_page(
             )
         if owner:
             candidates = candidates & (User.id != owner)
+    elif entity_type == "event_report":
+        from app.modules.events.services.report_reviewers import report_reviewers
+
+        reviewer_ids, _ = await report_reviewers(db, cast(EventReport, entity))
+        candidates = User.id.in_(reviewer_ids)
     elif entity_type in REVIEW_PERMISSIONS:
         candidates = User.id.in_(permission_users(REVIEW_PERMISSIONS[entity_type])) & (
             User.id != owner
         )
+        if submitted_by := event.payload.get("submitted_by"):
+            # A reviewer may submit for someone else, and already knows about it.
+            candidates = candidates & (User.id != uuid.UUID(submitted_by))
     elif entity_type == "organization_request":
         candidates = or_(
             User.id.in_(permission_users("organizations.requests.review")),
@@ -337,6 +390,9 @@ async def reviewer_page(
         roles[user.id].add(role)
     result = []
     for uid, user in users.items():
+        if entity_type == "event_report":
+            result.append(user)
+            continue
         if entity_type in REVIEW_PERMISSIONS:
             from app.modules.permissions.repositories import get_user_permission_codes
 

@@ -2,9 +2,9 @@
 
 This file tracks the work that takes VMIS notifications and email to production. Update it in the same change as the code.
 
-**Last updated:** 29 December 2026
-**Now:** steps 1 to 4 are built and tested. Nothing is deployed.
-**Next:** step 5, less email.
+**Last updated:** 30 December 2026
+**Now:** steps 1 to 5 are built and tested. Nothing is deployed.
+**Next:** step 6, security and role changes.
 
 | Step | Work | Items | Status |
 | --- | --- | --- | --- |
@@ -13,14 +13,14 @@ This file tracks the work that takes VMIS notifications and email to production.
 | 2 | Missing notifications | 8–12 | **Done** |
 | 3 | Bug fixes | B1–B10 | **Done** |
 | 4 | Urgent email first, no outdated email | 13–17 | **Done** |
-| 5 | Less email, and two emails that are missing | 18–26 | To do |
+| 5 | Less email, and two emails that are missing | 18–26 | **Done** |
 | 6 | Security and role changes | 27–33 | To do |
 | 7 | Useful in-app notices | 34–39 | To do |
 | 8 | Admin tools | 40–42 | To do |
 | 9 | Release checks | R1–R10, 6, 7 | To do |
 | Later | After launch | 43, 44 | Later |
 
-Step 9 must be finished before launch, along with items 25, 27, 28, 40 and 41. The rest improves the service but does not block a launch.
+Step 9 must be finished before launch, along with items 27, 28, 40 and 41. The rest improves the service but does not block a launch.
 
 **Status words.** *Done*: built, tested and documented. *To do*: not started. *Needs you*: needs an account, a domain or a person outside the code. *Decide*: waiting for a decision.
 
@@ -105,7 +105,7 @@ B10 was found while testing B8. The database change for B4 is migration `2026122
 
 ## Step 4: urgent email first, no outdated email
 
-**Done**.
+**Done**, commit `cd9ec9e5`.
 
 - [x] **13.** Cancellations, date or place changes, and "A place opened for you" are sent before routine email. Account email stays first.
 - [x] **14.** Event emails are checked again just before sending. They are dropped if the event is over or cancelled, or the volunteer has left. A cancellation is sent until the event's planned end, not its start, so that people on a multi-day event still hear about it.
@@ -117,25 +117,27 @@ B10 was found while testing B8. The database change for B4 is migration `2026122
 
 ## Step 5: less email, and two that are missing
 
+**Done**.
+
 Make in-app only:
 
-- [ ] **18.** You cancelled your own application or request.
-- [ ] **19.** Skill or achievement published without review.
-- [ ] **20.** Affiliation approved automatically. Manual approvals must still send email.
-- [ ] **21.** Joined the waitlist.
-- [ ] **22.** Certificate request approved. Rejections still send email.
+- [x] **18.** You cancelled your own application or request.
+- [x] **19.** Skill or achievement published without review.
+- [x] **20.** Affiliation approved automatically. Manual approvals must still send email.
+- [x] **21.** Joined the waitlist.
+- [x] **22.** Certificate request approved. Rejections still send email.
 
 Move into the grouped reviewer email:
 
-- [ ] **23.** Public coordinator profile submitted (`public_coordinators/services.py`).
-- [ ] **24.** Changes to a published event need approval (`update_draft` in `events/services/events.py`).
+- [x] **23.** Public coordinator profile submitted (`public_coordinators/services.py`).
+- [x] **24.** Changes to a published event need approval (`update_draft` in `events/services/events.py`).
 
 Add email:
 
-- [ ] **25.** Event report returned for corrections → the person who submitted it.
-- [ ] **26.** Event report submitted or resubmitted → the grouped reviewer email.
+- [x] **25.** Event report returned for corrections → the person who submitted it. Dropped if they have already submitted it again. The reason itself stays in VMIS.
+- [x] **26.** Event report submitted or resubmitted → the grouped reviewer email. If the Dzongkhag has no active coordinator, admins are told in-app only, because they cannot review the report.
 
-**Watch for:** 25 links to `?tab=report`, which the email renderer does not recognise yet, so the event details would be missing.
+Items 23, 24 and 26 now use the same review path as applications, so they follow the "Applications and reviews" notification setting and are cleared for every reviewer once handled.
 
 ## Step 6: security and role changes
 
@@ -183,7 +185,7 @@ VMIS is ready for production when every line here is ticked, with the date and r
 - [ ] **R9.** Security review of all changes in this plan. No secrets or private details in emails, logs or alerts.
 - [ ] **R10.** Guides match what was built, including [current status](PROJECT_STATUS.md). The rollback steps are written down and tried once.
 
-**When deploying:** apply migration `20261229_0176` first, then stop the old email workers and update Redis, Beat, the API and all workers together. An older worker ignores the new event and certificate review notices, and the new health checks need the new Redis permissions. A saved Email Settings value or an existing `EMAIL_MAX_ATTEMPTS` overrides the new limit of 10.
+**When deploying:** apply migration `20261229_0176` first, then stop the old email workers and update Redis, Beat, the API and all workers together. An older worker ignores the new review notices for events, event changes, reports, certificates and public profiles, and the new health checks need the new Redis permissions. A saved Email Settings value or an existing `EMAIL_MAX_ATTEMPTS` overrides the new limit of 10.
 
 ## After launch
 
@@ -198,6 +200,7 @@ These send nothing, by choice: registration closing or reopening, leaving an Org
 
 | Date | Change | Checks |
 | --- | --- | --- |
+| 30 December 2026 | Step 5 built. | Backend: 1,507 unit tests, 968 contract tests and 735 database tests pass, with lint and types. Not run: tests that need Redis or file storage, containers. |
 | 29 December 2026 | Step 4 built. | Backend: 1,483 unit tests, 968 contract tests and 734 database tests pass, with lint and types. Not run: tests that need Redis or file storage, containers. |
 | 29 December 2026 | Step 3 built, with B10 added. | Backend: 1,483 unit tests, 968 contract tests and 730 database tests pass, with lint and types. The migration was applied, undone and applied again on a disposable database. Not run: tests that need Redis or file storage, containers. |
 | 29 December 2026 | Full check of the working tree with steps 0–2. | Backend: 1,480 unit and SMTP tests, 967 contract tests and 698 database tests pass. Client: 711 tests, lint and types pass. Not run: tests that need Redis or file storage, browser tests, client build, containers. |
