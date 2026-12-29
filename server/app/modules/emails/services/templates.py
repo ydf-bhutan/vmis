@@ -17,23 +17,28 @@ from app.modules.auth.services.account_link_tokens import token_for as account_t
 from app.modules.emails.models import EmailJob
 from app.modules.emails.schemas import (
     AccountActionContext,
+    EventReminderContext,
+    ReviewDigestContext,
     TransactionalContent,
     VerificationContext,
     WorkflowContext,
 )
 from app.modules.emails.services.dispatch import reviewers
 from app.modules.emails.templates import (
+    EmailTemplate,
     account_action_email,
     event_facts,
+    event_reminders_email,
     inline_images,
     notification_email,
     render_html,
     render_text,
+    review_digest_email,
     verification_email,
     with_notification_copy,
     workflow_email,
 )
-from app.modules.events.models import Event
+from app.modules.events.models import Event, EventRegistration
 from app.modules.notifications.models import (
     NotificationMessage,
     NotificationPreference,
@@ -95,6 +100,96 @@ async def _event_facts(
         )
     ).one_or_none()
     return event_facts(*row) if row else ()
+
+
+async def _event_reminder(
+    db: AsyncSession, job: EmailJob, settings: Settings
+) -> EmailTemplate:
+    """List only events that are still ahead and still have this volunteer's place."""
+    if await db.scalar(
+        select(NotificationPreference.id).where(
+            NotificationPreference.user_id == job.recipient_user_id,
+            NotificationPreference.category == "EVENT",
+            NotificationPreference.email.is_(False),
+        )
+    ):
+        raise SuppressedEmail("PREFERENCE_DISABLED")
+    current = []
+    for message_id in EventReminderContext.model_validate(job.context).message_ids:
+        message = await db.get(NotificationMessage, message_id)
+        match = EVENT_PATH.fullmatch(message.action_path or "") if message else None
+        if not message or not match:
+            continue
+        if await db.scalar(
+            select(EventRegistration.id)
+            .join(Event, Event.id == EventRegistration.event_id)
+            .where(
+                Event.id == uuid.UUID(match[1]),
+                Event.status == "OPEN",
+                Event.cancelled_at.is_(None),
+                Event.start_at > now(),
+                EventRegistration.volunteer_user_id == job.recipient_user_id,
+                EventRegistration.status == "REGISTERED",
+            )
+        ):
+            current.append((message, await _event_facts(db, message)))
+    if not current:
+        raise SuppressedEmail("REMINDER_NOT_CURRENT")
+    if len(current) > 1:
+        return event_reminders_email(
+            [
+                (facts, settings.frontend_url + str(message.action_path))
+                for message, facts in current
+            ]
+        )
+    message, facts = current[0]
+    content = notification_email(
+        message.email_subject or message.title,
+        message.email_body or message.body,
+        settings.frontend_url + str(message.action_path),
+    )
+    return with_notification_copy(content, message.type, facts)
+
+
+async def _review_digest(
+    db: AsyncSession, job: EmailJob, settings: Settings
+) -> EmailTemplate:
+    """List only items that still need this reviewer's decision."""
+    preference = await db.scalar(
+        select(NotificationPreference).where(
+            NotificationPreference.user_id == job.recipient_user_id,
+            NotificationPreference.category == "WORKFLOW",
+        )
+    )
+    if preference and not preference.email:
+        raise SuppressedEmail("PREFERENCE_DISABLED")
+    items: list[tuple[str, str, bool]] = []
+    for event_id in ReviewDigestContext.model_validate(job.context).event_ids:
+        event = await db.get(WorkflowEvent, event_id)
+        if event is None:
+            continue
+        item = (
+            event.topic.partition(".")[0],
+            str(event.payload["entity_id"]),
+            event.payload.get("psea_version") is not None,
+        )
+        # A resubmission inside the waiting period refers to the same item.
+        if item not in items and await reviewers(
+            db, event, settings, recipient_id=job.recipient_user_id
+        ):
+            items.append(item)
+    if not items:
+        raise SuppressedEmail("REVIEW_NO_LONGER_AUTHORIZED")
+    if len(items) == 1:
+        domain, reference, psea = items[0]
+        return workflow_email(
+            domain,
+            "REVIEW_REQUIRED",
+            reference,
+            settings.frontend_url,
+            psea_review=psea,
+        )
+    return review_digest_email(items, settings.frontend_url)
 
 
 async def render(db: AsyncSession, job: EmailJob, settings: Settings) -> EmailMessage:
@@ -202,6 +297,10 @@ async def render(db: AsyncSession, job: EmailJob, settings: Settings) -> EmailMe
             psea_review=event.payload.get("psea_version") is not None
             and action == "REVIEW_REQUIRED",
         )
+    elif job.template_name == "REVIEW_DIGEST":
+        content = await _review_digest(db, job, settings)
+    elif job.template_name == "EVENT_REMINDER":
+        content = await _event_reminder(db, job, settings)
     elif job.template_name == "NOTIFICATION":
         notification_data = NotificationContext.model_validate(job.context)
         notification = await db.get(NotificationMessage, notification_data.message_id)

@@ -220,6 +220,7 @@ class Settings(BaseSettings):
     email_retry_max_seconds: int = Field(default=3600, ge=30, le=86400)
     email_rate_per_minute: int = Field(default=20, ge=1, le=1000)
     email_daily_limit: int = Field(default=400, ge=1, le=100000)
+    review_email_delay_seconds: int = Field(default=600, ge=0, le=86400)
     email_critical_rate_reserve: int = Field(default=0, ge=0, le=999)
     email_critical_daily_reserve: int = Field(default=0, ge=0, le=99999)
 

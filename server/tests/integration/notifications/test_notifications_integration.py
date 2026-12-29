@@ -339,42 +339,59 @@ async def test_workflow_inbox_independent_of_email_enabled_and_paging(notificati
     )
 
 
-async def test_workflow_delivery_waits_for_final_fanout_page(
+async def test_review_pages_keep_one_message_and_reach_every_reviewer(
     notifications, monkeypatch
 ):
-    from app.modules.emails.services.worker import EmailWorker
     from app.modules.notifications.services import dispatch
     from app.modules.users.models import User
 
     w = notifications
-    user = await w["db"].get(User, w["users"]["volunteer"])
-    event = WorkflowEvent(topic="coordinator_application.REVIEW_REQUIRED", payload={})
+    first = await w["db"].get(User, w["users"]["volunteer"])
+    second = await w["db"].get(User, w["users"]["applicant"])
+    event = WorkflowEvent(
+        topic="coordinator_application.REVIEW_REQUIRED",
+        payload={"entity_id": str(uuid.uuid4())},
+    )
     w["db"].add(event)
     await w["db"].commit()
 
-    async def first_page(*args, **kwargs):
-        return [user], user.id, True
+    def show(user, name, more):
+        async def page(*args, **kwargs):
+            return [user], user.id, more
 
-    monkeypatch.setattr(dispatch, "reviewer_page", first_page)
+        async def submitter(*args):
+            return name
+
+        monkeypatch.setattr(dispatch, "reviewer_page", page)
+        monkeypatch.setattr(dispatch, "submitter_name", submitter)
+
+    show(first, "Tashi", True)
     await dispatch_batch(w["db"], w["settings"])
-    worker = EmailWorker(w["sessions"], w["settings"], emails.FakeMail())
-    job = await w["db"].scalar(
-        select(EmailJob).where(EmailJob.workflow_event_id == event.id)
+    await w["db"].refresh(event)
+    assert event.processed_at is None
+
+    # A name changed between pages must not conflict with the stored message.
+    show(second, "Renamed", False)
+    await dispatch_batch(w["db"], w["settings"])
+    await w["db"].refresh(event)
+    assert event.processed_at is not None and event.dispatch_status == "QUEUED"
+    message = await w["db"].scalar(
+        select(NotificationMessage).where(
+            NotificationMessage.workflow_event_id == event.id
+        )
     )
-    job.status, job.lease_owner = "PROCESSING", worker.owner
-    job.lease_expires_at = now() + timedelta(seconds=120)
-    await w["db"].commit()
-    await worker.finish(job.id, "SENT")
-    await w["db"].refresh(event)
-    assert event.processed_at is None and event.delivered_at is None
-
-    async def final_page(*args, **kwargs):
-        return [], None, False
-
-    monkeypatch.setattr(dispatch, "reviewer_page", final_page)
-    await dispatch_batch(w["db"], w["settings"])
-    await w["db"].refresh(event)
-    assert event.processed_at is not None and event.delivered_at is not None
+    assert message.title == "Coordinator application awaiting your review"
+    assert message.body.startswith("Tashi submitted a coordinator application.")
+    jobs = list(
+        await w["db"].scalars(
+            select(EmailJob).where(EmailJob.template_name == "REVIEW_DIGEST")
+        )
+    )
+    assert {
+        job.recipient_user_id
+        for job in jobs
+        if str(event.id) in job.context["event_ids"]
+    } == {first.id, second.id}
 
 
 async def test_retention_preserves_pending_email_and_recent_receipts(notifications):

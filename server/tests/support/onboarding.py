@@ -263,7 +263,7 @@ async def ready_document(w, as_user="volunteer", purpose="GUARDIAN_CONSENT"):
     return uploaded["file_id"]
 
 
-async def member(w, org_id, *, as_user="volunteer"):
+async def member(w, org_id, *, as_user="volunteer", approve=True):
     row = await call(
         w,
         "POST",
@@ -272,6 +272,8 @@ async def member(w, org_id, *, as_user="volunteer"):
         as_user=as_user,
         expected=201,
     )
+    if not approve:
+        return row
     await call(
         w,
         "POST",

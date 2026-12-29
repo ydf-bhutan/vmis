@@ -10,22 +10,19 @@ from app.modules.emails.models import EmailJob
 from app.modules.emails.schemas import EmailEnqueue
 from app.modules.emails.services.dispatch import ENTITIES, NOTIFY_ACTIONS, reviewer_page
 from app.modules.emails.services.queue import EmailService
-from app.modules.emails.templates.content import owner_workflow_path
-from app.modules.notifications.models import NotificationPreference
+from app.modules.emails.services.review_digest import queue_review_emails
+from app.modules.emails.templates.content import (
+    WORKFLOW_LABELS,
+    owner_workflow_path,
+    sentence_case,
+)
+from app.modules.notifications.models import NotificationMessage, NotificationPreference
 from app.modules.notifications.schemas import NotificationSend
 from app.modules.notifications.services.notifications import NotificationService
 from app.modules.onboarding.models import EmailVerification, WorkflowEvent
 from app.modules.onboarding.services.common import now
-from app.modules.users.models import User, UserStatus
+from app.modules.users.models import User, UserProfile, UserStatus
 
-LABELS = {
-    "portfolio_record": "skill or achievement submission",
-    "organization_request": "organization request",
-    "coordinator_application": "coordinator application",
-    "volunteer_consent": "consent submission",
-    "volunteer_application": "volunteer application",
-    "organization_membership": "organization affiliation",
-}
 PATHS = {
     "portfolio_record": "/dashboard/skills-achievements-review",
     "organization_request": "/dashboard/organization-requests",
@@ -36,12 +33,39 @@ PATHS = {
 }
 
 
-def workflow_content(event: WorkflowEvent) -> tuple[str, str]:
+# The person has just submitted this in VMIS, so an email would only repeat it.
+RECEIPT_ACTIONS = {"SUBMITTED", "RESUBMITTED"}
+
+
+async def submitter_name(db: AsyncSession, event: WorkflowEvent) -> str | None:
+    """Reviewers can already open the submission, so naming its owner is in scope."""
+    entity = await db.get(
+        ENTITIES[event.topic.partition(".")[0]], uuid.UUID(event.payload["entity_id"])
+    )
+    owner_id = next(
+        (
+            value
+            for field in ("applicant_user_id", "volunteer_user_id", "user_id")
+            if (value := getattr(entity, field, None))
+        ),
+        None,
+    )
+    profile = await db.get(UserProfile, owner_id) if owner_id else None
+    if profile is None:
+        return None
+    parts = (profile.first_name, profile.last_name)
+    return " ".join(part for part in parts if part) or profile.full_name
+
+
+def workflow_content(
+    event: WorkflowEvent, submitter: str | None = None
+) -> tuple[str, str]:
+    submitter = submitter or "Someone"
     domain, _, action = event.topic.partition(".")
     if action == "REVIEW_REQUIRED" and event.payload.get("psea_version") is not None:
         return (
-            "VMIS: PSEA certificate awaiting review",
-            "Open the coordinator application to review the submitted certificate.",
+            "PSEA certificate awaiting your review",
+            f"{submitter} submitted a PSEA certificate. Open the coordinator application to review it.",
         )
     if action.startswith("PSEA_"):
         outcome = {
@@ -50,7 +74,7 @@ def workflow_content(event: WorkflowEvent) -> tuple[str, str]:
             "PSEA_REJECTED": "rejected",
         }[action]
         return (
-            f"VMIS: PSEA certificate {outcome}",
+            f"PSEA certificate {outcome}",
             "Open your coordinator application to see the decision and next steps.",
         )
     if (
@@ -59,16 +83,20 @@ def workflow_content(event: WorkflowEvent) -> tuple[str, str]:
         and event.payload.get("psea_required")
     ):
         return (
-            "VMIS: Coordinator application approved",
+            "Coordinator application approved",
             "Your application is approved. Open My coordinator applications to submit your PSEA certificate.",
         )
-    label = LABELS[domain]
+    label = WORKFLOW_LABELS[domain]
+    if action == "REVIEW_REQUIRED":
+        article = "an" if label[0] in "AEIOaeio" else "a"
+        return (
+            f"{sentence_case(label)} awaiting your review",
+            f"{submitter} submitted {article} {label}. Open it to review the details.",
+        )
     outcome = action.lower().replace("_", " ")
     return (
-        f"VMIS: {label} {outcome}",
-        f"A {label} is awaiting your review. Sign in to review it within your assigned scope."
-        if action == "REVIEW_REQUIRED"
-        else f"Your {label} has an update: {outcome}. Sign in to view the details.",
+        f"{sentence_case(label)} {outcome}",
+        f"Your {label} has an update: {outcome}. Sign in to view the details.",
     )
 
 
@@ -124,10 +152,20 @@ async def dispatch_event(
             ([user] if user and user.status == UserStatus.ACTIVE else []),
             False,
         )
-    title, body = workflow_content(event)
     if recipients:
-        # Retain the established WORKFLOW_NOTIFICATION email template/keys so queued
-        # legacy messages and late scope suppression continue to work unchanged.
+        title, body = workflow_content(
+            event,
+            await submitter_name(db, event) if action == "REVIEW_REQUIRED" else None,
+        )
+        if event.notification_recipient_count:
+            # Later pages must repeat the first page's text, even if a name changed.
+            sent = await db.scalar(
+                select(NotificationMessage).where(
+                    NotificationMessage.idempotency_key == f"workflow-inbox:{event.id}"
+                )
+            )
+            if sent:
+                title, body = sent.title, sent.body
         await NotificationService(db).send(
             NotificationSend(
                 type=event.topic,
@@ -162,6 +200,18 @@ async def dispatch_event(
                 )
             )
         }
+        wanted = [
+            user
+            for user in recipients
+            if user.id not in preferences or preferences[user.id].email
+        ]
+        if action == "REVIEW_REQUIRED":
+            await queue_review_emails(
+                db, event, wanted, settings.review_email_delay_seconds
+            )
+            return len(recipients), not more
+        if action in RECEIPT_ACTIONS:
+            return len(recipients), not more
         await EmailService(db).enqueue_many(
             [
                 EmailEnqueue(
@@ -172,8 +222,7 @@ async def dispatch_event(
                     context={"event_id": str(event.id)},
                     idempotency_key=f"event:{event.id}:user:{user.id}",
                 )
-                for user in recipients
-                if user.id not in preferences or preferences[user.id].email
+                for user in wanted
             ]
         )
     return len(recipients), not more

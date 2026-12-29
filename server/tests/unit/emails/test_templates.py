@@ -16,6 +16,7 @@ from app.modules.emails.templates import (
     notification_email,
     render_html,
     render_text,
+    review_digest_email,
     verification_email,
     with_notification_copy,
     workflow_email,
@@ -53,6 +54,28 @@ def test_owner_review_updates_link_to_the_owner_workspace(domain, path):
         domain, "REVIEW_REQUIRED", "10000000-0000-4000-8000-000000000001", FRONTEND
     )
     assert reviewer.action_url != template.action_url
+
+
+def test_review_digest_links_single_items_and_groups_repeats():
+    template = review_digest_email(
+        [
+            ("volunteer_application", "app-1", False),
+            ("volunteer_consent", "consent-1", False),
+            ("volunteer_consent", "consent-2", False),
+            ("coordinator_application", "coord-1", True),
+        ],
+        FRONTEND,
+    )
+    assert template.subject == "You have 4 items to review"
+    assert template.items == (
+        ("Volunteer application", FRONTEND + "/dashboard/volunteer-applications/app-1"),
+        ("2 consent submissions", FRONTEND + "/dashboard/volunteer-consents"),
+        ("PSEA certificate", FRONTEND + "/dashboard/coordinator-applications/coord-1"),
+    )
+    text, html = render_text(template), render_html(template)
+    for label, url in template.items:
+        assert f"{label}:\n{url}" in text
+        assert f'href="{url}"' in html
 
 
 class EmailMarkup(HTMLParser):

@@ -147,7 +147,6 @@ from app.modules.gnh_pillars.models.gnh_pillar import GnhPillar
 from app.modules.locations.models.country import Country
 from app.modules.locations.models.location import Location
 from app.modules.locations.models.location_type import LocationType
-from app.modules.notifications.models import NotificationMessage
 from app.modules.notifications.schemas import NotificationSend
 from app.modules.notifications.services.notifications import NotificationService
 from app.modules.onboarding.services.common import WorkflowActor, emit, mutation
@@ -1872,74 +1871,6 @@ async def _mark_single_day_attendance(
         not registration.attendance_review_required
     )
     registration.attendance_updated_by_user_id = actor_id
-
-
-async def send_upcoming_attendance_scan_reminders(
-    db: AsyncSession, *, current_time: datetime | None = None
-) -> int:
-    """Queue one 24-hour QR attendance reminder for each eligible upcoming event."""
-    now = current_time or datetime.now(UTC)
-    reminder_cutoff = now + timedelta(hours=24)
-    reminder_key = func.concat("event-attendance-scan-reminder-24h:", Event.id)
-    due_events = list(
-        (
-            await db.execute(
-                select(Event.id, Event.title, Event.start_at)
-                .where(
-                    Event.status == "OPEN",
-                    Event.published_at.is_not(None),
-                    Event.cancelled_at.is_(None),
-                    Event.start_at > now,
-                    Event.start_at <= reminder_cutoff,
-                    Event.registrations.any(EventRegistration.status == "REGISTERED"),
-                    ~select(NotificationMessage.id)
-                    .where(NotificationMessage.idempotency_key == reminder_key)
-                    .exists(),
-                )
-                .order_by(Event.start_at, Event.id)
-                .limit(100)
-            )
-        ).all()
-    )
-    queued = 0
-    for event_id, title, starts_at in due_events:
-        recipient_ids = list(
-            await db.scalars(
-                select(EventRegistration.volunteer_user_id).where(
-                    EventRegistration.event_id == event_id,
-                    EventRegistration.status == "REGISTERED",
-                )
-            )
-        )
-        if not recipient_ids:
-            continue
-
-        async def recipients(values=recipient_ids):
-            for recipient_id in values:
-                yield recipient_id
-
-        data = NotificationSend(
-            type="EVENT_ATTENDANCE_SCAN_REMINDER",
-            category="EVENT",
-            title="Event coming up: remember your QR scans",
-            body=(
-                f"{title} is coming up within 24 hours. Remember to scan the event "
-                "QR code when you arrive to check in, then scan again when you leave "
-                "to check out so your participation is recorded."
-            ),
-            recipient_ids=[recipient_ids[0]],
-            channels=["IN_APP", "EMAIL"],
-            action_path=f"/dashboard/volunteer-events/{event_id}",
-            email_subject=f"Reminder: {title} is coming up",
-            email_body=f"This is a reminder that {title} starts within the next 24 hours.",
-            expires_at=starts_at,
-            idempotency_key=f"event-attendance-scan-reminder-24h:{event_id}",
-        )
-        async for _ in NotificationService(db).send_many(data, recipients()):
-            pass
-        await db.commit()
-        queued += 1
-    return queued
 
 
 async def bulk_update_participant_attendance(

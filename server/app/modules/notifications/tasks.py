@@ -78,6 +78,8 @@ async def maintenance():
         )
         from app.modules.events.services.events import (
             finalize_due_event_attendance,
+        )
+        from app.modules.events.services.reminders import (
             send_upcoming_attendance_scan_reminders,
         )
         from app.modules.events.services.settings import finalize_due_events

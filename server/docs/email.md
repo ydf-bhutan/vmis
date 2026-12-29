@@ -92,8 +92,11 @@ The registration pages now verify email inline with the actual emailed token.
 The development debug-token setting stays
 disabled by default and remains forbidden outside development.
 
-Organization proposal, coordinator application, consent and affiliation submission/
-review outcomes enqueue emails to the current account owner. Review-required events
+Review outcomes (approved, changes requested, rejected and similar) enqueue emails to
+the current account owner. Submitted and resubmitted receipts are in-app only.
+Review requests wait REVIEW_EMAIL_DELAY_SECONDS (default 600), so everything submitted
+to a reviewer in that time shares one REVIEW_DIGEST email. Items already decided are
+left out, and an email with nothing left is cancelled. Review-required events
 fan out to eligible reviewers using current permissions, roles, assignments and
 the existing configurable consent/proposal scope rules. Candidate selection is
 narrowed before fetching permissions, and authorization is checked again at send
@@ -106,7 +109,8 @@ Unsupported audit topics are marked IGNORED rather than emailed indiscriminately
 Malformed known events are marked FAILED/INVALID_EVENT. The dispatcher commits its
 fanout jobs and event marker together; a crash before commit rolls both back.
 `processed_at` means fanout was processed. `delivered_at` is set only when all of an
-event's jobs have been accepted by SMTP. It does not prove inbox placement or that
+event's own jobs have been accepted by SMTP. Review-required events leave it unset
+because their emails are shared. It does not prove inbox placement or that
 the recipient read the message. Cancelled/failed jobs leave delivered_at unset.
 
 ## Reuse from another backend module
@@ -136,7 +140,8 @@ EmailService validates recipient/template/context, flushes an idempotent insert,
 and does not commit or contact SMTP. Repeating the same key/content returns the
 existing job; using a key for different content is rejected. Reusable template
 inputs are TRANSACTIONAL (subject/text/optional trusted HTML), EMAIL_VERIFICATION
-(challenge/user UUIDs only) and WORKFLOW_NOTIFICATION (event UUID only). Extend
+(challenge/user UUIDs only), WORKFLOW_NOTIFICATION (event UUID only) and
+REVIEW_DIGEST (event UUIDs, queued through `queue_review_emails`). Extend
 schema, registry and renderer together for future templates. Subjects reject header
 control characters; generated HTML escapes plain text. Supply raw HTML only from
 trusted application templates. Do not put credentials or verification tokens in

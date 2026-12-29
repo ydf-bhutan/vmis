@@ -1,5 +1,5 @@
 import uuid
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from cryptography.fernet import Fernet
@@ -22,6 +22,7 @@ from app.modules.emails.services.dispatch import dispatch_batch
 from app.modules.emails.services.quota import reserve, sender_scope
 from app.modules.emails.services.settings import effective_email_settings
 from app.modules.emails.services.worker import EmailWorker
+from app.modules.notifications.models import NotificationMessage
 from app.modules.onboarding.models import WorkflowEvent
 from app.modules.onboarding.services.common import now
 from app.modules.onboarding.services.email_verification import token_for
@@ -353,11 +354,13 @@ async def test_review_mail_fanout_and_revalidation(mail):
             WorkflowEvent.payload["entity_id"].astext == consent["id"],
         )
     )
-    jobs = list(
-        await w["db"].scalars(
-            select(EmailJob).where(EmailJob.workflow_event_id == event.id)
+    jobs = [
+        job
+        for job in await w["db"].scalars(
+            select(EmailJob).where(EmailJob.template_name == "REVIEW_DIGEST")
         )
-    )
+        if job.context["event_ids"] == [str(event.id)]
+    ]
     recipients = {job.recipient_user_id for job in jobs}
     assert w["users"]["applicant"] in recipients
     assert w["users"]["other_applicant"] not in recipients
@@ -369,6 +372,9 @@ async def test_review_mail_fanout_and_revalidation(mail):
         {},
         as_user="applicant",
     )
+    for job in jobs:
+        job.available_at = datetime.now(UTC) - timedelta(seconds=1)
+    await w["db"].commit()
     sender = FakeMail()
     worker = EmailWorker(w["sessions"], w["settings"], sender)
     for job in jobs:
@@ -383,3 +389,122 @@ async def test_review_mail_fanout_and_revalidation(mail):
             break
     assert all(job.status == "CANCELLED" for job in jobs)
     assert all("Guardian" not in message.as_string() for message in sender.messages)
+
+
+async def digest_for(w, user):
+    return list(
+        await w["db"].scalars(
+            select(EmailJob).where(
+                EmailJob.template_name == "REVIEW_DIGEST",
+                EmailJob.recipient_user_id == w["users"][user],
+            )
+        )
+    )
+
+
+async def drain(w, sender):
+    worker = EmailWorker(w["sessions"], w["settings"], sender)
+    for _ in range(30):
+        if not (await worker.tick())["claimed"]:
+            return
+    raise AssertionError("Email queue did not drain")
+
+
+async def joined_volunteer(w):
+    """One coordinator, plus a volunteer whose affiliation and consent need review."""
+    org = await flows.organization(w)
+    await flows.approve_coordinator(w, org["id"])
+    await dispatch_batch(w["db"], w["settings"])
+    await drain(w, FakeMail())
+    membership = await flows.member(w, org["id"], approve=False)
+    await dispatch_batch(w["db"], w["settings"])
+    consent = await flows.consent(w, org["id"])
+    await dispatch_batch(w["db"], w["settings"])
+    return membership, consent
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(
+    not flows.file_tests.geography_tests.TEST_URL,
+    reason="Requires migrated disposable PostgreSQL",
+)
+async def test_review_requests_wait_and_share_one_email(mail):
+    w = mail
+    await joined_volunteer(w)
+    waiting = [job for job in await digest_for(w, "applicant") if job.sent_at is None]
+    assert len(waiting) == 1
+    job = waiting[0]
+    assert len(job.context["event_ids"]) == 2
+    assert job.available_at > datetime.now(UTC) + timedelta(minutes=9)
+
+    sender = FakeMail()
+    await drain(w, sender)
+    assert not sender.messages, "nothing is sent before the wait ends"
+
+    job.available_at = datetime.now(UTC) - timedelta(seconds=1)
+    await w["db"].commit()
+    await drain(w, sender)
+    assert job.status == "SENT"
+    assert [m["Subject"] for m in sender.messages] == ["You have 2 items to review"]
+    text = sender.messages[0].get_body(preferencelist=("plain",)).get_content()
+    assert "/dashboard/organization-memberships/" in text
+    assert "/dashboard/volunteer-consents" in text
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(
+    not flows.file_tests.geography_tests.TEST_URL,
+    reason="Requires migrated disposable PostgreSQL",
+)
+async def test_items_decided_during_the_wait_are_left_out(mail):
+    w = mail
+    _, consent = await joined_volunteer(w)
+    await flows.call(
+        w,
+        "POST",
+        f"/admin/volunteer-consents/{consent['id']}/verify",
+        {},
+        as_user="applicant",
+    )
+    job = next(job for job in await digest_for(w, "applicant") if job.sent_at is None)
+    job.available_at = datetime.now(UTC) - timedelta(seconds=1)
+    await w["db"].commit()
+    sender = FakeMail()
+    await drain(w, sender)
+    reviewer = [m for m in sender.messages if m["To"] == job.recipient_email]
+    assert [m["Subject"] for m in reviewer] == [
+        "An Organization / Institution affiliation needs your review"
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(
+    not flows.file_tests.geography_tests.TEST_URL,
+    reason="Requires migrated disposable PostgreSQL",
+)
+async def test_submission_receipts_are_in_app_only_and_decisions_are_emailed(mail):
+    w = mail
+    _, consent = await joined_volunteer(w)
+    await flows.call(
+        w,
+        "POST",
+        f"/admin/volunteer-consents/{consent['id']}/verify",
+        {},
+        as_user="applicant",
+    )
+    await dispatch_batch(w["db"], w["settings"])
+    rows = (
+        await w["db"].execute(
+            select(NotificationMessage.type, NotificationMessage.body, EmailJob.id)
+            .outerjoin(
+                EmailJob,
+                (EmailJob.workflow_event_id == NotificationMessage.workflow_event_id),
+            )
+            .where(NotificationMessage.type.like("volunteer_consent.%"))
+        )
+    ).all()
+    emailed = {kind: job is not None for kind, _, job in rows}
+    assert emailed["volunteer_consent.SUBMITTED"] is False
+    assert emailed["volunteer_consent.VERIFIED"] is True
+    review = [body for kind, body, _ in rows if kind.endswith("REVIEW_REQUIRED")]
+    assert review and all(" submitted a consent submission." in b for b in review)

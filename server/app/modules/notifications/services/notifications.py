@@ -20,28 +20,28 @@ from app.modules.notifications.schemas import NotificationSend
 from app.modules.users.models import User, UserStatus
 
 
+def fingerprint(
+    data: NotificationSend, workflow_event_id: uuid.UUID | None = None
+) -> str:
+    content = data.model_dump(mode="json", exclude={"recipient_ids", "idempotency_key"})
+    content["channels"] = sorted(content["channels"])
+    content["workflow_event_id"] = str(workflow_event_id) if workflow_event_id else None
+    return hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()
+
+
 class NotificationService:
     def __init__(self, db: AsyncSession):
         self.db = db
 
     async def send(
-        self, data: NotificationSend, *, workflow_event_id: uuid.UUID | None = None
+        self,
+        data: NotificationSend,
+        *,
+        workflow_event_id: uuid.UUID | None = None,
+        queue_email: bool = True,
     ) -> dict:
-        content = data.model_dump(
-            mode="json", exclude={"recipient_ids", "idempotency_key"}
-        )
-        content["channels"] = sorted(content["channels"])
-        digest = hashlib.sha256(
-            json.dumps(
-                {
-                    **content,
-                    "workflow_event_id": str(workflow_event_id)
-                    if workflow_event_id
-                    else None,
-                },
-                sort_keys=True,
-            ).encode()
-        ).hexdigest()
+        """Set queue_email=False when the caller groups the email itself."""
+        digest = fingerprint(data, workflow_event_id)
         values = data.model_dump(exclude={"recipient_ids"})
         values.update(
             id=uuid.uuid4(), fingerprint=digest, workflow_event_id=workflow_event_id
@@ -98,7 +98,7 @@ class NotificationService:
                     "in_app": in_app,
                 }
             )
-            if email:
+            if email and queue_email:
                 mails.append(
                     EmailEnqueue(
                         recipient_email=user.email,

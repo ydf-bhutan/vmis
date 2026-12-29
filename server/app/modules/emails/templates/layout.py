@@ -88,6 +88,9 @@ def render_text(template: EmailTemplate, site_url: str | None = None) -> str:
     chunks.extend(text + "\n" for text in template.paragraphs)
     if template.facts:
         chunks.extend([*(f"{name}: {value}" for name, value in template.facts), ""])
+    for label, url in template.items:
+        if safe_action_url(url):
+            chunks.extend([f"{label}:", url, ""])
     if template.code:
         chunks.extend(["Verification code:", template.code, ""])
     action = safe_action_url(template.action_url)
@@ -136,6 +139,24 @@ def _facts(template: EmailTemplate) -> str:
     return _panel(f"<table {TABLE}>{rows}</table>")
 
 
+def _items(template: EmailTemplate) -> str:
+    """Links to several records; any lines after the first are plain details."""
+    rows = []
+    for label, url in template.items:
+        if not safe_action_url(url):
+            continue
+        name, _, details = label.partition("\n")
+        more = (
+            f'<br><span style="font-size:14px;font-weight:400;color:{BODY}">{_text(details)}</span>'
+            if details
+            else ""
+        )
+        rows.append(
+            f'<p style="margin:0;padding:6px 0;{FONT};font-size:16px;line-height:24px;font-weight:700;{WRAP}"><a href="{escape(url, quote=True)}" style="color:{LINK}">{escape(name)}</a>{more}</p>'
+        )
+    return _panel("".join(rows))
+
+
 def _code(code: str) -> str:
     return _panel(
         f'<p style="margin:6px 0 8px;{FONT};font-size:14px;line-height:20px;color:{MUTED}">Your verification code</p>'
@@ -159,6 +180,8 @@ def _content(template: EmailTemplate) -> str:
     parts.extend(_paragraph(_text(value)) for value in template.paragraphs)
     if template.facts:
         parts.append(_facts(template))
+    if template.items:
+        parts.append(_items(template))
     if template.code:
         parts.append(_code(template.code))
     fallback = ""

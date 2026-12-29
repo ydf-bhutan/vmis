@@ -6,6 +6,8 @@ from app.modules.emails.schemas import (
     AccountActionContext,
     EmailEnqueue,
     EmailInput,
+    EventReminderContext,
+    ReviewDigestContext,
     TransactionalContent,
     VerificationContext,
     WorkflowContext,
@@ -18,6 +20,8 @@ CONTEXT_TYPES: dict[str, type[EmailInput | NotificationContext]] = {
     "EMAIL_VERIFICATION": VerificationContext,
     "WORKFLOW_NOTIFICATION": WorkflowContext,
     "NOTIFICATION": NotificationContext,
+    "REVIEW_DIGEST": ReviewDigestContext,
+    "EVENT_REMINDER": EventReminderContext,
 }
 
 

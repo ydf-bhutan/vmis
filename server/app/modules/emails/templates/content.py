@@ -50,6 +50,7 @@ class EmailTemplate:
     link_fallback: bool = False
     first_name: str | None = None
     facts: tuple[tuple[str, str], ...] = ()
+    items: tuple[tuple[str, str], ...] = ()
     steps_title: str = "What to do next"
     steps: tuple[str, ...] = ()
 
@@ -68,6 +69,12 @@ def _date(value: datetime) -> str:
 
 def _long_date(value: datetime) -> str:
     return f"{WEEKDAYS[value.weekday()]}, {_date(value)}"
+
+
+def event_start(value: datetime, timezone_name: str) -> str:
+    local = value.astimezone(ZoneInfo(timezone_name))
+    zone = "Bhutan time" if timezone_name == "Asia/Thimphu" else timezone_name
+    return f"{_long_date(local)} at {_time(local)} ({zone})"
 
 
 def readable_expiry(value: datetime) -> str:
@@ -320,6 +327,48 @@ def _review_copy(label: str) -> Copy:
     )
 
 
+def sentence_case(value: str) -> str:
+    return value[:1].upper() + value[1:]
+
+
+def review_path(domain: str, reference: str, *, psea: bool = False) -> str:
+    path = REVIEW_PATHS[domain]
+    if psea or domain in {"organization_membership", "volunteer_application"}:
+        path += f"/{quote(reference, safe='')}"
+    return path
+
+
+def review_digest_email(
+    items: list[tuple[str, str, bool]], frontend_url: str
+) -> EmailTemplate:
+    """One email for several (domain, reference, is PSEA) review requests."""
+    groups: dict[tuple[str, bool], list[str]] = {}
+    for domain, reference, psea in items:
+        groups.setdefault((domain, psea), []).append(reference)
+    root = frontend_url.rstrip("/")
+    links = []
+    for (domain, psea), references in groups.items():
+        label = PSEA_LABEL if psea else WORKFLOW_LABELS[domain]
+        if len(references) == 1:
+            path = review_path(domain, references[0], psea=psea)
+            links.append((sentence_case(label), root + path))
+        else:
+            links.append((f"{len(references)} {label}s", root + REVIEW_PATHS[domain]))
+    title = f"You have {len(items)} items to review"
+    return EmailTemplate(
+        subject=title,
+        title=title,
+        preheader="New submissions are ready for your review in VMIS.",
+        paragraphs=(
+            "These submissions are ready for your review. Select one to open it in VMIS.",
+        ),
+        items=tuple(links),
+        action_url=root + "/dashboard/notifications",
+        action_label="View my notifications",
+        note=f"You received this email because these submissions fall within your assigned scope. {PREFERENCES_NOTE}",
+    )
+
+
 def workflow_email(
     domain: str,
     action: str,
@@ -358,12 +407,7 @@ def workflow_email(
     else:
         copy = _owner_copy(domain, action, label)
     if review:
-        path = REVIEW_PATHS[domain]
-        if psea_review or domain in {
-            "organization_membership",
-            "volunteer_application",
-        }:
-            path += f"/{quote(reference, safe='')}"
+        path = review_path(domain, reference, psea=psea_review)
     elif label == PSEA_LABEL:
         path = f"/dashboard/my-coordinator-applications/{quote(reference, safe='')}"
     else:
@@ -525,6 +569,33 @@ def with_notification_copy(
         steps=copy.steps,
         steps_title=copy.steps_title,
         action_label=copy.action_label,
+        note=PREFERENCES_NOTE,
+    )
+
+
+def event_reminders_email(
+    events: list[tuple[tuple[tuple[str, str], ...], str]],
+) -> EmailTemplate:
+    """One reminder for several (facts, event link) pairs."""
+    copy = NOTIFICATION_COPY["EVENT_ATTENDANCE_SCAN_REMINDER"]
+    title = f"You have {len(events)} events coming up"
+    items = []
+    for facts, url in events:
+        (_, name), *details = facts
+        items.append(
+            ("\n".join([name, *(f"{key}: {value}" for key, value in details)]), url)
+        )
+    return EmailTemplate(
+        subject=title,
+        title=title,
+        preheader="Check the times and places for your upcoming events.",
+        paragraphs=("This is a reminder of your upcoming events.", *copy.paragraphs),
+        items=tuple(items),
+        steps=(
+            "Scan the event QR code when you arrive at each event to check in.",
+            *copy.steps[1:],
+        ),
+        steps_title=copy.steps_title,
         note=PREFERENCES_NOTE,
     )
 

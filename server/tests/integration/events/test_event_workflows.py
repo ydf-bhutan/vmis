@@ -2434,7 +2434,7 @@ async def test_attendance_feedback_report_and_certificate(events, monkeypatch):
     registration = await db.get(EventRegistration, uuid.UUID(registered["id"]))
     qrs = await flows.call(w, "GET", f"/events/{event.id}/attendance-qr")
     assert qrs["check_in"]["payload"] != qrs["check_out"]["payload"]
-    from app.modules.events.services.events import (
+    from app.modules.events.services.reminders import (
         send_upcoming_attendance_scan_reminders,
     )
 

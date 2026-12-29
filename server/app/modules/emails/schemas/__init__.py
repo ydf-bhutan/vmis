@@ -13,6 +13,8 @@ TemplateName = Literal[
     "WORKFLOW_NOTIFICATION",
     "ACCOUNT_ACTION",
     "NOTIFICATION",
+    "REVIEW_DIGEST",
+    "EVENT_REMINDER",
 ]
 
 
@@ -49,6 +51,14 @@ class AccountActionContext(EmailInput):
 
 class WorkflowContext(EmailInput):
     event_id: uuid.UUID
+
+
+class ReviewDigestContext(EmailInput):
+    event_ids: list[uuid.UUID] = Field(min_length=1)
+
+
+class EventReminderContext(EmailInput):
+    message_ids: list[uuid.UUID] = Field(min_length=1)
 
 
 class EmailEnqueue(EmailInput):

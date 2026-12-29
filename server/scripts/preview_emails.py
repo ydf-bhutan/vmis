@@ -14,10 +14,12 @@ from pathlib import Path
 from app.modules.emails.templates import (
     account_action_email,
     event_facts,
+    event_reminders_email,
     inline_images,
     notification_email,
     render_html,
     render_text,
+    review_digest_email,
     verification_email,
     with_notification_copy,
     workflow_email,
@@ -32,7 +34,7 @@ FRONTEND = "https://vmis.example.test"
 EVENT_TEXT = {
     "EVENT_WAITLISTED": 'You joined the waitlist for "Community clean-up day". We will notify you if a place opens.',
     "EVENT_WAITLIST_PROMOTED": 'You are now registered for "Community clean-up day". Your place was confirmed from the waitlist.',
-    "EVENT_ATTENDANCE_SCAN_REMINDER": "This is a reminder that Community clean-up day starts within the next 24 hours.",
+    "EVENT_ATTENDANCE_SCAN_REMINDER": "This is a reminder that Community clean-up day starts on Saturday, 31 October 2026 at 9:00 AM (Bhutan time).",
     "EVENT_DETAILS_UPDATED": "Approved changes were made to Community clean-up day. Review the updated event details.",
     "EVENT_CANCELLED": 'The event "Community clean-up day" was cancelled. Reason: Heavy rain is forecast.',
     "EVENT_CHANGE_APPROVAL_REQUESTED": "Proposed changes to Community clean-up day are waiting for approval.",
@@ -119,6 +121,31 @@ def samples() -> dict[str, EmailTemplate]:
             templates[key] = workflow_email(
                 domain, action, "11111111-2222-4333-8444-555555555555", frontend
             )
+    afternoon = event_facts(
+        "Tree planting",
+        datetime(2026, 10, 31, 8, 0, tzinfo=UTC),
+        datetime(2026, 10, 31, 10, 0, tzinfo=UTC),
+        "Asia/Thimphu",
+        "IN_PERSON",
+        "Coronation Park",
+        "Thimphu",
+    )
+    templates["event-reminders"] = event_reminders_email(
+        [
+            (facts, frontend + "/dashboard/volunteer-events/1"),
+            (afternoon, frontend + "/dashboard/volunteer-events/2"),
+        ]
+    )
+    reference = "11111111-2222-4333-8444-555555555555"
+    templates["review-digest"] = review_digest_email(
+        [
+            ("organization_membership", reference, False),
+            ("volunteer_application", reference, False),
+            ("volunteer_consent", reference, False),
+            ("volunteer_consent", "synthetic-2", False),
+        ],
+        frontend,
+    )
     return {
         key: value if key == "verification-code" else replace(value, first_name="Tashi")
         for key, value in templates.items()
