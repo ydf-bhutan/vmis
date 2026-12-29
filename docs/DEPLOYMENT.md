@@ -154,6 +154,40 @@ existing chat provider choice is independent.
   docker compose --env-file deploy/coolify.env.example -f compose.production.yml config --quiet
   ```
 
+### Memory caps
+
+Every production container has a memory cap, so a runaway process is stopped
+before it exhausts the host. The Compose defaults suit a 16 GB server. On a
+4 GB server, set the values in the last column in Coolify and redeploy.
+
+| Variable | Service | Default (16 GB) | 4 GB server |
+| --- | --- | --- | --- |
+| `API_CONTAINER_MEMORY` | `api` | `1g` | `896m` |
+| `DATABASE_RELEASE_CONTAINER_MEMORY` | `database-release` | `1g` | `512m` |
+| `WORKER_CONTAINER_MEMORY` | `worker` | `768m` | `384m` |
+| `MAINTENANCE_CONTAINER_MEMORY` | `notification-maintenance` | `1g` | `768m` |
+| `AUDIT_WORKER_CONTAINER_MEMORY` | `audit-worker` | `512m` | `320m` |
+| `EMAIL_CRITICAL_CONTAINER_MEMORY` | `email-critical` | `512m` | `320m` |
+| `EMAIL_REGULAR_CONTAINER_MEMORY` | `email-regular` | `512m` | `320m` |
+| `BEAT_CONTAINER_MEMORY` | `beat` | `256m` | `192m` |
+| `POSTGRES_CONTAINER_MEMORY` | `postgres` | `2g` | `768m` |
+| `SCANNER_CONTAINER_MEMORY` | `scanner` | `2560m` | `1800m` |
+| `OLLAMA_CONTAINER_MEMORY` | `ollama` | `1536m` | `640m` |
+| `QDRANT_CONTAINER_MEMORY` | `qdrant` | `1g` | `256m` |
+| `GUIDE_INDEX_CONTAINER_MEMORY` | `guide-index` | `512m` | `384m` |
+| `REDIS_CONTAINER_MEMORY` | `redis` | `768m` | `768m` |
+| `CELERY_WORKER_CONCURRENCY` | `worker`, `notification-maintenance` | `2` | `1` |
+
+These values are estimates. Check them against peak usage in `docker stats`,
+including a ClamAV signature update, a guide indexing run and certificate PDF
+generation, which starts Chromium in `api` or `notification-maintenance`.
+Raise a cap if `docker inspect` reports `OOMKilled` for its container.
+
+Caps are upper limits and do not reserve memory. On 4 GB they add up to more
+than the host has, so simultaneous peaks can still exhaust it. Add 4 GB of
+host swap and treat that server as a test or demonstration environment. Avoid
+building images there while people are using the system.
+
 ## What exists
 
 The repository provides Vercel build configuration and a Coolify Compose stack.
