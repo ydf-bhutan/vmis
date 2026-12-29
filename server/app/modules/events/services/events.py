@@ -149,6 +149,7 @@ from app.modules.locations.models.location import Location
 from app.modules.locations.models.location_type import LocationType
 from app.modules.notifications.schemas import NotificationSend
 from app.modules.notifications.services.notifications import NotificationService
+from app.modules.onboarding.models import WorkflowEvent
 from app.modules.onboarding.services.common import WorkflowActor, emit, mutation
 from app.modules.organizations.models import OrganizationMembership
 from app.modules.organizations.models.organization import Organization
@@ -228,6 +229,25 @@ EVENT_CHANGE_FIELD_LABELS = {
     "organization_ids": "Organization / Institution audience",
     "dzongkhag_ids": "Dzongkhag audience",
     "feedback_questions": "Feedback questionnaire",
+}
+
+# What a registered volunteer plans around. Edits to other fields stay quiet.
+VOLUNTEER_CHANGE_LABELS = {
+    "start_at": "date or time",
+    "end_at": "date or time",
+    "sessions": "date or time",
+    "timezone_name": "date or time",
+    "participation_format": "place or meeting link",
+    "venue_name": "place or meeting link",
+    "meeting_platform": "place or meeting link",
+    "meeting_platform_name": "place or meeting link",
+    "meeting_link": "place or meeting link",
+    "allowance_provided": "allowance",
+    "allowance_amount": "allowance",
+    "allowance_payment_basis": "allowance",
+    "service_hours": "service hours",
+    "description": "description",
+    "attachment_file_ids": "attached document",
 }
 
 
@@ -4005,10 +4025,17 @@ async def notify_report_reviewers(
                 ).bindparams(event_id=report.event_id)
             ),
         )
-    recipients = list(await db.scalars(query))
+    # Nobody reviews their own report.
+    recipients = list(
+        await db.scalars(query.where(User.id != report.submitted_by_user_id))
+    )
     if not recipients:
         return
     heading, message = {
+        "submit": (
+            "Event report submitted",
+            "The report is ready for review.",
+        ),
         "withdraw": (
             "Event report withdrawn",
             "The coordinator withdrew the report for editing.",
@@ -4225,8 +4252,8 @@ async def save_event_report(
         if revision and report.status == "SUBMITTED":
             action = "resubmit"
             report.resubmitted_at = now
-            await notify_report_reviewers(db, report, event.title, action)
         if action != "save_draft":
+            await notify_report_reviewers(db, report, event.title, action)
             db.add(
                 EventReportAction(
                     report_id=report.id,
@@ -5155,6 +5182,67 @@ async def _event_approval_recipients(db: AsyncSession) -> list[uuid.UUID]:
     )
 
 
+async def _notify_volunteers_of_edit(
+    db: AsyncSession, event: Event, actor_id: uuid.UUID, before: dict
+) -> None:
+    """Tell registered volunteers what changed when an edit needed no approval."""
+    after = _audit_event_values(event)
+
+    def differs(field: str) -> bool:
+        if field in {"description", "venue_name"}:
+            return sanitize_html(before[field] or "") != sanitize_html(
+                after[field] or ""
+            )
+        return before[field] != after[field]
+
+    changed = list(
+        dict.fromkeys(
+            label for field, label in VOLUNTEER_CHANGE_LABELS.items() if differs(field)
+        )
+    )
+    renamed = before["title"] != after["title"]
+    if not changed and not renamed:
+        return
+    recipient_ids = list(
+        await db.scalars(
+            select(EventRegistration.volunteer_user_id).where(
+                EventRegistration.event_id == event.id,
+                EventRegistration.status == "REGISTERED",
+                EventRegistration.volunteer_user_id != actor_id,
+            )
+        )
+    )
+    if not recipient_ids:
+        return
+    body = (
+        f'"{before["title"]}" is now called "{event.title}".'
+        if renamed
+        else f'The details of "{event.title}" were updated.'
+    )
+    if changed:
+        body += f" Changed: {', '.join(changed)}."
+    body += " Review the updated event details."
+    # Text and document edits are frequent and rarely alter plans, so they stay
+    # in-app instead of using one email per volunteer.
+    email = renamed or bool(set(changed) - {"description", "attached document"})
+    await _notify_recipients(
+        db,
+        NotificationSend(
+            type="EVENT_DETAILS_UPDATED",
+            category="EVENT",
+            title="Event details updated",
+            body=body,
+            recipient_ids=[recipient_ids[0]],
+            channels=["IN_APP", "EMAIL"] if email else ["IN_APP"],
+            action_path=f"/dashboard/volunteer-events/{event.id}",
+            email_subject=f"Event details updated: {event.title}"[:200],
+            email_body=body,
+            idempotency_key=f"event-edited:{event.id}:{uuid.uuid4()}",
+        ),
+        recipient_ids,
+    )
+
+
 async def _notify_recipients(
     db: AsyncSession, data: NotificationSend, recipient_ids: list[uuid.UUID]
 ) -> None:
@@ -5417,7 +5505,7 @@ async def update_draft(
                         recipient_ids=[approver_ids[0]] if approver_ids else [actor_id],
                         channels=["IN_APP", "EMAIL"],
                         action_path=f"/dashboard/events/{event.id}",
-                        email_subject=f"Event changes need review: {event.title}",
+                        email_subject=f"Event changes need review: {event.title}"[:200],
                         email_body=f"Proposed changes to {event.title} are waiting for approval.",
                         idempotency_key=f"event-change-approval-request:{request.id}",
                     ),
@@ -5443,6 +5531,7 @@ async def update_draft(
                 for registration in registrations:
                     await verify_attendance_hours(db, event, registration, actor_id)
             await _audit_event_edit(db, event, actor_id, before_edit)
+            await _notify_volunteers_of_edit(db, event, actor_id, before_edit)
             await db.commit()
         except IntegrityError:
             await db.rollback()
@@ -5771,11 +5860,29 @@ async def review_event_change_request(
                 recipient_ids=[recipient_ids[0]] if recipient_ids else [actor_id],
                 channels=["IN_APP", "EMAIL"],
                 action_path=f"/dashboard/volunteer-events/{event.id}",
-                email_subject=f"Event details updated: {event.title}",
+                email_subject=f"Event details updated: {event.title}"[:200],
                 email_body=f"Approved changes were made to {event.title}. Review the updated event details.",
                 idempotency_key=f"event-change-approved:{request.id}",
             ),
             recipient_ids,
+        )
+    elif request.submitted_by_user_id != actor_id:
+        body = f'YDF did not approve your proposed changes to "{event.title}". Reviewer comment: {(data.comment or "").strip()}'
+        await _notify_recipients(
+            db,
+            NotificationSend(
+                type="EVENT_CHANGE_REJECTED",
+                category="EVENT",
+                title="Event changes not approved",
+                body=body,
+                recipient_ids=[request.submitted_by_user_id],
+                channels=["IN_APP", "EMAIL"],
+                action_path=f"/dashboard/events/{event.id}",
+                email_subject=f"Event changes not approved: {event.title}"[:200],
+                email_body=body,
+                idempotency_key=f"event-change-rejected:{request.id}",
+            ),
+            [request.submitted_by_user_id],
         )
     await db.commit()
     saved = await get_event(db, event_id)
@@ -5868,6 +5975,12 @@ async def publish_event(
         event.status = "PENDING_APPROVAL"
         event.approval_status = "PENDING"
         event.approval_requests.append(request)
+        db.add(
+            WorkflowEvent(
+                topic="event_submission.REVIEW_REQUIRED",
+                payload={"entity_id": str(event.id)},
+            )
+        )
     else:
         event.status = "OPEN"
         event.approval_status = "NOT_SUBMITTED"

@@ -6,6 +6,8 @@ from datetime import datetime
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
+from app.modules.announcements.services.sanitizer import visible_text
+
 MONTHS = (
     "January",
     "February",
@@ -153,6 +155,8 @@ WORKFLOW_LABELS = {
     "volunteer_consent": "consent submission",
     "volunteer_application": "volunteer application",
     "organization_membership": "Organization / Institution affiliation",
+    "event_submission": "event",
+    "certificate_request": "certificate request",
 }
 REVIEW_PATHS = {
     "portfolio_record": "/dashboard/skills-achievements-review",
@@ -161,6 +165,15 @@ REVIEW_PATHS = {
     "volunteer_consent": "/dashboard/volunteer-consents",
     "volunteer_application": "/dashboard/volunteer-applications",
     "organization_membership": "/dashboard/organization-memberships",
+    "event_submission": "/dashboard/events",
+    "certificate_request": "/dashboard/certificate-requests",
+}
+# These review pages open one record; the others open the queue.
+RECORD_REVIEW_DOMAINS = {
+    "organization_membership",
+    "volunteer_application",
+    "event_submission",
+    "certificate_request",
 }
 OWNER_PATHS = {
     "portfolio_record": "/dashboard/my-skills-achievements",
@@ -228,7 +241,7 @@ class Copy:
 
 
 def _owner_copy(domain: str, action: str, label: str) -> Copy:
-    approved = () if label == PSEA_LABEL else APPROVED_STEPS[domain]
+    approved = () if label == PSEA_LABEL else APPROVED_STEPS.get(domain, ())
     if domain == "volunteer_application" and action == "APPROVED":
         return Copy(
             "Your volunteer application is approved",
@@ -333,7 +346,7 @@ def sentence_case(value: str) -> str:
 
 def review_path(domain: str, reference: str, *, psea: bool = False) -> str:
     path = REVIEW_PATHS[domain]
-    if psea or domain in {"organization_membership", "volunteer_application"}:
+    if psea or domain in RECORD_REVIEW_DOMAINS:
         path += f"/{quote(reference, safe='')}"
     return path
 
@@ -479,6 +492,15 @@ NOTIFICATION_COPY = {
         ),
         "View updated event",
         ("Compare the date, time and place with your plans.", CANCEL_PLACE_STEP),
+    ),
+    "EVENT_CHANGE_REJECTED": Copy(
+        "Your event changes were not approved",
+        ("The published event stays as it was. The details below are still current.",),
+        "View event",
+        (
+            "Read the reviewer comment above.",
+            "If the change is still needed, edit the event and send it for approval again.",
+        ),
     ),
     "EVENT_CANCELLED": Copy(
         "An event has been cancelled",
@@ -628,7 +650,10 @@ def event_facts(
             ]
     place = ", ".join(
         dict.fromkeys(
-            part.strip() for part in (venue_name, address) if part and part.strip()
+            text
+            for part in (venue_name, address)
+            # Places are saved as formatted text.
+            if part and (text := " ".join(visible_text(part).split()))
         )
     )
     if participation_format == "VIRTUAL":

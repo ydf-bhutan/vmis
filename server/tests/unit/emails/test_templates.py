@@ -532,7 +532,7 @@ async def test_event_notices_add_current_details_and_keep_the_saved_message(
         datetime(2026, 10, 31, 7, tzinfo=UTC),
         "Asia/Thimphu",
         "IN_PERSON",
-        "Clock Tower <Square>",
+        "<p>Clock Tower <strong>&lt;Square&gt;</strong></p>",
         None,
     )
     db = database(
@@ -553,6 +553,7 @@ async def test_event_notices_add_current_details_and_keep_the_saved_message(
     assert "Hello Pema," in plain and "Saved message with a reason." in plain
     assert "Date: Saturday, 31 October 2026" in plain
     assert "Time: 9:00 AM to 1:00 PM (Bhutan time)" in plain
+    assert "Place: Clock Tower <Square>" in plain
     assert "Clock Tower &lt;Square&gt;" in html
     assert str(event_id) not in EmailMarkup(html).text
 

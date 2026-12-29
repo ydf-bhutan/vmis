@@ -36,6 +36,7 @@ EVENT_TEXT = {
     "EVENT_WAITLIST_PROMOTED": 'You are now registered for "Community clean-up day". Your place was confirmed from the waitlist.',
     "EVENT_ATTENDANCE_SCAN_REMINDER": "This is a reminder that Community clean-up day starts on Saturday, 31 October 2026 at 9:00 AM (Bhutan time).",
     "EVENT_DETAILS_UPDATED": "Approved changes were made to Community clean-up day. Review the updated event details.",
+    "EVENT_CHANGE_REJECTED": 'YDF did not approve your proposed changes to "Community clean-up day". Reviewer comment: Please keep the original date.',
     "EVENT_CANCELLED": 'The event "Community clean-up day" was cancelled. Reason: Heavy rain is forecast.',
     "EVENT_CHANGE_APPROVAL_REQUESTED": "Proposed changes to Community clean-up day are waiting for approval.",
     "EVENT_APPROVED": 'YDF approved your event "Community clean-up day". It is now published.',

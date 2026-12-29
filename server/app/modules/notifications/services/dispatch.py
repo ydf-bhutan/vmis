@@ -14,8 +14,10 @@ from app.modules.emails.services.review_digest import queue_review_emails
 from app.modules.emails.templates.content import (
     WORKFLOW_LABELS,
     owner_workflow_path,
+    review_path,
     sentence_case,
 )
+from app.modules.events.models import Event
 from app.modules.notifications.models import NotificationMessage, NotificationPreference
 from app.modules.notifications.schemas import NotificationSend
 from app.modules.notifications.services.notifications import NotificationService
@@ -23,42 +25,43 @@ from app.modules.onboarding.models import EmailVerification, WorkflowEvent
 from app.modules.onboarding.services.common import now
 from app.modules.users.models import User, UserProfile, UserStatus
 
-PATHS = {
-    "portfolio_record": "/dashboard/skills-achievements-review",
-    "organization_request": "/dashboard/organization-requests",
-    "coordinator_application": "/dashboard/coordinator-applications",
-    "volunteer_consent": "/dashboard/volunteer-consents",
-    "volunteer_application": "/dashboard/volunteer-applications",
-    "organization_membership": "/dashboard/organization-memberships",
-}
-
-
 # The person has just submitted this in VMIS, so an email would only repeat it.
 RECEIPT_ACTIONS = {"SUBMITTED", "RESUBMITTED"}
 
 
-async def submitter_name(db: AsyncSession, event: WorkflowEvent) -> str | None:
-    """Reviewers can already open the submission, so naming its owner is in scope."""
+async def submission_details(
+    db: AsyncSession, event: WorkflowEvent
+) -> tuple[str | None, str | None]:
+    """Submitter and event name; reviewers can already open the submission."""
     entity = await db.get(
         ENTITIES[event.topic.partition(".")[0]], uuid.UUID(event.payload["entity_id"])
     )
     owner_id = next(
         (
             value
-            for field in ("applicant_user_id", "volunteer_user_id", "user_id")
+            for field in (
+                "applicant_user_id",
+                "volunteer_user_id",
+                "user_id",
+                "created_by_user_id",
+                "requested_by_user_id",
+            )
             if (value := getattr(entity, field, None))
         ),
         None,
     )
     profile = await db.get(UserProfile, owner_id) if owner_id else None
-    if profile is None:
-        return None
-    parts = (profile.first_name, profile.last_name)
-    return " ".join(part for part in parts if part) or profile.full_name
+    name = None
+    if profile is not None:
+        parts = (profile.first_name, profile.last_name)
+        name = " ".join(part for part in parts if part) or profile.full_name
+    if event_id := getattr(entity, "event_id", None):
+        entity = await db.get(Event, event_id)
+    return name, entity.title if isinstance(entity, Event) else None
 
 
 def workflow_content(
-    event: WorkflowEvent, submitter: str | None = None
+    event: WorkflowEvent, submitter: str | None = None, event_title: str | None = None
 ) -> tuple[str, str]:
     submitter = submitter or "Someone"
     domain, _, action = event.topic.partition(".")
@@ -87,6 +90,16 @@ def workflow_content(
             "Your application is approved. Open My coordinator applications to submit your PSEA certificate.",
         )
     label = WORKFLOW_LABELS[domain]
+    if action == "REVIEW_REQUIRED" and event_title:
+        submitted = (
+            f'submitted the event "{event_title}" for approval.'
+            if domain == "event_submission"
+            else f'requested certificates for the event "{event_title}".'
+        )
+        return (
+            f"{sentence_case(label)} awaiting your review",
+            f"{submitter} {submitted} Open it to review the details.",
+        )
     if action == "REVIEW_REQUIRED":
         article = "an" if label[0] in "AEIOaeio" else "a"
         return (
@@ -155,7 +168,11 @@ async def dispatch_event(
     if recipients:
         title, body = workflow_content(
             event,
-            await submitter_name(db, event) if action == "REVIEW_REQUIRED" else None,
+            *(
+                await submission_details(db, event)
+                if action == "REVIEW_REQUIRED"
+                else ()
+            ),
         )
         if event.notification_recipient_count:
             # Later pages must repeat the first page's text, even if a name changed.
@@ -172,12 +189,10 @@ async def dispatch_event(
                 category="WORKFLOW",
                 title=title,
                 body=body,
-                action_path=(
-                    f"{PATHS[domain]}/{event.payload['entity_id']}"
-                    if domain in {"organization_membership", "volunteer_application"}
-                    else f"/dashboard/coordinator-applications/{event.payload['entity_id']}"
-                    if event.payload.get("psea_version") is not None
-                    else PATHS[domain]
+                action_path=review_path(
+                    domain,
+                    str(event.payload["entity_id"]),
+                    psea=event.payload.get("psea_version") is not None,
                 )
                 if action == "REVIEW_REQUIRED"
                 else f"/dashboard/my-coordinator-applications/{event.payload['entity_id']}"

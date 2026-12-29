@@ -1991,7 +1991,11 @@ async def test_cluster_report_corrections_and_periodic_handoff(events):
     """),
         {"reviewer": dzongkhag_id, "prefix": f"event-report:{report['id']}:%"},
     )
-    assert set(sent) == {"EVENT_REPORT_WITHDRAW", "EVENT_REPORT_RESUBMIT"}
+    assert set(sent) == {
+        "EVENT_REPORT_SUBMIT",
+        "EVENT_REPORT_WITHDRAW",
+        "EVENT_REPORT_RESUBMIT",
+    }
     assert (
         await db.scalar(
             text(
@@ -2624,6 +2628,24 @@ async def test_attendance_feedback_report_and_certificate(events, monkeypatch):
         "id"
     ] == submitted["id"]
     review_path = f"/events/certificate-requests/{submitted['id']}"
+    from app.modules.notifications.models import (
+        NotificationMessage,
+        NotificationReceipt,
+    )
+    from app.modules.notifications.services.dispatch import dispatch_batch
+
+    await dispatch_batch(db, w["settings"])
+    asked = (
+        await db.execute(
+            select(NotificationReceipt.user_id, NotificationMessage.action_path)
+            .join(NotificationMessage)
+            .where(NotificationMessage.type == "certificate_request.REVIEW_REQUIRED")
+        )
+    ).all()
+    assert (w["users"]["admin"], f"/dashboard{review_path}".replace("/events", "")) in [
+        tuple(row) for row in asked
+    ]
+    assert w["users"]["applicant"] not in {row.user_id for row in asked}
     review = await flows.call(w, "GET", review_path)
     assert any(
         row["id"] == submitted["id"]

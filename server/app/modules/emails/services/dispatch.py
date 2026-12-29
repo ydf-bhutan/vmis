@@ -19,6 +19,7 @@ from app.modules.coordinators.services.scope import (
     membership_scope,
     role_exists,
 )
+from app.modules.events.models import Event, EventCertificateRequest
 from app.modules.locations.repositories.location_repository import ancestors
 from app.modules.onboarding.models import WorkflowEvent
 from app.modules.onboarding.services.common import WorkflowActor, now
@@ -45,6 +46,14 @@ ENTITIES = {
     "volunteer_consent": VolunteerConsent,
     "volunteer_application": VolunteerApplication,
     "organization_membership": OrganizationMembership,
+    "event_submission": Event,
+    "certificate_request": EventCertificateRequest,
+}
+# One organisation-wide permission decides who reviews these.
+REVIEW_PERMISSIONS = {
+    "volunteer_application": "volunteers.applications_review",
+    "event_submission": "events.approve",
+    "certificate_request": "certificates.review_events",
 }
 NOTIFY_ACTIONS = {
     "SUBMITTED",
@@ -99,6 +108,8 @@ async def reviewer_page(
         | VolunteerApplication
         | OrganizationMembership
         | PortfolioRecord
+        | Event
+        | EventCertificateRequest
         | None,
         await db.get(ENTITIES[entity_type], identifier),
     )
@@ -110,12 +121,22 @@ async def reviewer_page(
             or entity.psea_version != psea_version
         ):
             return [], None, False
+    elif isinstance(entity, Event):
+        if entity.status != "PENDING_APPROVAL":
+            return [], None, False
+    elif isinstance(entity, EventCertificateRequest):
+        if entity.decision != "PENDING":
+            return [], None, False
     elif entity is None or entity.status != "PENDING":
         return [], None, False
     if isinstance(entity, (OrganizationRegistrationRequest, CoordinatorApplication)):
         owner = entity.applicant_user_id
     elif isinstance(entity, VolunteerConsent):
         owner = entity.volunteer_user_id
+    elif isinstance(entity, Event):
+        owner = entity.created_by_user_id
+    elif isinstance(entity, EventCertificateRequest):
+        owner = entity.requested_by_user_id
     else:
         owner = entity.user_id
     if not await db.scalar(select(undeleted_user_exists(owner))):
@@ -263,8 +284,8 @@ async def reviewer_page(
             )
         if owner:
             candidates = candidates & (User.id != owner)
-    elif entity_type == "volunteer_application":
-        candidates = User.id.in_(permission_users("volunteers.applications_review")) & (
+    elif entity_type in REVIEW_PERMISSIONS:
+        candidates = User.id.in_(permission_users(REVIEW_PERMISSIONS[entity_type])) & (
             User.id != owner
         )
     elif entity_type == "organization_request":
@@ -316,10 +337,10 @@ async def reviewer_page(
         roles[user.id].add(role)
     result = []
     for uid, user in users.items():
-        if entity_type == "volunteer_application":
+        if entity_type in REVIEW_PERMISSIONS:
             from app.modules.permissions.repositories import get_user_permission_codes
 
-            if "volunteers.applications_review" in await get_user_permission_codes(
+            if REVIEW_PERMISSIONS[entity_type] in await get_user_permission_codes(
                 db, uid
             ):
                 result.append(user)

@@ -98,6 +98,17 @@ Batch calls are limited to 500 recipient IDs. Use `send_many` with an async reci
 
 WORKFLOW/EVENT/RECOGNITION preferences default to both enabled. SYSTEM/account/security messages remain mandatory. Existing scoped review notifications recheck access before email delivery; private reasons, guardian contacts and document URLs are excluded. Destination APIs must independently enforce their domain permissions. Saving notification content does not grant access to its linked resource.
 
+Event notices sent by the events service:
+
+| When | Who | Channels |
+| --- | --- | --- |
+| Published event edited without approval | Registered volunteers, except the editor | In-app; also email when the name, schedule, place, allowance or service hours change. Description and document edits are in-app only |
+| Approved changes applied | Registered volunteers | Both |
+| Proposed changes rejected | The person who proposed them | Both |
+| Event report submitted, resubmitted or withdrawn | Current-stage reviewers, except the submitter | In-app |
+
+Schedule, place and allowance are locked while volunteers are registered. Edits to capacity, registration deadline, skills or banner send nothing.
+
 ## Database, reliability and retention
 
 Migrations 0021/0022 preserve existing email statuses and payloads, add broker tokens/deadlines/priorities, workflow cursor/count progress, shared messages, recipient receipts and preferences. Unique keys protect message/recipient/email insertion. Cursor order is `(created_at,id)`; no deep OFFSET/total-history count is used for inbox pages. Pool size/overflow, fanout batch size, and in-flight broker limits are configurable.

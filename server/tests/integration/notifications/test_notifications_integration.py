@@ -360,10 +360,10 @@ async def test_review_pages_keep_one_message_and_reach_every_reviewer(
             return [user], user.id, more
 
         async def submitter(*args):
-            return name
+            return name, None
 
         monkeypatch.setattr(dispatch, "reviewer_page", page)
-        monkeypatch.setattr(dispatch, "submitter_name", submitter)
+        monkeypatch.setattr(dispatch, "submission_details", submitter)
 
     show(first, "Tashi", True)
     await dispatch_batch(w["db"], w["settings"])

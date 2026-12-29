@@ -105,6 +105,11 @@ Messages contain status/reference information; guardian contacts, document conte
 private download URLs and reviewer free-text reasons are excluded. Users sign in
 to see those protected details.
 
+New events submitted for approval (`event_submission`) and certificate requests
+(`certificate_request`) use the same review path: approvers with `events.approve` or
+`certificates.review_events` are told in-app and through the shared digest, never
+about their own submission.
+
 Unsupported audit topics are marked IGNORED rather than emailed indiscriminately.
 Malformed known events are marked FAILED/INVALID_EVENT. The dispatcher commits its
 fanout jobs and event marker together; a crash before commit rolls both back.

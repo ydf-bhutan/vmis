@@ -40,7 +40,8 @@ async def test_admin_can_request_certificates_for_an_event_they_created(monkeypa
         db, event.id, actor_id, "Recognize verified volunteer service."
     )
 
-    request = db.add.call_args.args[0]
+    request, outbox = (call.args[0] for call in db.add.call_args_list)
+    assert outbox.topic == "certificate_request.REVIEW_REQUIRED"
     assert request.event_id == event.id
     assert request.requested_by_user_id == actor_id
     assert request.requested_recipient_count == 1

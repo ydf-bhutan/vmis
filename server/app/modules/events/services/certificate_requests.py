@@ -33,6 +33,7 @@ from app.modules.events.services.events import (
 )
 from app.modules.notifications.schemas import NotificationSend
 from app.modules.notifications.services.notifications import NotificationService
+from app.modules.onboarding.models import WorkflowEvent
 from app.modules.permissions.repositories import get_user_permission_codes
 from app.modules.service_hours.models import ServiceHourRecord
 from app.modules.users.models import User, UserProfile
@@ -344,6 +345,12 @@ async def submit_certificate_request(
     await db.flush()
     await audit_certificate_request(
         db, request, "request", actor_id, recipient_count=count
+    )
+    db.add(
+        WorkflowEvent(
+            topic="certificate_request.REVIEW_REQUIRED",
+            payload={"entity_id": str(request.id)},
+        )
     )
     await db.commit()
     return await _request_summary(db, request.id)
