@@ -70,7 +70,7 @@ async def test_concurrent_streams_respect_shared_capacity(
     started = 0
     ready, finish, first_received = asyncio.Event(), asyncio.Event(), asyncio.Event()
 
-    async def fake_user(credentials, db, config):
+    async def fake_user(credentials, db, config, request=None):
         return SimpleNamespace(id=identities[credentials.credentials])
 
     async def fake_provider(config, messages, client):

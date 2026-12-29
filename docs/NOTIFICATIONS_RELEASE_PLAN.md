@@ -17,7 +17,7 @@ This file tracks the work that takes VMIS notifications and email to production.
 | 6 | Security and role changes | 27–33 | **Done** |
 | 7 | Useful in-app notices | 34–39 | **Done** |
 | 8 | Admin tools | 40–42 | **Done** |
-| 9 | Release checks | R1–R10, 6, 7 | To do |
+| 9 | Release checks | R1–R10, 6, 7 | Started |
 | Later | After launch | 43, 44 | Later |
 
 Step 9 must be finished before launch. The rest improves the service but does not block a launch.
@@ -170,7 +170,7 @@ All are in-app only. No migration is needed.
 
 ## Step 8: admin tools
 
-**Done**.
+**Done**, commit `a02daffb`.
 
 - [x] **40.** "Send test email" button in Email Settings, sent only to the signed-in admin's own address. Limited to one a minute. The page then shows whether the mail server accepted it, or the reason it did not.
 - [x] **41.** List of failed emails with Retry, on the same page. It shows the person, what the email was and the reason in plain words. People who can read emails but not change settings see only this list.
@@ -184,7 +184,7 @@ No migration is needed. Before rolling back to an older version, restore the env
 
 VMIS is ready for production when every line here is ticked, with the date and result in the change log.
 
-- [ ] **R1.** CI runs every backend test folder. Today it leaves out announcements, badge rules, catalogs, feedback, locations, public coordinators, reports, resources, roles, testimonials, users, volunteers and most concurrency tests. All of them passed locally on 29 December 2026.
+- [x] **R1.** CI runs every backend test folder, in six groups with PostgreSQL and Redis. New integration folders are included by themselves. The same six groups passed on a local computer on 30 December 2026; the first run on GitHub is part of R2.
 - [ ] **R2.** All CI jobs pass on GitHub: server, client and browser tests.
 - [ ] **R3.** A test server runs the full production setup. Redis permission tests pass and every container reports healthy.
 - [ ] **R4.** Migrations run on a copy of the real data. A database and file backup is restored successfully.
@@ -212,6 +212,7 @@ These send nothing, by choice: registration closing or reopening, leaving an Org
 
 | Date | Change | Checks |
 | --- | --- | --- |
+| 30 December 2026 | R1: CI now runs every backend test. This showed that one Vimo chat test, never run by CI, was out of date; the test is fixed and the app was correct. | The six groups run locally: 1752 tests pass, 15 skipped (live file storage, Qdrant, production Redis permissions, optional API tools). This now includes the tests that need Redis. |
 | 30 December 2026 | Step 8 built. | Backend: 1538 unit tests, 972 contract tests and 760 database tests pass, with lint and types. Client: 356 unit and 360 screen tests, lint and types; 14 timed out under load and passed when run again. The page was tested in Chromium at desktop and phone size. Not run: tests that need Redis or file storage, containers, client build. |
 | 30 December 2026 | Step 7 built. | Backend: 1536 unit tests, 968 contract tests and 754 database tests pass, with lint and types. Not run: tests that need Redis or file storage, containers. |
 | 30 December 2026 | Step 6 built. | Backend: 1,536 unit tests, 968 contract tests and 749 database tests pass, with lint and types. Not run: tests that need Redis or file storage, containers. |
