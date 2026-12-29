@@ -1,9 +1,10 @@
+import uuid
 from datetime import datetime
 from typing import Literal
 
 from pydantic import EmailStr, Field, SecretStr, field_validator
 
-from app.modules.emails.schemas import EmailInput
+from app.modules.emails.schemas import EmailInput, JobStatus
 
 PasswordSource = Literal["environment", "saved", "none", "unavailable"]
 
@@ -17,6 +18,7 @@ class EmailOptions(EmailInput):
     email_smtp_username: EmailStr | None
     email_from_address: EmailStr | None
     email_from_name: str = Field(min_length=1, max_length=100)
+    email_reply_to_address: EmailStr | None
     email_rate_per_minute: int = Field(ge=1, le=1000)
     email_daily_limit: int = Field(ge=1, le=100000)
     email_critical_rate_reserve: int = Field(ge=0, le=999)
@@ -68,7 +70,16 @@ class EmailQuotaWindow(EmailInput):
 
 class EmailPauseStatus(EmailInput):
     reason: str
+    problem: str
     retry_at: datetime
+
+
+class TestEmailRead(EmailInput):
+    __test__ = False
+    id: uuid.UUID
+    recipient_email: str
+    status: JobStatus
+    problem: str | None
 
 
 class EmailQuotaRead(EmailInput):

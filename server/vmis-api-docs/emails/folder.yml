@@ -46,6 +46,7 @@ docs:
     EMAIL_SMTP_PASSWORD=your-google-app-password
     EMAIL_FROM_ADDRESS=your-sending-account@gmail.com
     EMAIL_FROM_NAME=VMIS
+    EMAIL_REPLY_TO_ADDRESS=info@bhutanyouth.org
     ```
 
     The shown addresses/password are placeholders. Copy the app password without its
@@ -223,6 +224,13 @@ docs:
     | GET /api/v1/admin/emails/stats | emails.read | Counts, oldest queued/outbox timestamps and delivery-enabled flag. |
     | POST /api/v1/admin/emails/{job_id}/retry | emails.manage | FAILED only; resets attempts/backoff and rechecks validity before sending. |
     | POST /api/v1/admin/emails/{job_id}/cancel | emails.manage | PENDING/FAILED only. PROCESSING/SENT cannot be recalled; 409. |
+    | POST /api/v1/admin/email-settings/test | email_delivery.manage | Queue one test to the signed-in person's own address. No recipient can be chosen. 409 when email is off; 429 within a minute of the last test. |
+    | GET /api/v1/admin/email-settings/test/{job_id} | email_delivery.manage | Status of your own test only, with any problem in plain words. |
+
+    **Settings → Email Settings** shows failed emails with the person's name, what the email was
+    and why it failed, with Retry. `services/labels.py` holds that wording: add an entry for every
+    new template and error code (a unit test checks this). People with only `emails.read` see the
+    failed list and nothing else on that page.
 
     There is no public arbitrary-send API and no hard-delete job API. Retry/cancel actions
     are audited. Failed jobs remain available for operator inspection and retry after

@@ -115,6 +115,10 @@ class EmailJobRead(Read):
     available_at: datetime
     sent_at: datetime | None
     last_error_code: str | None
+    # Added by services/labels.py: who it is for, what it is and what went wrong.
+    recipient_name: str | None = None
+    description: str = ""
+    problem: str | None = None
 
 
 class EmailQueueStats(EmailInput):

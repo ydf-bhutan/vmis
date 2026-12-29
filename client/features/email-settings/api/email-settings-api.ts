@@ -1,4 +1,5 @@
 import { authenticatedApiRequest } from "@/lib/api/authenticated-request"
+import type { PaginatedApiResponse } from "@/lib/api/types"
 
 export type EmailOptions = {
   email_enabled: boolean
@@ -9,6 +10,7 @@ export type EmailOptions = {
   email_smtp_username: string | null
   email_from_address: string | null
   email_from_name: string
+  email_reply_to_address: string | null
   email_rate_per_minute: number
   email_daily_limit: number
   email_critical_rate_reserve: number
@@ -44,10 +46,32 @@ export type EmailQuota = {
   counts: Record<string, number>
   oldest_ready_critical_at: string | null
   last_accepted_at: string | null
-  pause: { reason: string; retry_at: string } | null
+  pause: { problem: string; retry_at: string } | null
+}
+
+type EmailStatus = "PENDING" | "PROCESSING" | "SENT" | "FAILED" | "CANCELLED"
+
+export type EmailJob = {
+  id: string
+  recipient_name: string | null
+  recipient_email: string
+  /** What the email is about, in plain words. */
+  description: string
+  /** Why it has not been sent, in plain words. */
+  problem: string | null
+  status: EmailStatus
+  updated_at: string
+}
+
+export type TestEmail = {
+  id: string
+  recipient_email: string
+  status: EmailStatus
+  problem: string | null
 }
 
 const path = "/api/v1/admin/email-settings"
+const emailsPath = "/api/v1/admin/emails"
 
 export async function getEmailSettings(signal?: AbortSignal) {
   return (
@@ -83,6 +107,42 @@ export async function resetEmailSettings(version: number) {
     await authenticatedApiRequest<{ data: EmailSettings }>(`${path}/reset`, {
       method: "POST",
       body: JSON.stringify({ version }),
+    })
+  ).data
+}
+
+export function listFailedEmails(
+  page: number,
+  pageSize: number,
+  signal?: AbortSignal
+) {
+  return authenticatedApiRequest<PaginatedApiResponse<EmailJob>>(
+    `${emailsPath}?status=FAILED&page=${page}&page_size=${pageSize}`,
+    { signal }
+  )
+}
+
+export async function retryEmail(id: string) {
+  return (
+    await authenticatedApiRequest<{ data: EmailJob }>(
+      `${emailsPath}/${id}/retry`,
+      { method: "POST" }
+    )
+  ).data
+}
+
+export async function sendTestEmail() {
+  return (
+    await authenticatedApiRequest<{ data: TestEmail }>(`${path}/test`, {
+      method: "POST",
+    })
+  ).data
+}
+
+export async function getTestEmail(id: string, signal?: AbortSignal) {
+  return (
+    await authenticatedApiRequest<{ data: TestEmail }>(`${path}/test/${id}`, {
+      signal,
     })
   ).data
 }

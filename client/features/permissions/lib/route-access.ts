@@ -182,7 +182,7 @@ export function dashboardRouteAccess(pathname: string): RouteAccess | null {
     case "audit-log-settings":
       return { all: ["audit_logs.retention.manage"] }
     case "email-settings":
-      return { all: ["email_delivery.manage"] }
+      return { any: ["email_delivery.manage", "emails.read"] }
     case "portfolio-review-settings":
       return { all: ["portfolio_records.settings.read"] }
     case "event-settings":

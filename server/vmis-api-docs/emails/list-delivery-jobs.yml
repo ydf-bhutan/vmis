@@ -36,7 +36,7 @@ docs: |
 
   ## Response
 
-  Expected HTTP 200 with VMIS success/data envelope; list also has meta. Job metadata: id, recipient_email, recipient_user_id, workflow_event_id, template_name, status, attempts, available_at, sent_at, last_error_code and timestamps. Stats: counts, oldest_pending_at, outbox_counts, oldest_undispatched_at, email_enabled. No message context/body/token or SMTP credentials are exposed.
+  Expected HTTP 200 with VMIS success/data envelope; list also has meta. Job metadata: id, recipient_email, recipient_user_id, workflow_event_id, template_name, status, attempts, available_at, sent_at, last_error_code, recipient_name, description, problem (plain words) and timestamps. Stats: counts, oldest_pending_at, outbox_counts, oldest_undispatched_at, email_enabled. No message context/body/token or SMTP credentials are exposed.
 
   ## Security and errors
 

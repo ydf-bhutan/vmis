@@ -39,12 +39,17 @@ EMAIL_SMTP_USERNAME=your-sending-account@gmail.com
 EMAIL_SMTP_PASSWORD=your-google-app-password
 EMAIL_FROM_ADDRESS=your-sending-account@gmail.com
 EMAIL_FROM_NAME=VMIS
+EMAIL_REPLY_TO_ADDRESS=info@bhutanyouth.org
 ```
 
 The shown addresses/password are placeholders. Copy the app password without its
 display grouping spaces. For port 465, set `EMAIL_SMTP_SECURITY=TLS`. Missing
 credentials, invalid Gmail port/security combinations and insufficient lease time
 fail settings validation without printing the secret value.
+
+Replies go to `EMAIL_REPLY_TO_ADDRESS` (default `info@bhutanyouth.org`), which can be changed in
+**Email Settings**; clear it there to use the From address. Every message is marked
+`Auto-Submitted: auto-generated` so out-of-office replies are not sent back. Bounces still are.
 
 From `server/`:
 
@@ -240,6 +245,13 @@ permission and are available under **Settings → Email Settings**.
 | GET/PUT /api/v1/admin/email-settings | email_delivery.manage | Read or save versioned sender settings. Passwords are write-only. |
 | GET /api/v1/admin/email-settings/quota | email_delivery.manage | Worker reservations, queue totals, sender pause and ready critical-email age. |
 | POST /api/v1/admin/email-settings/reset | email_delivery.manage | Remove the stored overrides and restore deployment defaults. |
+| POST /api/v1/admin/email-settings/test | email_delivery.manage | Queue one test to the signed-in person's own address. No recipient can be chosen. 409 when email is off; 429 within a minute of the last test. |
+| GET /api/v1/admin/email-settings/test/{job_id} | email_delivery.manage | Status of your own test only, with any problem in plain words. |
+
+**Settings → Email Settings** shows failed emails with the person's name, what the email was
+and why it failed, with Retry. `services/labels.py` holds that wording: add an entry for every
+new template and error code (a unit test checks this). People with only `emails.read` see the
+failed list and nothing else on that page.
 
 There is no public arbitrary-send API and no hard-delete job API. Retry/cancel actions
 are audited. Failed jobs remain available for operator inspection and retry after

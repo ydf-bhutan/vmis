@@ -1,0 +1,32 @@
+info:
+  name: Send yourself a test email
+  type: http
+  seq: 5
+http:
+  method: POST
+  url: '{{base_url}}/admin/email-settings/test'
+  auth:
+    type: bearer
+    token: '{{admin_token}}'
+runtime:
+  scripts:
+    - type: before-request
+      code: |
+        for (const name of ["admin_token"]) { if (!(bru.getVar(name) ?? bru.getEnvVar(name))) throw new Error("Missing " + name); }
+    - type: tests
+      code: |
+        test("Expected success", () => { expect(res.getStatus()).to.equal(202); expect(res.getBody().success).to.equal(true); expect(res.getBody()).to.have.property("data"); });
+        if (res.getStatus() === 202) bru.setVar("test_email_id", res.getBody().data.id);
+settings:
+  encodeUrl: true
+  timeout: 30000
+  followRedirects: false
+  forwardAuthorizationHeader: false
+docs: |
+  # Send yourself a test email
+
+  `POST /api/v1/admin/email-settings/test`
+
+  Requires `email_delivery.manage`. No body. Queues one message to the signed-in person's own address using the saved settings. Returns id, recipient_email, status and problem.
+
+  409 when outbound email is off; 429 within a minute of the last test; 403 missing permission.

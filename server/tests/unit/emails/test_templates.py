@@ -352,6 +352,15 @@ async def test_transactional_legacy_html_cannot_bypass_the_shared_layout():
     assert "Unbranded custom body" not in html and "<script>" not in html
     assert "Bhutan Youth Development Fund" in html
     assert message["Message-ID"] == f"<{job.id}@example.com>"
+    assert message["Reply-To"] == "info@bhutanyouth.org"
+    assert message["Auto-Submitted"] == "auto-generated"
+    assert message["X-Auto-Response-Suppress"] == "OOF, AutoReply"
+    without_reply = config(
+        email_from_address="sender@example.com",
+        email_reply_to_address=None,
+        frontend_url=FRONTEND,
+    )
+    assert (await render(AsyncMock(), job, without_reply))["Reply-To"] is None
 
 
 @pytest.mark.asyncio

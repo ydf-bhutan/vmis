@@ -46,6 +46,7 @@ async def seed_scenarios(run_id: str, password: str, projects: list[str]) -> Non
     )
     from app.modules.auth.services.security import hash_password
     from app.modules.coordinators.models import OrganizationCoordinatorAssignment
+    from app.modules.emails.models import EmailJob
     from app.modules.event_types.models import EventType
     from app.modules.events.models import Event, EventRegistration, EventSession
     from app.modules.locations.models import Country
@@ -163,6 +164,17 @@ async def seed_scenarios(run_id: str, password: str, projects: list[str]) -> Non
                             ),
                         ]
                     )
+                db.add(
+                    EmailJob(
+                        idempotency_key=f"e2e-failed:{project}",
+                        recipient_email=f"e2e-{run_id}-{project}-member@example.com",
+                        recipient_user_id=actors["member"],
+                        template_name="EVENT_REMINDER",
+                        context={},
+                        status="FAILED",
+                        last_error_code="SMTP_RECIPIENT_REJECTED",
+                    )
+                )
                 conversation_id = uuid4()
                 appointment_org_id = uuid4()
                 coordinator_org_id = uuid4()

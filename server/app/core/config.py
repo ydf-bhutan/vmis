@@ -210,6 +210,7 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("EMAIL_FROM_ADDRESS", "FROM_EMAIL", "EMAIL_FROM"),
     )
     email_from_name: str = Field(default="VMIS", min_length=1, max_length=100)
+    email_reply_to_address: EmailStr | None = "info@bhutanyouth.org"
     email_smtp_timeout_seconds: int = Field(default=30, ge=5, le=120)
     email_worker_concurrency: int = Field(default=2, ge=1, le=32)
     email_worker_poll_seconds: float = Field(default=2, ge=0.1, le=60)

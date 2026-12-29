@@ -367,6 +367,28 @@
     "policy": "permission-and-domain-scope"
   },
   {
+    "method": "POST",
+    "path": "/api/v1/admin/email-settings/test",
+    "authenticated": true,
+    "all": [
+      "email_delivery.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.emails.routers.settings.test_send",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/email-settings/test/{job_id}",
+    "authenticated": true,
+    "all": [
+      "email_delivery.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.emails.routers.settings.test_read",
+    "policy": "permission-and-domain-scope"
+  },
+  {
     "method": "GET",
     "path": "/api/v1/admin/emails",
     "authenticated": true,

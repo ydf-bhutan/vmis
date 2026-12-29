@@ -2,6 +2,7 @@
 
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 from cryptography.fernet import Fernet, InvalidToken, MultiFernet
 from fastapi import HTTPException
@@ -52,6 +53,13 @@ def options_from_base(base: Settings) -> EmailOptions:
     return EmailOptions.model_validate(options)
 
 
+def saved_options(base: Settings, options: dict[str, Any]) -> EmailOptions:
+    """Settings saved before the reply address existed use the deployment's."""
+    return EmailOptions.model_validate(
+        {"email_reply_to_address": base.email_reply_to_address, **options}
+    )
+
+
 def host_options(base: Settings) -> set[str]:
     return GOOGLE_HOSTS | {base.email_smtp_host.lower()}
 
@@ -75,7 +83,7 @@ def resolve(
             if base.email_smtp_password and base.email_smtp_auth == "PASSWORD"
             else "none",
         )
-    options = EmailOptions.model_validate(row.options)
+    options = saved_options(base, row.options)
     password = base.email_smtp_password if identity(options) == identity(base) else None
     source: PasswordSource = "environment" if password else "none"
     if options.email_smtp_auth == "IP_RELAY":
@@ -110,7 +118,7 @@ async def effective_email_settings(db: AsyncSession, base: Settings) -> Settings
 def read_settings(base: Settings, row: EmailSettings | None) -> EmailSettingsRead:
     _, source = resolve(base, row)
     options = (
-        EmailOptions.model_validate(row.options)
+        saved_options(base, row.options)
         if row and row.options
         else options_from_base(base)
     )
@@ -185,7 +193,7 @@ async def save_settings(
             elif (
                 old
                 and not data.use_environment_password
-                and identity(options) == identity(EmailOptions.model_validate(old))
+                and identity(options) == identity(saved_options(base, old))
             ):
                 password = previous_password
             values = options.model_dump(mode="json")

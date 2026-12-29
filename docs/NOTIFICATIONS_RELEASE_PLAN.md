@@ -3,8 +3,8 @@
 This file tracks the work that takes VMIS notifications and email to production. Update it in the same change as the code.
 
 **Last updated:** 30 December 2026
-**Now:** steps 1 to 7 are built and tested. Nothing is deployed.
-**Next:** step 8, admin tools.
+**Now:** steps 1 to 8 are built and tested. Nothing is deployed.
+**Next:** step 9, release checks.
 
 | Step | Work | Items | Status |
 | --- | --- | --- | --- |
@@ -16,11 +16,11 @@ This file tracks the work that takes VMIS notifications and email to production.
 | 5 | Less email, and two emails that are missing | 18–26 | **Done** |
 | 6 | Security and role changes | 27–33 | **Done** |
 | 7 | Useful in-app notices | 34–39 | **Done** |
-| 8 | Admin tools | 40–42 | To do |
+| 8 | Admin tools | 40–42 | **Done** |
 | 9 | Release checks | R1–R10, 6, 7 | To do |
 | Later | After launch | 43, 44 | Later |
 
-Step 9 must be finished before launch, along with items 40 and 41. The rest improves the service but does not block a launch.
+Step 9 must be finished before launch. The rest improves the service but does not block a launch.
 
 **Status words.** *Done*: built, tested and documented. *To do*: not started. *Needs you*: needs an account, a domain or a person outside the code. *Decide*: waiting for a decision.
 
@@ -157,7 +157,7 @@ No migration is needed.
 
 ## Step 7: useful in-app notices
 
-**Done**.
+**Done**, commit `67c9406d`.
 
 - [x] **34.** Event registration confirmed.
 - [x] **35.** Lost a waitlist place because no longer eligible. Schedule conflicts already sent a notice.
@@ -170,11 +170,15 @@ All are in-app only. No migration is needed.
 
 ## Step 8: admin tools
 
-- [ ] **40.** "Send test email" button in Email Settings, sent only to the signed-in admin's own address.
-- [ ] **41.** List of failed emails with Retry. The API exists (`/api/v1/admin/emails`). The screen must show the person and reason in plain words, not IDs or error codes.
-- [ ] **42.** Send replies to info@bhutanyouth.org, as a setting. Mark messages as automatic so that out-of-office replies do not come back.
+**Done**.
 
-Check the pages with a keyboard, a screen reader and on a phone.
+- [x] **40.** "Send test email" button in Email Settings, sent only to the signed-in admin's own address. Limited to one a minute. The page then shows whether the mail server accepted it, or the reason it did not.
+- [x] **41.** List of failed emails with Retry, on the same page. It shows the person, what the email was and the reason in plain words. People who can read emails but not change settings see only this list.
+- [x] **42.** Replies go to info@bhutanyouth.org, changeable in Email Settings. Messages are marked as automatic so that out-of-office replies do not come back.
+
+Checked with a keyboard and at phone size in a real browser. The names and live messages that a screen reader uses were checked by tests. *Needs you:* a short listen with a real screen reader and a look on a real phone, as part of R8.
+
+No migration is needed. Before rolling back to an older version, restore the environment defaults in Email Settings (see [deployment](DEPLOYMENT.md#email-settings-and-google-workspace)).
 
 ## Step 9: release checks
 
@@ -208,6 +212,7 @@ These send nothing, by choice: registration closing or reopening, leaving an Org
 
 | Date | Change | Checks |
 | --- | --- | --- |
+| 30 December 2026 | Step 8 built. | Backend: 1538 unit tests, 972 contract tests and 760 database tests pass, with lint and types. Client: 356 unit and 360 screen tests, lint and types; 14 timed out under load and passed when run again. The page was tested in Chromium at desktop and phone size. Not run: tests that need Redis or file storage, containers, client build. |
 | 30 December 2026 | Step 7 built. | Backend: 1536 unit tests, 968 contract tests and 754 database tests pass, with lint and types. Not run: tests that need Redis or file storage, containers. |
 | 30 December 2026 | Step 6 built. | Backend: 1,536 unit tests, 968 contract tests and 749 database tests pass, with lint and types. Not run: tests that need Redis or file storage, containers. |
 | 30 December 2026 | Step 5 built. | Backend: 1,507 unit tests, 968 contract tests and 735 database tests pass, with lint and types. Not run: tests that need Redis or file storage, containers. |

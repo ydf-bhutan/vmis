@@ -505,9 +505,16 @@ export const navigationGroups: NavigationGroup[] = [
         label: "Email Settings",
         href: "/dashboard/email-settings",
         icon: Settings2,
-        permissions: ["email_delivery.manage"],
-        description: "Configure SMTP, sending limits, and review queue health.",
-        aliases: ["SMTP", "Email quota", "Email delivery"],
+        permissions: ["email_delivery.manage", "emails.read"],
+        description:
+          "Configure SMTP and sending limits, send a test, and retry failed emails.",
+        aliases: [
+          "SMTP",
+          "Email quota",
+          "Email delivery",
+          "Test email",
+          "Failed emails",
+        ],
       },
       {
         label: "Vimo Settings",

@@ -502,6 +502,11 @@ async def render(db: AsyncSession, job: EmailJob, settings: Settings) -> EmailMe
     address = str(settings.email_from_address)
     message["From"] = Address(display_name=settings.email_from_name, addr_spec=address)
     message["To"] = job.recipient_email
+    if settings.email_reply_to_address:
+        message["Reply-To"] = str(settings.email_reply_to_address)
+    # Stops out-of-office replies. Bounces are still wanted, so do not use "All".
+    message["Auto-Submitted"] = "auto-generated"
+    message["X-Auto-Response-Suppress"] = "OOF, AutoReply"
     message["Subject"] = content.subject
     message["Date"] = formatdate(usegmt=True)
     message["Message-ID"] = f"<{job.id}@{address.rsplit('@', 1)[-1]}>"

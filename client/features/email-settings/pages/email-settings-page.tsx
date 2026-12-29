@@ -1,6 +1,6 @@
 "use client"
 
-import { useId, useState, type FormEvent, type ReactNode } from "react"
+import { useId, useState, type FormEvent } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Mail, RefreshCw } from "lucide-react"
 import { toast } from "sonner"
@@ -23,7 +23,9 @@ import {
   ReviewConfirmation,
 } from "@/features/management/components/workflow-ui"
 import { formatDate, managementError } from "@/features/management/lib/workflow"
+import { Can } from "@/features/permissions/components/can"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
+import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import { ApiError } from "@/lib/api/http"
 
@@ -36,6 +38,9 @@ import {
   type EmailQuota,
   type EmailSettings,
 } from "../api/email-settings-api"
+import { FailedEmails } from "../components/failed-emails"
+import { SettingsSection } from "../components/settings-section"
+import { TestEmail } from "../components/test-email"
 
 const quotaFields = [
   ["email_rate_per_minute", "Send attempts per minute", 1, 1000],
@@ -79,34 +84,12 @@ function time(value: string | null) {
   return value ? formatDate(value) : "None"
 }
 
-function SettingsSection({
-  title,
-  description,
-  children,
-}: {
-  title: string
-  description?: string
-  children: ReactNode
-}) {
-  const id = useId()
-  return (
-    <section aria-labelledby={id} className="space-y-4 border-t pt-5">
-      <div className="space-y-1">
-        <h2 id={id} className="font-semibold">
-          {title}
-        </h2>
-        {description && (
-          <p className="text-sm text-muted-foreground">{description}</p>
-        )}
-      </div>
-      {children}
-    </section>
-  )
-}
-
 export function EmailSettingsPage() {
   return (
-    <PermissionGate permissions="email_delivery.manage">
+    <PermissionGate
+      permissions={["email_delivery.manage", "emails.read"]}
+      mode="any"
+    >
       <EmailSettingsContent />
     </PermissionGate>
   )
@@ -115,18 +98,19 @@ export function EmailSettingsPage() {
 function EmailSettingsContent() {
   const userId = useCurrentUser().data?.id
   const client = useQueryClient()
+  const canManageSettings = usePermissions().can("email_delivery.manage")
   const settingsKey = ["email-delivery", userId, "settings"]
   const quotaKey = ["email-delivery", userId, "quota"]
   const settings = useQuery({
     queryKey: settingsKey,
     queryFn: ({ signal }) => getEmailSettings(signal),
-    enabled: Boolean(userId),
+    enabled: Boolean(userId) && canManageSettings,
     refetchOnWindowFocus: false,
   })
   const quota = useQuery({
     queryKey: quotaKey,
     queryFn: ({ signal }) => getEmailQuota(signal),
-    enabled: Boolean(userId),
+    enabled: Boolean(userId) && canManageSettings,
     refetchInterval: 30_000,
   })
   const [reload, setReload] = useState(0)
@@ -137,48 +121,59 @@ function EmailSettingsContent() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-[900px] min-w-0 space-y-7 p-5 sm:p-7 lg:p-8">
+    <main className="mx-auto w-full max-w-[900px] min-w-0 space-y-7 p-5 pb-24 sm:p-7 sm:pb-24 lg:p-8 lg:pb-24">
       <header className="space-y-1">
         <PageTitle icon={Mail}>Email Settings</PageTitle>
         <p className="text-sm text-muted-foreground">
-          Manage the sender, reserve capacity for account emails, and monitor
-          delivery.
+          {canManageSettings
+            ? "Manage the sender, reserve capacity for account emails, and monitor delivery."
+            : "See the emails that could not be sent."}
         </p>
       </header>
-      <SettingsSection title="Quota and queue">
+      {canManageSettings && (
+        <>
+          <SettingsSection title="Quota and queue">
+            <QueryState
+              loading={quota.isPending}
+              error={quota.error}
+              retry={() => void quota.refetch()}
+            >
+              {quota.data && (
+                <QuotaSummary
+                  quota={quota.data}
+                  refresh={() => void quota.refetch()}
+                  refreshing={quota.isFetching}
+                />
+              )}
+            </QueryState>
+          </SettingsSection>
+          <TestEmail />
+        </>
+      )}
+      <Can permission="emails.read">
+        <FailedEmails />
+      </Can>
+      {canManageSettings && (
         <QueryState
-          loading={quota.isPending}
-          error={quota.error}
-          retry={() => void quota.refetch()}
+          loading={settings.isPending}
+          error={settings.data ? undefined : settings.error}
+          retry={() => void settings.refetch()}
         >
-          {quota.data && (
-            <QuotaSummary
-              quota={quota.data}
-              refresh={() => void quota.refetch()}
-              refreshing={quota.isFetching}
+          {settings.data && (
+            <SettingsEditor
+              key={`${userId}:${settings.data.version}:${reload}`}
+              initial={settings.data}
+              onSave={updated}
+              onDiscard={() => setReload((value) => value + 1)}
+              onReload={async () => {
+                const result = await settings.refetch()
+                if (result.error) throw result.error
+                setReload((value) => value + 1)
+              }}
             />
           )}
         </QueryState>
-      </SettingsSection>
-      <QueryState
-        loading={settings.isPending}
-        error={settings.data ? undefined : settings.error}
-        retry={() => void settings.refetch()}
-      >
-        {settings.data && (
-          <SettingsEditor
-            key={`${userId}:${settings.data.version}:${reload}`}
-            initial={settings.data}
-            onSave={updated}
-            onDiscard={() => setReload((value) => value + 1)}
-            onReload={async () => {
-              const result = await settings.refetch()
-              if (result.error) throw result.error
-              setReload((value) => value + 1)
-            }}
-          />
-        )}
-      </QueryState>
+      )}
     </main>
   )
 }
@@ -211,7 +206,7 @@ function QuotaSummary({
       </div>
       {quota.pause && (
         <p className="text-sm" role="status">
-          Sender temporarily paused ({quota.pause.reason}). Earliest retry{" "}
+          Sending is paused. {quota.pause.problem} VMIS will try again at{" "}
           {time(quota.pause.retry_at)}.
         </p>
       )}
@@ -373,6 +368,8 @@ function SettingsEditor({
             : null,
         email_from_address:
           String(form.get("email_from_address") ?? "").trim() || null,
+        email_reply_to_address:
+          String(form.get("email_reply_to_address") ?? "").trim() || null,
         email_from_name: String(form.get("email_from_name") ?? "").trim(),
         smtp_password:
           auth === "PASSWORD"
@@ -513,6 +510,23 @@ function SettingsEditor({
                 defaultValue={defaults.email_from_address ?? ""}
                 required={enabled}
               />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="email_reply_to_address">Reply-to address</Label>
+              <Input
+                id="email_reply_to_address"
+                name="email_reply_to_address"
+                type="email"
+                defaultValue={defaults.email_reply_to_address ?? ""}
+                aria-describedby="email_reply_to_help"
+              />
+              <p
+                id="email_reply_to_help"
+                className="text-sm text-muted-foreground"
+              >
+                Replies to VMIS emails go here. Leave blank to use the From
+                address.
+              </p>
             </div>
             {auth === "PASSWORD" && (
               <>

@@ -9,6 +9,7 @@ from app.db.session import get_db
 from app.modules.audit.capture import capture
 from app.modules.emails.models import EmailJob
 from app.modules.emails.schemas import EmailJobRead, EmailQueueStats, JobStatus
+from app.modules.emails.services.labels import read_jobs
 from app.modules.emails.services.settings import effective_email_settings
 from app.modules.onboarding.models import WorkflowEvent
 from app.modules.onboarding.services.common import (
@@ -33,7 +34,7 @@ router = APIRouter(prefix="/api/v1/admin/emails", tags=["Email delivery"])
     "",
     response_model=PaginatedApiResponse[EmailJobRead],
     summary="List email delivery metadata",
-    description="Requires emails.read. Paginated metadata only; message bodies, contexts, tokens and SMTP settings are excluded.",
+    description="Requires emails.read. Paginated metadata with the recipient's name, the kind of email and the problem in plain words; message bodies, contexts, tokens and SMTP settings are excluded.",
 )
 async def jobs(
     status: JobStatus | None = None,
@@ -48,7 +49,7 @@ async def jobs(
     rows, meta = await paginate_statement(
         db, statement.order_by(EmailJob.created_at.desc(), EmailJob.id), pagination
     )
-    return {"data": rows, "meta": meta}
+    return {"data": await read_jobs(db, rows), "meta": meta}
 
 
 @router.get(
@@ -124,7 +125,7 @@ async def manage(
             recorder=capture,
             audit_changes={"previous_status": previous},
         )
-    return job
+    return (await read_jobs(db, [job]))[0]
 
 
 @router.post(

@@ -48,6 +48,7 @@ For a cross-browser run, install Chromium, Firefox and WebKit with `pnpm exec pl
 | Events and recognition | A draft becomes visible after publication. Eligible volunteers can join and withdraw. Roster access is restricted. Verified attendance can earn a badge certificate. A scoped coordinator requests event certificates and an administrator approves issuance. The volunteer downloads both PDFs and publicly verifies the event certificate |
 | Feedback | A dashboard rating carries into the full form, survives a failed submission, and reaches staff views and exports. A second journey covers one invitation across tabs, account-scoped snoozing, and direct rating submission |
 | Administrative workflows | Staff create a catalog skill and a custom permission role. Staff can download the event report CSV |
+| Email Settings | Staff see a failed email with the person and reason in plain words and retry it with the keyboard. The page fits a phone, a test is refused while email is off, and other accounts cannot open it |
 | Communications | Private inbox and persistent read state, an announcement becomes available to its audience, and a moderated testimonial exposes only its public fields |
 | Resource Library | Staff publish a public resource. A guest can open the public route and cannot access the management endpoint |
 | Volunteer selection | Staff preview and save an automatic selection, download its PDF, and confirm an ordinary volunteer is denied access |

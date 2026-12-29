@@ -315,6 +315,8 @@ Compose starts with 20 send attempts per minute and 400 per rolling 24 hours, wi
 
 While the mail server is unreachable or rejects the sender, jobs wait without using attempts and resume when it recovers. Attempts that never connect also use no quota. Failures of a single message use `EMAIL_MAX_ATTEMPTS` (default 10, about three hours). A value saved in **Email Settings** or set in the deployment overrides that default.
 
+Set `EMAIL_REPLY_TO_ADDRESS` (default `info@bhutanyouth.org`) or change **Reply-to address** in **Email Settings**. After deploying, use **Send test email** there to check the sender; it goes only to your own address. Failed emails are listed on the same page with a Retry button. If you roll back to a release without the reply address after saving Email Settings, use **Restore environment defaults** first, because older versions reject the saved value and email stops.
+
 Apply migration `20261229_0176` before starting the new API and workers. The email worker health checks add Redis ACL keys. Deploy Redis, Beat, the API and every worker together when upgrading to this release. Stop the old email workers before starting the new API, because they cancel email types they do not know, such as grouped decisions and event updates.
 
 Confirm delivery to a controlled inbox through Google Workspace before release. [Google Workspace sending limits](https://knowledge.workspace.google.com/admin/gmail/gmail-sending-limits-in-google-workspace)

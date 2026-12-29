@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react"
+import { screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { http, HttpResponse } from "msw/http"
 import { beforeEach, expect, it, vi } from "vitest"
@@ -18,7 +18,7 @@ const admin = {
   username: "admin",
   email: "admin@example.com",
   status: "ACTIVE",
-  permissions: ["email_delivery.manage"],
+  permissions: ["email_delivery.manage", "emails.read", "emails.manage"],
 }
 const defaults: EmailSettings = {
   email_enabled: true,
@@ -29,6 +29,7 @@ const defaults: EmailSettings = {
   email_smtp_username: "sender@example.com",
   email_from_address: "sender@example.com",
   email_from_name: "VMIS",
+  email_reply_to_address: "info@bhutanyouth.org",
   email_rate_per_minute: 20,
   email_daily_limit: 400,
   email_critical_rate_reserve: 5,
@@ -49,11 +50,45 @@ const defaults: EmailSettings = {
   allowed_smtp_hosts: ["smtp.gmail.com", "smtp-relay.gmail.com"],
 }
 
+const failed = {
+  id: "0b8f7a52-0000-4000-8000-000000000001",
+  recipient_name: "Karma Dorji",
+  recipient_email: "karma@example.com",
+  description: "Event reminder",
+  problem:
+    "The mail server did not accept this address. Check it for mistakes.",
+  status: "FAILED",
+  updated_at: "2026-12-30T04:00:00Z",
+}
+
+function failedPage(items: unknown[]) {
+  return HttpResponse.json({
+    data: items,
+    meta: {
+      page: 1,
+      page_size: 10,
+      total_items: items.length,
+      total_pages: 1,
+      has_next: false,
+      has_previous: false,
+    },
+  })
+}
+
+function signInWith(permissions: string[]) {
+  server.use(
+    http.get(`${origin}/auth/me`, () =>
+      HttpResponse.json({ data: { ...admin, permissions } })
+    )
+  )
+}
+
 beforeEach(() => {
   setAccessToken("synthetic-email-settings-token")
   server.use(
     http.get(`${origin}/auth/me`, () => HttpResponse.json({ data: admin })),
     http.get(endpoint, () => HttpResponse.json({ data: defaults })),
+    http.get(`${origin}/admin/emails`, () => failedPage([])),
     http.get(`${endpoint}/quota`, () =>
       HttpResponse.json({
         data: {
@@ -102,6 +137,9 @@ it("shows quota usage and saves sender changes with the reviewed version", async
   await userEvent.clear(limit)
   await userEvent.type(limit, "500")
   await userEvent.type(password, "synthetic-smtp-password")
+  const replyTo = screen.getByRole("textbox", { name: "Reply-to address" })
+  expect(replyTo).toHaveValue("info@bhutanyouth.org")
+  await userEvent.clear(replyTo)
   await userEvent.click(
     screen.getByRole("button", { name: "Save email settings" })
   )
@@ -109,6 +147,7 @@ it("shows quota usage and saves sender changes with the reviewed version", async
     expect(payload).toMatchObject({
       version: 0,
       email_daily_limit: 500,
+      email_reply_to_address: null,
       smtp_password: "synthetic-smtp-password",
     })
   )
@@ -116,4 +155,104 @@ it("shows quota usage and saves sender changes with the reviewed version", async
     await screen.findByRole("button", { name: "Restore environment defaults" })
   ).toBeVisible()
   expect(screen.getByLabelText("New SMTP password")).toHaveValue("")
+})
+
+it("sends a test to the signed-in admin and announces the result", async () => {
+  const test = {
+    id: "0b8f7a52-0000-4000-8000-000000000002",
+    recipient_email: admin.email,
+    problem: null,
+  }
+  let body: string | undefined
+  server.use(
+    http.post(`${endpoint}/test`, async ({ request }) => {
+      body = await request.text()
+      return HttpResponse.json({ data: { ...test, status: "PENDING" } })
+    }),
+    http.get(`${endpoint}/test/${test.id}`, () =>
+      HttpResponse.json({ data: { ...test, status: "SENT" } })
+    )
+  )
+  renderWithProviders(<EmailSettingsPage />)
+  await userEvent.click(
+    await screen.findByRole("button", { name: "Send test email" })
+  )
+  expect(
+    await screen.findByText(/^Sent to admin@example.com/, undefined, {
+      timeout: 5_000,
+    })
+  ).toHaveAttribute("role", "status")
+  // The browser never chooses who receives it.
+  expect(body).toBe("")
+}, 10_000)
+
+it("explains why a test cannot be sent", async () => {
+  server.use(
+    http.post(`${endpoint}/test`, () =>
+      HttpResponse.json(
+        { detail: "Outbound email is turned off. Turn it on and save first." },
+        { status: 409 }
+      )
+    )
+  )
+  renderWithProviders(<EmailSettingsPage />)
+  await userEvent.click(
+    await screen.findByRole("button", { name: "Send test email" })
+  )
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Outbound email is turned off. Turn it on and save first."
+  )
+})
+
+it("lists failed emails in plain words and retries from the keyboard", async () => {
+  let items = [failed]
+  server.use(
+    http.get(`${origin}/admin/emails`, ({ request }) => {
+      expect(new URL(request.url).searchParams.get("status")).toBe("FAILED")
+      return failedPage(items)
+    }),
+    http.post(`${origin}/admin/emails/${failed.id}/retry`, () => {
+      items = []
+      return HttpResponse.json({ data: { ...failed, status: "PENDING" } })
+    })
+  )
+  renderWithProviders(<EmailSettingsPage />)
+  const row = await screen.findByRole("row", { name: /Karma Dorji/ })
+  expect(within(row).getByText("Event reminder")).toBeVisible()
+  expect(within(row).getByText(failed.problem)).toBeVisible()
+  expect(row).not.toHaveTextContent(failed.id)
+  within(row)
+    .getByRole("button", {
+      name: "Retry event reminder for Karma Dorji",
+    })
+    .focus()
+  await userEvent.keyboard("{Enter}")
+  expect(
+    await screen.findByRole("heading", { name: "No failed emails" })
+  ).toBeVisible()
+  // The button is gone, so focus stays with the list instead of the page top.
+  expect(
+    screen.getByRole("group", { name: "Failed emails list" })
+  ).toHaveFocus()
+})
+
+it("shows only the failed emails to people who cannot change settings", async () => {
+  signInWith(["emails.read"])
+  server.use(http.get(`${origin}/admin/emails`, () => failedPage([failed])))
+  renderWithProviders(<EmailSettingsPage />)
+  expect(await screen.findByRole("row", { name: /Karma Dorji/ })).toBeVisible()
+  expect(screen.queryByRole("button", { name: /Retry/ })).toBeNull()
+  expect(screen.queryByRole("button", { name: "Send test email" })).toBeNull()
+  expect(
+    screen.queryByRole("button", { name: "Save email settings" })
+  ).toBeNull()
+})
+
+it("hides the failed emails from people who cannot read them", async () => {
+  signInWith(["email_delivery.manage"])
+  renderWithProviders(<EmailSettingsPage />)
+  expect(
+    await screen.findByRole("button", { name: "Send test email" })
+  ).toBeVisible()
+  expect(screen.queryByRole("heading", { name: "Failed emails" })).toBeNull()
 })
