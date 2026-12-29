@@ -116,7 +116,7 @@ The `event_reporting_dzongkhags` view derives event reporting scope from geograp
 | `volunteer_consents` | [`volunteers`](../server/app/modules/volunteers) | `id` | 16 |
 | `volunteer_shortlist_members` | [`volunteer_shortlists`](../server/app/modules/volunteer_shortlists) | `shortlist_id, volunteer_user_id` | 3 |
 | `volunteer_shortlists` | [`volunteer_shortlists`](../server/app/modules/volunteer_shortlists) | `id` | 8 |
-| `workflow_events` | [`onboarding`](../server/app/modules/onboarding) | `id` | 11 |
+| `workflow_events` | [`onboarding`](../server/app/modules/onboarding) | `id` | 13 |
 
 ## Foreign keys and cardinality
 

@@ -48,7 +48,7 @@ async def live():
 
 
 async def check_worker(settings: Settings) -> dict[str, object]:
-    """Report the dispatcher, both email workers and any email outage."""
+    """Report the dispatcher, maintenance, both email workers and any email outage."""
     status = "disabled"
     parts: dict[str, object] = {}
     if settings.notifications_enabled:
@@ -58,11 +58,12 @@ async def check_worker(settings: Settings) -> dict[str, object]:
             socket_timeout=2,
         )
         try:
-            tick, critical, regular, delivery = await asyncio.gather(
+            tick, maintenance, critical, regular, delivery = await asyncio.gather(
                 *(
                     redis.get(f"{settings.notification_namespace}:{key}")
                     for key in (
                         "tick-healthy",
+                        "maintenance-healthy",
                         "tick-email-critical-healthy",
                         "tick-email-healthy",
                         "tick-email-delivery",
@@ -71,11 +72,13 @@ async def check_worker(settings: Settings) -> dict[str, object]:
             )
             parts = {
                 "dispatcher": "healthy" if tick else "stale",
+                "maintenance_worker": "healthy" if maintenance else "stale",
                 "critical_email_worker": "healthy" if critical else "stale",
                 "regular_email_worker": "healthy" if regular else "stale",
                 "email_delivery": delivery.decode() if delivery else "unknown",
             }
-            if "stale" in parts.values():
+            # An unknown outcome means the delivery check itself is not running.
+            if {"stale", "unknown"} & set(parts.values()):
                 status = "stale"
             else:
                 status = "failing" if delivery == b"failing" else "healthy"

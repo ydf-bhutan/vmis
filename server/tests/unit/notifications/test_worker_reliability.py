@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from celery.beat import ScheduleEntry
+from celery.exceptions import SoftTimeLimitExceeded
 
 from app.core.config import Settings
 from app.core.rate_limit_policies import Budget
@@ -193,3 +194,83 @@ async def test_clients_refresh_after_realtime_reconnect(monkeypatch):
         assert queue.empty()
     finally:
         await hub.close()
+
+
+@pytest.fixture
+def maintenance_steps(monkeypatch):
+    """Replace each step with a recorder; tests choose which one fails."""
+    ran, errors = [], {}
+
+    def step(name):
+        async def run(*args, **kwargs):
+            ran.append(name)
+            if name in errors:
+                raise errors[name]
+
+        return run
+
+    for path in (
+        "announcements.services.announcements.publish_due",
+        "events.services.events.finalize_due_event_attendance",
+        "events.services.settings.finalize_due_events",
+        "events.services.reminders.send_upcoming_attendance_scan_reminders",
+        "events.services.certificate_generation.reconcile_certificates",
+        "files.services.image_variants.publish_image_variant_jobs",
+        "notifications.services.cleanup.cleanup",
+    ):
+        monkeypatch.setattr(f"app.modules.{path}", step(path.rpartition(".")[2]))
+    monkeypatch.setattr(tasks, "get_settings", settings)
+    monkeypatch.setattr(tasks, "get_session_factory", lambda: MagicMock())
+    monkeypatch.setattr(tasks, "_next_cleanup", 0.0)
+    return ran, errors
+
+
+@pytest.mark.asyncio
+async def test_one_broken_maintenance_step_does_not_stop_the_others(
+    maintenance_steps, caplog
+):
+    ran, errors = maintenance_steps
+    errors["send_upcoming_attendance_scan_reminders"] = ValueError("private title")
+    with pytest.raises(RuntimeError):
+        await tasks.maintenance()
+    assert len(ran) == 7 and ran[-1] == "cleanup"
+    assert "step=event_reminders error=ValueError" in caplog.text
+    assert "private title" not in caplog.text
+
+    errors.clear()
+    await tasks.maintenance()
+
+
+@pytest.mark.asyncio
+async def test_maintenance_stops_when_its_time_is_up(maintenance_steps):
+    ran, errors = maintenance_steps
+    errors["publish_due"] = SoftTimeLimitExceeded()
+    with pytest.raises(SoftTimeLimitExceeded):
+        await tasks.maintenance()
+    assert ran == ["publish_due"]
+
+
+@pytest.mark.asyncio
+async def test_a_failed_alert_does_not_hide_the_outage(monkeypatch):
+    lock = MagicMock(acquire=AsyncMock(return_value=True), release=AsyncMock())
+    client = MagicMock(
+        lock=MagicMock(return_value=lock),
+        set=AsyncMock(return_value=True),
+        delete=AsyncMock(),
+        aclose=AsyncMock(),
+    )
+    monkeypatch.setattr(tasks.Redis, "from_url", lambda *a, **k: client)
+    monkeypatch.setattr(
+        tasks, "get_settings", lambda: settings(notifications_enabled=True)
+    )
+    monkeypatch.setattr(tasks, "get_session_factory", lambda: MagicMock())
+    monkeypatch.setattr(tasks, "oldest_ready_critical", AsyncMock(return_value=None))
+    monkeypatch.setattr(tasks, "effective_email_settings", AsyncMock())
+    monkeypatch.setattr(tasks, "delivery_issues", AsyncMock(return_value={"paused"}))
+    alert = AsyncMock(side_effect=RuntimeError)
+    monkeypatch.setattr(tasks, "report_delivery_issues", alert)
+    await tasks.run_scheduled("notifications", AsyncMock())
+    alert.assert_awaited_once()
+    client.set.assert_any_await(
+        "vmis:tick-email-delivery", "failing", ex=tasks.EMAIL_HEARTBEAT_SECONDS
+    )

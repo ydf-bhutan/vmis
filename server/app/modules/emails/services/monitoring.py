@@ -1,4 +1,4 @@
-"""Notice email delivery problems and tell the people who can fix them in-app."""
+"""Notice notification and email delivery problems and tell the people who can fix them in-app."""
 
 import logging
 from datetime import datetime, timedelta
@@ -12,6 +12,7 @@ from app.modules.emails.services.dispatch import permission_users
 from app.modules.emails.services.quota import SENDER_FAILURES, sender_scope
 from app.modules.notifications.schemas import NotificationSend
 from app.modules.notifications.services.notifications import NotificationService
+from app.modules.onboarding.models import WorkflowEvent
 from app.modules.users.models import User, UserStatus
 
 logger = logging.getLogger("vmis.notifications")
@@ -43,6 +44,14 @@ ALERTS = {
         "The email sending limit is delaying messages",
         "Some emails have waited more than 6 hours because the sending limit was reached. Check the limits in Email Settings.",
     ),
+    "events_delayed": (
+        "Some notifications are delayed",
+        "One or more updates have waited more than 10 minutes to be sent and are still being retried. Ask your system administrator to check the notification worker.",
+    ),
+    "events_failed": (
+        "Some notifications could not be sent",
+        "One or more updates failed in the last hour and will not be retried. Ask your system administrator to check the notification worker.",
+    ),
     "failed": (
         "Some emails could not be sent",
         "One or more emails failed in the last hour and will not be retried automatically. Check the delivery counts in Email Settings.",
@@ -58,6 +67,26 @@ async def delivery_issues(
 
     pending = EmailJob.status == "PENDING"
     issues = set()
+    if await db.scalar(
+        select(WorkflowEvent.id)
+        .where(
+            WorkflowEvent.processed_at.is_(None),
+            WorkflowEvent.created_at <= current - STUCK_AFTER,
+        )
+        .limit(1)
+    ):
+        issues.add("events_delayed")
+    if await db.scalar(
+        select(WorkflowEvent.id)
+        .where(
+            WorkflowEvent.dispatch_status == "FAILED",
+            WorkflowEvent.processed_at > current - FAILED_WITHIN,
+            # Retries last about three hours; this keeps the search indexed.
+            WorkflowEvent.created_at > current - timedelta(days=1),
+        )
+        .limit(1)
+    ):
+        issues.add("events_failed")
     if await found(
         EmailJob.status == "FAILED",
         EmailJob.updated_at > current - FAILED_WITHIN,
@@ -100,12 +129,11 @@ async def delivery_issues(
 
 
 async def report_delivery_issues(
-    db: AsyncSession, settings: Settings, current: datetime
-) -> set[str]:
+    db: AsyncSession, issues: set[str], current: datetime
+) -> None:
     """Alert email managers at most once per problem every six hours."""
-    issues = await delivery_issues(db, settings, current)
     if not issues:
-        return issues
+        return
     managers = list(
         await db.scalars(
             select(User.id)
@@ -136,4 +164,3 @@ async def report_delivery_issues(
                 )
             )
     await db.commit()
-    return issues

@@ -12,8 +12,15 @@ from pydantic import (
     field_validator,
 )
 
+from app.shared.text import single_line
+
 Category = Literal["SYSTEM", "WORKFLOW", "EVENT", "RECOGNITION"]
 Channel = Literal["IN_APP", "EMAIL"]
+
+
+def subject_line(value: str) -> str:
+    """A saved name may hold tabs or line breaks that an email subject cannot."""
+    return single_line(value)[:200]
 
 
 class NotificationSend(BaseModel):

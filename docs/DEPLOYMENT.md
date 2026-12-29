@@ -135,8 +135,8 @@ existing chat provider choice is independent.
 - Check `/health/ready` and `/health/worker` on the Coolify API URL. Test
   inbox delivery, private upload/preview, and a worker restart with synthetic
   accounts before opening registration.
-- Configure an alert for an unhealthy `worker`, `email-critical` or
-  `email-regular` container or a failing
+- Configure an alert for an unhealthy `worker`, `notification-maintenance`,
+  `email-critical` or `email-regular` container or a failing
   `/health/worker`. Compose reports the worker unhealthy when no
   reconciliation has succeeded within the heartbeat period. Docker does
   not restart an unhealthy container by itself.
@@ -311,11 +311,11 @@ Set `EMAIL_SETTINGS_ENCRYPTION_KEYS` to a dedicated Fernet key using the deploym
 
 Google Workspace supports `smtp.gmail.com` with STARTTLS on port 587 or implicit TLS on port 465. For IP-authenticated Workspace relay, use `smtp-relay.gmail.com`, **Google Workspace IP relay**, and STARTTLS on port 587. Configure the relay in Google Admin to require TLS and restrict it to the server's outbound IP and allowed sender addresses. A deployment-defined SMTP host can also be used with its deployment port and TLS mode. [Google Workspace SMTP configuration](https://knowledge.workspace.google.com/admin/gmail/send-email-from-a-printer-scanner-or-app) Â· [Google Workspace relay settings](https://knowledge.workspace.google.com/admin/gmail/advanced/route-outgoing-smtp-relay-messages-through-google)
 
-Compose starts with 20 send attempts per minute and 400 per rolling 24 hours, with 5/minute and 80/24 hours reserved for account messages. Keep your VMIS limits under the actual Workspace quota and monitor provider usage separately. `REVIEW_EMAIL_DELAY_SECONDS` (default 600) groups review requests into one email per reviewer; raise it, for example to 3600, for fewer emails. The settings page shows VMIS reservations, queue counts, sender pause details, and the oldest ready account message. Alert on `email_delivery_problem`, `email_sender_paused` and `critical_email_backlog` in the worker logs. People with `email_delivery.manage` also receive an in-app notification, at most once every six hours per problem, when sending stops, the limit delays messages for hours, or emails fail.
+Compose starts with 20 send attempts per minute and 400 per rolling 24 hours, with 5/minute and 80/24 hours reserved for account messages. Keep your VMIS limits under the actual Workspace quota and monitor provider usage separately. `REVIEW_EMAIL_DELAY_SECONDS` (default 600) groups review requests into one email per reviewer; raise it, for example to 3600, for fewer emails. The settings page shows VMIS reservations, queue counts, sender pause details, and the oldest ready account message. Alert on `email_delivery_problem`, `email_sender_paused`, `critical_email_backlog`, `maintenance_step_failed` and `workflow_dispatch_failed` in the worker logs. People with `email_delivery.manage` also receive an in-app notification, at most once every six hours per problem, when sending stops, the limit delays messages for hours, emails fail, or workflow notifications are delayed or fail.
 
 While the mail server is unreachable or rejects the sender, jobs wait without using attempts and resume when it recovers. Attempts that never connect also use no quota. Failures of a single message use `EMAIL_MAX_ATTEMPTS` (default 10, about three hours). A value saved in **Email Settings** or set in the deployment overrides that default.
 
-The email worker health checks add Redis ACL keys. Deploy Redis, Beat, the API and every worker together when upgrading to this release.
+Apply migration `20261229_0176` before starting the new API and workers. The email worker health checks add Redis ACL keys. Deploy Redis, Beat, the API and every worker together when upgrading to this release.
 
 Confirm delivery to a controlled inbox through Google Workspace before release. [Google Workspace sending limits](https://knowledge.workspace.google.com/admin/gmail/gmail-sending-limits-in-google-workspace)
 
@@ -323,7 +323,7 @@ Confirm delivery to a controlled inbox through Google Workspace before release. 
 
 Before a real release, validate the approved environment, schema/grants, auth/cookie/origin paths, private upload/complete/domain-download flows, workers and retry recovery, backup/restore, retention/cleanup and real browser workflows. Existing scripts can mutate data/storage; inspect isolation first. Do not run application DB downgrades or bucket changes merely as documentation checks.
 
-`/health/live` verifies process liveness and `/health/ready` checks the database, enabled private storage and the configured malware scanner. Monitor `/health/worker` separately. It returns 503 when Redis is unavailable, when the dispatcher or either email worker has no recent heartbeat (`stale`), or when email sending has stopped (`failing`). Watch it from an external uptime monitor, because in-app alerts depend on the dispatcher. Use the restricted `/api/v1/admin/emails/stats` endpoint to alert on the oldest pending email and undispatched event. Verify SMTP inbox delivery using a synthetic account.
+`/health/live` verifies process liveness and `/health/ready` checks the database, enabled private storage and the configured malware scanner. Monitor `/health/worker` separately. It returns 503 when Redis is unavailable, when the dispatcher, the maintenance worker or either email worker has no recent heartbeat or the email delivery state is unknown (`stale`), or when email sending has stopped (`failing`). The maintenance heartbeat is only recorded when every maintenance step succeeds, so a step that keeps failing also shows as `stale`; the log line `maintenance_step_failed` names it. Watch it from an external uptime monitor, because in-app alerts depend on the dispatcher. Use the restricted `/api/v1/admin/emails/stats` endpoint to alert on the oldest pending email and undispatched event. Verify SMTP inbox delivery using a synthetic account.
 
 Schedule `uv run python -m app.scripts.cleanup_files` from `server/` on one supervised host and enable bucket lifecycle rules for abandoned staging uploads. Existing presigned downloads remain usable until expiry.
 

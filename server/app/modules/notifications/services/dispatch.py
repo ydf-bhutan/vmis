@@ -1,8 +1,10 @@
 """One dispatcher owns workflow processing for all selected channels."""
 
+import logging
 import uuid
+from datetime import timedelta
 
-from sqlalchemy import exists, select
+from sqlalchemy import exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
@@ -27,6 +29,9 @@ from app.modules.users.models import User, UserProfile, UserStatus
 
 # The person has just submitted this in VMIS, so an email would only repeat it.
 RECEIPT_ACTIONS = {"SUBMITTED", "RESUBMITTED"}
+# About three hours of retries, from 30 seconds up to an hour apart.
+MAX_DISPATCH_ATTEMPTS = 10
+logger = logging.getLogger("vmis.notifications")
 
 
 async def submission_details(
@@ -246,7 +251,13 @@ async def dispatch_event(
 async def dispatch_batch(
     db: AsyncSession, settings: Settings, *, verification_only: bool | None = None
 ) -> int:
-    pending = select(WorkflowEvent).where(WorkflowEvent.processed_at.is_(None))
+    pending = select(WorkflowEvent).where(
+        WorkflowEvent.processed_at.is_(None),
+        or_(
+            WorkflowEvent.dispatch_retry_at.is_(None),
+            WorkflowEvent.dispatch_retry_at <= now(),
+        ),
+    )
     if verification_only is True:
         pending = pending.where(WorkflowEvent.topic == "email.VERIFICATION_REQUESTED")
     elif verification_only is False:
@@ -263,6 +274,8 @@ async def dispatch_batch(
             async with db.begin_nested():
                 count, done = await dispatch_event(db, event, settings)
             event.notification_recipient_count += count
+            event.dispatch_attempts, event.dispatch_retry_at = 0, None
+            event.dispatch_error_code = None
             event.dispatch_status = (
                 "QUEUED" if event.notification_recipient_count else "IGNORED"
             )
@@ -288,6 +301,24 @@ async def dispatch_batch(
                 "FAILED",
                 "INVALID_EVENT",
                 now(),
+            )
+        except Exception as error:  # noqa: BLE001 - One event must not hold up the rest.
+            # The savepoint undid this event only. If the connection itself is
+            # gone, this fails too and the whole batch stays pending.
+            await db.refresh(event)
+            event.dispatch_attempts += 1
+            event.dispatch_error_code = "DISPATCH_FAILED"
+            if event.dispatch_attempts >= MAX_DISPATCH_ATTEMPTS:
+                event.dispatch_status, event.processed_at = "FAILED", now()
+            else:
+                delay = min(3600, 30 * 2 ** (event.dispatch_attempts - 1))
+                event.dispatch_retry_at = now() + timedelta(seconds=delay)
+            # Error text can hold private values; the type is enough to start.
+            logger.error(
+                "workflow_dispatch_failed topic=%s error=%s attempt=%d",
+                event.topic,
+                type(error).__name__,
+                event.dispatch_attempts,
             )
     await db.commit()
     return len(events)

@@ -3,15 +3,15 @@
 This file tracks the work that takes VMIS notifications and email to production. Update it in the same change as the code.
 
 **Last updated:** 29 December 2026
-**Now:** steps 1 and 2 are built and tested, but not committed or deployed.
-**Next:** step 3, bug fixes.
+**Now:** steps 1 to 3 are built and tested. Nothing is deployed.
+**Next:** step 4, urgent email first.
 
 | Step | Work | Items | Status |
 | --- | --- | --- | --- |
 | 0 | Fewer duplicate emails and better reminders | 5 changes | **Done** |
 | 1 | Reliability | 1–5 | **Done** |
 | 2 | Missing notifications | 8–12 | **Done** |
-| 3 | Bug fixes | B1–B9 | To do |
+| 3 | Bug fixes | B1–B10 | **Done** |
 | 4 | Urgent email first, no outdated email | 13–17 | To do |
 | 5 | Less email, and two emails that are missing | 18–26 | To do |
 | 6 | Security and role changes | 27–33 | To do |
@@ -20,7 +20,7 @@ This file tracks the work that takes VMIS notifications and email to production.
 | 9 | Release checks | R1–R10, 6, 7 | To do |
 | Later | After launch | 43, 44 | Later |
 
-Steps 3, 4 and 9 must be finished before launch, along with items 25, 27, 28, 40 and 41. The rest improves the service but does not block a launch.
+Steps 4 and 9 must be finished before launch, along with items 25, 27, 28, 40 and 41. The rest improves the service but does not block a launch.
 
 **Status words.** *Done*: built, tested and documented. *To do*: not started. *Needs you*: needs an account, a domain or a person outside the code. *Decide*: waiting for a decision.
 
@@ -40,7 +40,7 @@ A bug found along the way gets the next B number and is fixed before the step cl
 | # | Question | Suggested answer | Blocks |
 | --- | --- | --- | --- |
 | D1 | Should publishing an announcement send email? | In-app always. Add an "Also send by email" option for urgent ones, because one announcement can use the whole daily limit. | 39 |
-| D2 | Who is told about an event report when the Dzongkhag has no active coordinator? | Admins, with a note that the area has no coordinator. | B9 |
+| D2 | Who is told about an event report when the Dzongkhag has no active coordinator? | **Decided:** admins, with a note that the area has no coordinator. | — |
 | D3 | Which email provider for events above about 300 people? | Choose one with bounce tracking. The current limit is 400 emails a day, with 80 kept for account emails. | 43 |
 | D4 | Do reviewers want a daily summary email? | Leave it until reviewers ask. | 44 |
 
@@ -56,7 +56,7 @@ A bug found along the way gets the next B number and is fixed before the step cl
 
 ## Step 1: reliability
 
-**Done**, not committed.
+**Done**, commit `9c6b5c1e`.
 
 - [x] **1.** Emails wait for as long as the mail server is unreachable, without using attempts or quota. One failing email gets 10 attempts over about 3 hours.
 - [x] **2.** Email managers get an in-app alert when sending stops, the limit delays email for hours, or emails fail.
@@ -68,7 +68,7 @@ Not yet proven: the Redis permissions, container health checks and CI job have n
 
 ## Step 2: missing notifications
 
-**Done**, not committed.
+**Done**, commit `1a2c1ef7`.
 
 - [x] **8.** An event edited without approval → registered volunteers. In-app, plus email when the name, schedule, place, allowance or service hours change. VMIS locks everything on that list except the name once someone registers.
 - [x] **9.** New event submitted → event approvers. In-app and the grouped reviewer email.
@@ -78,21 +78,22 @@ Not yet proven: the Redis permissions, container health checks and CI job have n
 
 ## Step 3: bug fixes
 
-Do this step first. B1 and B2 can stop real work in production.
+**Done.** Each fix has its own test.
 
 | # | Priority | Problem | Fix | Status |
 | --- | --- | --- | --- | --- |
-| B1 | High | An event with more than 500 registered or waitlisted volunteers cannot be cancelled. `cancel_event` passes everyone to a field limited to 500. | Pass one recipient and let `_notify_recipients` send in groups, as the other event notices do. Test with 501. | To do |
-| B2 | High | A tab or line break in an event name is accepted, but email subjects reject it. Approving or cancelling that event fails, and so does its reminder. | Clean the name when it is saved. Clean subjects too, for events already stored. | To do |
-| B3 | High | Background maintenance runs as one chain. If one part fails (such as B2's reminder), certificates, image processing and clean-up after it never run. | Run each part separately, log which failed, and report the worker as unhealthy while any part keeps failing. | To do |
-| B4 | Medium | One workflow event that fails in an unexpected way undoes its whole batch and is retried forever, holding up other notifications. | Set the failing event aside with an error code and limited retries. Continue with the rest. | To do |
-| B5 | Medium | Failed or stuck workflow events alert nobody. The new alerts only cover emails. | Add both to `delivery_issues` in `monitoring.py`. | To do |
-| B6 | Medium | The maintenance worker has no container health check, and `/health/worker` ignores it. | Use its existing `maintenance-healthy` key in both places. | To do |
-| B7 | Low | If saving an email alert fails, `/health/worker` can report healthy during an outage. | Record the delivery state before sending the alert, and do not treat an unknown state as healthy. | To do |
-| B8 | Low | When proposed event changes are approved, the person who proposed them is not told. | Send them an in-app notice. | To do |
-| B9 | Medium | Event reports waiting for a Dzongkhag coordinator reach nobody if that area has none. | Apply decision D2. | Decide |
+| B1 | High | An event with more than 500 registered or waitlisted volunteers cannot be cancelled. `cancel_event` passes everyone to a field limited to 500. | Pass one recipient and let `_notify_recipients` send in groups, as the other event notices do. Test with 501. | **Done** |
+| B2 | High | A tab or line break in an event name is accepted, but email subjects reject it. Approving or cancelling that event fails, and so does its reminder. | Clean the name when it is saved. Clean subjects too, for events already stored. | **Done** |
+| B3 | High | Background maintenance runs as one chain. If one part fails (such as B2's reminder), certificates, image processing and clean-up after it never run. | Run each part separately, log which failed, and report the worker as unhealthy while any part keeps failing. | **Done** |
+| B4 | Medium | One workflow event that fails in an unexpected way undoes its whole batch and is retried forever, holding up other notifications. | Set the failing event aside with an error code and limited retries. Continue with the rest. | **Done** |
+| B5 | Medium | Failed or stuck workflow events alert nobody. The new alerts only cover emails. | Add both to `delivery_issues` in `monitoring.py`. | **Done** |
+| B6 | Medium | The maintenance worker has no container health check, and `/health/worker` ignores it. | Use its existing `maintenance-healthy` key in both places. | **Done** |
+| B7 | Low | If saving an email alert fails, `/health/worker` can report healthy during an outage. | Record the delivery state before sending the alert, and do not treat an unknown state as healthy. | **Done** |
+| B8 | Low | When proposed event changes are approved, the person who proposed them is not told. | Send them an in-app notice. | **Done** |
+| B9 | Medium | Event reports waiting for a Dzongkhag coordinator reach nobody if that area has none. | Apply decision D2. | **Done** |
+| B10 | High | A Dzongkhag coordinator could not save a Dzongkhag-wide event again after reopening it, and an admin could not approve its proposed changes. Both failed with "Select at least one assigned event audience". | Accept the coordinator's own Dzongkhag as the audience. Anything outside their area is still refused. | **Done** |
 
-B1 and B2 were confirmed by running the validation. B3 to B9 were found by reading the code, so each fix starts with a failing test.
+B10 was found while testing B8. The database change for B4 is migration `20261229_0176`.
 
 ### Bugs already fixed
 
@@ -182,7 +183,7 @@ VMIS is ready for production when every line here is ticked, with the date and r
 - [ ] **R9.** Security review of all changes in this plan. No secrets or private details in emails, logs or alerts.
 - [ ] **R10.** Guides match what was built, including [current status](PROJECT_STATUS.md). The rollback steps are written down and tried once.
 
-**When deploying:** update Redis, Beat, the API and all workers together. An older worker ignores the new event and certificate review notices, and the new health checks need the new Redis permissions. A saved Email Settings value or an existing `EMAIL_MAX_ATTEMPTS` overrides the new limit of 10.
+**When deploying:** apply migration `20261229_0176` first, then update Redis, Beat, the API and all workers together. An older worker ignores the new event and certificate review notices, and the new health checks need the new Redis permissions. A saved Email Settings value or an existing `EMAIL_MAX_ATTEMPTS` overrides the new limit of 10.
 
 ## After launch
 
@@ -197,6 +198,7 @@ These send nothing, by choice: registration closing or reopening, leaving an Org
 
 | Date | Change | Checks |
 | --- | --- | --- |
+| 29 December 2026 | Step 3 built, with B10 added. | Backend: 1,483 unit tests, 968 contract tests and 730 database tests pass, with lint and types. The migration was applied, undone and applied again on a disposable database. Not run: tests that need Redis or file storage, containers. |
 | 29 December 2026 | Full check of the working tree with steps 0–2. | Backend: 1,480 unit and SMTP tests, 967 contract tests and 698 database tests pass. Client: 711 tests, lint and types pass. Not run: tests that need Redis or file storage, browser tests, client build, containers. |
 | 29 December 2026 | Plan created. Bugs B1–B9 added from a code review. | — |
 | 29 December 2026 | Step 2 built. | Included in the full check. |

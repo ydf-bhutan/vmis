@@ -111,7 +111,9 @@ New events submitted for approval (`event_submission`) and certificate requests
 about their own submission.
 
 Unsupported audit topics are marked IGNORED rather than emailed indiscriminately.
-Malformed known events are marked FAILED/INVALID_EVENT. The dispatcher commits its
+Malformed known events are marked FAILED/INVALID_EVENT. Other failures are
+retried up to 10 times, then marked FAILED/DISPATCH_FAILED. Email managers are
+alerted when events fail or wait more than 10 minutes. The dispatcher commits its
 fanout jobs and event marker together; a crash before commit rolls both back.
 `processed_at` means fanout was processed. `delivered_at` is set only when all of an
 event's own jobs have been accepted by SMTP. Review-required events leave it unset

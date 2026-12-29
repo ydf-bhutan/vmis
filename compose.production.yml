@@ -164,6 +164,12 @@ services:
       CERTIFICATE_SIGNING_PRIVATE_KEY_PEM: ${CERTIFICATE_SIGNING_PRIVATE_KEY_PEM:-}
       CERTIFICATE_SIGNING_PRIVATE_KEY_PASSPHRASE: ${CERTIFICATE_SIGNING_PRIVATE_KEY_PASSPHRASE:-}
     depends_on: *runtime-dependencies
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, redis; n = os.environ['NOTIFICATION_NAMESPACE']; r = redis.Redis.from_url(os.environ['REDIS_URL'], socket_connect_timeout=4, socket_timeout=4); raise SystemExit(not r.exists(n + ':maintenance-healthy'))"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 10m
     restart: unless-stopped
     stop_grace_period: 5m
     networks: [app, data]

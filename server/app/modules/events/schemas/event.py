@@ -17,6 +17,7 @@ from pydantic import (
 )
 
 from app.modules.announcements.services.sanitizer import sanitize_html, visible_text
+from app.shared.text import single_line
 
 EVENT_DESCRIPTION_WORD_LIMIT = 10_000
 EVENT_VENUE_WORD_LIMIT = 255
@@ -234,6 +235,12 @@ class EventDraftInput(BaseModel):
         default_factory=list,
         max_length=9,
     )
+
+    @field_validator("title", mode="before")
+    @classmethod
+    def clean_title(cls, value: object) -> object:
+        """Pasted tabs and line breaks would break email subjects."""
+        return single_line(value) if isinstance(value, str) else value
 
     @field_validator("timezone_name")
     @classmethod

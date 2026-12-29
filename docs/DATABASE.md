@@ -547,3 +547,7 @@ Migrations run as the schema owner. Optional runtime roles `vmis_app` and `vmis_
 ### Audit and event report merge
 
 Revision `20261228_0175` joins `20261220_0174` (audit outbox) and `20261227_0173` (event schedule gap). It adds `event_report_actions` and copies existing `submit`, `resubmit` and `return` entries from `audit_logs` and `audit_outbox`. Databases on either parent revision can run `uv run alembic upgrade head`. Downgrade requires a backup restore.
+
+### Workflow event retries
+
+Revision `20261229_0176` adds `dispatch_attempts` and `dispatch_retry_at` to `workflow_events`, so an event that fails to send waits between retries. It changes no existing rows' meaning and can be downgraded.

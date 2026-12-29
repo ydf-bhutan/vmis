@@ -59,9 +59,9 @@ async def test_managers_are_alerted_once_per_period(mail):
     await w["db"].commit()
     current = now()
     for _ in range(2):
-        assert await report_delivery_issues(w["db"], w["settings"], current) == {
-            "stalled"
-        }
+        issues = await delivery_issues(w["db"], w["settings"], current)
+        assert issues == {"stalled"}
+        await report_delivery_issues(w["db"], issues, current)
     messages = list(
         await w["db"].scalars(
             select(NotificationMessage).where(

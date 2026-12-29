@@ -28,6 +28,8 @@ class WorkflowEvent(Base):
         String(20), default="PENDING", server_default="PENDING"
     )
     dispatch_error_code: Mapped[str | None] = mapped_column(String(50))
+    dispatch_attempts: Mapped[int] = mapped_column(default=0, server_default="0")
+    dispatch_retry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     notification_cursor: Mapped[uuid.UUID | None] = mapped_column()
     notification_recipient_count: Mapped[int] = mapped_column(
         default=0, server_default="0"

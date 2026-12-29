@@ -147,7 +147,7 @@ from app.modules.gnh_pillars.models.gnh_pillar import GnhPillar
 from app.modules.locations.models.country import Country
 from app.modules.locations.models.location import Location
 from app.modules.locations.models.location_type import LocationType
-from app.modules.notifications.schemas import NotificationSend
+from app.modules.notifications.schemas import NotificationSend, subject_line
 from app.modules.notifications.services.notifications import NotificationService
 from app.modules.onboarding.models import WorkflowEvent
 from app.modules.onboarding.services.common import WorkflowActor, emit, mutation
@@ -754,7 +754,7 @@ async def register_for_event(
                 body=f'You joined the waitlist for "{event.title}".',
                 recipient_ids=[user_id],
                 channels=["IN_APP", "EMAIL"],
-                email_subject=f"You joined the waitlist: {event.title}"[:200],
+                email_subject=subject_line(f"You joined the waitlist: {event.title}"),
                 email_body=f'You joined the waitlist for "{event.title}". We will notify you if a place opens.',
                 action_path=f"/dashboard/volunteer-events/{event.id}",
                 idempotency_key=f"event-waitlist:{event.id}:{user_id}:{now.isoformat()}",
@@ -880,7 +880,7 @@ async def _promote_next_waitlisted(
                 body=f'You are now registered for "{event.title}" from the waitlist.',
                 recipient_ids=[uid],
                 channels=["IN_APP", "EMAIL"],
-                email_subject=f"A place opened: {event.title}"[:200],
+                email_subject=subject_line(f"A place opened: {event.title}"),
                 email_body=f'You are now registered for "{event.title}". Your place was confirmed from the waitlist.',
                 action_path=f"/dashboard/volunteer-events/{event.id}",
                 idempotency_key=f"event-waitlist-promoted:{event.id}:{registration.id}:{now.isoformat()}",
@@ -3997,23 +3997,29 @@ async def notify_report_reviewers(
 
     now = datetime.now(UTC)
     district = report.workflow_stage == "DZONGKHAG_REVIEW"
-    role = "DZONGKHAG_COORDINATOR" if district else "ADMIN"
-    query = (
-        select(distinct(User.id))
-        .join(UserRole, UserRole.user_id == User.id)
-        .join(Role, Role.id == UserRole.role_id)
-        .join(RolePermission, RolePermission.role_id == Role.id)
-        .join(Permission, Permission.id == RolePermission.permission_id)
-        .where(
-            User.status == UserStatus.ACTIVE,
-            User.deleted_at.is_(None),
-            Role.is_active.is_(True),
-            Role.code == role,
-            Permission.is_active.is_(True),
-            Permission.code.in_(permission_groups_for("reports.read")),
-            UserRole.expires_at.is_(None) | (UserRole.expires_at > now),
+
+    def reviewers(role: str):
+        return (
+            select(distinct(User.id))
+            .join(UserRole, UserRole.user_id == User.id)
+            .join(Role, Role.id == UserRole.role_id)
+            .join(RolePermission, RolePermission.role_id == Role.id)
+            .join(Permission, Permission.id == RolePermission.permission_id)
+            .where(
+                User.status == UserStatus.ACTIVE,
+                User.deleted_at.is_(None),
+                Role.is_active.is_(True),
+                Role.code == role,
+                Permission.is_active.is_(True),
+                Permission.code.in_(permission_groups_for("reports.read")),
+                UserRole.expires_at.is_(None) | (UserRole.expires_at > now),
+                # Nobody reviews their own report.
+                User.id != report.submitted_by_user_id,
+            )
         )
-    )
+
+    role = "DZONGKHAG_COORDINATOR" if district else "ADMIN"
+    query = reviewers(role)
     if district:
         query = query.join(Assignment, Assignment.user_id == User.id).where(
             assignment_in_term(Assignment, now),
@@ -4025,10 +4031,11 @@ async def notify_report_reviewers(
                 ).bindparams(event_id=report.event_id)
             ),
         )
-    # Nobody reviews their own report.
-    recipients = list(
-        await db.scalars(query.where(User.id != report.submitted_by_user_id))
-    )
+    recipients = list(await db.scalars(query))
+    unassigned = district and not recipients
+    if unassigned:
+        # Only a coordinator can review at this stage, and an admin can assign one.
+        recipients = list(await db.scalars(reviewers("ADMIN")))
     if not recipients:
         return
     heading, message = {
@@ -4045,6 +4052,10 @@ async def notify_report_reviewers(
             "The revised report is ready for review.",
         ),
     }[action]
+    if unassigned and action != "withdraw":
+        message += (
+            " No active Dzongkhag coordinator can review it. Assign one to continue."
+        )
     await _notify_recipients(
         db,
         NotificationSend(
@@ -4425,7 +4436,14 @@ def _apply_audience_policy(
             organizations = [
                 item for item in data.organization_ids if item in allowed_organizations
             ]
-            dzongkhags = []
+            # "All volunteers" is stored as the coordinator's own Dzongkhags, so
+            # saving the event again or approving its changes must accept that.
+            allowed_dzongkhags = {row.id for row in policy.dzongkhags}
+            dzongkhags = (
+                []
+                if data.organization_ids
+                else [item for item in data.dzongkhag_ids if item in allowed_dzongkhags]
+            )
     else:
         organizations, dzongkhags = _assigned_event_audience(
             policy, data.organization_ids, data.dzongkhag_ids
@@ -5235,7 +5253,7 @@ async def _notify_volunteers_of_edit(
             recipient_ids=[recipient_ids[0]],
             channels=["IN_APP", "EMAIL"] if email else ["IN_APP"],
             action_path=f"/dashboard/volunteer-events/{event.id}",
-            email_subject=f"Event details updated: {event.title}"[:200],
+            email_subject=subject_line(f"Event details updated: {event.title}"),
             email_body=body,
             idempotency_key=f"event-edited:{event.id}:{uuid.uuid4()}",
         ),
@@ -5505,7 +5523,9 @@ async def update_draft(
                         recipient_ids=[approver_ids[0]] if approver_ids else [actor_id],
                         channels=["IN_APP", "EMAIL"],
                         action_path=f"/dashboard/events/{event.id}",
-                        email_subject=f"Event changes need review: {event.title}"[:200],
+                        email_subject=subject_line(
+                            f"Event changes need review: {event.title}"
+                        ),
                         email_body=f"Proposed changes to {event.title} are waiting for approval.",
                         idempotency_key=f"event-change-approval-request:{request.id}",
                     ),
@@ -5860,12 +5880,27 @@ async def review_event_change_request(
                 recipient_ids=[recipient_ids[0]] if recipient_ids else [actor_id],
                 channels=["IN_APP", "EMAIL"],
                 action_path=f"/dashboard/volunteer-events/{event.id}",
-                email_subject=f"Event details updated: {event.title}"[:200],
+                email_subject=subject_line(f"Event details updated: {event.title}"),
                 email_body=f"Approved changes were made to {event.title}. Review the updated event details.",
                 idempotency_key=f"event-change-approved:{request.id}",
             ),
             recipient_ids,
         )
+        if request.submitted_by_user_id != actor_id:
+            await _notify_recipients(
+                db,
+                NotificationSend(
+                    type="EVENT_CHANGE_APPROVED",
+                    category="EVENT",
+                    title="Event changes approved",
+                    body=f'YDF approved your proposed changes to "{event.title}". The event now shows them.',
+                    recipient_ids=[request.submitted_by_user_id],
+                    channels=["IN_APP"],
+                    action_path=f"/dashboard/events/{event.id}",
+                    idempotency_key=f"event-change-approved:{request.id}:proposer",
+                ),
+                [request.submitted_by_user_id],
+            )
     elif request.submitted_by_user_id != actor_id:
         body = f'YDF did not approve your proposed changes to "{event.title}". Reviewer comment: {(data.comment or "").strip()}'
         await _notify_recipients(
@@ -5878,7 +5913,9 @@ async def review_event_change_request(
                 recipient_ids=[request.submitted_by_user_id],
                 channels=["IN_APP", "EMAIL"],
                 action_path=f"/dashboard/events/{event.id}",
-                email_subject=f"Event changes not approved: {event.title}"[:200],
+                email_subject=subject_line(
+                    f"Event changes not approved: {event.title}"
+                ),
                 email_body=body,
                 idempotency_key=f"event-change-rejected:{request.id}",
             ),
@@ -6156,7 +6193,7 @@ async def review_event(
             recipient_ids=[event.created_by_user_id],
             channels=["IN_APP", "EMAIL"],
             action_path=f"/dashboard/events/{event.id}",
-            email_subject=f"Event {decision_label}: {event.title}"[:200],
+            email_subject=subject_line(f"Event {decision_label}: {event.title}"),
             email_body=notification_body,
             idempotency_key=f"event-review:{request.id}:{action.lower()}",
         ),
@@ -6203,9 +6240,9 @@ async def cancel_event(
                 category="EVENT",
                 title="Event cancelled",
                 body=notification_body,
-                recipient_ids=recipient_ids,
+                recipient_ids=[recipient_ids[0]],
                 channels=["IN_APP", "EMAIL"],
-                email_subject=f"Event cancelled: {event.title}"[:200],
+                email_subject=subject_line(f"Event cancelled: {event.title}"),
                 email_body=notification_body,
                 action_path="/dashboard/volunteer-events",
                 idempotency_key=f"event-cancelled:{event.id}",

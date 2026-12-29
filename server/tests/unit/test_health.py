@@ -43,7 +43,8 @@ async def test_failed_check_is_not_cached():
     "missing,delivery,status",
     [
         (None, b"healthy", "healthy"),
-        (None, None, "healthy"),
+        (None, None, "stale"),
+        ("maintenance-healthy", b"healthy", "stale"),
         (None, b"failing", "failing"),
         ("tick-healthy", b"healthy", "stale"),
         ("tick-email-critical-healthy", b"healthy", "stale"),

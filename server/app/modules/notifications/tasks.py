@@ -5,6 +5,7 @@ import logging
 import time
 import uuid
 
+from celery.exceptions import SoftTimeLimitExceeded
 from celery.signals import worker_init, worker_process_shutdown, worker_shutdown
 from redis.asyncio import Redis
 from redis.exceptions import LockNotOwnedError, RedisError
@@ -16,7 +17,11 @@ from app.integrations.email import SMTPTransport
 from app.modules.audit.capture import correlation
 from app.modules.emails import repositories
 from app.modules.emails.services.logging import configure_email_logging
-from app.modules.emails.services.monitoring import OUTAGES, report_delivery_issues
+from app.modules.emails.services.monitoring import (
+    OUTAGES,
+    delivery_issues,
+    report_delivery_issues,
+)
 from app.modules.emails.services.quota import oldest_ready_critical
 from app.modules.emails.services.settings import effective_email_settings
 from app.modules.emails.services.worker import EmailWorker
@@ -79,38 +84,62 @@ async def tick():
 
 
 async def maintenance():
-    global _next_cleanup
-    settings = get_settings()
-    sessions = get_session_factory()
-    async with sessions() as db:
-        from app.modules.announcements.services.announcements import publish_due
-        from app.modules.events.services.certificate_generation import (
-            reconcile_certificates,
-        )
-        from app.modules.events.services.events import (
-            finalize_due_event_attendance,
-        )
-        from app.modules.events.services.reminders import (
-            send_upcoming_attendance_scan_reminders,
-        )
-        from app.modules.events.services.settings import finalize_due_events
-
-        await publish_due(db)
-        await finalize_due_event_attendance(db)
-        await finalize_due_events(db)
-        await send_upcoming_attendance_scan_reminders(db)
-        await reconcile_certificates(db)
+    """Run each step on its own, so one broken record cannot stop the others."""
+    from app.modules.announcements.services.announcements import publish_due
+    from app.modules.events.services.certificate_generation import (
+        reconcile_certificates,
+    )
+    from app.modules.events.services.events import finalize_due_event_attendance
+    from app.modules.events.services.reminders import (
+        send_upcoming_attendance_scan_reminders,
+    )
+    from app.modules.events.services.settings import finalize_due_events
     from app.modules.files.services.image_variants import publish_image_variant_jobs
 
-    try:
-        await publish_image_variant_jobs(sessions, settings, celery_app)
-    except Exception:  # noqa: BLE001 - Image jobs stay durable; never block notifications.
-        logger.warning("image_variant_publish_failed")
-    if time.monotonic() >= _next_cleanup:
-        from app.modules.notifications.services.cleanup import cleanup
+    settings = get_settings()
+    sessions = get_session_factory()
 
-        await cleanup(sessions, settings)
-        _next_cleanup = time.monotonic() + CLEANUP_INTERVAL_SECONDS
+    def with_session(work):
+        async def step():
+            async with sessions() as db:
+                await work(db)
+
+        return step
+
+    async def image_variants():
+        await publish_image_variant_jobs(sessions, settings, celery_app)
+
+    async def clean_up():
+        global _next_cleanup
+        if time.monotonic() >= _next_cleanup:
+            from app.modules.notifications.services.cleanup import cleanup
+
+            await cleanup(sessions, settings)
+            _next_cleanup = time.monotonic() + CLEANUP_INTERVAL_SECONDS
+
+    failed = []
+    for name, step in (
+        ("announcements", with_session(publish_due)),
+        # Attendance first, so newly completed events are flagged before they lock.
+        ("event_attendance", with_session(finalize_due_event_attendance)),
+        ("event_finalization", with_session(finalize_due_events)),
+        ("event_reminders", with_session(send_upcoming_attendance_scan_reminders)),
+        ("certificates", with_session(reconcile_certificates)),
+        ("image_variants", image_variants),
+        ("cleanup", clean_up),
+    ):
+        try:
+            await step()
+        except SoftTimeLimitExceeded:
+            raise  # The time left belongs to shutdown, not to another step.
+        except Exception as error:  # noqa: BLE001 - Later steps must still run.
+            logger.error(
+                "maintenance_step_failed step=%s error=%s", name, type(error).__name__
+            )
+            failed.append(name)
+    if failed:
+        # Skips the health marker, so a step that keeps failing is noticed.
+        raise RuntimeError("Maintenance steps failed")
 
 
 async def run_scheduled(queue: str, work):
@@ -137,7 +166,9 @@ async def run_scheduled(queue: str, work):
                 "1",
                 ex=EMAIL_HEARTBEAT_SECONDS
                 if queue in {"email", "email_critical"}
-                else settings.notifications_reconcile_health_seconds,
+                # Maintenance may render PDFs for as long as its lease allows.
+                else settings.notifications_reconcile_health_seconds
+                + (RUN_LEASE_SECONDS if queue == "maintenance" else 0),
             )
             if queue == "notifications":
                 try:
@@ -153,7 +184,7 @@ async def run_scheduled(queue: str, work):
                                 int((current - oldest).total_seconds()),
                             )
                         async with get_session_factory()() as db:
-                            issues = await report_delivery_issues(
+                            issues = await delivery_issues(
                                 db,
                                 await effective_email_settings(db, settings),
                                 current,
@@ -163,6 +194,9 @@ async def run_scheduled(queue: str, work):
                             "failing" if issues & OUTAGES else "healthy",
                             ex=EMAIL_HEARTBEAT_SECONDS,
                         )
+                        # Last, so a failed alert cannot hide the state above.
+                        async with get_session_factory()() as db:
+                            await report_delivery_issues(db, issues, current)
                 except Exception:  # noqa: BLE001 - Metrics failure must not change dispatch state.
                     logger.warning("email_backlog_check_unavailable")
         finally:

@@ -18,7 +18,7 @@ from app.modules.notifications.models import (
     NotificationPreference,
     NotificationReceipt,
 )
-from app.modules.notifications.schemas import NotificationSend
+from app.modules.notifications.schemas import NotificationSend, subject_line
 from app.modules.notifications.services.notifications import (
     NotificationService,
     fingerprint,
@@ -89,7 +89,7 @@ def _reminder(event: Event, recipient_ids: list[uuid.UUID]) -> NotificationSend:
         recipient_ids=recipient_ids,
         channels=["IN_APP", "EMAIL"],
         action_path=f"/dashboard/volunteer-events/{event.id}",
-        email_subject=f"Reminder: {event.title}"[:200],
+        email_subject=subject_line(f"Reminder: {event.title}"),
         email_body=f"This is a reminder that {event.title} starts on {starts}.",
         expires_at=event.start_at,
         idempotency_key=f"{KEY}{event.id}",

@@ -65,7 +65,7 @@ uv run python -m app.scripts.notification_worker --queue-group regular
 uv run python -m app.scripts.notification_worker --beat
 ```
 
-Run one Beat scheduler per namespace. Dispatch and maintenance have independent running leases. Scheduled retries recover failed reconciliation, and PostgreSQL reservations preserve jobs across broker or worker failures. Account links and verification use `vmis.email_critical` and have reserved publication capacity, dedicated workers, and reserved sender quota. Other email uses `vmis.email`. Beat also sends a heartbeat to each email queue every 15 seconds, and deliveries refresh it while a queue is busy. `/health/worker` and the container health checks use these keys. Maintenance processes certificates, due events and announcements, retention, and file work independently of email dispatch. [Email settings deployment](../../docs/DEPLOYMENT.md#email-settings-and-google-workspace)
+Run one Beat scheduler per namespace. Dispatch and maintenance have independent running leases. Scheduled retries recover failed reconciliation, and PostgreSQL reservations preserve jobs across broker or worker failures. Account links and verification use `vmis.email_critical` and have reserved publication capacity, dedicated workers, and reserved sender quota. Other email uses `vmis.email`. Beat also sends a heartbeat to each email queue every 15 seconds, and deliveries refresh it while a queue is busy. `/health/worker` and the container health checks use these keys. Maintenance processes certificates, due events and announcements, retention, and file work independently of email dispatch. Each step runs separately: a failure is logged as `maintenance_step_failed` and the rest still run, but the worker only reports healthy after a run with no failures. [Email settings deployment](../../docs/DEPLOYMENT.md#email-settings-and-google-workspace)
 
 Windows uses solo workers as a tested local-development convenience. Celery does not officially support native Windows; supported production uses Linux workers with prefork concurrency. The standalone CLI chooses solo on Windows and prefork on Linux; worker concurrency is configurable. Avoid using thread pools with these tasks: each worker process reuses one async event loop, database pool and SMTP transport. Budget total PostgreSQL connections across API and worker replicas.
 
@@ -104,8 +104,9 @@ Event notices sent by the events service:
 | --- | --- | --- |
 | Published event edited without approval | Registered volunteers, except the editor | In-app; also email when the name, schedule, place, allowance or service hours change. Description and document edits are in-app only |
 | Approved changes applied | Registered volunteers | Both |
+| Proposed changes approved | The person who proposed them | In-app |
 | Proposed changes rejected | The person who proposed them | Both |
-| Event report submitted, resubmitted or withdrawn | Current-stage reviewers, except the submitter | In-app |
+| Event report submitted, resubmitted or withdrawn | Current-stage reviewers, except the submitter. If the Dzongkhag has no active coordinator who can review, admins are told instead | In-app |
 
 Schedule, place and allowance are locked while volunteers are registered. Edits to capacity, registration deadline, skills or banner send nothing.
 
@@ -113,7 +114,7 @@ Schedule, place and allowance are locked while volunteers are registered. Edits 
 
 Migrations 0021/0022 preserve existing email statuses and payloads, add broker tokens/deadlines/priorities, workflow cursor/count progress, shared messages, recipient receipts and preferences. Unique keys protect message/recipient/email insertion. Cursor order is `(created_at,id)`; no deep OFFSET/total-history count is used for inbox pages. Pool size/overflow, fanout batch size, and in-flight broker limits are configurable.
 
-Database receipts, email jobs and workflow processing are committed atomically per batch. Redis loss can delay execution/live updates; the next reconciliation republishes durable pending jobs. Read/dismiss state is recipient-specific and separate from SMTP state. SENT means accepted by SMTP. Exactly-once inbox insertion is enforced by unique keys; exactly-once SMTP recipient delivery cannot be guaranteed across network/commit failure.
+Database receipts, email jobs and workflow processing are committed atomically per batch. A workflow event that fails unexpectedly is rolled back on its own and retried after 30 seconds, doubling up to an hour. After 10 failures it is marked FAILED/DISPATCH_FAILED. Other events continue meanwhile. Redis loss can delay execution/live updates; the next reconciliation republishes durable pending jobs. Read/dismiss state is recipient-specific and separate from SMTP state. SENT means accepted by SMTP. Exactly-once inbox insertion is enforced by unique keys; exactly-once SMTP recipient delivery cannot be guaranteed across network/commit failure.
 
 Every ten minutes per worker process, bounded indexed cleanup removes receipts/shared content, terminal email records, and processed unreferenced workflow events after the configured retention. Pending/processing jobs and their source receipts/content remain. Sender quota reservations age out after 48 hours. Idempotency keys are scoped to retained records. Audit logs and account tokens have their own lifecycle and are not deleted by notification retention.
 

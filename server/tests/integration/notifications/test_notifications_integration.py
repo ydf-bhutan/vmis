@@ -1,10 +1,10 @@
 import uuid
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 
 from app.modules.emails.models import EmailJob
 from app.modules.emails.repositories import claim_one
@@ -416,3 +416,69 @@ async def test_retention_preserves_pending_email_and_recent_receipts(notificatio
     assert not await w["db"].scalar(select(NotificationReceipt.id))
     assert not await w["db"].scalar(select(NotificationMessage.id))
     assert not await w["db"].scalar(select(EmailJob.id))
+
+
+@pytest.mark.asyncio
+async def test_a_failing_event_waits_without_holding_up_the_others(
+    notifications, monkeypatch, caplog
+):
+    from app.modules.emails.services.monitoring import delivery_issues
+    from app.modules.notifications.services import dispatch
+
+    w, db = notifications, notifications["db"]
+    current = datetime.now(UTC)
+    broken, healthy = (
+        WorkflowEvent(topic=f"test.{name}", payload={}, created_at=current - age)
+        for name, age in (
+            ("broken", timedelta(minutes=11)),
+            ("healthy", timedelta(minutes=5)),
+        )
+    )
+    db.add_all([broken, healthy])
+    await db.commit()
+
+    async def deliver(db, event, settings):
+        if event is broken:
+            event.notification_cursor = uuid.uuid4()
+            await db.execute(text("SELECT private_value FROM missing_table"))
+        return 1, True
+
+    monkeypatch.setattr(dispatch, "dispatch_event", deliver)
+    await dispatch_batch(db, w["settings"])
+    assert healthy.processed_at is not None
+    assert broken.processed_at is None and broken.notification_cursor is None
+    assert broken.dispatch_attempts == 1
+    assert broken.dispatch_retry_at > datetime.now(UTC)
+    assert "private_value" not in caplog.text
+    assert "events_delayed" in await delivery_issues(db, w["settings"], current)
+
+    # Nothing is tried again before its time.
+    assert await dispatch_batch(db, w["settings"]) == 0
+    for _ in range(dispatch.MAX_DISPATCH_ATTEMPTS - 1):
+        assert broken.processed_at is None
+        broken.dispatch_retry_at = datetime.now(UTC) - timedelta(seconds=1)
+        await db.commit()
+        await dispatch_batch(db, w["settings"])
+    assert broken.dispatch_status == "FAILED" and broken.processed_at is not None
+    issues = await delivery_issues(db, w["settings"], datetime.now(UTC))
+    assert "events_failed" in issues and "events_delayed" not in issues
+
+
+@pytest.mark.asyncio
+async def test_an_event_recovers_after_a_temporary_failure(notifications, monkeypatch):
+    from app.modules.notifications.services import dispatch
+
+    w, db = notifications, notifications["db"]
+    event = WorkflowEvent(
+        topic="test.temporary", payload={}, dispatch_attempts=3, dispatch_retry_at=None
+    )
+    db.add(event)
+    await db.commit()
+
+    async def deliver(*args):
+        return 1, True
+
+    monkeypatch.setattr(dispatch, "dispatch_event", deliver)
+    await dispatch_batch(db, w["settings"])
+    assert event.dispatch_status == "QUEUED" and event.processed_at is not None
+    assert event.dispatch_attempts == 0 and event.dispatch_error_code is None
