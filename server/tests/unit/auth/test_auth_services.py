@@ -203,6 +203,8 @@ async def test_password_setup_consumes_token_and_invalidates_other_credentials(
         auth, "get_account_action_token_for_update", AsyncMock(return_value=action)
     )
     monkeypatch.setattr(auth, "hash_password", lambda _: "new-synthetic-hash")
+    notice = AsyncMock()
+    monkeypatch.setattr(auth, "queue_account_notice", notice)
     capture = AsyncMock()
     monkeypatch.setattr(auth, "capture", capture)
     await auth.set_password_from_account_token(
@@ -214,6 +216,8 @@ async def test_password_setup_consumes_token_and_invalidates_other_credentials(
     assert action.used_at is not None
     if purpose == "INVITATION":
         assert user.email_verified_at is not None
+    # Choosing a first password is not a change to warn about.
+    assert notice.await_count == (purpose == "RECOVERY")
     assert session_mock.execute.await_count == 2
     capture.assert_awaited_once_with(
         session_mock,

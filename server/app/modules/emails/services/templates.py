@@ -17,6 +17,7 @@ from app.modules.auth.services.account_link_tokens import token_for as account_t
 from app.modules.emails.models import EmailJob
 from app.modules.emails.schemas import (
     AccountActionContext,
+    AccountNoticeContext,
     DecisionDigestContext,
     EventReminderContext,
     EventUpdateContext,
@@ -29,6 +30,7 @@ from app.modules.emails.services.dispatch import review_reference, reviewers
 from app.modules.emails.templates import (
     EmailTemplate,
     account_action_email,
+    account_notice_email,
     decision_digest_email,
     event_facts,
     event_reminders_email,
@@ -275,7 +277,7 @@ async def _decision_digest(
 
 
 async def _review_digest(
-    db: AsyncSession, job: EmailJob, settings: Settings
+    db: AsyncSession, job: EmailJob, settings: Settings, *, reminder: bool = False
 ) -> EmailTemplate:
     """List only items that still need this reviewer's decision."""
     preference = await db.scalar(
@@ -303,7 +305,7 @@ async def _review_digest(
             items.append(item)
     if not items:
         raise SuppressedEmail("REVIEW_NO_LONGER_AUTHORIZED")
-    if len(items) == 1:
+    if len(items) == 1 and not reminder:
         domain, reference, psea = items[0]
         return workflow_email(
             domain,
@@ -312,27 +314,43 @@ async def _review_digest(
             settings.frontend_url,
             psea_review=psea,
         )
-    return review_digest_email(items, settings.frontend_url)
+    return review_digest_email(items, settings.frontend_url, reminder=reminder)
+
+
+def _require_current_account(user: User | None, job: EmailJob) -> None:
+    """Only the account's present owner is emailed, with two narrow exceptions.
+
+    A deactivated account is told so, and a replaced address is told once. Neither
+    email has a link, code or private details.
+    """
+    if user is None or user.deleted_at is not None:
+        raise SuppressedEmail("RECIPIENT_CHANGED")
+    notice = (
+        AccountNoticeContext.model_validate(job.context).notice
+        if job.template_name == "ACCOUNT_NOTICE"
+        else None
+    )
+    same_address = user.email == job.recipient_email
+    if notice == "EMAIL_REPLACED":
+        current = not same_address  # Nothing to tell if it was changed back.
+    elif notice == "DEACTIVATED":
+        current = same_address and user.status == UserStatus.DEACTIVATED
+    elif job.template_name == "ACCOUNT_ACTION":
+        current = same_address and user.status in {
+            UserStatus.ACTIVE,
+            UserStatus.PENDING,
+        }
+    else:
+        current = same_address and user.status == UserStatus.ACTIVE
+    if not current:
+        raise SuppressedEmail("RECIPIENT_CHANGED")
 
 
 async def render(db: AsyncSession, job: EmailJob, settings: Settings) -> EmailMessage:
     action_url: str | None = settings.frontend_url + "/dashboard"
     action_label = "View in VMIS"
     if job.recipient_user_id:
-        user = await db.get(User, job.recipient_user_id)
-        if (
-            not user
-            or user.deleted_at is not None
-            or (
-                user.status != UserStatus.ACTIVE
-                and not (
-                    job.template_name == "ACCOUNT_ACTION"
-                    and user.status == UserStatus.PENDING
-                )
-            )
-            or user.email != job.recipient_email
-        ):
-            raise SuppressedEmail("RECIPIENT_CHANGED")
+        _require_current_account(await db.get(User, job.recipient_user_id), job)
     elif job.template_name != "TRANSACTIONAL":
         raise SuppressedEmail("RECIPIENT_REMOVED")
     if job.template_name == "ACCOUNT_ACTION":
@@ -422,6 +440,11 @@ async def render(db: AsyncSession, job: EmailJob, settings: Settings) -> EmailMe
         )
     elif job.template_name == "REVIEW_DIGEST":
         content = await _review_digest(db, job, settings)
+    elif job.template_name == "REVIEW_REMINDER":
+        content = await _review_digest(db, job, settings, reminder=True)
+    elif job.template_name == "ACCOUNT_NOTICE":
+        notice = AccountNoticeContext.model_validate(job.context)
+        content = account_notice_email(notice.notice, notice.occurred_at)
     elif job.template_name == "DECISION_DIGEST":
         content = await _decision_digest(db, job, settings)
     elif job.template_name == "EVENT_UPDATE":

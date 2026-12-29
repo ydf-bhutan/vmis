@@ -12,6 +12,9 @@ from app.modules.coordinators.models import (
 )
 from app.modules.coordinators.models import OrganizationCoordinatorAssignment as OCA
 from app.modules.coordinators.services.scope import validate_area
+from app.modules.locations.models import Location
+from app.modules.notifications.schemas import NotificationSend
+from app.modules.notifications.services.notifications import NotificationService
 from app.modules.onboarding.services.common import (
     WorkflowActor,
     emit,
@@ -21,6 +24,7 @@ from app.modules.onboarding.services.common import (
     now,
 )
 from app.modules.organizations import repositories as repo
+from app.modules.organizations.models import Organization
 from app.modules.organizations.services.organizations import active_organization
 from app.modules.roles.models import Role, UserRole
 from app.modules.roles.repositories.roles import (
@@ -28,6 +32,34 @@ from app.modules.roles.repositories.roles import (
     get_participant_role,
 )
 from app.modules.users.models import User, UserStatus
+
+
+async def notify_assignment(db: AsyncSession, row: OCA | ACA, *, ended: bool) -> None:
+    """Tell the coordinator about a change that an administrator made directly."""
+    if row.user_id is None:
+        return
+    place = (
+        await db.get(Location, row.administrative_area_id)
+        if isinstance(row, ACA)
+        else await db.get(Organization, row.organization_id)
+    )
+    role = "Dzongkhag coordinator" if isinstance(row, ACA) else "coordinator"
+    name = place.name if place else "your assigned place"
+    await NotificationService(db).send(
+        NotificationSend(
+            type="COORDINATOR_ENDED" if ended else "COORDINATOR_ASSIGNED",
+            category="SYSTEM",
+            title="Your coordinator role has ended"
+            if ended
+            else "You are now a coordinator",
+            body=f"You are no longer the {role} for {name}."
+            if ended
+            else f"An administrator made you the {role} for {name}.",
+            recipient_ids=[row.user_id],
+            action_path="/dashboard",
+            idempotency_key=f"coordinator-assignment:{row.id}:{'ended' if ended else 'assigned'}",
+        )
+    )
 
 
 async def ensure_role(
@@ -219,7 +251,7 @@ async def manual_assign(
         )
     async with mutation(db):
         await lock_users(db, actor.user_id, user_id)
-        return await create_assignment(
+        row = await create_assignment(
             db,
             actor,
             settings,
@@ -227,6 +259,8 @@ async def manual_assign(
             area_id=target_id if area else None,
             organization_id=None if area else target_id,
         )
+        await notify_assignment(db, row, ended=False)
+        return row
 
 
 async def deactivate(
@@ -268,6 +302,7 @@ async def deactivate(
             },
             recorder=capture,
         )
+        await notify_assignment(db, row, ended=True)
     return row
 
 
@@ -340,4 +375,6 @@ async def replace(
         )
         if old_user_id is not None:
             await revoke_assignment_role_if_unused(db, actor, old_user_id, area=area)
+        await notify_assignment(db, row, ended=True)
+        await notify_assignment(db, replacement, ended=False)
         return replacement

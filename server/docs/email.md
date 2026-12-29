@@ -107,6 +107,12 @@ Messages contain status/reference information; guardian contacts, document conte
 private download URLs and reviewer free-text reasons are excluded. Users sign in
 to see those protected details.
 
+A request that has waited about three days gets one REVIEW_REMINDER, in-app and by email.
+Items become due together at 9 AM Bhutan time, so each reviewer gets one combined reminder
+listing what still needs their decision. Each request is reminded once; a resubmission
+starts again. Requests older than 30 days, and event reports that no coordinator can
+review yet, are skipped.
+
 Decisions wait NOTICE_EMAIL_DELAY_SECONDS (default 600) and share one DECISION_DIGEST
 email per applicant, listing only the latest decision on each submission. Repeated
 edits to one event share one EVENT_UPDATE email in the same way, except changes to
@@ -164,7 +170,7 @@ EmailService validates recipient/template/context, flushes an idempotent insert,
 and does not commit or contact SMTP. Repeating the same key/content returns the
 existing job; using a key for different content is rejected. Reusable template
 inputs are TRANSACTIONAL (subject/text/optional trusted HTML), EMAIL_VERIFICATION
-(challenge/user UUIDs only), WORKFLOW_NOTIFICATION (event UUID only) and
+(challenge/user UUIDs only), ACCOUNT_NOTICE (kind and time only), WORKFLOW_NOTIFICATION (event UUID only) and
 REVIEW_DIGEST (event UUIDs, queued through `queue_review_emails`). `grouping.py` queues the grouped templates, including DECISION_DIGEST and EVENT_UPDATE. Extend
 schema, registry and renderer together for future templates. Subjects reject header
 control characters; generated HTML escapes plain text. Supply raw HTML only from
@@ -266,6 +272,15 @@ Dashboard account links use the same PostgreSQL queue and Gmail transport. The
 one-time token when sending, validates ownership, account status, expiry and use,
 and suppresses stale jobs. Existing randomly generated invitation/recovery
 links remain valid until they expire, are consumed or are replaced.
+
+Security changes send an `ACCOUNT_NOTICE` through `queue_account_notice`: password
+changed or reset, two-factor authentication turned on or off, email address changed by
+an administrator, and account deactivated or reactivated. It uses the account queue and
+reserved quota, ignores notification preferences, and contains no password, code or
+sign-in link. Email normally goes only to an active account at its current address.
+There are two exceptions: a deactivated account is told that it was deactivated, and
+the previous address is told that it was replaced, if its owner had verified it. The new
+address is never shown there. Accounts that were deleted or never joined are not told.
 
 Create User commits the pending account, token hash and email job together. A
 successful API response means **queued**, not delivered. With EMAIL_ENABLED=false,

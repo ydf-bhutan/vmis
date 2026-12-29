@@ -13,6 +13,7 @@ from pathlib import Path
 
 from app.modules.emails.templates import (
     account_action_email,
+    account_notice_email,
     event_facts,
     event_reminders_email,
     inline_images,
@@ -25,6 +26,7 @@ from app.modules.emails.templates import (
     workflow_email,
 )
 from app.modules.emails.templates.content import (
+    ACCOUNT_NOTICES,
     NOTIFICATION_COPY,
     WORKFLOW_LABELS,
     EmailTemplate,
@@ -41,6 +43,9 @@ EVENT_TEXT = {
     "EVENT_APPROVED": 'YDF approved your event "Community clean-up day". It is now published.',
     "EVENT_REJECTED": 'YDF rejected your event "Community clean-up day". Reviewer comment: Please add a safety plan.',
     "EVENT_CERTIFICATES_REJECTED": 'Your certificate request for "Community clean-up day" was rejected. Reason: Attendance is incomplete.',
+    "COORDINATOR_ASSIGNED": "An administrator made you the Dzongkhag coordinator for Thimphu.",
+    "COORDINATOR_ENDED": "You are no longer the Dzongkhag coordinator for Thimphu.",
+    "MEMBERSHIP_REMOVED": "You are no longer a member of Example Community School.",
     "CERTIFICATE_READY": 'Your certificate for "Community clean-up day" is ready to download.',
     "CERTIFICATE_REVOKED": 'Your certificate for "Community clean-up day" was revoked. Reason: Attendance was recorded in error.',
 }
@@ -105,6 +110,10 @@ def samples() -> dict[str, EmailTemplate]:
             kind,
             facts if kind.startswith("EVENT_") else (),
         )
+    for notice in ACCOUNT_NOTICES:
+        templates[f"account-{notice.lower().replace('_', '-')}"] = account_notice_email(
+            notice, expiry
+        )
     for domain in WORKFLOW_LABELS:
         for action in (
             "SUBMITTED",
@@ -144,6 +153,15 @@ def samples() -> dict[str, EmailTemplate]:
             ("volunteer_consent", "synthetic-2", False),
         ],
         frontend,
+    )
+    templates["review-reminder"] = review_digest_email(
+        [
+            ("event_submission", reference, False),
+            ("volunteer_consent", reference, False),
+            ("volunteer_consent", "synthetic-2", False),
+        ],
+        frontend,
+        reminder=True,
     )
     return {
         key: value if key == "verification-code" else replace(value, first_name="Tashi")

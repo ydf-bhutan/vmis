@@ -3,9 +3,11 @@ import time
 import pytest
 from cryptography.fernet import Fernet
 from pydantic import SecretStr
+from sqlalchemy import select
 
 from app.core.config import get_settings
 from app.modules.auth.services.mfa import otp
+from app.modules.emails.models import EmailJob
 from tests.support.auth import PASSWORD, bearer, sign_in
 
 BASE = "/api/v1/auth/mfa"
@@ -13,7 +15,7 @@ BASE = "/api/v1/auth/mfa"
 
 @pytest.mark.asyncio
 async def test_enroll_and_sign_in_with_one_time_recovery(
-    api_client, auth_user, monkeypatch
+    api_client, db_session, auth_user, monkeypatch
 ):
     settings = get_settings()
     monkeypatch.setattr(
@@ -66,3 +68,12 @@ async def test_enroll_and_sign_in_with_one_time_recovery(
     )
     assert disabled.status_code == 200, disabled.text
     assert "access_token" in (await sign_in(api_client, auth_user)).json()["data"]
+    notices = await db_session.scalars(
+        select(EmailJob)
+        .where(EmailJob.template_name == "ACCOUNT_NOTICE")
+        .order_by(EmailJob.context["occurred_at"].astext)
+    )
+    assert [(job.recipient_email, job.context["notice"]) for job in notices] == [
+        (auth_user.email, "TWO_FACTOR_ON"),
+        (auth_user.email, "TWO_FACTOR_OFF"),
+    ]

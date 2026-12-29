@@ -8,6 +8,7 @@ from starlette.concurrency import run_in_threadpool
 from app.modules.audit.capture import capture
 from app.modules.auth.models import AccountActionToken, AuthSession
 from app.modules.auth.schemas.auth import ChangePasswordRequest
+from app.modules.auth.services.account_notices import queue_account_notice
 from app.modules.auth.services.password_attempts import check_locked_password
 from app.modules.auth.services.security import hash_password
 from app.modules.onboarding.services.common import WorkflowActor, emit, mutation
@@ -58,3 +59,4 @@ async def change_password(
             data={"fields": ["password"], "sessions_revoked": True},
             recorder=capture,
         )
+        await queue_account_notice(db, user, "PASSWORD_CHANGED")

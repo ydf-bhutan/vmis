@@ -126,12 +126,15 @@ async def test_recovery_token_is_single_use_and_preserves_status(
         "app.modules.auth.services.auth.hash_password", lambda _: "new-hash"
     )
 
+    notice = AsyncMock()
+    monkeypatch.setattr("app.modules.auth.services.auth.queue_account_notice", notice)
     capture = AsyncMock()
     monkeypatch.setattr("app.modules.auth.services.auth.capture", capture)
     await set_password_from_account_token(
         session, "valid-recovery-token", "a-long-new-password"
     )
     capture.assert_awaited_once()
+    notice.assert_awaited_once_with(session, user, "PASSWORD_CHANGED")
 
     assert user.password_hash == "new-hash"
     assert user.status == UserStatus.ACTIVE

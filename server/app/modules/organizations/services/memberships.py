@@ -10,6 +10,8 @@ from app.modules.coordinators.services.scope import (
     managed_membership_scope,
     require_organization_scope,
 )
+from app.modules.notifications.schemas import NotificationSend
+from app.modules.notifications.services.notifications import NotificationService
 from app.modules.onboarding.models import WorkflowEvent
 from app.modules.onboarding.services.common import (
     WorkflowActor,
@@ -313,7 +315,7 @@ async def remove_member(
             raise HTTPException(
                 409, "This membership changed. Reload it before removing the member."
             )
-        await active_organization(db, row.organization_id, lock=True)
+        organization = await active_organization(db, row.organization_id, lock=True)
         require_comment("REMOVED", comment)
         html = review_reason(comment)
         before = audit_state(row)
@@ -335,6 +337,19 @@ async def remove_member(
             },
             recorder=capture,
             audit_changes=audit_transition(row, before),
+        )
+        assert row.user_id is not None  # Checked by require_submission_owner.
+        # The reviewer's reason stays out: it may hold private details.
+        await NotificationService(db).send(
+            NotificationSend(
+                type="MEMBERSHIP_REMOVED",
+                category="WORKFLOW",
+                title="Your affiliation has ended",
+                body=f"You are no longer a member of {organization.name}.",
+                recipient_ids=[row.user_id],
+                action_path="/dashboard/my-organizations",
+                idempotency_key=f"membership-removed:{row.id}:{row.version}",
+            )
         )
     return row
 

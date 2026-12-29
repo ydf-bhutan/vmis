@@ -3,8 +3,8 @@
 This file tracks the work that takes VMIS notifications and email to production. Update it in the same change as the code.
 
 **Last updated:** 30 December 2026
-**Now:** steps 1 to 5 are built and tested. Nothing is deployed.
-**Next:** step 6, security and role changes.
+**Now:** steps 1 to 6 are built and tested. Nothing is deployed.
+**Next:** step 7, useful in-app notices.
 
 | Step | Work | Items | Status |
 | --- | --- | --- | --- |
@@ -14,13 +14,13 @@ This file tracks the work that takes VMIS notifications and email to production.
 | 3 | Bug fixes | B1–B10 | **Done** |
 | 4 | Urgent email first, no outdated email | 13–17 | **Done** |
 | 5 | Less email, and two emails that are missing | 18–26 | **Done** |
-| 6 | Security and role changes | 27–33 | To do |
+| 6 | Security and role changes | 27–33 | **Done** |
 | 7 | Useful in-app notices | 34–39 | To do |
 | 8 | Admin tools | 40–42 | To do |
 | 9 | Release checks | R1–R10, 6, 7 | To do |
 | Later | After launch | 43, 44 | Later |
 
-Step 9 must be finished before launch, along with items 27, 28, 40 and 41. The rest improves the service but does not block a launch.
+Step 9 must be finished before launch, along with items 40 and 41. The rest improves the service but does not block a launch.
 
 **Status words.** *Done*: built, tested and documented. *To do*: not started. *Needs you*: needs an account, a domain or a person outside the code. *Decide*: waiting for a decision.
 
@@ -117,7 +117,7 @@ B10 was found while testing B8. The database change for B4 is migration `2026122
 
 ## Step 5: less email, and two that are missing
 
-**Done**.
+**Done**, commit `1e842a66`.
 
 Make in-app only:
 
@@ -141,15 +141,19 @@ Items 23, 24 and 26 now use the same review path as applications, so they follow
 
 ## Step 6: security and role changes
 
-- [ ] **27.** Password changed, or two-factor turned on or off → email that cannot be turned off (`auth/services/passwords.py`, `mfa.py`).
-- [ ] **28.** An admin changes someone's email address → email to the old address (`users/services/management.py`).
-- [ ] **29.** Account suspended or reactivated → email (`set_user_status`).
-- [ ] **30.** Coordinator role assigned, replaced or ended by an admin → in-app and email (`coordinators/services/assignments.py`).
-- [ ] **31.** Removed from an Organization / Institution → in-app and email (`remove_member`).
-- [ ] **32.** Reviews waiting about 3 days → one combined reminder per reviewer, in-app and email.
-- [ ] **33.** Certificate generation failed → in-app to the reviewer who approved it (`certificate_generation.py`).
+**Done**.
 
-**Watch for:** the email renderer drops messages to inactive accounts and to addresses that no longer match the account. Items 28 and 29 need a deliberate, narrow exception. These emails must never contain a password, code or link that signs someone in.
+- [x] **27.** Password changed, or two-factor turned on or off → email that cannot be turned off (`auth/services/account_notices.py`). A password reset with an emailed link counts too.
+- [x] **28.** An admin changes someone's email address → email to the old address (`users/services/management.py`). Only if that address had been verified, and without showing the new one.
+- [x] **29.** Account suspended or reactivated → email (`set_user_status`).
+- [x] **30.** Coordinator role assigned, replaced or ended by an admin → in-app and email (`coordinators/services/assignments.py`). Cannot be turned off.
+- [x] **31.** Removed from an Organization / Institution → in-app and email (`remove_member`). The reviewer's reason stays out.
+- [x] **32.** Reviews waiting about 3 days → one combined reminder per reviewer, in-app and email (`notifications/services/review_reminders.py`). Sent once per request, at 9 AM.
+- [x] **33.** Certificate generation failed → in-app to the reviewer who approved it (`certificate_generation.py`).
+
+The email renderer now has two narrow exceptions: a deactivated account is told it was deactivated, and a replaced address is told once. Account emails contain no password, code or sign-in link.
+
+No migration is needed.
 
 ## Step 7: useful in-app notices
 
@@ -185,7 +189,7 @@ VMIS is ready for production when every line here is ticked, with the date and r
 - [ ] **R9.** Security review of all changes in this plan. No secrets or private details in emails, logs or alerts.
 - [ ] **R10.** Guides match what was built, including [current status](PROJECT_STATUS.md). The rollback steps are written down and tried once.
 
-**When deploying:** apply migration `20261229_0176` first, then stop the old email workers and update Redis, Beat, the API and all workers together. An older worker ignores the new review notices for events, event changes, reports, certificates and public profiles, and the new health checks need the new Redis permissions. A saved Email Settings value or an existing `EMAIL_MAX_ATTEMPTS` overrides the new limit of 10.
+**When deploying:** apply migration `20261229_0176` first, then stop the old email workers and update Redis, Beat, the API and all workers together. An older worker ignores the new review notices for events, event changes, reports, certificates and public profiles, cancels the new account and reminder emails, and the new health checks need the new Redis permissions. A saved Email Settings value or an existing `EMAIL_MAX_ATTEMPTS` overrides the new limit of 10.
 
 ## After launch
 
@@ -200,6 +204,7 @@ These send nothing, by choice: registration closing or reopening, leaving an Org
 
 | Date | Change | Checks |
 | --- | --- | --- |
+| 30 December 2026 | Step 6 built. | Backend: 1,536 unit tests, 968 contract tests and 749 database tests pass, with lint and types. Not run: tests that need Redis or file storage, containers. |
 | 30 December 2026 | Step 5 built. | Backend: 1,507 unit tests, 968 contract tests and 735 database tests pass, with lint and types. Not run: tests that need Redis or file storage, containers. |
 | 29 December 2026 | Step 4 built. | Backend: 1,483 unit tests, 968 contract tests and 734 database tests pass, with lint and types. Not run: tests that need Redis or file storage, containers. |
 | 29 December 2026 | Step 3 built, with B10 added. | Backend: 1,483 unit tests, 968 contract tests and 730 database tests pass, with lint and types. The migration was applied, undone and applied again on a disposable database. Not run: tests that need Redis or file storage, containers. |

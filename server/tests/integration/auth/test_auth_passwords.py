@@ -10,11 +10,21 @@ from app.modules.audit.models import AuditLog, AuditOutbox
 from app.modules.auth.models import AuthSession
 from app.modules.auth.services import passwords
 from app.modules.auth.services.security import REFRESH_COOKIE_NAME, verify_password
+from app.modules.emails.models import EmailJob
 from app.modules.onboarding.models import WorkflowEvent
 from app.modules.users.models import UserStatus
 from tests.support.auth import NEW_PASSWORD, PASSWORD, bearer, sign_in
 
 pytestmark = pytest.mark.asyncio
+
+
+async def account_notices(db):
+    jobs = await db.scalars(
+        select(EmailJob).where(EmailJob.template_name == "ACCOUNT_NOTICE")
+    )
+    rows = list(jobs)
+    assert all(job.priority == 2 for job in rows)
+    return [(job.recipient_email, job.context["notice"]) for job in rows]
 
 
 async def test_invitation_activates_account_consumes_all_links_and_allows_login(
@@ -42,6 +52,7 @@ async def test_invitation_activates_account_consumes_all_links_and_allows_login(
     )
     assert replay.status_code == 400
     await sign_in(api_client, auth_user, NEW_PASSWORD)
+    assert await account_notices(db_session) == []
 
 
 async def test_recovery_invalidates_old_access_and_refresh_credentials(
@@ -60,6 +71,7 @@ async def test_recovery_invalidates_old_access_and_refresh_credentials(
     assert (await api_client.post("/api/v1/auth/refresh")).status_code == 401
     persisted = (await db_session.scalars(select(AuthSession))).one()
     assert persisted.revoked_at is not None
+    assert await account_notices(db_session) == [(auth_user.email, "PASSWORD_CHANGED")]
     fresh = await sign_in(api_client, auth_user, NEW_PASSWORD)
     assert (
         await api_client.get("/api/v1/auth/me", headers=bearer(fresh))
@@ -118,6 +130,7 @@ async def test_change_password_revokes_all_devices_links_and_records_safe_audit(
     )
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
+    assert await account_notices(db_session) == [(auth_user.email, "PASSWORD_CHANGED")]
     assert REFRESH_COOKIE_NAME not in api_client.cookies
     for device in (first_device, second_device):
         assert (

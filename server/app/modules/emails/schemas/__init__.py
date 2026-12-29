@@ -2,7 +2,14 @@ import uuid
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    field_validator,
+)
 
 from app.shared.workflow_schemas import Read
 
@@ -17,6 +24,16 @@ TemplateName = Literal[
     "EVENT_REMINDER",
     "DECISION_DIGEST",
     "EVENT_UPDATE",
+    "REVIEW_REMINDER",
+    "ACCOUNT_NOTICE",
+]
+AccountNotice = Literal[
+    "PASSWORD_CHANGED",
+    "TWO_FACTOR_ON",
+    "TWO_FACTOR_OFF",
+    "EMAIL_REPLACED",
+    "DEACTIVATED",
+    "REACTIVATED",
 ]
 
 
@@ -49,6 +66,11 @@ class VerificationContext(EmailInput):
 
 class AccountActionContext(EmailInput):
     token_id: uuid.UUID
+
+
+class AccountNoticeContext(EmailInput):
+    notice: AccountNotice
+    occurred_at: AwareDatetime
 
 
 class WorkflowContext(EmailInput):

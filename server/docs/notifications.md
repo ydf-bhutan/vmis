@@ -111,7 +111,17 @@ Event notices sent by the events service:
 | Event report withdrawn | Current-stage reviewers, except the submitter | In-app |
 | Event report returned for corrections | The person who submitted it | Both |
 | Joined the waitlist | The volunteer | In-app |
+| Certificates could not be created | The person who approved the request, once per failed attempt | In-app |
 | Certificate request approved | The person who requested it | In-app. Rejections also send email |
+
+Account, role and affiliation notices:
+
+| When | Who | Channels |
+| --- | --- | --- |
+| Password, two-factor authentication, email address or account status changed | The account owner | Email only; see [email delivery](email.md#dashboard-invitations-and-recovery) |
+| Coordinator assigned, replaced or ended directly by an administrator | Each person affected | Both, cannot be turned off. Approved applications send only the decision |
+| Removed from an Organization / Institution | The member | Both, without the reviewer's reason |
+| Reviews waiting about three days | Each reviewer who can still decide them | Both, one combined reminder |
 
 Schedule, place and allowance are locked while volunteers are registered. Edits to capacity, registration deadline, skills or banner send nothing.
 

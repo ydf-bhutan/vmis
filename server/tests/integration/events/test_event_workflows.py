@@ -3104,6 +3104,20 @@ async def test_certificate_generation_retries_preserve_approved_recipients_and_b
         failed["issued_recipient_count"],
         failed["approved_recipient_count"],
     ) == ("FAILED", 2, 2)
+    failures = select(NotificationMessage).where(
+        NotificationMessage.type == "EVENT_CERTIFICATES_FAILED"
+    )
+    notice = (await db.scalars(failures)).one()  # One, although two PDFs failed.
+    assert notice.action_path == f"/dashboard/certificate-requests/{request['id']}"
+    receipt = (
+        await db.scalars(
+            select(NotificationReceipt).where(
+                NotificationReceipt.message_id == notice.id
+            )
+        )
+    ).one()
+    assert receipt.user_id == w["users"]["admin"]
+    assert receipt.in_app and receipt.email_job_id is None
     pending = list(
         await db.scalars(
             select(EventCertificate).where(EventCertificate.event_id == record.id)

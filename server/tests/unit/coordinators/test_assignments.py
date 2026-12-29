@@ -204,6 +204,8 @@ async def test_manual_assignment_passes_selected_target(monkeypatch, area):
     monkeypatch.setattr(service, "lock_users", AsyncMock())
     create = AsyncMock(return_value="assigned")
     monkeypatch.setattr(service, "create_assignment", create)
+    notify = AsyncMock()
+    monkeypatch.setattr(service, "notify_assignment", notify)
 
     assert (
         await service.manual_assign(
@@ -211,6 +213,7 @@ async def test_manual_assignment_passes_selected_target(monkeypatch, area):
         )
         == "assigned"
     )
+    notify.assert_awaited_once_with(db, "assigned", ended=False)
     assert create.await_args.kwargs["area_id"] == (target_id if area else None)
     assert create.await_args.kwargs["organization_id"] == (None if area else target_id)
     db.commit.assert_awaited_once()
@@ -240,11 +243,14 @@ async def test_deactivation_rechecks_live_assignment_under_lock(monkeypatch, act
     monkeypatch.setattr(service, "lock_users", AsyncMock())
     emit = AsyncMock()
     monkeypatch.setattr(service, "emit", emit)
+    notify = AsyncMock()
+    monkeypatch.setattr(service, "notify_assignment", notify)
 
     if active:
         assert await service.deactivate(db, reviewer, row.id, area=False) is row
         assert row.is_active is False
         assert row.ended_at is not None
+        notify.assert_awaited_once_with(db, row, ended=True)
         emit.assert_awaited_once()
         db.commit.assert_awaited_once()
     else:

@@ -12,7 +12,7 @@ from app.modules.onboarding.services.common import now
 
 def priority(data: EmailEnqueue) -> int:
     """2 is account email, with its own queue and quota; 1 is urgent; 0 is routine."""
-    if data.template_name in {"ACCOUNT_ACTION", "EMAIL_VERIFICATION"}:
+    if data.template_name in {"ACCOUNT_ACTION", "ACCOUNT_NOTICE", "EMAIL_VERIFICATION"}:
         return 2
     return int(data.urgent)
 

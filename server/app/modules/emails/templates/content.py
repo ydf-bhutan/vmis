@@ -147,6 +147,76 @@ def account_action_email(
     )
 
 
+ACCOUNT_CONTACT = "contact YDF straight away"
+RESET_PASSWORD = (
+    'On the VMIS login page, choose "Forgot password" and set a new password.'
+)
+# Kind: (title, what happened, steps to take).
+ACCOUNT_NOTICES = {
+    "PASSWORD_CHANGED": (
+        "Your VMIS password was changed",
+        "The password for your VMIS account was changed. You have been logged out on every device, so use the new password the next time you log in.",
+        (RESET_PASSWORD, f"Then {ACCOUNT_CONTACT}."),
+    ),
+    "TWO_FACTOR_ON": (
+        "Two-factor authentication is on",
+        "Two-factor authentication was turned on for your VMIS account. You now need a code from your authenticator app each time you log in.",
+        (
+            RESET_PASSWORD,
+            f"Then {ACCOUNT_CONTACT}, because you may not be able to log in.",
+        ),
+    ),
+    "TWO_FACTOR_OFF": (
+        "Two-factor authentication is off",
+        "Two-factor authentication was turned off for your VMIS account. You now need only your password to log in.",
+        (
+            RESET_PASSWORD,
+            "Turn two-factor authentication on again in your settings.",
+            f"Then {ACCOUNT_CONTACT}.",
+        ),
+    ),
+    "EMAIL_REPLACED": (
+        "Your VMIS email address was changed",
+        "An administrator changed the email address of your VMIS account. This address can no longer be used to log in, and VMIS will not send any more email here.",
+        (f"If you did not ask for this change, {ACCOUNT_CONTACT}.",),
+    ),
+    "DEACTIVATED": (
+        "Your VMIS account was deactivated",
+        "An administrator deactivated your VMIS account. You cannot log in while it is deactivated. Your records are kept.",
+        (f"If you think this is a mistake, {ACCOUNT_CONTACT}.",),
+    ),
+    "REACTIVATED": (
+        "Your VMIS account is active again",
+        "An administrator reactivated your VMIS account. You can log in again as before.",
+        (
+            'If you have forgotten your password, choose "Forgot password" on the VMIS login page.',
+        ),
+    ),
+}
+
+
+def account_notice_email(notice: str, occurred_at: datetime) -> EmailTemplate:
+    """No button, code or link: people should never sign in from a security email."""
+    title, summary, steps = ACCOUNT_NOTICES[notice]
+    own_change = notice in {"PASSWORD_CHANGED", "TWO_FACTOR_ON", "TWO_FACTOR_OFF"}
+    return EmailTemplate(
+        subject=title,
+        title=title,
+        preheader=summary,
+        paragraphs=(
+            summary,
+            *(
+                ("If you made this change, you do not need to do anything.",)
+                * own_change
+            ),
+        ),
+        facts=(("When", readable_expiry(occurred_at)),),
+        steps=steps,
+        steps_title="If this was not you" if own_change else "What to do next",
+        note="This is a security message about your account, so it cannot be turned off. YDF staff will never ask you for your password or codes.",
+    )
+
+
 PSEA_LABEL = "PSEA certificate"
 WORKFLOW_LABELS = {
     "portfolio_record": "skill or achievement submission",
@@ -249,6 +319,7 @@ class Copy:
     action_label: str
     steps: tuple[str, ...] = ()
     steps_title: str = "What to do next"
+    note: str = PREFERENCES_NOTE
 
 
 def _owner_copy(domain: str, action: str, label: str) -> Copy:
@@ -362,32 +433,57 @@ def review_path(domain: str, reference: str, *, psea: bool = False) -> str:
     return path
 
 
-def review_digest_email(
-    items: list[tuple[str, str, bool]], frontend_url: str
-) -> EmailTemplate:
-    """One email for several (domain, reference, is PSEA) review requests."""
+def review_groups(items: list[tuple[str, str, bool]]) -> list[tuple[str, str]]:
+    """Text and path for each kind of (domain, reference, is PSEA) review request."""
     groups: dict[tuple[str, bool], list[str]] = {}
     for domain, reference, psea in items:
         groups.setdefault((domain, psea), []).append(reference)
-    root = frontend_url.rstrip("/")
     links = []
     for (domain, psea), references in groups.items():
         label = PSEA_LABEL if psea else WORKFLOW_LABELS[domain]
         if len(references) == 1:
             path = review_path(domain, references[0], psea=psea)
-            links.append((sentence_case(label), root + path))
+            links.append((f"1 {label}", path))
         else:
             path = REVIEW_LISTS.get(domain, REVIEW_PATHS[domain])
-            links.append((f"{len(references)} {label}s", root + path))
-    title = f"You have {len(items)} items to review"
+            links.append((f"{len(references)} {label}s", path))
+    return links
+
+
+def waiting_title(count: int) -> str:
+    if count == 1:
+        return "1 item is still waiting for your review"
+    return f"{count} items are still waiting for your review"
+
+
+def review_digest_email(
+    items: list[tuple[str, str, bool]], frontend_url: str, *, reminder: bool = False
+) -> EmailTemplate:
+    """One email for several review requests, or for those that have waited."""
+    root = frontend_url.rstrip("/")
+    title = (
+        waiting_title(len(items))
+        if reminder
+        else f"You have {len(items)} items to review"
+    )
     return EmailTemplate(
         subject=title,
         title=title,
-        preheader="New submissions are ready for your review in VMIS.",
+        preheader="Some submissions have waited three days or more."
+        if reminder
+        else "New submissions are ready for your review in VMIS.",
         paragraphs=(
+            "These submissions were sent for review three or more days ago, and the people who sent them are waiting for a decision. Select one to open it in VMIS.",
+            "This is the only reminder you will receive about them.",
+        )
+        if reminder
+        else (
             "These submissions are ready for your review. Select one to open it in VMIS.",
         ),
-        items=tuple(links),
+        items=tuple(
+            (sentence_case(text.removeprefix("1 ")), root + path)
+            for text, path in review_groups(items)
+        ),
         action_url=root + "/dashboard/notifications",
         action_label="View my notifications",
         note=f"You received this email because these submissions fall within your assigned scope. {PREFERENCES_NOTE}",
@@ -484,6 +580,7 @@ def notification_email(
 
 
 CANCEL_PLACE_STEP = "If you can no longer attend, cancel your registration in VMIS so that someone else can take your place."
+ROLE_NOTE = "You received this email because your access to VMIS has changed. It cannot be turned off."
 # `paragraphs` follow the saved message, which stays authoritative for its facts.
 NOTIFICATION_COPY = {
     "EVENT_WAITLIST_PROMOTED": Copy(
@@ -565,6 +662,35 @@ NOTIFICATION_COPY = {
         ("Open the event in VMIS to check the request.",),
         "View event",
     ),
+    "COORDINATOR_ASSIGNED": Copy(
+        "You are now a coordinator",
+        ("Thank you for taking on this role.",),
+        "Open my dashboard",
+        (
+            "Check your dashboard for the tools that come with your new role. If you do not see them, log out and log in again.",
+            "If you were not expecting this, contact YDF.",
+        ),
+        note=ROLE_NOTE,
+    ),
+    "COORDINATOR_ENDED": Copy(
+        "Your coordinator role has ended",
+        (
+            "You can no longer see or review its records. Your account and your own volunteering records stay the same.",
+            "Thank you for the time you gave to this role.",
+        ),
+        "Open my dashboard",
+        ("If you think this is a mistake, contact YDF.",),
+        note=ROLE_NOTE,
+    ),
+    "MEMBERSHIP_REMOVED": Copy(
+        "Your affiliation has ended",
+        ("Your account and your own volunteering records stay the same.",),
+        "View my affiliations",
+        (
+            "Check whether you still have a primary Organization / Institution.",
+            "If you think this is a mistake, contact its coordinator or YDF.",
+        ),
+    ),
     "CERTIFICATE_READY": Copy(
         "Your certificate is ready",
         (
@@ -604,7 +730,7 @@ def with_notification_copy(
         steps=copy.steps,
         steps_title=copy.steps_title,
         action_label=copy.action_label,
-        note=PREFERENCES_NOTE,
+        note=copy.note,
     )
 
 

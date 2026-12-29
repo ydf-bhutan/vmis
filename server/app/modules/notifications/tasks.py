@@ -95,6 +95,9 @@ async def maintenance():
     )
     from app.modules.events.services.settings import finalize_due_events
     from app.modules.files.services.image_variants import publish_image_variant_jobs
+    from app.modules.notifications.services.review_reminders import (
+        send_review_reminders,
+    )
 
     settings = get_settings()
     sessions = get_session_factory()
@@ -124,6 +127,7 @@ async def maintenance():
         ("event_attendance", with_session(finalize_due_event_attendance)),
         ("event_finalization", with_session(finalize_due_events)),
         ("event_reminders", with_session(send_upcoming_attendance_scan_reminders)),
+        ("review_reminders", with_session(send_review_reminders)),
         ("certificates", with_session(reconcile_certificates)),
         ("image_variants", image_variants),
         ("cleanup", clean_up),

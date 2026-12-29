@@ -20,6 +20,7 @@ from app.core.config import Settings
 from app.core.rate_limit import admit_identity
 from app.modules.audit.capture import capture
 from app.modules.auth.models import AuthSession
+from app.modules.auth.services.account_notices import queue_account_notice
 from app.modules.onboarding.services.common import WorkflowActor, emit
 from app.modules.users.models import User, UserStatus
 
@@ -270,6 +271,7 @@ async def confirm(
         "recovery": [digest(code) for code in raw],
     }
     await revoke_sessions(db, user, "AUTHENTICATOR_ENABLED")
+    await queue_account_notice(db, user, "TWO_FACTOR_ON")
     return ["-".join(code[i : i + 4] for i in range(0, len(code), 4)) for code in raw]
 
 
@@ -283,6 +285,7 @@ async def disable(db: AsyncSession, user: User, code: str, settings: Settings) -
         await reject_code(db, user, state, now, totp=is_totp(code))
     user.authenticator = None
     await revoke_sessions(db, user, "AUTHENTICATOR_DISABLED")
+    await queue_account_notice(db, user, "TWO_FACTOR_OFF")
 
 
 async def revoke_sessions(db: AsyncSession, user: User, action: str) -> None:

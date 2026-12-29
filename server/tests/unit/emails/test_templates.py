@@ -12,6 +12,7 @@ from app.modules.auth.services.account_link_tokens import token_for as account_t
 from app.modules.emails.services.templates import SuppressedEmail, render
 from app.modules.emails.templates import (
     account_action_email,
+    account_notice_email,
     event_facts,
     notification_email,
     render_html,
@@ -21,7 +22,11 @@ from app.modules.emails.templates import (
     with_notification_copy,
     workflow_email,
 )
-from app.modules.emails.templates.content import WORKFLOW_LABELS, readable_expiry
+from app.modules.emails.templates.content import (
+    ACCOUNT_NOTICES,
+    WORKFLOW_LABELS,
+    readable_expiry,
+)
 from app.modules.emails.templates.layout import safe_action_url
 from app.modules.notifications.models import NotificationMessage
 from app.modules.onboarding.models import EmailVerification, WorkflowEvent
@@ -128,6 +133,58 @@ def database(get, *, scalars=None, rows=()):
         one_or_none=lambda: next(results, None)
     )
     return db
+
+
+@pytest.mark.parametrize("notice", ACCOUNT_NOTICES)
+def test_account_notices_never_offer_a_way_to_sign_in(notice):
+    template = account_notice_email(notice, EXPIRY)
+    assert template.action_url is None and template.code is None
+    assert not template.items
+    assert readable_expiry(EXPIRY) in render_text(template, FRONTEND)
+    for content in (render_html(template, FRONTEND), render_text(template, FRONTEND)):
+        for path in ("token", "/login", "/set-password", "/forgot-password"):
+            assert path not in content
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "notice,status,replaced,sent",
+    [
+        ("PASSWORD_CHANGED", UserStatus.ACTIVE, False, True),
+        ("PASSWORD_CHANGED", UserStatus.ACTIVE, True, False),
+        ("PASSWORD_CHANGED", UserStatus.DEACTIVATED, False, False),
+        ("EMAIL_REPLACED", UserStatus.ACTIVE, True, True),
+        ("EMAIL_REPLACED", UserStatus.DEACTIVATED, True, True),
+        ("EMAIL_REPLACED", UserStatus.ACTIVE, False, False),
+        ("DEACTIVATED", UserStatus.DEACTIVATED, False, True),
+        ("DEACTIVATED", UserStatus.DEACTIVATED, True, False),
+        ("DEACTIVATED", UserStatus.ACTIVE, False, False),
+        ("REACTIVATED", UserStatus.ACTIVE, False, True),
+        ("REACTIVATED", UserStatus.DEACTIVATED, False, False),
+    ],
+)
+@pytest.mark.parametrize("deleted", [False, True])
+async def test_account_notices_reach_only_the_intended_mailbox(
+    notice, status, replaced, sent, deleted
+):
+    settings = config(email_from_address="sender@example.com", frontend_url=FRONTEND)
+    user = make_user(status=status, deleted_at=EXPIRY if deleted else None)
+    job = SimpleNamespace(
+        id=uuid.uuid4(),
+        recipient_user_id=user.id,
+        recipient_email="previous@example.com" if replaced else user.email,
+        template_name="ACCOUNT_NOTICE",
+        context={"notice": notice, "occurred_at": EXPIRY.isoformat()},
+    )
+    db = database(lambda model, key: user)
+    if sent and not deleted:
+        message = await render(db, job, settings)
+        assert message["To"] == job.recipient_email
+        if replaced:
+            assert user.email not in message.as_string()
+    else:
+        with pytest.raises(SuppressedEmail, match="RECIPIENT_CHANGED"):
+            await render(db, job, settings)
 
 
 def test_otp_is_one_selectable_code_and_readable_expiry_without_false_copy_button():

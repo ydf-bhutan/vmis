@@ -13,6 +13,7 @@ from app.modules.auth.repositories.account_actions import (
     get_account_action_token_for_update,
 )
 from app.modules.auth.repositories.sessions import get_refresh_session_for_update
+from app.modules.auth.services.account_notices import queue_account_notice
 from app.modules.auth.services.mfa import enabled, issue_challenge
 from app.modules.auth.services.password_attempts import (
     check_locked_password,
@@ -257,4 +258,6 @@ async def set_password_from_account_token(
         entity_id=user.id,
         changes={"sessions_revoked": True},
     )
+    if action.purpose == "RECOVERY":
+        await queue_account_notice(session, user, "PASSWORD_CHANGED")
     await session.commit()

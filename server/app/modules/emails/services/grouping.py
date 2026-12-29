@@ -105,6 +105,21 @@ async def queue_review_emails(
     )
 
 
+async def queue_review_reminder_emails(
+    db: AsyncSession, event: WorkflowEvent, reviewers: list[User], delay_seconds: int
+) -> None:
+    """One email for everything that has waited too long for a reviewer."""
+    await _queue_grouped(
+        db,
+        reviewers,
+        event.id,
+        delay_seconds,
+        template="REVIEW_REMINDER",
+        field="event_ids",
+        key="review-reminder",
+    )
+
+
 async def queue_decision_emails(
     db: AsyncSession, event: WorkflowEvent, owners: list[User], delay_seconds: int
 ) -> None:

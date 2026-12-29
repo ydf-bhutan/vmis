@@ -80,6 +80,28 @@ def _pending_pdfs(request_id: Any):
     )
 
 
+async def _record_failure(db: AsyncSession, request: EventCertificateRequest) -> None:
+    """Stop the request until someone retries, and tell the person who approved it."""
+    request.generation_status = "FAILED"
+    await audit_certificate_request(db, request, "issuance_failed", None)
+    if request.decided_by_user_id is None:
+        return
+    title = await db.scalar(select(Event.title).where(Event.id == request.event_id))
+    await NotificationService(db).send(
+        NotificationSend(
+            type="EVENT_CERTIFICATES_FAILED",
+            category="WORKFLOW",
+            title="Certificates could not be created",
+            body=f'Some certificates for "{title}" could not be created. Open the request and select Retry issuance. If it fails again, tell your VMIS administrator.',
+            channels=["IN_APP"],
+            recipient_ids=[request.decided_by_user_id],
+            action_path=f"/dashboard/certificate-requests/{request.id}",
+            # Each retry can fail again and is worth telling them about.
+            idempotency_key=f"event-certificates:{request.id}:failed:{uuid.uuid4()}",
+        )
+    )
+
+
 async def generate_next_event_certificate(db: AsyncSession) -> bool:
     """Sign one outstanding event certificate. Returns False when idle."""
     request = await db.scalar(
@@ -140,8 +162,7 @@ async def generate_next_event_certificate(db: AsyncSession) -> bool:
                 await db.flush()
     except Exception as error:  # noqa: BLE001 - preserve durable work without logging private input
         await db.refresh(request)
-        request.generation_status = "FAILED"
-        await audit_certificate_request(db, request, "issuance_failed", None)
+        await _record_failure(db, request)
         logger.warning(
             "Event certificate signing failed for request %s (%s)",
             request.id,
@@ -256,8 +277,7 @@ async def _record_render_failure(
     if row.pdf_attempts >= PDF_ATTEMPTS_BEFORE_FAILURE:
         request = await _request_for(db, row)
         if request is not None and request.generation_status != "FAILED":
-            request.generation_status = "FAILED"
-            await audit_certificate_request(db, request, "issuance_failed", None)
+            await _record_failure(db, request)
     logger.warning(
         "Certificate PDF rendering failed for certificate %s (%s), attempt %s",
         certificate_id,
