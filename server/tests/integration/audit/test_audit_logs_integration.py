@@ -1,6 +1,9 @@
 """Real retained deletion audit reads, access boundaries, and pagination."""
 
+import csv
+import io
 import uuid
+from datetime import UTC, datetime
 from urllib.parse import quote
 
 import pytest
@@ -8,6 +11,7 @@ import pytest_asyncio
 from sqlalchemy import select
 
 from app.modules.audit import request as audit_request
+from app.modules.audit import service as audit_service
 from app.modules.audit.capture import capture
 from app.modules.audit.ingestion import drain_batch
 from app.modules.audit.models import AuditLog, AuditOutbox
@@ -230,6 +234,51 @@ async def test_export_permissions_and_formula_redaction(audit):
         await db.scalar(select(AuditLog).where(AuditLog.action == "AUDIT_LOG_EXPORTED"))
         is not None
     )
+
+
+async def test_export_includes_every_match_and_refuses_to_truncate(audit, monkeypatch):
+    db = audit["db"]
+    # All rows share a timestamp, so ordering depends on the ID tie-break.
+    created_at = datetime(2026, 1, 2, tzinfo=UTC)
+    rows = [
+        AuditLog(
+            id=uuid.uuid4(),
+            actor_type="system",
+            action=action,
+            entity_type="synthetic",
+            entity_id=uuid.uuid4(),
+            outcome="succeeded",
+            changes={},
+            created_at=created_at,
+        )
+        for action in ["BULK_EXPORT"] * 25 + ["OTHER_EXPORT"]
+    ]
+    expected = sorted((str(row.id) for row in rows[:25]), reverse=True)
+    db.add_all(rows)
+    await db.commit()
+    monkeypatch.setattr(audit_service, "EXPORT_BATCH_SIZE", 10)
+    monkeypatch.setattr(audit_service, "MAX_EXPORT_LOGS", 25)
+    client, headers = audit["client"], audit["headers"]["admin"]
+    path = "/api/v1/admin/audit-logs/export"
+
+    response = await client.get(f"{path}?action=BULK_EXPORT", headers=headers)
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    exported = list(csv.DictReader(io.StringIO(response.text.removeprefix("\ufeff"))))
+    assert [row["Event ID"] for row in exported] == expected
+
+    monkeypatch.setattr(audit_service, "MAX_EXPORT_LOGS", 24)
+    refused = await client.get(f"{path}?action=BULK_EXPORT", headers=headers)
+    assert refused.status_code == 413
+    assert "Export up to 24 audit events" in refused.json()["detail"]
+    issued = (
+        await db.scalars(
+            select(AuditOutbox).where(
+                AuditOutbox.payload["action"].astext == "AUDIT_LOG_EXPORTED"
+            )
+        )
+    ).all()
+    assert [row.payload["changes"] for row in issued] == [{"count": 25}]
 
 
 async def test_retention_conflict_boundary_and_resume(audit, monkeypatch):

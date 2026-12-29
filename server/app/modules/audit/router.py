@@ -67,13 +67,11 @@ async def list_logs(
 @router.get("/export")
 async def export_logs(
     db: AsyncSession = Depends(get_db),
-    pagination: PaginationParams = Depends(pagination_params),
     criteria: AuditFilters = Depends(filters),
     actor: WorkflowActor = Depends(require_actor_permission("audit_logs.export")),
 ):
     async with mutation(db):
-        logs, _ = await service.list_logs(db, pagination, criteria)
-        content = service.export_csv(logs)
+        content, count = await service.export_logs(db, criteria)
         await capture(
             db,
             actor_user_id=actor.user_id,
@@ -81,14 +79,15 @@ async def export_logs(
             action="AUDIT_LOG_EXPORTED",
             entity_type="audit_log_export",
             entity_id=uuid.UUID(int=1),
-            changes={"count": len(logs)},
+            changes={"count": count},
         )
     return Response(
         content,
-        media_type="text/csv",
+        media_type="text/csv; charset=utf-8",
         headers={
             "Content-Disposition": 'attachment; filename="vmis-audit-logs.csv"',
             "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
         },
     )
 

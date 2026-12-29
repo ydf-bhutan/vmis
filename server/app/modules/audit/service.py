@@ -2,8 +2,11 @@ import csv
 import io
 import json
 import uuid
+from collections.abc import Sequence
+from contextlib import aclosing
 
 from fastapi import HTTPException
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -25,6 +28,9 @@ from app.modules.permissions.services.authorization import has_permission
 from app.modules.users.models import User
 from app.modules.users.services.management_scope import require_target
 from app.shared import PaginationParams
+
+MAX_EXPORT_LOGS = 10_000
+EXPORT_BATCH_SIZE = 500
 
 
 def project(
@@ -103,18 +109,31 @@ async def get_log(db: AsyncSession, identifier: uuid.UUID, viewer: User):
     return project(log, source_unavailable=unavailable, live_user_url=live_user_url)
 
 
-def export_csv(logs: list[AuditLogRead]) -> str:
-    def cell(value: object) -> str:
-        text = "" if value is None else str(value)
-        if text.startswith(("\t", "\r", "\n")) or text.lstrip().startswith(
-            ("=", "+", "-", "@", "＝", "＋", "－", "＠")
-        ):
-            return "'" + text
-        return text
-
+async def export_logs(db: AsyncSession, filters: AuditFilters) -> tuple[str, int]:
+    """Build a CSV of every matching event, or refuse rather than truncate it."""
     buffer = io.StringIO(newline="")
-    writer = csv.writer(buffer, quoting=csv.QUOTE_ALL)
-    writer.writerow(
+    buffer.write("\ufeff")
+    write_csv_header(buffer)
+    count = 0
+    async with aclosing(
+        repository.stream_logs(
+            db, filters, limit=MAX_EXPORT_LOGS + 1, batch_size=EXPORT_BATCH_SIZE
+        )
+    ) as batches:
+        async for batch in batches:
+            count += len(batch)
+            if count > MAX_EXPORT_LOGS:
+                raise HTTPException(
+                    413,
+                    f"Export up to {MAX_EXPORT_LOGS:,} audit events at a time. "
+                    "Use the filters to choose a shorter date range.",
+                )
+            await run_in_threadpool(write_csv_rows, buffer, batch)
+    return buffer.getvalue(), count
+
+
+def write_csv_header(buffer: io.StringIO) -> None:
+    csv.writer(buffer, quoting=csv.QUOTE_ALL).writerow(
         (
             "Event ID",
             "UTC timestamp",
@@ -133,7 +152,19 @@ def export_csv(logs: list[AuditLogRead]) -> str:
             "Changes",
         )
     )
-    for log in logs:
+
+
+def write_csv_rows(buffer: io.StringIO, logs: Sequence[AuditLog]) -> None:
+    def cell(value: object) -> str:
+        text = "" if value is None else str(value)
+        if text.startswith(("\t", "\r", "\n")) or text.lstrip().startswith(
+            ("=", "+", "-", "@", "＝", "＋", "－", "＠")
+        ):
+            return "'" + text
+        return text
+
+    writer = csv.writer(buffer, quoting=csv.QUOTE_ALL)
+    for log in map(project, logs):
         writer.writerow(
             map(
                 cell,
@@ -156,4 +187,3 @@ def export_csv(logs: list[AuditLogRead]) -> str:
                 ),
             )
         )
-    return "\ufeff" + buffer.getvalue()

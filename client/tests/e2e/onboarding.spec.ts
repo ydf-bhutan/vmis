@@ -62,7 +62,8 @@ test("an applicant sees their pending affiliation become active after staff appr
       membership.id
     )
     const exportAudit = staffPage.getByRole("button", {
-      name: "Export Page (CSV)",
+      name: "Export CSV",
+      exact: true,
     })
     const [auditCsv] = await Promise.all([
       staffPage.waitForEvent("download"),

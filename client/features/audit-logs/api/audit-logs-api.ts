@@ -39,8 +39,8 @@ export type AuditFilters = {
   end: string
 }
 
-function queryString(page: number, filters: AuditFilters) {
-  const query = new URLSearchParams({ page: String(page), page_size: "20" })
+function filterParams(filters: AuditFilters) {
+  const query = new URLSearchParams()
   for (const [key, value] of Object.entries(filters)) {
     if (!value.trim()) continue
     query.set(
@@ -48,7 +48,7 @@ function queryString(page: number, filters: AuditFilters) {
       key === "start" || key === "end" ? `${value}T00:00:00Z` : value.trim()
     )
   }
-  return query.toString()
+  return query
 }
 
 export async function getAuditLogs(
@@ -56,8 +56,11 @@ export async function getAuditLogs(
   filters: AuditFilters,
   signal?: AbortSignal
 ) {
+  const query = filterParams(filters)
+  query.set("page", String(page))
+  query.set("page_size", "20")
   return request<PaginatedApiResponse<RecordedAuditLog>>(
-    `/api/v1/admin/audit-logs?${queryString(page, filters)}`,
+    `/api/v1/admin/audit-logs?${query}`,
     { signal }
   )
 }
@@ -71,8 +74,8 @@ export async function getAuditLog(id: string, signal?: AbortSignal) {
   ).data
 }
 
-export async function exportAuditLogs(page: number, filters: AuditFilters) {
+export async function exportAuditLogs(filters: AuditFilters) {
   return authenticatedApiBlobRequest(
-    `/api/v1/admin/audit-logs/export?${queryString(page, filters)}`
+    `/api/v1/admin/audit-logs/export?${filterParams(filters)}`
   )
 }

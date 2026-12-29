@@ -1,8 +1,9 @@
 """Audit query predicates and bounded paging."""
 
 import uuid
+from collections.abc import AsyncGenerator, Sequence
 
-from sqlalchemy import String, func, or_, select
+from sqlalchemy import Select, String, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.audit.models import AuditLog
@@ -10,9 +11,8 @@ from app.modules.audit.schemas import AuditFilters
 from app.shared import PaginationParams, paginate_statement
 
 
-async def list_logs(
-    db: AsyncSession, pagination: PaginationParams, filters: AuditFilters
-):
+def matching_logs(filters: AuditFilters) -> Select[tuple[AuditLog]]:
+    """Select the filtered history, newest first."""
     statement = select(AuditLog)
     if filters.search and (pattern := filters.search.strip().lower()):
         fields = [
@@ -47,11 +47,27 @@ async def list_logs(
         statement = statement.where(AuditLog.created_at >= filters.start)
     if filters.end:
         statement = statement.where(AuditLog.created_at < filters.end)
-    return await paginate_statement(
-        db,
-        statement.order_by(AuditLog.created_at.desc(), AuditLog.id.desc()),
-        pagination,
+    return statement.order_by(AuditLog.created_at.desc(), AuditLog.id.desc())
+
+
+async def list_logs(
+    db: AsyncSession, pagination: PaginationParams, filters: AuditFilters
+):
+    return await paginate_statement(db, matching_logs(filters), pagination)
+
+
+async def stream_logs(
+    db: AsyncSession, filters: AuditFilters, *, limit: int, batch_size: int
+) -> AsyncGenerator[Sequence[AuditLog]]:
+    """Read matching rows in batches from one database snapshot."""
+    result = await db.stream_scalars(
+        matching_logs(filters).limit(limit).execution_options(yield_per=batch_size)
     )
+    try:
+        async for batch in result.partitions():
+            yield batch
+    finally:
+        await result.close()
 
 
 async def get_log(db: AsyncSession, identifier: uuid.UUID):

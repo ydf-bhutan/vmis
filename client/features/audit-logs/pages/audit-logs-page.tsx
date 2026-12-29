@@ -90,7 +90,7 @@ export function AuditLogsPage() {
     enabled: allowed && Boolean(userId),
   })
   const download = useMutation({
-    mutationFn: () => exportAuditLogs(page, filters),
+    mutationFn: () => exportAuditLogs(filters),
     onSuccess: downloadAuditLogs,
     onError: (error) => toast.error(error.message),
   })
@@ -144,7 +144,7 @@ export function AuditLogsPage() {
         </p>
       </header>
       {access.isLoading ? (
-        <p role="status">Checking access?</p>
+        <p role="status">Checking access…</p>
       ) : !allowed ? (
         <p role="alert">You need permission to view audit logs.</p>
       ) : (
@@ -193,11 +193,6 @@ export function AuditLogsPage() {
                     <Button
                       variant="outline"
                       className="bg-card"
-                      aria-label={
-                        download.isPending
-                          ? "Exporting audit logs"
-                          : "Export Page (CSV)"
-                      }
                       disabled={
                         !logs.length ||
                         query.isFetching ||
@@ -207,7 +202,7 @@ export function AuditLogsPage() {
                       onClick={() => download.mutate()}
                     >
                       <Download aria-hidden="true" />
-                      {download.isPending ? "Exporting?" : "Export CSV"}
+                      {download.isPending ? "Exporting…" : "Export CSV"}
                     </Button>
                   )}
                 </>
