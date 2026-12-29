@@ -32,6 +32,7 @@ Guides for building, operating and understanding VMIS. New contributors should s
 | [Permissions](PERMISSIONS.md) | Permission catalog and role editor |
 | [Audit logging](AUDIT_LOGGING.md) | Audit history, retention and recovery |
 | [Audit coverage](AUDIT_COVERAGE_PLAN.md) | Audited events and verification by module |
+| [Notifications release plan](NOTIFICATIONS_RELEASE_PLAN.md) | Tracker for notification, email and release work |
 | [Deployment](DEPLOYMENT.md) | Vercel and Coolify deployment and operation |
 | [Deployment files](../deploy/README.md) | Production environment template and images |
 | [Linux server proposal](PRODUCTION_DEPLOYMENT_PLAN.md) | Proposed single-server hosting design |

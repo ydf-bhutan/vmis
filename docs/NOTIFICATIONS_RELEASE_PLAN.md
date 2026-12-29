@@ -1,0 +1,206 @@
+# Notifications and email: release plan
+
+This file tracks the work that takes VMIS notifications and email to production. Update it in the same change as the code.
+
+**Last updated:** 29 December 2026
+**Now:** steps 1 and 2 are built and tested, but not committed or deployed.
+**Next:** step 3, bug fixes.
+
+| Step | Work | Items | Status |
+| --- | --- | --- | --- |
+| 0 | Fewer duplicate emails and better reminders | 5 changes | **Done** |
+| 1 | Reliability | 1–5 | **Done** |
+| 2 | Missing notifications | 8–12 | **Done** |
+| 3 | Bug fixes | B1–B9 | To do |
+| 4 | Urgent email first, no outdated email | 13–17 | To do |
+| 5 | Less email, and two emails that are missing | 18–26 | To do |
+| 6 | Security and role changes | 27–33 | To do |
+| 7 | Useful in-app notices | 34–39 | To do |
+| 8 | Admin tools | 40–42 | To do |
+| 9 | Release checks | R1–R10, 6, 7 | To do |
+| Later | After launch | 43, 44 | Later |
+
+Steps 3, 4 and 9 must be finished before launch, along with items 25, 27, 28, 40 and 41. The rest improves the service but does not block a launch.
+
+**Status words.** *Done*: built, tested and documented. *To do*: not started. *Needs you*: needs an account, a domain or a person outside the code. *Decide*: waiting for a decision.
+
+## How each step is worked
+
+1. Check the item against the current code. The code wins if this file disagrees.
+2. Build it with the existing notification service, outbox and queues.
+3. Add tests for the people who should be told, those who should not, repeats and failures.
+4. Run the affected tests, lint, types and formatting. Database tests use a disposable database only.
+5. Update the guides, then the status and [change log](#change-log) here.
+6. Commit the step separately, once approved.
+
+A bug found along the way gets the next B number and is fixed before the step closes, or is scheduled here with a reason.
+
+## Decisions needed
+
+| # | Question | Suggested answer | Blocks |
+| --- | --- | --- | --- |
+| D1 | Should publishing an announcement send email? | In-app always. Add an "Also send by email" option for urgent ones, because one announcement can use the whole daily limit. | 39 |
+| D2 | Who is told about an event report when the Dzongkhag has no active coordinator? | Admins, with a note that the area has no coordinator. | B9 |
+| D3 | Which email provider for events above about 300 people? | Choose one with bounce tracking. The current limit is 400 emails a day, with 80 kept for account emails. | 43 |
+| D4 | Do reviewers want a daily summary email? | Leave it until reviewers ask. | 44 |
+
+## Step 0: fewer duplicate emails and better reminders
+
+**Done**, commit `d82ee1d1` on `feat/notification-delivery`.
+
+- [x] Review requests share one email per reviewer after 10 minutes.
+- [x] "We received your…" messages are in-app only.
+- [x] Notifications name the applicant and use clearer wording.
+- [x] Late registrants get a reminder, and same-day events share one reminder email.
+- [x] Long event names no longer block background jobs.
+
+## Step 1: reliability
+
+**Done**, not committed.
+
+- [x] **1.** Emails wait for as long as the mail server is unreachable, without using attempts or quota. One failing email gets 10 attempts over about 3 hours.
+- [x] **2.** Email managers get an in-app alert when sending stops, the limit delays email for hours, or emails fail.
+- [x] **3.** Both email workers have health checks, included in `/health/worker`.
+- [x] **4.** A CI job runs the email, notification, concurrency and SMTP tests.
+- [x] **5.** The deployment guide no longer suggests `EMAIL_ENABLED=false`.
+
+Not yet proven: the Redis permissions, container health checks and CI job have not run, because Docker was unavailable. See R2 and R3.
+
+## Step 2: missing notifications
+
+**Done**, not committed.
+
+- [x] **8.** An event edited without approval → registered volunteers. In-app, plus email when the name, schedule, place, allowance or service hours change. VMIS locks everything on that list except the name once someone registers.
+- [x] **9.** New event submitted → event approvers. In-app and the grouped reviewer email.
+- [x] **10.** Certificate request submitted → certificate reviewers. In-app and the grouped reviewer email.
+- [x] **11.** Event report first submitted → reviewers for that stage. In-app.
+- [x] **12.** Proposed changes rejected → the person who proposed them. In-app and email.
+
+## Step 3: bug fixes
+
+Do this step first. B1 and B2 can stop real work in production.
+
+| # | Priority | Problem | Fix | Status |
+| --- | --- | --- | --- | --- |
+| B1 | High | An event with more than 500 registered or waitlisted volunteers cannot be cancelled. `cancel_event` passes everyone to a field limited to 500. | Pass one recipient and let `_notify_recipients` send in groups, as the other event notices do. Test with 501. | To do |
+| B2 | High | A tab or line break in an event name is accepted, but email subjects reject it. Approving or cancelling that event fails, and so does its reminder. | Clean the name when it is saved. Clean subjects too, for events already stored. | To do |
+| B3 | High | Background maintenance runs as one chain. If one part fails (such as B2's reminder), certificates, image processing and clean-up after it never run. | Run each part separately, log which failed, and report the worker as unhealthy while any part keeps failing. | To do |
+| B4 | Medium | One workflow event that fails in an unexpected way undoes its whole batch and is retried forever, holding up other notifications. | Set the failing event aside with an error code and limited retries. Continue with the rest. | To do |
+| B5 | Medium | Failed or stuck workflow events alert nobody. The new alerts only cover emails. | Add both to `delivery_issues` in `monitoring.py`. | To do |
+| B6 | Medium | The maintenance worker has no container health check, and `/health/worker` ignores it. | Use its existing `maintenance-healthy` key in both places. | To do |
+| B7 | Low | If saving an email alert fails, `/health/worker` can report healthy during an outage. | Record the delivery state before sending the alert, and do not treat an unknown state as healthy. | To do |
+| B8 | Low | When proposed event changes are approved, the person who proposed them is not told. | Send them an in-app notice. | To do |
+| B9 | Medium | Event reports waiting for a Dzongkhag coordinator reach nobody if that area has none. | Apply decision D2. | Decide |
+
+B1 and B2 were confirmed by running the validation. B3 to B9 were found by reading the code, so each fix starts with a failing test.
+
+### Bugs already fixed
+
+- [x] Event emails showed formatting code in the place, such as `<p>Town hall</p>`.
+- [x] Event names near the 255-character limit made submitting or approving changes fail.
+- [x] A long event name stopped reminders and the background work after them.
+- [x] Volunteers who registered less than 24 hours before an event got no reminder.
+- [x] A mail server outage of about 10 minutes made emails fail for good.
+
+## Step 4: urgent email first, no outdated email
+
+- [ ] **13.** Send cancellations, date or place changes, and "A place opened for you" before routine email. The publisher already sorts by `priority`: keep account email at 2, use 1 for urgent and 0 for routine.
+- [ ] **14.** Check event emails again just before sending. Drop them if the event is over or cancelled, or the volunteer has left. A cancellation is still sent until the event's start time.
+- [ ] **15.** Group repeated edits to one event into one email after a short wait. Send date and place changes at once.
+- [ ] **16.** Group several decisions for the same applicant into one email, as the reviewer email does.
+- [ ] **17.** When one reviewer decides, mark the review notification as read for the others.
+
+**Where:** `emails/repositories`, `emails/services/templates.py`, `emails/services/review_digest.py`, `notifications/services/dispatch.py`.
+
+**Finished when:** a cancellation overtakes a queue of 300 routine emails, and three quick edits send one email.
+
+## Step 5: less email, and two that are missing
+
+Make in-app only:
+
+- [ ] **18.** You cancelled your own application or request.
+- [ ] **19.** Skill or achievement published without review.
+- [ ] **20.** Affiliation approved automatically. Manual approvals must still send email.
+- [ ] **21.** Joined the waitlist.
+- [ ] **22.** Certificate request approved. Rejections still send email.
+
+Move into the grouped reviewer email:
+
+- [ ] **23.** Public coordinator profile submitted (`public_coordinators/services.py`).
+- [ ] **24.** Changes to a published event need approval (`update_draft` in `events/services/events.py`).
+
+Add email:
+
+- [ ] **25.** Event report returned for corrections → the person who submitted it.
+- [ ] **26.** Event report submitted or resubmitted → the grouped reviewer email.
+
+**Watch for:** 25 links to `?tab=report`, which the email renderer does not recognise yet, so the event details would be missing.
+
+## Step 6: security and role changes
+
+- [ ] **27.** Password changed, or two-factor turned on or off → email that cannot be turned off (`auth/services/passwords.py`, `mfa.py`).
+- [ ] **28.** An admin changes someone's email address → email to the old address (`users/services/management.py`).
+- [ ] **29.** Account suspended or reactivated → email (`set_user_status`).
+- [ ] **30.** Coordinator role assigned, replaced or ended by an admin → in-app and email (`coordinators/services/assignments.py`).
+- [ ] **31.** Removed from an Organization / Institution → in-app and email (`remove_member`).
+- [ ] **32.** Reviews waiting about 3 days → one combined reminder per reviewer, in-app and email.
+- [ ] **33.** Certificate generation failed → in-app to the reviewer who approved it (`certificate_generation.py`).
+
+**Watch for:** the email renderer drops messages to inactive accounts and to addresses that no longer match the account. Items 28 and 29 need a deliberate, narrow exception. These emails must never contain a password, code or link that signs someone in.
+
+## Step 7: useful in-app notices
+
+- [ ] **34.** Event registration confirmed.
+- [ ] **35.** Lost a waitlist place because no longer eligible.
+- [ ] **36.** Added as an event contributor or manager (`service_hours/contributions.py`).
+- [ ] **37.** Event finished and feedback is open. Only volunteers who attended.
+- [ ] **38.** Badge earned (`service_hours/services.py`).
+- [ ] **39.** Announcement published. *Decide: D1.*
+
+## Step 8: admin tools
+
+- [ ] **40.** "Send test email" button in Email Settings, sent only to the signed-in admin's own address.
+- [ ] **41.** List of failed emails with Retry. The API exists (`/api/v1/admin/emails`). The screen must show the person and reason in plain words, not IDs or error codes.
+- [ ] **42.** Send replies to info@bhutanyouth.org, as a setting. Mark messages as automatic so that out-of-office replies do not come back.
+
+Check the pages with a keyboard, a screen reader and on a phone.
+
+## Step 9: release checks
+
+VMIS is ready for production when every line here is ticked, with the date and result in the change log.
+
+- [ ] **R1.** CI runs every backend test folder. Today it leaves out announcements, badge rules, catalogs, feedback, locations, public coordinators, reports, resources, roles, testimonials, users, volunteers and most concurrency tests. All of them passed locally on 29 December 2026.
+- [ ] **R2.** All CI jobs pass on GitHub: server, client and browser tests.
+- [ ] **R3.** A test server runs the full production setup. Redis permission tests pass and every container reports healthy.
+- [ ] **R4.** Migrations run on a copy of the real data. A database and file backup is restored successfully.
+- [ ] **R5.** Failure tests on the test server: stop the mail server for 30 minutes, restart Redis, and stop each worker. No email is lost, alerts arrive, and everything recovers.
+- [ ] **R6.** Load test: cancel an event with 600 volunteers. The cancellation succeeds, and account emails still arrive on time.
+- [ ] **R7.** An outside monitor watches `/health/ready` and `/health/worker`. *Needs you.*
+- [ ] **6.** SPF, DKIM and DMARC are set for the sending domain. *Needs you.*
+- [ ] **7.** Real emails reach Gmail and Outlook inboxes, not spam, and look right on a phone. *Needs you.*
+- [ ] **R8.** One full run for each role, from sign-up to certificate, checking every bell and email on the way.
+- [ ] **R9.** Security review of all changes in this plan. No secrets or private details in emails, logs or alerts.
+- [ ] **R10.** Guides match what was built, including [current status](PROJECT_STATUS.md). The rollback steps are written down and tried once.
+
+**When deploying:** update Redis, Beat, the API and all workers together. An older worker ignores the new event and certificate review notices, and the new health checks need the new Redis permissions. A saved Email Settings value or an existing `EMAIL_MAX_ATTEMPTS` overrides the new limit of 10.
+
+## After launch
+
+- [ ] **43.** Provider with bounce tracking, or a higher sending limit. *Decide: D3.* This must move before launch if an event above about 300 people is planned.
+- [ ] **44.** Optional daily summary for reviewers. *Decide: D4.*
+
+## Staying silent on purpose
+
+These send nothing, by choice: registration closing or reopening, leaving an Organization / Institution yourself, changing your primary one, each attendance scan, and event edits that only change capacity, deadline, skills or banner.
+
+## Change log
+
+| Date | Change | Checks |
+| --- | --- | --- |
+| 29 December 2026 | Full check of the working tree with steps 0–2. | Backend: 1,480 unit and SMTP tests, 967 contract tests and 698 database tests pass. Client: 711 tests, lint and types pass. Not run: tests that need Redis or file storage, browser tests, client build, containers. |
+| 29 December 2026 | Plan created. Bugs B1–B9 added from a code review. | — |
+| 29 December 2026 | Step 2 built. | Included in the full check. |
+| 29 December 2026 | Step 1 built. | Included in the full check. |
+| Earlier | Step 0 committed as `d82ee1d1`. | Backend tests passed. |
+
+See also [email delivery](../server/docs/email.md), [notifications](../server/docs/notifications.md) and [deployment](DEPLOYMENT.md#email-settings-and-google-workspace).
