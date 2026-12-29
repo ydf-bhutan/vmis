@@ -21,6 +21,7 @@ from app.modules.audit.models import AuditLog, AuditOutbox
 from app.modules.auth.models import AuthSession
 from app.modules.badge_rules.models import RecognitionLevel, RecognitionRule
 from app.modules.emails.models import EmailJob
+from app.modules.notifications.models import NotificationMessage
 from app.modules.organizations.models import OrganizationType
 from app.modules.permissions.models import Permission
 from app.modules.roles.models import Role, RolePermission
@@ -497,6 +498,12 @@ async def test_badge_award_is_recorded_once(workflow, monkeypatch):
     assert award.actor_snapshot == {"name": "Badge awards"}
     assert award.changes == {"verified_hours": 12.5, "threshold_value": 10.0}
     assert award.target_snapshot["volunteer_user_id"] == str(w["users"]["volunteer"])
+    notice = await w["db"].scalar(
+        select(NotificationMessage).where(
+            NotificationMessage.idempotency_key == f"badge-earned:{award.entity_id}"
+        )
+    )
+    assert "Audit helper" in notice.body and notice.channels == ["IN_APP"]
 
 
 async def test_seed_runs_record_only_what_they_changed(workflow):

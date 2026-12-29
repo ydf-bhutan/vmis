@@ -91,6 +91,7 @@ async def maintenance():
     )
     from app.modules.events.services.events import finalize_due_event_attendance
     from app.modules.events.services.reminders import (
+        invite_event_feedback,
         send_upcoming_attendance_scan_reminders,
     )
     from app.modules.events.services.settings import finalize_due_events
@@ -127,6 +128,7 @@ async def maintenance():
         ("event_attendance", with_session(finalize_due_event_attendance)),
         ("event_finalization", with_session(finalize_due_events)),
         ("event_reminders", with_session(send_upcoming_attendance_scan_reminders)),
+        ("event_feedback", with_session(invite_event_feedback)),
         ("review_reminders", with_session(send_review_reminders)),
         ("certificates", with_session(reconcile_certificates)),
         ("image_variants", image_variants),

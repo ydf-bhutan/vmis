@@ -3,8 +3,8 @@
 This file tracks the work that takes VMIS notifications and email to production. Update it in the same change as the code.
 
 **Last updated:** 30 December 2026
-**Now:** steps 1 to 6 are built and tested. Nothing is deployed.
-**Next:** step 7, useful in-app notices.
+**Now:** steps 1 to 7 are built and tested. Nothing is deployed.
+**Next:** step 8, admin tools.
 
 | Step | Work | Items | Status |
 | --- | --- | --- | --- |
@@ -15,7 +15,7 @@ This file tracks the work that takes VMIS notifications and email to production.
 | 4 | Urgent email first, no outdated email | 13–17 | **Done** |
 | 5 | Less email, and two emails that are missing | 18–26 | **Done** |
 | 6 | Security and role changes | 27–33 | **Done** |
-| 7 | Useful in-app notices | 34–39 | To do |
+| 7 | Useful in-app notices | 34–39 | **Done** |
 | 8 | Admin tools | 40–42 | To do |
 | 9 | Release checks | R1–R10, 6, 7 | To do |
 | Later | After launch | 43, 44 | Later |
@@ -39,7 +39,7 @@ A bug found along the way gets the next B number and is fixed before the step cl
 
 | # | Question | Suggested answer | Blocks |
 | --- | --- | --- | --- |
-| D1 | Should publishing an announcement send email? | In-app always. Add an "Also send by email" option for urgent ones, because one announcement can use the whole daily limit. | 39 |
+| D1 | Should publishing an announcement send email? | Not yet. Announcements already show in a dashboard banner. If email is wanted, add an "Also send by email" option for urgent ones after D3, because one announcement can use the whole daily limit. | — |
 | D2 | Who is told about an event report when the Dzongkhag has no active coordinator? | **Decided:** admins, with a note that the area has no coordinator. | — |
 | D3 | Which email provider for events above about 300 people? | Choose one with bounce tracking. The current limit is 400 emails a day, with 80 kept for account emails. | 43 |
 | D4 | Do reviewers want a daily summary email? | Leave it until reviewers ask. | 44 |
@@ -141,7 +141,7 @@ Items 23, 24 and 26 now use the same review path as applications, so they follow
 
 ## Step 6: security and role changes
 
-**Done**.
+**Done**, commit `5a42b2f3`.
 
 - [x] **27.** Password changed, or two-factor turned on or off → email that cannot be turned off (`auth/services/account_notices.py`). A password reset with an emailed link counts too.
 - [x] **28.** An admin changes someone's email address → email to the old address (`users/services/management.py`). Only if that address had been verified, and without showing the new one.
@@ -157,12 +157,16 @@ No migration is needed.
 
 ## Step 7: useful in-app notices
 
-- [ ] **34.** Event registration confirmed.
-- [ ] **35.** Lost a waitlist place because no longer eligible.
-- [ ] **36.** Added as an event contributor or manager (`service_hours/contributions.py`).
-- [ ] **37.** Event finished and feedback is open. Only volunteers who attended.
-- [ ] **38.** Badge earned (`service_hours/services.py`).
-- [ ] **39.** Announcement published. *Decide: D1.*
+**Done**.
+
+- [x] **34.** Event registration confirmed.
+- [x] **35.** Lost a waitlist place because no longer eligible. Schedule conflicts already sent a notice.
+- [x] **36.** Added as an event contributor or manager (`service_hours/contributions.py`). Contributors who do not manage the event are taken to Service Progress, because they cannot open its page.
+- [x] **37.** Event finished and feedback is open. Only volunteers who attended and have not answered. Sent when attendance is confirmed, up to 14 days after the event.
+- [x] **38.** Badge earned (`service_hours/services.py`).
+- [x] **39.** Announcement published. No change: the dashboard already shows unread announcements in a banner with a count, so a bell notice would repeat it. Email is still open under D1.
+
+All are in-app only. No migration is needed.
 
 ## Step 8: admin tools
 
@@ -204,6 +208,7 @@ These send nothing, by choice: registration closing or reopening, leaving an Org
 
 | Date | Change | Checks |
 | --- | --- | --- |
+| 30 December 2026 | Step 7 built. | Backend: 1536 unit tests, 968 contract tests and 754 database tests pass, with lint and types. Not run: tests that need Redis or file storage, containers. |
 | 30 December 2026 | Step 6 built. | Backend: 1,536 unit tests, 968 contract tests and 749 database tests pass, with lint and types. Not run: tests that need Redis or file storage, containers. |
 | 30 December 2026 | Step 5 built. | Backend: 1,507 unit tests, 968 contract tests and 735 database tests pass, with lint and types. Not run: tests that need Redis or file storage, containers. |
 | 29 December 2026 | Step 4 built. | Backend: 1,483 unit tests, 968 contract tests and 734 database tests pass, with lint and types. Not run: tests that need Redis or file storage, containers. |

@@ -22,6 +22,8 @@ from app.modules.events.models import (
     EventSession,
     EventSessionAttendance,
 )
+from app.modules.notifications.schemas import NotificationSend
+from app.modules.notifications.services.notifications import NotificationService
 from app.modules.service_hours.models import (
     CoordinatorServiceAction,
     CoordinatorServiceContribution,
@@ -407,6 +409,31 @@ async def append_history(
     )
 
 
+async def _tell_contributor(
+    db: AsyncSession, event: Event, record: Contribution, actor_id: uuid.UUID
+) -> None:
+    if record.user_id == actor_id:
+        return
+    manages = record.manages_event
+    await NotificationService(db).send(
+        NotificationSend(
+            type="EVENT_TEAM_ADDED",
+            category="EVENT",
+            title="You were added to an event team",
+            body=f'You can now help manage "{event.title}".'
+            if manages
+            else f'You were added as a contributor to "{event.title}". After it ends, you can submit your hours.',
+            recipient_ids=[record.user_id],
+            channels=["IN_APP"],
+            # Contributors who do not manage the event cannot open its page.
+            action_path=f"/dashboard/events/{event.id}"
+            if manages
+            else "/dashboard/volunteer-progress",
+            idempotency_key=f"event-team:{record.id}:{record.version}",
+        )
+    )
+
+
 async def assign_contributor(
     db: AsyncSession,
     event: Event,
@@ -472,6 +499,8 @@ async def assign_contributor(
                 if manages_event
                 else "EVENT_MANAGEMENT_REVOKED",
             )
+            if manages_event:
+                await _tell_contributor(db, event, existing, actor_id)
             await db.commit()
         return existing
     if manages_event is False:
@@ -499,6 +528,7 @@ async def assign_contributor(
     db.add(record)
     await db.flush()
     await append_history(db, record, actor_id, action="CONTRIBUTOR_ASSIGNED")
+    await _tell_contributor(db, event, record, actor_id)
     await db.commit()
     return record
 

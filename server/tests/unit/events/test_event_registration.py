@@ -158,7 +158,9 @@ async def test_cancelled_registration_can_be_restored_without_old_attendance(
 ):
     capture = AsyncMock()
     monkeypatch.setattr(service, "capture", capture)
-    db, _, event_id, user_id, _, _, existing = registration_context
+    notify = AsyncMock()
+    monkeypatch.setattr(service, "_notify_recipients", notify)
+    db, event, event_id, user_id, _, _, existing = registration_context
     registration = SimpleNamespace(
         id=uuid.uuid4(),
         event_id=event_id,
@@ -171,6 +173,7 @@ async def test_cancelled_registration_can_be_restored_without_old_attendance(
         check_out_at=datetime.now(UTC),
     )
     existing.return_value = registration
+    event.title, event.timezone_name = "Clean-up", "Asia/Thimphu"
 
     result = await service.register_for_event(db, event_id, user_id)
 
@@ -183,6 +186,7 @@ async def test_cancelled_registration_can_be_restored_without_old_attendance(
     assert registration.check_in_at is None
     assert registration.check_out_at is None
     db.commit.assert_awaited_once()
+    assert notify.await_args.args[1].type == "EVENT_REGISTERED"
 
 
 @pytest.mark.asyncio

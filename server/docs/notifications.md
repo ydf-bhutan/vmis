@@ -110,7 +110,12 @@ Event notices sent by the events service:
 | Event report submitted or resubmitted | Current-stage reviewers, except the submitter | Both, in the shared reviewer email. If the Dzongkhag has no active coordinator who can review, admins are told in-app only |
 | Event report withdrawn | Current-stage reviewers, except the submitter | In-app |
 | Event report returned for corrections | The person who submitted it | Both |
+| Registered for an event | The volunteer | In-app |
 | Joined the waitlist | The volunteer | In-app |
+| Removed from the waitlist because of a schedule conflict, or no longer eligible | The volunteer | In-app |
+| Added to an event team as a contributor or manager | The person added, unless they added themselves | In-app |
+| Feedback is open | Volunteers marked present who have not answered, once per event. Sent when attendance is confirmed, up to 14 days after the event | In-app |
+| Badge earned | The person who earned it, once per badge | In-app |
 | Certificates could not be created | The person who approved the request, once per failed attempt | In-app |
 | Certificate request approved | The person who requested it | In-app. Rejections also send email |
 
@@ -122,6 +127,8 @@ Account, role and affiliation notices:
 | Coordinator assigned, replaced or ended directly by an administrator | Each person affected | Both, cannot be turned off. Approved applications send only the decision |
 | Removed from an Organization / Institution | The member | Both, without the reviewer's reason |
 | Reviews waiting about three days | Each reviewer who can still decide them | Both, one combined reminder |
+
+Announcements do not create inbox notifications. The dashboard already shows unread ones in a banner with a count and read tracking.
 
 Schedule, place and allowance are locked while volunteers are registered. Edits to capacity, registration deadline, skills or banner send nothing.
 

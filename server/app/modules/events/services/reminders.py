@@ -1,4 +1,4 @@
-"""Remind each registered volunteer once per event, with one email per day of events."""
+"""Event reminders before the day, and one invitation to give feedback afterwards."""
 
 import uuid
 from collections import defaultdict
@@ -12,7 +12,12 @@ from app.modules.emails.schemas import EmailEnqueue, EventReminderContext
 from app.modules.emails.services.grouping import attach_email_jobs
 from app.modules.emails.services.queue import EmailService
 from app.modules.emails.templates.content import event_start
-from app.modules.events.models import Event, EventRegistration
+from app.modules.events.models import (
+    Event,
+    EventFeedback,
+    EventRegistration,
+    EventSession,
+)
 from app.modules.notifications.models import (
     NotificationMessage,
     NotificationPreference,
@@ -27,6 +32,9 @@ from app.modules.users.models import User, UserStatus
 
 REMIND_BEFORE = timedelta(hours=24)
 VOLUNTEERS_PER_RUN = 500
+# Attendance is often confirmed days later; older events are left alone.
+INVITE_FEEDBACK_WITHIN = timedelta(days=14)
+FEEDBACK_KEY = "event-feedback-open:"
 KEY = "event-attendance-scan-reminder-24h:"
 BHUTAN = ZoneInfo("Asia/Thimphu")
 
@@ -178,3 +186,93 @@ async def send_upcoming_attendance_scan_reminders(
     await attach_email_jobs(db, list(messages.values()), jobs)
     await db.commit()
     return len(volunteer_ids)
+
+
+async def invite_event_feedback(
+    db: AsyncSession, *, current_time: datetime | None = None
+) -> int:
+    """Tell volunteers marked present that they can give feedback, once per event.
+
+    Matches the rules in `submit_event_feedback`, so the form is always open to them.
+    """
+    now = current_time or datetime.now(UTC)
+    told = (
+        select(NotificationReceipt.id)
+        .join(
+            NotificationMessage,
+            NotificationMessage.id == NotificationReceipt.message_id,
+        )
+        .where(
+            NotificationReceipt.user_id == EventRegistration.volunteer_user_id,
+            NotificationMessage.idempotency_key == func.concat(FEEDBACK_KEY, Event.id),
+        )
+        .correlate(EventRegistration, Event)
+    )
+    answered = (
+        select(EventFeedback.id)
+        .where(
+            EventFeedback.event_id == Event.id,
+            EventFeedback.volunteer_user_id == EventRegistration.volunteer_user_id,
+        )
+        .correlate(EventRegistration, Event)
+    )
+    has_sessions = (
+        select(EventSession.id)
+        .where(EventSession.event_id == Event.id)
+        .correlate(Event)
+    )
+    due = (
+        select(EventRegistration.volunteer_user_id, Event)
+        .join(Event, Event.id == EventRegistration.event_id)
+        .join(User, User.id == EventRegistration.volunteer_user_id)
+        .outerjoin(
+            NotificationPreference,
+            (NotificationPreference.user_id == User.id)
+            & (NotificationPreference.category == "EVENT"),
+        )
+        .where(
+            Event.status.in_(("COMPLETED", "ARCHIVED")),
+            Event.cancelled_at.is_(None),
+            Event.attendance_finalized_at.is_not(None),
+            Event.end_at <= now,
+            Event.end_at > now - INVITE_FEEDBACK_WITHIN,
+            EventRegistration.status == "REGISTERED",
+            EventRegistration.attendance_status == "PRESENT",
+            EventRegistration.attendance_review_required.is_(False),
+            or_(
+                EventRegistration.attendance_review_resolved.is_(True),
+                EventRegistration.check_out_at.is_not(None) & ~has_sessions.exists(),
+            ),
+            User.status == UserStatus.ACTIVE,
+            User.deleted_at.is_(None),
+            # In-app only, so there would be no receipt to mark them as told.
+            or_(
+                NotificationPreference.id.is_(None),
+                NotificationPreference.in_app.is_(True),
+            ),
+            ~told.exists(),
+            ~answered.exists(),
+        )
+        .order_by(Event.end_at, Event.id, EventRegistration.volunteer_user_id)
+        .limit(VOLUNTEERS_PER_RUN)
+    )
+    events: dict[uuid.UUID, Event] = {}
+    recipients: dict[uuid.UUID, list[uuid.UUID]] = defaultdict(list)
+    for user_id, event in await db.execute(due):
+        events[event.id] = event
+        recipients[event.id].append(user_id)
+    for event_id, event in events.items():
+        data = NotificationSend(
+            type="EVENT_FEEDBACK_OPEN",
+            category="EVENT",
+            title="How was the event?",
+            body=f'Thank you for taking part in "{event.title}". Your feedback helps us plan better events.',
+            recipient_ids=recipients[event_id],
+            channels=["IN_APP"],
+            action_path=f"/dashboard/volunteer-events/{event_id}/feedback",
+            idempotency_key=f"{FEEDBACK_KEY}{event_id}",
+        )
+        await _refresh_message(db, data)
+        await NotificationService(db).send(data)
+    await db.commit()
+    return sum(len(people) for people in recipients.values())

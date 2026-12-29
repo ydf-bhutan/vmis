@@ -22,6 +22,8 @@ from app.modules.files.constants import FileStatus
 from app.modules.files.models import File
 from app.modules.files.policies.access import FileActor
 from app.modules.files.services.files import FileService
+from app.modules.notifications.schemas import NotificationSend
+from app.modules.notifications.services.notifications import NotificationService
 from app.modules.onboarding.services.common import mutation
 from app.modules.service_hours.contributions import coordinator_totals
 from app.modules.service_hours.models import (
@@ -467,6 +469,18 @@ async def _award_automatic_hour_badges(
                 "verified_hours": float(verified_hours),
                 "threshold_value": float(threshold),
             },
+        )
+        await NotificationService(db).send(
+            NotificationSend(
+                type="BADGE_EARNED",
+                category="RECOGNITION",
+                title="You earned a badge",
+                body=f'You earned the "{badge}" badge for your verified service hours.',
+                recipient_ids=[volunteer_user_id],
+                channels=["IN_APP"],
+                action_path="/dashboard/volunteer-progress",
+                idempotency_key=f"badge-earned:{award_id}",
+            )
         )
     return True
 

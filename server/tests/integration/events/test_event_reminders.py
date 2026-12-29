@@ -11,7 +11,8 @@ from sqlalchemy import select
 from app.modules.emails.models import EmailJob
 from app.modules.emails.services.templates import SuppressedEmail, render
 from app.modules.event_types.models import EventType
-from app.modules.events.models import Event, EventRegistration
+from app.modules.events.models import Event, EventFeedback, EventRegistration
+from app.modules.events.services.reminders import invite_event_feedback
 from app.modules.events.services.reminders import (
     send_upcoming_attendance_scan_reminders as remind,
 )
@@ -161,3 +162,85 @@ async def test_long_titles_and_channel_preferences(w):
     assert await remind(w["db"], current_time=due) == 1
     assert await remind(w["db"], current_time=due) == 0
     assert not await emails(w) and not await emails(w, "other_volunteer")
+
+
+async def finished(w, title, *, days=1):
+    row = await event(w, title, 9)
+    row.end_at = datetime.now(UTC) - timedelta(days=days)
+    row.start_at = row.end_at - timedelta(hours=2)
+    row.status, row.attendance_finalized_at = "COMPLETED", datetime.now(UTC)
+    await w["db"].commit()
+    return row
+
+
+async def attend(w, row, user, **values):
+    place = await register(w, row, user)
+    values = {
+        "attendance_status": "PRESENT",
+        "attendance_review_resolved": True,
+        **values,
+    }
+    for name, value in values.items():
+        setattr(place, name, value)
+    await w["db"].commit()
+    return place
+
+
+async def invited(w):
+    return list(
+        await w["db"].scalars(
+            select(NotificationReceipt.user_id)
+            .join(NotificationMessage)
+            .where(NotificationMessage.type == "EVENT_FEEDBACK_OPEN")
+        )
+    )
+
+
+async def test_only_volunteers_who_attended_are_asked_for_feedback(w):
+    row = await finished(w, "Clean-up")
+    await attend(w, row, "volunteer")
+    late = await attend(
+        w,
+        row,
+        "other_volunteer",
+        attendance_status="NOT_MARKED",
+        attendance_review_required=True,
+        attendance_review_resolved=False,
+    )
+    await attend(w, row, "applicant", attendance_status="ABSENT")
+    done = await attend(w, row, "other_applicant")
+    w["db"].add(
+        EventFeedback(
+            event_id=row.id, volunteer_user_id=done.volunteer_user_id, content="Good"
+        )
+    )
+    await w["db"].commit()
+    assert await invite_event_feedback(w["db"]) == 1
+    assert await invited(w) == [w["users"]["volunteer"]]
+    assert await invite_event_feedback(w["db"]) == 0
+
+    # Attendance confirmed later, after the event was renamed.
+    row.title = "Renamed clean-up"
+    late.attendance_status = "PRESENT"
+    late.attendance_review_required, late.attendance_review_resolved = False, True
+    await w["db"].commit()
+    assert await invite_event_feedback(w["db"]) == 1
+    assert set(await invited(w)) == {
+        w["users"]["volunteer"],
+        w["users"]["other_volunteer"],
+    }
+
+
+async def test_feedback_is_not_requested_for_old_cancelled_or_muted_events(w):
+    await attend(w, await finished(w, "Long ago", days=20), "volunteer")
+    cancelled = await finished(w, "Cancelled")
+    await attend(w, cancelled, "volunteer")
+    cancelled.status, cancelled.cancelled_at = "CANCELLED", datetime.now(UTC)
+    await attend(w, await finished(w, "Muted"), "other_volunteer")
+    w["db"].add(
+        NotificationPreference(
+            user_id=w["users"]["other_volunteer"], category="EVENT", in_app=False
+        )
+    )
+    await w["db"].commit()
+    assert await invite_event_feedback(w["db"]) == 0

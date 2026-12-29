@@ -10,7 +10,9 @@ from app.core.config import get_settings
 from app.main import app
 from app.modules.event_types.models import EventType
 from app.modules.events.models import Event, EventRegistration
-from app.modules.users.models import UserProfile
+from app.modules.events.services import events as event_service
+from app.modules.notifications.models import NotificationMessage, NotificationReceipt
+from app.modules.users.models import User, UserProfile
 from tests.support import onboarding as flows
 
 pytestmark = flows.pytestmark
@@ -159,3 +161,79 @@ async def test_basic_accounts_still_need_volunteer_approval(staff):
     status = await flows.call(w, "GET", "/me/onboarding-status", as_user="applicant")
     assert status["volunteer"]["participation_basis"] is None
     assert "VOLUNTEER_ROLE_NOT_ASSIGNED" in status["volunteer"]["blocking_reasons"]
+
+
+async def _notices(w, kind):
+    rows = await w["db"].execute(
+        select(
+            NotificationReceipt.user_id,
+            NotificationMessage.action_path,
+            NotificationReceipt.email_job_id,
+        )
+        .join(NotificationMessage)
+        .where(NotificationMessage.type == kind)
+        .order_by(NotificationMessage.created_at)
+    )
+    return [tuple(row) for row in rows]
+
+
+async def test_registration_is_confirmed_in_app_only(staff):
+    w = staff
+    event = await _event(w)
+    await _register(w, event, "admin")
+    await _register(w, event, "admin")
+    path = f"/dashboard/volunteer-events/{event.id}"
+    assert await _notices(w, "EVENT_REGISTERED") == [(w["users"]["admin"], path, None)]
+    body = await w["db"].scalar(
+        select(NotificationMessage.body).where(
+            NotificationMessage.type == "EVENT_REGISTERED"
+        )
+    )
+    assert "It starts on" in body and "Bhutan time" in body
+
+
+async def test_losing_a_waitlist_place_is_explained(staff):
+    w = staff
+    event = await _event(w)
+    event.capacity = 1
+    await w["db"].commit()
+    await _register(w, event, "admin")
+    # No longer eligible: this account has no approved application.
+    w["db"].add(
+        EventRegistration(
+            event_id=event.id,
+            volunteer_user_id=w["users"]["applicant"],
+            status="WAITLISTED",
+            waitlisted_at=datetime.now(UTC),
+        )
+    )
+    await w["db"].commit()
+    await event_service.cancel_my_registration(
+        w["db"],
+        event.id,
+        w["users"]["admin"],
+        "Cannot attend",
+        settings=w["settings"],
+    )
+    assert await _notices(w, "EVENT_WAITLIST_INELIGIBLE") == [
+        (w["users"]["applicant"], "/dashboard/my-participation", None)
+    ]
+    assert not await _notices(w, "EVENT_WAITLIST_PROMOTED")
+
+
+async def test_new_event_team_members_are_told(staff):
+    w = staff
+    event = await _event(w)
+    org = await flows.organization(w)
+    await flows.approve_coordinator(w, org["id"])
+    user = await w["db"].get(User, w["users"]["applicant"])
+    path = f"/events/{event.id}/coordinator-contributions"
+    await flows.call(w, "POST", path, {"email": user.email})
+    await flows.call(w, "POST", path, {"email": user.email})
+    grant = {"email": user.email, "manages_event": True}
+    await flows.call(w, "POST", path, grant)
+    await flows.call(w, "POST", path, {**grant, "manages_event": False})
+    assert await _notices(w, "EVENT_TEAM_ADDED") == [
+        (user.id, "/dashboard/volunteer-progress", None),
+        (user.id, f"/dashboard/events/{event.id}", None),
+    ]

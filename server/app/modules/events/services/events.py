@@ -37,6 +37,7 @@ from app.modules.coordinators.services.scope import (
     organization_scope,
 )
 from app.modules.emails.services.grouping import queue_event_update_emails
+from app.modules.emails.templates.content import event_start
 from app.modules.event_types.models.event_type import EventType
 from app.modules.events import repositories as repo
 from app.modules.events.models import (
@@ -763,6 +764,26 @@ async def register_for_event(
             ),
             [user_id],
         )
+    else:
+        starts = (
+            f" It starts on {event_start(event.start_at, event.timezone_name)}."
+            if event.start_at and event.start_at > now
+            else ""
+        )
+        await _notify_recipients(
+            db,
+            NotificationSend(
+                type="EVENT_REGISTERED",
+                category="EVENT",
+                title="You are registered",
+                body=f'Your place at "{event.title}" is confirmed.{starts}',
+                recipient_ids=[user_id],
+                channels=["IN_APP"],
+                action_path=f"/dashboard/volunteer-events/{event.id}",
+                idempotency_key=f"event-registered:{event.id}:{user_id}:{now.isoformat()}",
+            ),
+            [user_id],
+        )
     await db.flush()
     await capture(
         db,
@@ -821,21 +842,27 @@ async def _promote_next_waitlisted(
             registration.status = "CANCELLED"
             registration.cancelled_at = now
             registration.waitlisted_at = None
-            if conflict:
-                await _notify_recipients(
-                    db,
-                    NotificationSend(
-                        type="EVENT_WAITLIST_CONFLICT",
-                        category="EVENT",
-                        title="Waitlist place skipped",
-                        body=f'You were removed from the waitlist for "{event.title}" because another event conflicts with the schedule.',
-                        recipient_ids=[uid],
-                        channels=["IN_APP"],
-                        action_path="/dashboard/my-participation",
-                        idempotency_key=f"waitlist-conflict:{registration.id}:{now.isoformat()}",
-                    ),
-                    [uid],
-                )
+            reason = (
+                "another event conflicts with the schedule"
+                if conflict
+                else "you did not meet the requirements when a place opened"
+            )
+            await _notify_recipients(
+                db,
+                NotificationSend(
+                    type="EVENT_WAITLIST_CONFLICT"
+                    if conflict
+                    else "EVENT_WAITLIST_INELIGIBLE",
+                    category="EVENT",
+                    title="Waitlist place skipped",
+                    body=f'You were removed from the waitlist for "{event.title}" because {reason}.',
+                    recipient_ids=[uid],
+                    channels=["IN_APP"],
+                    action_path="/dashboard/my-participation",
+                    idempotency_key=f"waitlist-{'conflict' if conflict else 'ineligible'}:{registration.id}:{now.isoformat()}",
+                ),
+                [uid],
+            )
             registration.cancellation_reason = (
                 "Schedule conflict"
                 if conflict
