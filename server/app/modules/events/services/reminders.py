@@ -5,11 +5,11 @@ from collections import defaultdict
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.emails.models import EmailJob
 from app.modules.emails.schemas import EmailEnqueue, EventReminderContext
+from app.modules.emails.services.grouping import attach_email_jobs
 from app.modules.emails.services.queue import EmailService
 from app.modules.emails.templates.content import event_start
 from app.modules.events.models import Event, EventRegistration
@@ -175,18 +175,6 @@ async def send_upcoming_attendance_scan_reminders(
             for user_id, (address, event_ids) in emails.items()
         ]
     )
-    if jobs:
-        # Retention keeps a receipt while its email is still waiting.
-        await db.execute(
-            update(NotificationReceipt)
-            .where(
-                NotificationReceipt.message_id.in_(messages.values()),
-                NotificationReceipt.user_id == EmailJob.recipient_user_id,
-                NotificationReceipt.email_job_id.is_(None),
-                EmailJob.id.in_([job.id for job in jobs]),
-            )
-            .values(email_job_id=EmailJob.id)
-            .execution_options(synchronize_session=False)
-        )
+    await attach_email_jobs(db, list(messages.values()), jobs)
     await db.commit()
     return len(volunteer_ids)

@@ -7,6 +7,7 @@ from app.modules.audit.capture import capture
 from app.modules.files.constants import FileStatus
 from app.modules.notifications.schemas import NotificationSend
 from app.modules.notifications.services.notifications import NotificationService
+from app.modules.notifications.services.reviews import mark_requests_handled
 from app.modules.onboarding.services.common import WorkflowActor, mutation
 from app.modules.users.models import User
 
@@ -429,6 +430,15 @@ async def notify(db, actor, user, profile, action, *, feedback, was_published):
             )
         )
         return
+    if action in DECISIONS:
+        # The profile may have changed version since it was submitted.
+        await mark_requests_handled(
+            db,
+            [
+                f"public-coordinator:{profile.user_id}:{version}:submitted"
+                for version in range(1, profile.version + 1)
+            ],
+        )
     # Coordinators are not told about their own actions, or about hiding a
     # profile that was not public.
     if action not in DECISIONS or actor.user_id == profile.user_id:

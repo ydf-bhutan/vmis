@@ -10,6 +10,7 @@ from app.modules.audit.capture import capture
 from app.modules.events.models import EventReport, EventReportAction
 from app.modules.notifications.schemas import NotificationSend
 from app.modules.notifications.services.notifications import NotificationService
+from app.modules.notifications.services.reviews import mark_report_handled
 from app.modules.onboarding.services.common import WorkflowActor, emit, mutation
 from app.modules.reports.repositories import ReportScope
 
@@ -118,6 +119,7 @@ async def transition_report(
     report.reviewed_at = datetime.now(UTC)
     async with mutation(db):
         if action == "RETURN":
+            await mark_report_handled(db, report.id, report.submitted_at)
             await NotificationService(db).send(
                 NotificationSend(
                     type="EVENT_REPORT_RETURN",

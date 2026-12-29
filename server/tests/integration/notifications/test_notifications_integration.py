@@ -4,7 +4,7 @@ from unittest.mock import MagicMock
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, update
 
 from app.modules.emails.models import EmailJob
 from app.modules.emails.repositories import claim_one
@@ -482,3 +482,69 @@ async def test_an_event_recovers_after_a_temporary_failure(notifications, monkey
     await dispatch_batch(db, w["settings"])
     assert event.dispatch_status == "QUEUED" and event.processed_at is not None
     assert event.dispatch_attempts == 0 and event.dispatch_error_code is None
+
+
+@pytest.mark.asyncio
+async def test_urgent_news_overtakes_a_queue_of_routine_email(notifications):
+    w, db = notifications, notifications["db"]
+    await EmailService(db).enqueue_many(
+        [
+            EmailEnqueue(
+                recipient_email=f"routine-{n}@example.com",
+                template_name="TRANSACTIONAL",
+                context={"subject": "Routine", "text": "Synthetic backlog"},
+                idempotency_key=f"routine:{n}",
+            )
+            for n in range(300)
+        ]
+    )
+    notice = NotificationSend.model_validate(payload(w))
+    await NotificationService(db).send(notice, urgent=True)
+    await db.commit()
+    urgent = await db.scalar(select(EmailJob).where(EmailJob.priority == 1))
+    assert urgent.template_name == "NOTIFICATION"
+    celery = MagicMock()
+    assert await publish_email_jobs(w["sessions"], w["settings"], celery) < 300
+    first = celery.send_task.call_args_list[0].kwargs
+    assert first["args"][0] == str(urgent.id)
+    # Account email keeps its own queue.
+    assert first["queue"].endswith(".email")
+
+
+@pytest.mark.asyncio
+async def test_a_decision_leaves_the_request_for_a_resubmission_unread(notifications):
+    from app.modules.notifications.services.reviews import mark_review_handled
+
+    w, db = notifications, notifications["db"]
+    decided, entity = now(), uuid.uuid4()
+    for name, created in (("before", -1), ("after", 1)):
+        event = WorkflowEvent(
+            topic="volunteer_application.REVIEW_REQUIRED",
+            payload={"entity_id": str(entity)},
+            created_at=decided + timedelta(minutes=created),
+            processed_at=decided,
+        )
+        db.add(event)
+        await db.flush()
+        await NotificationService(db).send(
+            NotificationSend.model_validate(
+                payload(
+                    w,
+                    title=name,
+                    channels=["IN_APP"],
+                    idempotency_key=f"workflow-inbox:{event.id}",
+                )
+            )
+        )
+    await db.execute(update(NotificationReceipt).values(signaled_at=decided))
+    await mark_review_handled(db, "volunteer_application", entity, before=decided)
+    rows = await db.execute(
+        select(
+            NotificationMessage.title,
+            NotificationReceipt.read_at,
+            NotificationReceipt.signaled_at,
+        ).join(NotificationReceipt)
+    )
+    state = {title: (read, signaled) for title, read, signaled in rows}
+    assert state["before"][0] is not None and state["before"][1] is None
+    assert state["after"] == (None, decided)

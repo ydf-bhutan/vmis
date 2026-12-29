@@ -39,6 +39,7 @@ class NotificationService:
         *,
         workflow_event_id: uuid.UUID | None = None,
         queue_email: bool = True,
+        urgent: bool = False,
     ) -> dict:
         """Set queue_email=False when the caller groups the email itself."""
         digest = fingerprint(data, workflow_event_id)
@@ -107,6 +108,7 @@ class NotificationService:
                         context={"message_id": str(message.id)},
                         idempotency_key=f"notification:{message.id}:user:{user.id}:email",
                         workflow_event_id=workflow_event_id,
+                        urgent=urgent,
                     )
                 )
         added = 0
@@ -156,13 +158,19 @@ class NotificationService:
             "new_recipients": added,
         }
 
-    async def send_many(self, data: NotificationSend, recipient_ids):
+    async def send_many(
+        self, data: NotificationSend, recipient_ids, *, urgent: bool = False
+    ):
         """Async iterable of IDs; one bounded chunk at a time in caller's transaction."""
         chunk = []
         async for user_id in recipient_ids:
             chunk.append(user_id)
             if len(chunk) == 500:
-                yield await self.send(data.model_copy(update={"recipient_ids": chunk}))
+                yield await self.send(
+                    data.model_copy(update={"recipient_ids": chunk}), urgent=urgent
+                )
                 chunk = []
         if chunk:
-            yield await self.send(data.model_copy(update={"recipient_ids": chunk}))
+            yield await self.send(
+                data.model_copy(update={"recipient_ids": chunk}), urgent=urgent
+            )

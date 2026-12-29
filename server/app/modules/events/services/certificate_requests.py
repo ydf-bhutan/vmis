@@ -33,6 +33,7 @@ from app.modules.events.services.events import (
 )
 from app.modules.notifications.schemas import NotificationSend
 from app.modules.notifications.services.notifications import NotificationService
+from app.modules.notifications.services.reviews import mark_review_handled
 from app.modules.onboarding.models import WorkflowEvent
 from app.modules.permissions.repositories import get_user_permission_codes
 from app.modules.service_hours.models import ServiceHourRecord
@@ -534,6 +535,7 @@ async def decide_certificate_request(
     await audit_certificate_request(
         db, request, label, actor_id, recipient_count=len(candidates)
     )
+    await mark_review_handled(db, "certificate_request", request.id)
     await NotificationService(db).send(
         NotificationSend(
             type=f"EVENT_CERTIFICATES_{decision}",

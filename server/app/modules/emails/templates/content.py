@@ -382,6 +382,25 @@ def review_digest_email(
     )
 
 
+def decision_digest_email(
+    decisions: list[EmailTemplate], frontend_url: str
+) -> EmailTemplate:
+    """One email for several decisions, each with its own title and link."""
+    title = f"You have {len(decisions)} updates on your submissions"
+    return EmailTemplate(
+        subject=title,
+        title=title,
+        preheader="Decisions and next steps are ready for you in VMIS.",
+        paragraphs=(
+            "Your submissions have been reviewed. Select one to see the decision and any next steps.",
+        ),
+        items=tuple((item.title, str(item.action_url)) for item in decisions),
+        action_url=frontend_url.rstrip("/") + "/dashboard/notifications",
+        action_label="View my notifications",
+        note=PREFERENCES_NOTE,
+    )
+
+
 def workflow_email(
     domain: str,
     action: str,

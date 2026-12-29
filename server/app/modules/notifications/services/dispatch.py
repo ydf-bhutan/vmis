@@ -11,8 +11,11 @@ from app.core.config import Settings
 from app.modules.emails.models import EmailJob
 from app.modules.emails.schemas import EmailEnqueue
 from app.modules.emails.services.dispatch import ENTITIES, NOTIFY_ACTIONS, reviewer_page
+from app.modules.emails.services.grouping import (
+    queue_decision_emails,
+    queue_review_emails,
+)
 from app.modules.emails.services.queue import EmailService
-from app.modules.emails.services.review_digest import queue_review_emails
 from app.modules.emails.templates.content import (
     WORKFLOW_LABELS,
     owner_workflow_path,
@@ -23,12 +26,15 @@ from app.modules.events.models import Event
 from app.modules.notifications.models import NotificationMessage, NotificationPreference
 from app.modules.notifications.schemas import NotificationSend
 from app.modules.notifications.services.notifications import NotificationService
+from app.modules.notifications.services.reviews import mark_review_handled
 from app.modules.onboarding.models import EmailVerification, WorkflowEvent
 from app.modules.onboarding.services.common import now
 from app.modules.users.models import User, UserProfile, UserStatus
 
 # The person has just submitted this in VMIS, so an email would only repeat it.
 RECEIPT_ACTIONS = {"SUBMITTED", "RESUBMITTED"}
+# Nothing is left to review after a decision, or once the owner withdraws.
+HANDLED_ACTIONS = (NOTIFY_ACTIONS - RECEIPT_ACTIONS) | {"WITHDRAWN", "LEFT"}
 # About three hours of retries, from 30 seconds up to an hour apart.
 MAX_DISPATCH_ATTEMPTS = 10
 logger = logging.getLogger("vmis.notifications")
@@ -148,6 +154,10 @@ async def dispatch_event(
         )
         return 1, True
     domain, _, action = event.topic.partition(".")
+    if domain in ENTITIES and action in HANDLED_ACTIONS:
+        await mark_review_handled(
+            db, domain, event.payload["entity_id"], before=event.created_at
+        )
     if domain not in ENTITIES or action not in NOTIFY_ACTIONS | {"REVIEW_REQUIRED"}:
         return 0, True
     if action == "REVIEW_REQUIRED":
@@ -232,18 +242,8 @@ async def dispatch_event(
             return len(recipients), not more
         if action in RECEIPT_ACTIONS:
             return len(recipients), not more
-        await EmailService(db).enqueue_many(
-            [
-                EmailEnqueue(
-                    recipient_email=user.email,
-                    recipient_user_id=user.id,
-                    workflow_event_id=event.id,
-                    template_name="WORKFLOW_NOTIFICATION",
-                    context={"event_id": str(event.id)},
-                    idempotency_key=f"event:{event.id}:user:{user.id}",
-                )
-                for user in wanted
-            ]
+        await queue_decision_emails(
+            db, event, wanted, settings.notice_email_delay_seconds
         )
     return len(recipients), not more
 

@@ -3,6 +3,7 @@
 from app.modules.emails.templates.content import (
     EmailTemplate,
     account_action_email,
+    decision_digest_email,
     event_facts,
     event_reminders_email,
     notification_email,
@@ -16,6 +17,7 @@ from app.modules.emails.templates.layout import inline_images, render_html, rend
 __all__ = [
     "EmailTemplate",
     "account_action_email",
+    "decision_digest_email",
     "event_facts",
     "event_reminders_email",
     "inline_images",

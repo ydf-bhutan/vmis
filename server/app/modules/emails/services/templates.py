@@ -17,7 +17,9 @@ from app.modules.auth.services.account_link_tokens import token_for as account_t
 from app.modules.emails.models import EmailJob
 from app.modules.emails.schemas import (
     AccountActionContext,
+    DecisionDigestContext,
     EventReminderContext,
+    EventUpdateContext,
     ReviewDigestContext,
     TransactionalContent,
     VerificationContext,
@@ -27,6 +29,7 @@ from app.modules.emails.services.dispatch import reviewers
 from app.modules.emails.templates import (
     EmailTemplate,
     account_action_email,
+    decision_digest_email,
     event_facts,
     event_reminders_email,
     inline_images,
@@ -57,6 +60,12 @@ class SuppressedEmail(Exception):
 
 EVENT_PATH = re.compile(r"/dashboard/(?:volunteer-)?events/([0-9a-f-]{36})")
 CANCELLED_KEY = re.compile(r"event-cancelled:([0-9a-f-]{36})")
+# These notices only make sense while the volunteer still holds this place.
+PLACE_NOTICES = {
+    "EVENT_DETAILS_UPDATED": "REGISTERED",
+    "EVENT_WAITLIST_PROMOTED": "REGISTERED",
+    "EVENT_WAITLISTED": "WAITLISTED",
+}
 
 
 async def _first_name(db: AsyncSession, user_id: uuid.UUID | None) -> str | None:
@@ -71,6 +80,43 @@ async def _first_name(db: AsyncSession, user_id: uuid.UUID | None) -> str | None
     ).one_or_none()
     words = ((row.first_name or row.full_name or "") if row else "").split()
     return words[0] if words else None
+
+
+async def _require_place(
+    db: AsyncSession, event_id: uuid.UUID, user_id: uuid.UUID | None, status: str
+) -> None:
+    """Drop the email if the event is over or cancelled, or the volunteer has left."""
+    if not await db.scalar(
+        select(EventRegistration.id)
+        .join(Event, Event.id == EventRegistration.event_id)
+        .where(
+            Event.id == event_id,
+            Event.status == "OPEN",
+            Event.cancelled_at.is_(None),
+            Event.end_at > now(),
+            EventRegistration.volunteer_user_id == user_id,
+            EventRegistration.status == status,
+        )
+    ):
+        raise SuppressedEmail("EVENT_NOTICE_NOT_CURRENT")
+
+
+async def _require_current_event(
+    db: AsyncSession, job: EmailJob, notification: NotificationMessage
+) -> None:
+    if notification.type == "EVENT_CANCELLED":
+        # Useful until the event would have ended, including on its later days.
+        match = CANCELLED_KEY.fullmatch(notification.idempotency_key)
+        if match and await db.scalar(
+            select(Event.id).where(
+                Event.id == uuid.UUID(match[1]), Event.end_at <= now()
+            )
+        ):
+            raise SuppressedEmail("EVENT_NOTICE_NOT_CURRENT")
+    elif status := PLACE_NOTICES.get(notification.type):
+        match = EVENT_PATH.fullmatch(notification.action_path or "")
+        if match:
+            await _require_place(db, uuid.UUID(match[1]), job.recipient_user_id, status)
 
 
 async def _event_facts(
@@ -149,6 +195,73 @@ async def _event_reminder(
         settings.frontend_url + str(message.action_path),
     )
     return with_notification_copy(content, message.type, facts)
+
+
+async def _event_update(
+    db: AsyncSession, job: EmailJob, settings: Settings
+) -> EmailTemplate:
+    """Describe every edit made while the email waited, with the current details."""
+    if await db.scalar(
+        select(NotificationPreference.id).where(
+            NotificationPreference.user_id == job.recipient_user_id,
+            NotificationPreference.category == "EVENT",
+            NotificationPreference.email.is_(False),
+        )
+    ):
+        raise SuppressedEmail("PREFERENCE_DISABLED")
+    context = EventUpdateContext.model_validate(job.context)
+    await _require_place(db, context.event_id, job.recipient_user_id, "REGISTERED")
+    messages = [
+        message
+        for message_id in context.message_ids
+        if (message := await db.get(NotificationMessage, message_id))
+    ]
+    if not messages:
+        raise SuppressedEmail("NOTIFICATION_UNAVAILABLE")
+    latest = messages[-1]
+    changes = dict.fromkeys(message.email_body or message.body for message in messages)
+    content = notification_email(
+        latest.email_subject or latest.title,
+        "\n\n".join(changes),
+        settings.frontend_url + str(latest.action_path),
+    )
+    return with_notification_copy(content, latest.type, await _event_facts(db, latest))
+
+
+async def _decision_digest(
+    db: AsyncSession, job: EmailJob, settings: Settings
+) -> EmailTemplate:
+    """List the latest decision on each of this person's submissions."""
+    if await db.scalar(
+        select(NotificationPreference.id).where(
+            NotificationPreference.user_id == job.recipient_user_id,
+            NotificationPreference.category == "WORKFLOW",
+            NotificationPreference.email.is_(False),
+        )
+    ):
+        raise SuppressedEmail("PREFERENCE_DISABLED")
+    latest: dict[tuple[str, str], EmailTemplate] = {}
+    for event_id in DecisionDigestContext.model_validate(job.context).event_ids:
+        event = await db.get(WorkflowEvent, event_id)
+        if event is None or event.recipient_user_id != job.recipient_user_id:
+            continue
+        domain, _, action = event.topic.partition(".")
+        reference = str(event.payload["entity_id"])
+        # A second decision on the same submission replaces the first.
+        latest.pop((domain, reference), None)
+        latest[domain, reference] = workflow_email(
+            domain,
+            action,
+            reference,
+            settings.frontend_url,
+            psea_required=event.payload.get("psea_required") is True,
+        )
+    if not latest:
+        raise SuppressedEmail("NOTIFICATION_OWNER_CHANGED")
+    decisions = list(latest.values())
+    if len(decisions) == 1:
+        return decisions[0]
+    return decision_digest_email(decisions, settings.frontend_url)
 
 
 async def _review_digest(
@@ -299,6 +412,10 @@ async def render(db: AsyncSession, job: EmailJob, settings: Settings) -> EmailMe
         )
     elif job.template_name == "REVIEW_DIGEST":
         content = await _review_digest(db, job, settings)
+    elif job.template_name == "DECISION_DIGEST":
+        content = await _decision_digest(db, job, settings)
+    elif job.template_name == "EVENT_UPDATE":
+        content = await _event_update(db, job, settings)
     elif job.template_name == "EVENT_REMINDER":
         content = await _event_reminder(db, job, settings)
     elif job.template_name == "NOTIFICATION":
@@ -324,6 +441,7 @@ async def render(db: AsyncSession, job: EmailJob, settings: Settings) -> EmailMe
         )
         if notification.category != "SYSTEM" and preference and not preference.email:
             raise SuppressedEmail("PREFERENCE_DISABLED")
+        await _require_current_event(db, job, notification)
         action_url = (
             settings.frontend_url + notification.action_path
             if notification.action_path

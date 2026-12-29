@@ -105,6 +105,18 @@ Messages contain status/reference information; guardian contacts, document conte
 private download URLs and reviewer free-text reasons are excluded. Users sign in
 to see those protected details.
 
+Decisions wait NOTICE_EMAIL_DELAY_SECONDS (default 600) and share one DECISION_DIGEST
+email per applicant, listing only the latest decision on each submission. Repeated
+edits to one event share one EVENT_UPDATE email in the same way, except changes to
+the date or place, which are sent at once.
+
+Email priority is 2 for account email, which has its own queue and reserved quota, 1
+for urgent news (event cancelled, date or place changed, a waitlist place opened) and
+0 for everything else. Urgent email goes first but still counts towards the regular
+quota. Event emails are checked again before sending. They are cancelled with
+EVENT_NOTICE_NOT_CURRENT when the event is over or cancelled, or the volunteer no
+longer holds the place. A cancellation is sent until the event's planned end.
+
 New events submitted for approval (`event_submission`) and certificate requests
 (`certificate_request`) use the same review path: approvers with `events.approve` or
 `certificates.review_events` are told in-app and through the shared digest, never
@@ -116,7 +128,7 @@ retried up to 10 times, then marked FAILED/DISPATCH_FAILED. Email managers are
 alerted when events fail or wait more than 10 minutes. The dispatcher commits its
 fanout jobs and event marker together; a crash before commit rolls both back.
 `processed_at` means fanout was processed. `delivered_at` is set only when all of an
-event's own jobs have been accepted by SMTP. Review-required events leave it unset
+event's own jobs have been accepted by SMTP. Review-required events and decisions leave it unset
 because their emails are shared. It does not prove inbox placement or that
 the recipient read the message. Cancelled/failed jobs leave delivered_at unset.
 
@@ -148,7 +160,7 @@ and does not commit or contact SMTP. Repeating the same key/content returns the
 existing job; using a key for different content is rejected. Reusable template
 inputs are TRANSACTIONAL (subject/text/optional trusted HTML), EMAIL_VERIFICATION
 (challenge/user UUIDs only), WORKFLOW_NOTIFICATION (event UUID only) and
-REVIEW_DIGEST (event UUIDs, queued through `queue_review_emails`). Extend
+REVIEW_DIGEST (event UUIDs, queued through `queue_review_emails`). `grouping.py` queues the grouped templates, including DECISION_DIGEST and EVENT_UPDATE. Extend
 schema, registry and renderer together for future templates. Subjects reject header
 control characters; generated HTML escapes plain text. Supply raw HTML only from
 trusted application templates. Do not put credentials or verification tokens in

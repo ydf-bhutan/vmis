@@ -55,7 +55,9 @@ async def test_account_invitation_queues_only_reference_and_renders_valid_pendin
     session.get.side_effect = [user, action, user]
     session.execute.return_value = Mock(one_or_none=Mock(return_value=None))
     message = await render(
-        session, EmailJob(id=uuid.uuid4(), **queued.model_dump()), config
+        session,
+        EmailJob(id=uuid.uuid4(), **queued.model_dump(exclude={"urgent"})),
+        config,
     )
     assert (
         f"http://localhost:3000/set-password?token={raw}"
@@ -64,7 +66,11 @@ async def test_account_invitation_queues_only_reference_and_renders_valid_pendin
     action.used_at = datetime.now(UTC)
     session.get.side_effect = [user, action, user]
     with pytest.raises(SuppressedEmail):
-        await render(session, EmailJob(id=uuid.uuid4(), **queued.model_dump()), config)
+        await render(
+            session,
+            EmailJob(id=uuid.uuid4(), **queued.model_dump(exclude={"urgent"})),
+            config,
+        )
 
 
 @pytest.mark.asyncio

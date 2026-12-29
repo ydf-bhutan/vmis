@@ -10,16 +10,20 @@ from app.modules.emails.schemas import EmailEnqueue
 from app.modules.onboarding.services.common import now
 
 
+def priority(data: EmailEnqueue) -> int:
+    """2 is account email, with its own queue and quota; 1 is urgent; 0 is routine."""
+    if data.template_name in {"ACCOUNT_ACTION", "EMAIL_VERIFICATION"}:
+        return 2
+    return int(data.urgent)
+
+
 async def enqueue(db: AsyncSession, data: EmailEnqueue) -> EmailJob:
-    values = data.model_dump(mode="json")
-    values["priority"] = (
-        2 if data.template_name in {"ACCOUNT_ACTION", "EMAIL_VERIFICATION"} else 1
-    )
+    values = data.model_dump(mode="json", exclude={"urgent"})
     for field in ["recipient_user_id", "workflow_event_id"]:
         values[field] = getattr(data, field)
     result = await db.scalar(
         insert(EmailJob)
-        .values(**values)
+        .values(**values, priority=priority(data))
         .on_conflict_do_nothing(index_elements=[EmailJob.idempotency_key])
         .returning(EmailJob.id)
     )
@@ -41,12 +45,10 @@ async def enqueue_many(db: AsyncSession, items: list[EmailEnqueue]) -> list[Emai
         return []
     values = [
         {
-            **item.model_dump(),
+            **item.model_dump(exclude={"urgent"}),
             "id": uuid.uuid4(),
             "recipient_email": str(item.recipient_email),
-            "priority": 2
-            if item.template_name in {"ACCOUNT_ACTION", "EMAIL_VERIFICATION"}
-            else 1,
+            "priority": priority(item),
         }
         for item in items
     ]
@@ -62,7 +64,9 @@ async def enqueue_many(db: AsyncSession, items: list[EmailEnqueue]) -> list[Emai
             )
         )
     )
-    expected = {item.idempotency_key: item.model_dump() for item in items}
+    expected = {
+        item.idempotency_key: item.model_dump(exclude={"urgent"}) for item in items
+    }
     for row in rows:
         if any(
             getattr(row, key) != value
@@ -133,7 +137,7 @@ async def claim(
                     & (EmailJob.lease_expires_at <= current),
                 )
             )
-            .order_by(EmailJob.available_at, EmailJob.id)
+            .order_by(EmailJob.priority.desc(), EmailJob.available_at, EmailJob.id)
             .limit(count)
             .with_for_update(skip_locked=True)
         )

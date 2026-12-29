@@ -4,7 +4,7 @@
 
 Notifications owns workflow fanout, in-app receipts, preference policy, real-time hints and Celery execution. The existing `emails` package remains the compatible job/SMTP adapter; old callers, tables, admin endpoints and token/scope checks remain available. Replacing imports throughout authentication/onboarding is unnecessary and would introduce migration risk.
 
-Generic `NotificationService.send` writes common content once, bounded unique receipts and email jobs in the caller's transaction. Workflow events remain a transactional outbox; one dispatcher processes both channels in resumable recipient batches and then marks processing complete. Review requests stay separate in the inbox but share one delayed email per reviewer (`REVIEW_EMAIL_DELAY_SECONDS`); submission receipts are in-app only. Event reminders are tracked per volunteer: each is due 24 hours before the event, or at once for later registrations, and one EVENT_REMINDER email covers all of a volunteer's events on that Bhutan date. Cancelled places and events are dropped at send time. Email verification and invitations/recovery retain their specialized templates and derive private tokens only while rendering.
+Generic `NotificationService.send` writes common content once, bounded unique receipts and email jobs in the caller's transaction. Workflow events remain a transactional outbox; one dispatcher processes both channels in resumable recipient batches and then marks processing complete. Review requests stay separate in the inbox but share one delayed email per reviewer (`REVIEW_EMAIL_DELAY_SECONDS`); submission receipts are in-app only. Decisions share one email per applicant, and repeated edits to an event share one email per volunteer (`NOTICE_EMAIL_DELAY_SECONDS`). Once a request is decided, withdrawn or cancelled, it is marked read for every reviewer. Event reminders are tracked per volunteer: each is due 24 hours before the event, or at once for later registrations, and one EVENT_REMINDER email covers all of a volunteer's events on that Bhutan date. Cancelled places and events are dropped at send time. Email verification and invitations/recovery retain their specialized templates and derive private tokens only while rendering.
 
 All email families use the shared [email templates](email-templates.md): minimal
 VMIS/YDF branding, readable HTML and matching plain text, purpose-specific next
@@ -103,7 +103,7 @@ Event notices sent by the events service:
 | When | Who | Channels |
 | --- | --- | --- |
 | Published event edited without approval | Registered volunteers, except the editor | In-app; also email when the name, schedule, place, allowance or service hours change. Description and document edits are in-app only |
-| Approved changes applied | Registered volunteers | Both |
+| Approved changes applied | Registered volunteers | Same as an edit without approval |
 | Proposed changes approved | The person who proposed them | In-app |
 | Proposed changes rejected | The person who proposed them | Both |
 | Event report submitted, resubmitted or withdrawn | Current-stage reviewers, except the submitter. If the Dzongkhag has no active coordinator who can review, admins are told instead | In-app |

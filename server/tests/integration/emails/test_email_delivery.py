@@ -22,7 +22,7 @@ from app.modules.emails.services.dispatch import dispatch_batch
 from app.modules.emails.services.quota import reserve, sender_scope
 from app.modules.emails.services.settings import effective_email_settings
 from app.modules.emails.services.worker import EmailWorker
-from app.modules.notifications.models import NotificationMessage
+from app.modules.notifications.models import NotificationMessage, NotificationReceipt
 from app.modules.onboarding.models import WorkflowEvent
 from app.modules.onboarding.services.common import now
 from app.modules.onboarding.services.email_verification import token_for
@@ -493,18 +493,62 @@ async def test_submission_receipts_are_in_app_only_and_decisions_are_emailed(mai
         as_user="applicant",
     )
     await dispatch_batch(w["db"], w["settings"])
+    emailed = {
+        event_id
+        for context in await w["db"].scalars(
+            select(EmailJob.context).where(EmailJob.template_name == "DECISION_DIGEST")
+        )
+        for event_id in context["event_ids"]
+    }
     rows = (
         await w["db"].execute(
-            select(NotificationMessage.type, NotificationMessage.body, EmailJob.id)
-            .outerjoin(
-                EmailJob,
-                (EmailJob.workflow_event_id == NotificationMessage.workflow_event_id),
-            )
-            .where(NotificationMessage.type.like("volunteer_consent.%"))
+            select(NotificationMessage, NotificationReceipt.read_at)
+            .join(NotificationReceipt)
+            .where(NotificationReceipt.in_app.is_(True))
+            .execution_options(populate_existing=True)
         )
     ).all()
-    emailed = {kind: job is not None for kind, _, job in rows}
-    assert emailed["volunteer_consent.SUBMITTED"] is False
-    assert emailed["volunteer_consent.VERIFIED"] is True
-    review = [body for kind, body, _ in rows if kind.endswith("REVIEW_REQUIRED")]
-    assert review and all(" submitted a consent submission." in b for b in review)
+    found = {message.type: (message, read_at) for message, read_at in rows}
+    receipt, _ = found["volunteer_consent.SUBMITTED"]
+    decision, _ = found["volunteer_consent.VERIFIED"]
+    assert str(receipt.workflow_event_id) not in emailed
+    assert str(decision.workflow_event_id) in emailed
+    review, read_at = found["volunteer_consent.REVIEW_REQUIRED"]
+    assert " submitted a consent submission." in review.body
+    # Deciding clears the request for every reviewer, but not other requests.
+    assert read_at is not None
+    assert found["organization_membership.REVIEW_REQUIRED"][1] is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(
+    not flows.file_tests.geography_tests.TEST_URL,
+    reason="Requires migrated disposable PostgreSQL",
+)
+async def test_decisions_made_together_share_one_email(mail):
+    w = mail
+    membership, consent = await joined_volunteer(w)
+    for path, body in (
+        (
+            f"/coordinator/organization-memberships/{membership['id']}/approve",
+            {"version": membership["version"]},
+        ),
+        (f"/admin/volunteer-consents/{consent['id']}/verify", {}),
+    ):
+        await flows.call(w, "POST", path, body, as_user="applicant")
+        await dispatch_batch(w["db"], w["settings"])
+    [job] = await w["db"].scalars(
+        select(EmailJob).where(
+            EmailJob.template_name == "DECISION_DIGEST",
+            EmailJob.recipient_user_id == w["users"]["volunteer"],
+        )
+    )
+    assert len(job.context["event_ids"]) == 2 and job.priority == 0
+    job.available_at = datetime.now(UTC) - timedelta(seconds=1)
+    await w["db"].commit()
+    sender = FakeMail()
+    await drain(w, sender)
+    [message] = [m for m in sender.messages if m["To"] == job.recipient_email]
+    assert message["Subject"] == "You have 2 updates on your submissions"
+    text = message.get_body(preferencelist=("plain",)).get_content()
+    assert "affiliation is approved" in text and "is verified" in text

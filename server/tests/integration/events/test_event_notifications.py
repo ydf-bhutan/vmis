@@ -19,7 +19,10 @@ from app.modules.events.models import (
 )
 from app.modules.events.services.events import notify_report_reviewers
 from app.modules.notifications.models import NotificationMessage, NotificationReceipt
+from app.modules.notifications.schemas import NotificationSend
 from app.modules.notifications.services.dispatch import dispatch_batch
+from app.modules.notifications.services.notifications import NotificationService
+from app.modules.notifications.services.reviews import mark_report_handled
 from app.modules.roles.models import Role
 from app.modules.roles.repositories.roles import assign_account_role
 from app.modules.users.models import User, UserStatus
@@ -95,6 +98,43 @@ async def notices(w, kind):
         .execution_options(populate_existing=True)
     )
     return [(user, body, job is not None) for user, body, job in rows]
+
+
+async def emails(w, user_id):
+    return list(
+        await w["db"].scalars(
+            select(EmailJob)
+            .where(EmailJob.recipient_user_id == user_id)
+            .order_by(EmailJob.created_at)
+            .execution_options(populate_existing=True)
+        )
+    )
+
+
+async def plain_text(w, job):
+    message = await render(w["db"], job, SETTINGS)
+    return message.get_body(preferencelist=("plain",)).get_content()
+
+
+async def still_sent(w, job):
+    try:
+        await render(w["db"], job, SETTINGS)
+    except SuppressedEmail:
+        return False
+    return True
+
+
+async def unread(w, kind):
+    """Everyone who still has an unread notification of this type."""
+    return set(
+        await w["db"].scalars(
+            select(NotificationReceipt.user_id)
+            .join(NotificationMessage)
+            .where(
+                NotificationMessage.type == kind, NotificationReceipt.read_at.is_(None)
+            )
+        )
+    )
 
 
 async def test_approvers_get_one_grouped_email_for_new_events(w):
@@ -186,21 +226,65 @@ async def test_volunteers_hear_about_edits_that_matter(w):
             False,
         )
     ]
-    body["title"] = "Riverside clean-up " + "x" * 230
-    await flows.call(w, "PUT", path, body)
-    [_, (user, text, emailed)] = await notices(w, "EVENT_DETAILS_UPDATED")
-    assert user == volunteer and emailed
-    assert text.startswith('"River clean-up" is now called "Riverside clean-up ')
-    [job] = await w["db"].scalars(
-        select(EmailJob).where(
-            EmailJob.recipient_user_id == volunteer,
-            EmailJob.template_name == "NOTIFICATION",
+    # Three quick edits are three in-app notices, but one email.
+    for title in ("River day", "Clean river day", "Riverside clean-up " + "x" * 230):
+        body["title"] = title
+        await flows.call(w, "PUT", path, body)
+    [_, *renames] = await notices(w, "EVENT_DETAILS_UPDATED")
+    assert len(renames) == 3
+    assert all(user == volunteer and emailed for user, _, emailed in renames)
+    [job] = await emails(w, volunteer)
+    assert job.template_name == "EVENT_UPDATE" and job.priority == 0
+    assert job.available_at > datetime.now(UTC) + timedelta(minutes=9)
+    text = await plain_text(w, job)
+    assert '"River clean-up" is now called "River day".' in text
+    assert '"Clean river day" is now called "Riverside clean-up ' in text
+    assert "Place: Town hall" in text
+
+    # Cancelling overtakes the edit, which is no longer worth sending.
+    await flows.call(w, "POST", f"{path}/cancel", {"reason": "Rain"})
+    [cancelled] = [row for row in await emails(w, volunteer) if row.id != job.id]
+    assert cancelled.priority == 1
+    assert "was cancelled. Reason: Rain" in await plain_text(w, cancelled)
+    assert not await still_sent(w, job)
+    # Nor is the cancellation once the event would have been over.
+    row = await w["db"].get(Event, uuid.UUID(event["id"]))
+    past = datetime.now(UTC) - timedelta(days=1)
+    row.registration_closes_at = past - timedelta(hours=3)
+    row.start_at, row.end_at = past - timedelta(hours=2), past
+    await w["db"].commit()
+    assert not await still_sent(w, cancelled)
+
+
+async def test_emails_about_a_place_need_the_volunteer_to_still_hold_it(w):
+    event = await submit(w, details(w), "admin")
+    volunteer = w["users"]["volunteer"]
+    place = EventRegistration(
+        event_id=uuid.UUID(event["id"]), volunteer_user_id=volunteer
+    )
+    w["db"].add(place)
+    jobs = {}
+    for kind in ("EVENT_WAITLISTED", "EVENT_WAITLIST_PROMOTED"):
+        await NotificationService(w["db"]).send(
+            NotificationSend(
+                type=kind,
+                category="EVENT",
+                title="Your place",
+                body="Synthetic notice.",
+                recipient_ids=[volunteer],
+                action_path=f"/dashboard/volunteer-events/{event['id']}",
+                idempotency_key=kind,
+            )
         )
-    )
-    message = await render(w["db"], job, SETTINGS)
-    assert (
-        "Place: Town hall" in message.get_body(preferencelist=("plain",)).get_content()
-    )
+        [jobs[kind]] = [
+            job for job in await emails(w, volunteer) if job not in jobs.values()
+        ]
+    # A confirmed place makes the waitlist email out of date, but not the other.
+    assert not await still_sent(w, jobs["EVENT_WAITLISTED"])
+    assert await still_sent(w, jobs["EVENT_WAITLIST_PROMOTED"])
+    place.status, place.cancelled_at = "CANCELLED", datetime.now(UTC)
+    await w["db"].flush()
+    assert not await still_sent(w, jobs["EVENT_WAITLIST_PROMOTED"])
 
 
 async def test_rejected_changes_are_explained_to_the_person_who_proposed_them(w):
@@ -236,18 +320,40 @@ async def test_approved_changes_are_confirmed_to_the_person_who_proposed_them(w)
     body = details(w)
     event = await submit(w, body, COORDINATOR)
     path = f"/events/{event['id']}"
+    await dispatch_batch(w["db"], w["settings"])
+    assert w["users"]["admin"] in await unread(w, "event_submission.REVIEW_REQUIRED")
     await flows.call(w, "POST", f"{path}/review", {"decision": "APPROVE"})
-    await flows.call(w, "PUT", path, {**body, "capacity": 40}, as_user=COORDINATOR)
-    change = await flows.call(w, "GET", f"{path}/change-request")
-    await flows.call(
-        w,
-        "POST",
-        f"{path}/change-request/review",
-        {"request_id": change["request_id"], "decision": "APPROVE"},
+    # One decision clears the request for every approver.
+    assert not await unread(w, "event_submission.REVIEW_REQUIRED")
+    w["db"].add(
+        EventRegistration(
+            event_id=uuid.UUID(event["id"]), volunteer_user_id=w["users"]["volunteer"]
+        )
     )
+    await w["db"].commit()
+
+    async def change(**fields):
+        await flows.call(w, "PUT", path, {**body, **fields}, as_user=COORDINATOR)
+        assert await unread(w, "EVENT_CHANGE_APPROVAL_REQUESTED")
+        proposed = await flows.call(w, "GET", f"{path}/change-request")
+        await flows.call(
+            w,
+            "POST",
+            f"{path}/change-request/review",
+            {"request_id": proposed["request_id"], "decision": "APPROVE"},
+        )
+        assert not await unread(w, "EVENT_CHANGE_APPROVAL_REQUESTED")
+
+    await change(capacity=40)
     [(user, text, emailed)] = await notices(w, "EVENT_CHANGE_APPROVED")
     assert user == w["users"][COORDINATOR] and not emailed
     assert text.startswith('YDF approved your proposed changes to "River clean-up".')
+    # More places change nothing for people who already have one.
+    assert await notices(w, "EVENT_DETAILS_UPDATED") == []
+    await change(capacity=40, title="River day")
+    [(user, text, emailed)] = await notices(w, "EVENT_DETAILS_UPDATED")
+    assert user == w["users"]["volunteer"] and emailed
+    assert text.startswith('"River clean-up" is now called "River day".')
 
 
 async def test_a_dzongkhag_wide_event_can_be_saved_again_as_the_form_sends_it(w):
@@ -352,6 +458,8 @@ async def test_admins_hear_about_reports_no_dzongkhag_coordinator_can_review(w):
     assert all(
         "No active Dzongkhag coordinator can review it." in text for _, text, _ in told
     )
+    await mark_report_handled(db, report.id, report.submitted_at)
+    assert not await unread(w, "EVENT_REPORT_SUBMIT")
 
     db.add(EventDzongkhag(event_id=report.event_id, dzongkhag_id=uuid.UUID(w["area"])))
     await db.flush()

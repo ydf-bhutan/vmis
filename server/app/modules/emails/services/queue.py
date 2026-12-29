@@ -4,9 +4,11 @@ from app.modules.emails import repositories
 from app.modules.emails.models import EmailJob
 from app.modules.emails.schemas import (
     AccountActionContext,
+    DecisionDigestContext,
     EmailEnqueue,
     EmailInput,
     EventReminderContext,
+    EventUpdateContext,
     ReviewDigestContext,
     TransactionalContent,
     VerificationContext,
@@ -22,6 +24,8 @@ CONTEXT_TYPES: dict[str, type[EmailInput | NotificationContext]] = {
     "NOTIFICATION": NotificationContext,
     "REVIEW_DIGEST": ReviewDigestContext,
     "EVENT_REMINDER": EventReminderContext,
+    "DECISION_DIGEST": DecisionDigestContext,
+    "EVENT_UPDATE": EventUpdateContext,
 }
 
 

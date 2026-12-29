@@ -537,7 +537,12 @@ async def test_event_notices_add_current_details_and_keep_the_saved_message(
     )
     db = database(
         lambda model, key: notification if model is NotificationMessage else user,
-        scalars=[SimpleNamespace(), None],
+        scalars=[
+            SimpleNamespace(),
+            None,
+            # The volunteer still has a place, and the cancelled event is not over.
+            uuid.uuid4() if kind == "EVENT_WAITLIST_PROMOTED" else None,
+        ],
         rows=[event, SimpleNamespace(first_name=None, full_name="Pema Lhamo")],
     )
     job = SimpleNamespace(

@@ -36,6 +36,7 @@ from app.modules.coordinators.services.scope import (
     area_scope,
     organization_scope,
 )
+from app.modules.emails.services.grouping import queue_event_update_emails
 from app.modules.event_types.models.event_type import EventType
 from app.modules.events import repositories as repo
 from app.modules.events.models import (
@@ -149,6 +150,11 @@ from app.modules.locations.models.location import Location
 from app.modules.locations.models.location_type import LocationType
 from app.modules.notifications.schemas import NotificationSend, subject_line
 from app.modules.notifications.services.notifications import NotificationService
+from app.modules.notifications.services.reviews import (
+    mark_report_handled,
+    mark_requests_handled,
+    mark_review_handled,
+)
 from app.modules.onboarding.models import WorkflowEvent
 from app.modules.onboarding.services.common import WorkflowActor, emit, mutation
 from app.modules.organizations.models import OrganizationMembership
@@ -249,6 +255,10 @@ VOLUNTEER_CHANGE_LABELS = {
     "description": "description",
     "attachment_file_ids": "attached document",
 }
+
+
+# Changes that can affect travel plans; these emails are not held back.
+PLAN_CHANGES = {"date or time", "place or meeting link"}
 
 
 def _rich_text(value: str | None) -> str | None:
@@ -886,6 +896,7 @@ async def _promote_next_waitlisted(
                 idempotency_key=f"event-waitlist-promoted:{event.id}:{registration.id}:{now.isoformat()}",
             ),
             [uid],
+            urgent=True,
         )
         await db.flush()
         promoted += 1
@@ -4091,6 +4102,8 @@ async def revise_event_report(
                 409, "The report changed. Refresh and check its review status."
             )
         action = "withdraw"
+        if report.submitted_at is not None:
+            await mark_report_handled(db, report.id, report.submitted_at)
         await notify_report_reviewers(db, report, event.title, action)
         await archive_submission(db, report)
         report.change_requested_at = None
@@ -5203,7 +5216,7 @@ async def _event_approval_recipients(db: AsyncSession) -> list[uuid.UUID]:
 async def _notify_volunteers_of_edit(
     db: AsyncSession, event: Event, actor_id: uuid.UUID, before: dict
 ) -> None:
-    """Tell registered volunteers what changed when an edit needed no approval."""
+    """Tell registered volunteers what an edit or approved change altered."""
     after = _audit_event_values(event)
 
     def differs(field: str) -> bool:
@@ -5239,30 +5252,47 @@ async def _notify_volunteers_of_edit(
     )
     if changed:
         body += f" Changed: {', '.join(changed)}."
+    email_body = body
     body += " Review the updated event details."
     # Text and document edits are frequent and rarely alter plans, so they stay
     # in-app instead of using one email per volunteer.
     email = renamed or bool(set(changed) - {"description", "attached document"})
-    await _notify_recipients(
-        db,
-        NotificationSend(
-            type="EVENT_DETAILS_UPDATED",
-            category="EVENT",
-            title="Event details updated",
-            body=body,
-            recipient_ids=[recipient_ids[0]],
-            channels=["IN_APP", "EMAIL"] if email else ["IN_APP"],
-            action_path=f"/dashboard/volunteer-events/{event.id}",
-            email_subject=subject_line(f"Event details updated: {event.title}"),
-            email_body=body,
-            idempotency_key=f"event-edited:{event.id}:{uuid.uuid4()}",
-        ),
-        recipient_ids,
+    notice = NotificationSend(
+        type="EVENT_DETAILS_UPDATED",
+        category="EVENT",
+        title="Event details updated",
+        body=body,
+        recipient_ids=[recipient_ids[0]],
+        channels=["IN_APP", "EMAIL"] if email else ["IN_APP"],
+        action_path=f"/dashboard/volunteer-events/{event.id}",
+        email_subject=subject_line(f"Event details updated: {event.title}"),
+        email_body=email_body,
+        idempotency_key=f"event-edited:{event.id}:{uuid.uuid4()}",
     )
+    if not email or PLAN_CHANGES & set(changed):
+        await _notify_recipients(db, notice, recipient_ids, urgent=True)
+        return
+    # Other edits often come in quick succession, so they share one email.
+    for start in range(0, len(recipient_ids), 500):
+        chunk = recipient_ids[start : start + 500]
+        sent = await NotificationService(db).send(
+            notice.model_copy(update={"recipient_ids": chunk}), queue_email=False
+        )
+        await queue_event_update_emails(
+            db,
+            event.id,
+            sent["message_id"],
+            chunk,
+            get_settings().notice_email_delay_seconds,
+        )
 
 
 async def _notify_recipients(
-    db: AsyncSession, data: NotificationSend, recipient_ids: list[uuid.UUID]
+    db: AsyncSession,
+    data: NotificationSend,
+    recipient_ids: list[uuid.UUID],
+    *,
+    urgent: bool = False,
 ) -> None:
     if not recipient_ids:
         return
@@ -5272,7 +5302,9 @@ async def _notify_recipients(
             yield recipient_id
 
     notification = data.model_copy(update={"recipient_ids": [recipient_ids[0]]})
-    async for _ in NotificationService(db).send_many(notification, recipients()):
+    async for _ in NotificationService(db).send_many(
+        notification, recipients(), urgent=urgent
+    ):
         pass
 
 
@@ -5861,31 +5893,9 @@ async def review_event_change_request(
         entity_id=event.id,
         changes={"request_id": str(request.id), "from": "PENDING", "to": action},
     )
+    await mark_requests_handled(db, [f"event-change-approval-request:{request.id}"])
     if action == "APPROVED":
-        recipient_ids = list(
-            await db.scalars(
-                select(EventRegistration.volunteer_user_id).where(
-                    EventRegistration.event_id == event.id,
-                    EventRegistration.status == "REGISTERED",
-                )
-            )
-        )
-        await _notify_recipients(
-            db,
-            NotificationSend(
-                type="EVENT_DETAILS_UPDATED",
-                category="EVENT",
-                title="Event details updated",
-                body=f"Approved changes were made to {event.title}. Review the updated event details.",
-                recipient_ids=[recipient_ids[0]] if recipient_ids else [actor_id],
-                channels=["IN_APP", "EMAIL"],
-                action_path=f"/dashboard/volunteer-events/{event.id}",
-                email_subject=subject_line(f"Event details updated: {event.title}"),
-                email_body=f"Approved changes were made to {event.title}. Review the updated event details.",
-                idempotency_key=f"event-change-approved:{request.id}",
-            ),
-            recipient_ids,
-        )
+        await _notify_volunteers_of_edit(db, event, actor_id, before_edit)
         if request.submitted_by_user_id != actor_id:
             await _notify_recipients(
                 db,
@@ -6177,6 +6187,7 @@ async def review_event(
             "to": event.status,
         },
     )
+    await mark_review_handled(db, "event_submission", event.id)
     decision_label = "approved" if action == "APPROVED" else "rejected"
     notification_body = f'YDF {decision_label} your event "{event.title}".'
     if action == "APPROVED":
@@ -6248,7 +6259,17 @@ async def cancel_event(
                 idempotency_key=f"event-cancelled:{event.id}",
             ),
             recipient_ids,
+            urgent=True,
         )
+    await mark_review_handled(db, "event_submission", event.id)
+    await mark_requests_handled(
+        db,
+        [
+            f"event-change-approval-request:{item.id}"
+            for item in event.approval_requests
+            if item.request_type == "CHANGE"
+        ],
+    )
     await capture(
         db,
         actor_user_id=actor_id,

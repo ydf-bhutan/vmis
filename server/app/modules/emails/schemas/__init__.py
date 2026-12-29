@@ -15,6 +15,8 @@ TemplateName = Literal[
     "NOTIFICATION",
     "REVIEW_DIGEST",
     "EVENT_REMINDER",
+    "DECISION_DIGEST",
+    "EVENT_UPDATE",
 ]
 
 
@@ -61,6 +63,15 @@ class EventReminderContext(EmailInput):
     message_ids: list[uuid.UUID] = Field(min_length=1)
 
 
+class DecisionDigestContext(EmailInput):
+    event_ids: list[uuid.UUID] = Field(min_length=1)
+
+
+class EventUpdateContext(EmailInput):
+    event_id: uuid.UUID
+    message_ids: list[uuid.UUID] = Field(min_length=1)
+
+
 class EmailEnqueue(EmailInput):
     recipient_email: EmailStr
     template_name: TemplateName
@@ -68,6 +79,8 @@ class EmailEnqueue(EmailInput):
     idempotency_key: str = Field(min_length=1, max_length=200)
     recipient_user_id: uuid.UUID | None = None
     workflow_event_id: uuid.UUID | None = None
+    # Overtakes routine email, for news that changes someone's plans.
+    urgent: bool = False
 
 
 class EmailJobRead(Read):
