@@ -32,7 +32,12 @@ export default defineConfig({
   expect: { timeout: 15_000 },
   globalTimeout: 10 * 60_000,
   outputDir: "test-results/playwright",
-  reporter: [["list"], ["html", { open: "never" }]],
+  reporter: [
+    ["list"],
+    ["html", { open: "never" }],
+    // Show failed tests in the GitHub run summary.
+    ...(process.env.GITHUB_ACTIONS ? [["github"] as const] : []),
+  ],
   use: {
     baseURL,
     actionTimeout: 15_000,
