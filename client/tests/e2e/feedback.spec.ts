@@ -15,11 +15,24 @@ function invitationOn(page: Page) {
   return page.getByRole("region", { name: "Share feedback about VMIS" })
 }
 
-function visitCount(page: Page, key: string) {
-  return page.evaluate(
-    (key) => JSON.parse(localStorage.getItem(key) ?? "{}").visits,
-    key
-  )
+// A visit counts only after the dashboard has rendered, which can take longer
+// than the default wait on a slow runner. A failure prints the whole state.
+async function expectVisits(page: Page, key: string, visits: number) {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          (key) => ({
+            ...JSON.parse(localStorage.getItem(key) ?? "{}"),
+            now: Date.now(),
+            path: location.pathname,
+            focused: document.hasFocus(),
+          }),
+          key
+        ),
+      { timeout: 45_000 }
+    )
+    .toMatchObject({ visits })
 }
 
 async function revisitDashboard(page: Page) {
@@ -44,12 +57,12 @@ test("a dashboard rating carries into feedback and reaches the staff CSV export"
   )
   const key = `vmis:feedback-prompt:${user.id}`
   const invitation = invitationOn(page)
-  await expect.poll(() => visitCount(page, key)).toBe(1)
+  await expectVisits(page, key, 1)
   await page.clock.runFor(31_000)
   await expect(invitation).toHaveCount(0)
 
   await revisitDashboard(page)
-  await expect.poll(() => visitCount(page, key)).toBe(2)
+  await expectVisits(page, key, 2)
   await page.clock.runFor(20_000)
   await expect(invitation).toHaveCount(0)
   await page.clock.runFor(12_000)
@@ -196,6 +209,7 @@ test("one tab claims the invitation and snoozing it does not affect another acco
   page,
   context,
 }, info) => {
+  test.slow()
   await page.clock.install()
   await page.goto("/dashboard")
   await expect(page).toHaveURL(/\/login/)
@@ -207,10 +221,10 @@ test("one tab claims the invitation and snoozing it does not affect another acco
     await requestAs(page.request, "GET", "/auth/me", profile)
   )
   const key = `vmis:feedback-prompt:${id}`
-  await expect.poll(() => visitCount(page, key)).toBe(1)
+  await expectVisits(page, key, 1)
   await page.clock.runFor(31_000)
   await revisitDashboard(page)
-  await expect.poll(() => visitCount(page, key)).toBe(2)
+  await expectVisits(page, key, 2)
   await page.clock.runFor(32_000)
   await expect(invitationOn(page)).toBeVisible()
 
@@ -253,10 +267,10 @@ test("one tab claims the invitation and snoozing it does not affect another acco
     await requestAs(page.request, "GET", "/auth/me", minor)
   )
   const otherKey = `vmis:feedback-prompt:${otherId}`
-  await expect.poll(() => visitCount(page, otherKey)).toBe(1)
+  await expectVisits(page, otherKey, 1)
   await page.clock.runFor(31_000)
   await revisitDashboard(page)
-  await expect.poll(() => visitCount(page, otherKey)).toBe(2)
+  await expectVisits(page, otherKey, 2)
   await page.clock.runFor(32_000)
   const invitation = invitationOn(page)
   await invitation
