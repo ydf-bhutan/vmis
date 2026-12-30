@@ -300,6 +300,11 @@ function EventDetailsContent({
           : "Event rejected."
       )
       await queryClient.invalidateQueries({ queryKey: eventKeys.all })
+      // A person who only approves events sees them only while they wait.
+      if (
+        queryClient.getQueryState(eventKeys.detail(eventId))?.status === "error"
+      )
+        router.replace("/dashboard/events")
     },
     onError: (error) =>
       toast.error(

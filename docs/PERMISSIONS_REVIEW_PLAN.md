@@ -3,8 +3,8 @@
 This file tracks two pieces of work: making permissions simpler for non-technical administrators, and proving that each one allows exactly what it says. Update it in the same change as the code.
 
 **Last updated:** 30 December 2026
-**Now:** step 4 is built and waiting to be committed. From step 3, only 3.7, the test with two non-technical people, is left.
-**Next:** step 5.
+**Now:** steps 1 to 5 are built. From step 3, only 3.7, the test with two non-technical people, is left.
+**Next:** step 6, which needs you.
 
 | Step | Work | Status |
 | --- | --- | --- |
@@ -12,8 +12,8 @@ This file tracks two pieces of work: making permissions simpler for non-technica
 | 1 | Build the automatic permission check and record today's results | **Done** |
 | 2 | Fix the problems found (F1–F15, and anything step 1 finds) | **Done** |
 | 3 | Simplify: 70 permissions become 45, with clearer names | **Done**, except 3.7 (**Needs you**) |
-| 4 | Check each module in depth (M1–M10) | **Done**, except two checks moved to step 5 |
-| 5 | Check the screens in a real browser, role by role | To do |
+| 4 | Check each module in depth (M1–M10) | **Done** |
+| 5 | Check the screens in a real browser, role by role | **Done** |
 | 6 | Release checks on the test server | Needs you |
 
 **Status words.** *Done*: built, tested and documented. *To do*: not started. *Decide*: waiting for a decision. *Needs you*: needs an account, a server or a person outside the code.
@@ -83,6 +83,13 @@ F1 to F6 and F13 are confirmed by tests. F7 to F12, F14 and F15 come from readin
 | F18 | A person could approve their own event, reject or approve their own Organization / Institution request, and mark their own attendance or confirm their own service hours. | Someone could approve their own work or credit themselves hours. | The server refuses, and asks for another reviewer. People who may publish events directly are not affected for events. | **Done** |
 | F19 | Applicants who are also reviewers were emailed to review their own Organization / Institution request or coordinator application. | They were asked to do something the server refuses. | They no longer receive it. | **Done** |
 | F20 | Submitting an event, or giving feedback on it, replied with the event's state before checking access. | Someone who already had an event's ID could learn that a hidden event exists and its state. | Access is checked first. | **Done** |
+| F21 | The menu showed "Feedback" to people who may neither send nor manage it. | The link opened a page saying they have no access. | The link and the page follow the same rule. | **Done** |
+| F22 | "My coordinator applications" was offered without "Use personal features". | The page showed an error, because applying needs the person's profile. | It appears only with that permission. An application already sent can still be opened. | **Done** |
+| F23 | Vimo was offered, and answered general questions, without "Use Vimo". | The permission did not control what its name says, and used up the paid model. | The server refuses before contacting the model, and the menu link and the "Ask Vimo" button are hidden. | **Done** |
+| F24 | Dzongkhag Coordinators saw "Organization / Institution Requests" while area review is switched off, which is the default. | The page and the dashboard asked for records the server refuses. | It appears only while the setting is on. | **Done** |
+| F25 | Older report pages opened for roles that cannot use them, and Vimo sent Dzongkhag Coordinators to the wrong one. | An empty page with a refused request. | Each page follows the role rule of the server, and Vimo's link is corrected. | **Done** |
+| F26 | A person who only approves events saw "Could not load this event" after approving from the event's page. | A successful approval looked like a failure. | They return to the event list. | **Done** |
+| F27 | The on/off switch in Resource Categories could be used with view access only. | The change was refused after clicking. | The switch only shows the status, as on the other list pages. | **Done** |
 
 New problems get the next F number. A confirmed leak is fixed before any other work.
 
@@ -124,7 +131,7 @@ New problems get the next F number. A confirmed leak is fixed before any other w
 | 10 | Manage all Organizations / Institutions | Add, edit, suspend and delete them, and review their members. | `organizations.manage` `organizations.members_admin` | M3 |
 | 11 | Manage assigned Organizations / Institutions | Edit the ones they are assigned to, and review their members. | `organizations.scoped` `organizations.members_scoped` | M3 |
 | 12 | Review all new Organization / Institution requests | Approve, reject or return requests from every area. | `organizations.proposals_admin` | M3 |
-| 13 | Review assigned Organization / Institution requests | Approve, reject or return requests from their assigned areas. | `organizations.proposals_scoped` | M3 |
+| 13 | Review assigned Organization / Institution requests | Approve, reject or return requests from their assigned areas, while area review is on in Onboarding settings. | `organizations.proposals_scoped` | M3 |
 | | **Volunteers** | | | |
 | 14 | View all volunteers | See volunteer profiles from every area. | `volunteers.view_all` | M4 |
 | 15 | View assigned volunteers | See volunteer profiles from their assignment. | `volunteers.view_scoped` | M4 |
@@ -346,7 +353,7 @@ Adding or removing an event coordinator now uses the person's ID, not their emai
 
 - **Built-in roles:** compared action by action. Nothing is lost. The only gain is the shared report permission of the two coordinator roles, and the server still allows each only its own steps.
 - **Custom roles:** every pair of old permissions was checked, and none gains access. A role that held only part of a new permission loses that part until an administrator decides. The report names each case.
-- **Every permission works alone**, apart from the limits written in its description. All of them open their own page except Vimo, which everyone's assistant page uses, and private files, which open from the records they belong to.
+- **Every permission works alone**, apart from the limits written in its description. All of them open their own page except private files, which open from the records they belong to.
 - **Coordinators cannot manage each other's accounts.** Sharing the report permission made the two roles equal, which would have allowed a Dzongkhag Coordinator to deactivate a Cluster Coordinator. The server now refuses this directly.
 - **Giving access to others** now compares what a role can do, so a person may give out a narrower permission than their own.
 
@@ -369,7 +376,7 @@ The step 1 table proves the permission check. This step proves what the table ca
 
 For each module:
 
-- [ ] **Allowed:** a person with only this permission finishes the task. Every permission opens its own records on its own; finishing the task on screen is part of step 5.
+- [x] **Allowed:** a person with only this permission finishes the task. Every permission opens its own records on its own. Finishing on screen was checked for four permissions in step 5; the rest are covered through the API.
 - [x] **Refused:** a person without it gets 403, and nothing is saved.
 - [x] **Outside the area:** a coordinator gets 403 or 404 for a record outside their assignment.
 - [x] **Someone else's record:** changing the ID in the address does not open it.
@@ -377,7 +384,7 @@ For each module:
 - [x] **Filters and dropdowns** work with this permission alone and return names only.
 - [x] **Lists, search, counts and exports** never include records the person cannot open.
 - [x] **Files** follow the permission of the record they belong to.
-- [ ] **Menu, page, buttons and bulk actions** are hidden without the permission. Menus and pages are tested (1.5); buttons and bulk actions are part of step 5.
+- [x] **Menu, page, buttons and bulk actions** are hidden without the permission. Menus and pages are tested for every permission (1.5). Buttons and bulk selection are checked in the browser on a sample of pages (step 5).
 
 Also check once, for the whole system:
 
@@ -404,9 +411,23 @@ All of these files are in `server/tests/integration/roles`. Wrong-status rules, 
 
 Automated browser tests with made-up accounts:
 
-- [ ] Each of the five built-in roles: the menu shows only what the role allows, and typing the address of a blocked page shows "You don't have access to this page".
-- [ ] Four custom roles: approves events only, manages feedback only, manages resources only, views users only. Each finishes its task and sees nothing else.
-- [ ] An administrator creates a role, assigns it, then removes one permission. The other person loses the feature.
+- [x] Each of the five built-in roles: the menu shows only what the role allows, and typing the address of a blocked page shows "You don't have access to this page".
+- [x] Four custom roles: approves events only, manages feedback only, manages resources only, views users only. Each finishes its task and sees nothing else.
+- [x] An administrator creates a role, assigns it, then removes one permission. The other person loses the feature.
+- [x] Moved from step 4: a task is finished on screen with a single permission, and the buttons for other actions are hidden.
+
+### Step 5 results
+
+First, every dashboard page without a record ID was opened by nine accounts: the five built-in roles and the four custom roles. This was a one-time check. It found F21 to F25, and writing the permanent tests found F26 and F27.
+
+The permanent tests are in `client/tests/e2e/permissions.spec.ts` and run in CI:
+
+- **Built-in roles:** each menu is compared with an exact list, so a new or missing link fails the build. A few pages outside the role are opened by typing the address. The server must not refuse any request while this happens.
+- **Custom roles:** each person finishes the task, and other pages are blocked.
+- **View-only lists:** a coordinator gets no buttons, bulk selection or working switches on three lists where an Administrator has them.
+- **Losing a permission:** the person loses the page and the menu link on the next page load, without signing in again.
+
+One thing to know before release: a custom role without "Use Vimo" no longer shows Vimo. All built-in roles have it.
 
 ## Step 6: release checks
 
@@ -421,6 +442,7 @@ Automated browser tests with made-up accounts:
 
 | Date | Change |
 | --- | --- |
+| 30 December 2026 | Step 5 built. Added and fixed F21–F27. |
 | 30 December 2026 | Step 4 built. Fixed F17 and added and fixed F18–F20. |
 | 30 December 2026 | Step 3 built. D1, D2 and D5 agreed. Fixed F1, F2, F7, F8, F13, F15 and F16, and added F17. |
 | 30 December 2026 | Step 2 built. Fixed F3–F6, F9–F12 and F14. |

@@ -7,11 +7,13 @@ from fastapi.security import HTTPAuthorizationCredentials
 from app.core.config import get_settings
 from app.db.session import get_session_factory
 from app.modules.assistant.schemas import ChatRequest, PersistentChatRequest
+from app.modules.assistant.services.capability_access import may_use_vimo
 from app.modules.assistant.services.provider_access import (
     active_provider,
     consume_request,
 )
 from app.modules.assistant.services.streaming import stream_events
+from app.modules.permissions.repositories import get_user_permission_codes
 from app.modules.permissions.services.authorization import get_current_user
 
 router = APIRouter(prefix="/api/v1", tags=["Vimo assistant"])
@@ -32,6 +34,9 @@ async def chat(request: Request, data: ChatRequest | PersistentChatRequest):
     async with get_session_factory()() as db:
         user = await get_current_user(credentials, db, settings, request=request)
         user_id = user.id
+        # Refuse before the provider is chosen or the person's usage is counted.
+        if not may_use_vimo(await get_user_permission_codes(db, user_id)):
+            raise HTTPException(403, "Vimo is not available for your account.")
         config, settings_version = await active_provider(db, settings)
         await consume_request(db, settings, user_id)
         await db.commit()

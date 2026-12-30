@@ -85,7 +85,7 @@ ROUTES = {
     "catalog.locations": "/dashboard/locations",
     "reports.schools": "/dashboard/reports/schools",
     "reports.skills": "/dashboard/reports/skills",
-    "reports.consolidated": "/dashboard/reports/mine",
+    "reports.consolidated": "/dashboard/reports/consolidated",
     "reports.system": "/dashboard/reports/system",
 }
 

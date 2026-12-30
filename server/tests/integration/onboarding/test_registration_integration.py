@@ -316,5 +316,6 @@ async def test_public_registration_options_do_not_expose_private_settings(workfl
         "membership_requires_verification",
         "coordinator_documents_required",
         "coordinator_email_verification_required",
+        "area_can_review_organizations",
     }
     assert options["consent_policy"] == "ALL"

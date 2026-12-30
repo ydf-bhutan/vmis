@@ -405,10 +405,13 @@ async def test_saved_stream_reopens_compacts_and_revokes_evidence(
     )
     monkeypatch.setattr(streaming.admission, "release", AsyncMock())
     granted = True
+    other_capability = False
     guide = next(guide for guide in search.GUIDES if guide.permissions)
 
     async def permissions(*_):
-        return {*guide.permissions, "assistant.guidance.use"} if granted else set()
+        if granted:
+            return {*guide.permissions, "assistant.guidance.use"}
+        return {"assistant.personal.use"} if other_capability else set()
 
     monkeypatch.setattr(conversations, "get_user_permission_codes", permissions)
 
@@ -420,6 +423,7 @@ async def test_saved_stream_reopens_compacts_and_revokes_evidence(
 
     summary_model = SimpleNamespace(ainvoke=AsyncMock(side_effect=summarize))
     monkeypatch.setattr(memory, "build_model", lambda *_: summary_model)
+    monkeypatch.setattr(router, "get_user_permission_codes", permissions)
     captured = []
 
     async def provider(config, messages, client, context):
@@ -506,7 +510,12 @@ async def test_saved_stream_reopens_compacts_and_revokes_evidence(
             "restricted",
         ]
         assert all(row["answer"] is None for row in hidden[1:])
+        refused = await send("Anything", conversation_id=conversation_id)
+        assert refused.status_code == 403
+        assert len(captured) == 3
 
+        # Another Vimo permission keeps the chat open without the guide.
+        other_capability = True
         assert (
             "event: error"
             in (await send("Interrupt", conversation_id=conversation_id)).text

@@ -49,7 +49,8 @@ docs: |
       "allow_independent_volunteers": true,
       "membership_requires_verification": true,
       "coordinator_documents_required": true,
-      "coordinator_email_verification_required": true
+      "coordinator_email_verification_required": true,
+      "area_can_review_organizations": false
     }
   }
   ```

@@ -17,6 +17,7 @@ const policy: RegistrationOptions = {
   membership_requires_verification: false,
   coordinator_documents_required: false,
   coordinator_email_verification_required: false,
+  area_can_review_organizations: false,
 }
 
 beforeEach(() => {

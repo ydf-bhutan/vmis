@@ -27,6 +27,11 @@ class Capability(StrEnum):
         return f"assistant.{self.value}.use"
 
 
+def may_use_vimo(permissions: Collection[str]) -> bool:
+    """Whether any Vimo permission is granted, even if its tools are paused."""
+    return any(capability.permission in permissions for capability in Capability)
+
+
 async def capability_available(
     db: AsyncSession, capability: Capability, permissions: Collection[str]
 ) -> bool:

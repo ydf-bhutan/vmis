@@ -6,6 +6,7 @@ import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { useRegistrationOptions } from "@/features/registration/hooks/use-registration-options"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import {
+  canReviewOrganizationRequests,
   catalogGroups,
   catalogHub,
   dashboardItem,
@@ -37,6 +38,11 @@ export function useNavigation() {
   const visible = (item: Parameters<typeof navigationItemVisible>[0]) =>
     (!item.publicCoordinatorOwner ||
       (eligibility.isEnabled && eligibility.data === true)) &&
+    (!item.organizationReview ||
+      canReviewOrganizationRequests(
+        permissions,
+        options.data?.area_can_review_organizations
+      )) &&
     navigationItemVisible(item, permissions, membershipReview, roleCodes)
   const groups = navigationGroups
     .map((group) => ({
@@ -61,7 +67,7 @@ export function useNavigation() {
       {
         id: "personal",
         label: "Your Workspace",
-        items: [dashboardItem, ...personalItems],
+        items: [dashboardItem, ...personalItems].filter(visible),
       },
       ...groups.filter((group) => group.id !== "catalogs"),
       {

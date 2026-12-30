@@ -38,6 +38,8 @@ export type NavigationItem = {
   aliases?: readonly string[]
   publicCoordinatorOwner?: boolean
   membershipReview?: boolean
+  /** Coordinators see it only while area review is switched on. */
+  organizationReview?: boolean
   reportRole?: ReportingRole | "any" | "viewer"
 }
 
@@ -62,6 +64,18 @@ export function canViewProgrammeReports(
     reportingRole(roleCodes) !== null ||
     (permissions.has("volunteers.read_all") &&
       permissions.has("events.manage_all"))
+  )
+}
+
+/** Matches the server: coordinators review requests only while area review is on. */
+export function canReviewOrganizationRequests(
+  permissions: ReadonlySet<string>,
+  areaReview: boolean | undefined
+) {
+  return (
+    permissions.has("organizations.requests.read_all") ||
+    (areaReview === true &&
+      permissions.has("organizations.requests.read_scoped"))
   )
 }
 
@@ -242,6 +256,7 @@ const myCoordinatorApplicationsItem: NavigationItem = {
   label: "My coordinator applications",
   href: "/dashboard/my-coordinator-applications",
   icon: ClipboardList,
+  permissions: ["profile.read"],
   aliases: ["My applications", "Coordinator application status"],
 }
 
@@ -373,6 +388,7 @@ export const navigationGroups: NavigationGroup[] = [
           "organizations.requests.read_all",
           "organizations.requests.read_scoped",
         ],
+        organizationReview: true,
       },
       {
         label: "Coordinator Applications",
@@ -428,6 +444,7 @@ export const navigationGroups: NavigationGroup[] = [
         label: "Feedback",
         href: "/dashboard/feedback",
         icon: MessageSquareText,
+        permissions: ["feedback.submit", "feedback.view"],
         description: "Submit or analyze overall VMIS feedback.",
       },
     ],
@@ -583,10 +600,20 @@ export const navigationGroups: NavigationGroup[] = [
   },
 ]
 
+/** Any one of these lets a person talk to Vimo. The server checks the same list. */
+export const vimoPermissions = [
+  "assistant.guidance.use",
+  "assistant.personal.use",
+  "assistant.coordination.use",
+  "assistant.reporting.use",
+  "assistant.actions.use",
+] as const
+
 export const vimoItem: NavigationItem = {
   label: "Vimo Assistant",
   href: "/dashboard/assistant",
   icon: Sparkles,
+  permissions: vimoPermissions,
 }
 
 export const notificationItem: NavigationItem = {

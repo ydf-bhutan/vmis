@@ -53,7 +53,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { PermissionGate } from "@/features/permissions/components/permission-gate"
+import {
+  AccessDenied,
+  PermissionGate,
+} from "@/features/permissions/components/permission-gate"
 import {
   reportingRole,
   type ReportingRole,
@@ -83,6 +86,7 @@ import {
   transitionReport,
 } from "../api"
 import { useReportRows, useReportsOverview } from "../hooks"
+import { canOpenReportPage } from "../lib/report-page-access"
 import type {
   ReportFilters,
   ReportKind,
@@ -185,6 +189,10 @@ export function ReportsPage({
 
 function ReportsRouteContent({ kind }: { kind: ReportPageKind | "overview" }) {
   const search = useSearchParams().toString()
+  const user = useCurrentUser()
+  if (!user.data) return <Skeleton className="m-5 h-56" />
+  if (!canOpenReportPage(reportingRole(new Set(user.data.role_codes)), kind))
+    return <AccessDenied />
   return (
     <ReportsContent
       key={`${kind}:${search}`}

@@ -1567,6 +1567,7 @@ async def test_replace_assignment_is_atomic_and_obeys_saved_policy(workflow):
     options = await call(w, "GET", "/onboarding/options")
     assert options["allow_independent_volunteers"] is True
     assert options["coordinator_email_verification_required"] is False
+    assert options["area_can_review_organizations"] is True
     path = f"/admin/organizations/{org['id']}/coordinators/{w['users']['applicant']}/assign"
     original = await call(w, "POST", path, {})
     replacement_path = (

@@ -11,3 +11,4 @@ class RegistrationOptions(Input):
     membership_requires_verification: bool
     coordinator_documents_required: bool
     coordinator_email_verification_required: bool
+    area_can_review_organizations: bool

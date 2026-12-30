@@ -1,4 +1,7 @@
-import { catalogPermissions } from "@/features/dashboard/lib/navigation"
+import {
+  catalogPermissions,
+  vimoPermissions,
+} from "@/features/dashboard/lib/navigation"
 
 export type RouteAccess = {
   all?: readonly string[]
@@ -189,9 +192,12 @@ export function dashboardRouteAccess(pathname: string): RouteAccess | null {
       return { all: ["events.settings.read"] }
     case "feedback":
       if (parts[0] === "respond") return { all: ["feedback.submit"] }
-      return { self: true }
+      // A person can always open feedback they already sent.
+      return parts.length
+        ? { self: true }
+        : { any: ["feedback.submit", "feedback.view"] }
     case "feedback-settings":
-      return { self: true }
+      return { any: ["feedback.submit", "feedback.view"] }
     case "my-skills-achievements":
       return {
         all:
@@ -319,8 +325,9 @@ export function dashboardRouteAccess(pathname: string): RouteAccess | null {
       return { all: ["audit_logs.read"] }
     case "notifications":
     case "participation-setup":
-    case "assistant":
       return parts.length ? null : { self: true }
+    case "assistant":
+      return parts.length ? null : { any: vimoPermissions }
     case "profile":
       return {
         all:
@@ -338,7 +345,10 @@ export function dashboardRouteAccess(pathname: string): RouteAccess | null {
             : ["profile.read"],
       }
     case "my-coordinator-applications":
-      return { self: true }
+      // Applying needs the profile. Following an application already sent does not.
+      return !parts.length || ["cluster", "dzongkhag"].includes(parts[0])
+        ? { all: ["profile.read"] }
+        : { self: true }
     case "my-organizations":
       if (parts[0] === "manage")
         return edit

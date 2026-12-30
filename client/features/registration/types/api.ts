@@ -20,6 +20,7 @@ export type RegistrationOptions = {
   membership_requires_verification: boolean
   coordinator_documents_required: boolean
   coordinator_email_verification_required: boolean
+  area_can_review_organizations: boolean
 }
 export type PersonalProfile = {
   cid?: string | null

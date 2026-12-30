@@ -34,7 +34,7 @@ import {
   VolunteerOpportunities,
 } from "../components/dashboard-overview"
 import { useNavigation } from "../hooks/use-navigation"
-import { reportingRole } from "../lib/navigation"
+import { canReviewOrganizationRequests, reportingRole } from "../lib/navigation"
 
 const administrationLinks = [
   "/dashboard/reports",
@@ -157,6 +157,10 @@ function DashboardContent() {
     <>
       <ReviewQueues
         membershipReview={membershipReview}
+        organizationReview={canReviewOrganizationRequests(
+          new Set(access.permissions),
+          options.data?.area_can_review_organizations
+        )}
         membershipPolicyPending={options.isPending}
       />
       {managesEvents && <ManagedEvents />}

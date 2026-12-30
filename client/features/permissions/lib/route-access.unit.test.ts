@@ -1,3 +1,4 @@
+import { vimoPermissions } from "@/features/dashboard/lib/navigation"
 import { readdirSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
@@ -118,11 +119,20 @@ describe("dashboard route policy", () => {
     ).toBeNull()
   })
 
-  it("keeps authenticated audience content available without management rights", () => {
-    for (const kind of ["cluster", "dzongkhag"])
+  it("asks for the permission a personal page needs to work", () => {
+    expect(dashboardRouteAccess("/dashboard/feedback")).toEqual({
+      any: ["feedback.submit", "feedback.view"],
+    })
+    expect(dashboardRouteAccess("/dashboard/assistant")).toEqual({
+      any: vimoPermissions,
+    })
+    for (const kind of ["", "/cluster", "/dzongkhag"])
       expect(
-        dashboardRouteAccess(`/dashboard/my-coordinator-applications/${kind}`)
-      ).toEqual({ self: true })
+        dashboardRouteAccess(`/dashboard/my-coordinator-applications${kind}`)
+      ).toEqual({ all: ["profile.read"] })
+  })
+
+  it("keeps authenticated audience content available without management rights", () => {
     expect(
       dashboardRouteAccess(
         "/dashboard/my-coordinator-applications/4afe8660-e3d6-403a-b9d9-7f016bdfd2b9"

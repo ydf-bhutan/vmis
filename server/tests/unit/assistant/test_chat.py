@@ -34,6 +34,11 @@ def admission_mock(monkeypatch):
         "load_agent_access",
         AsyncMock(return_value=streaming.AgentAccess(frozenset(), frozenset(), False)),
     )
+    monkeypatch.setattr(
+        router,
+        "get_user_permission_codes",
+        AsyncMock(return_value={"assistant.personal.use"}),
+    )
 
 
 class FakeSession:
@@ -55,6 +60,32 @@ class FakeSession:
 
     async def commit(self):
         pass
+
+
+@pytest.mark.asyncio
+async def test_chat_needs_a_vimo_permission_before_usage_is_counted(monkeypatch):
+    monkeypatch.setattr(router, "get_session_factory", lambda: lambda: FakeSession())
+    monkeypatch.setattr(
+        router,
+        "get_current_user",
+        AsyncMock(return_value=SimpleNamespace(id=uuid.uuid4())),
+    )
+    monkeypatch.setattr(
+        router,
+        "get_user_permission_codes",
+        AsyncMock(return_value={"events.read", "assistant.settings.read"}),
+    )
+    provider, usage = AsyncMock(), AsyncMock()
+    monkeypatch.setattr(router, "active_provider", provider)
+    monkeypatch.setattr(router, "consume_request", usage)
+    with pytest.raises(HTTPException) as refused:
+        await router.chat(
+            SimpleNamespace(headers={"authorization": "Bearer synthetic"}),
+            ChatRequest(messages=[{"role": "user", "content": "Hi"}]),
+        )
+    assert refused.value.status_code == 403
+    provider.assert_not_awaited()
+    usage.assert_not_awaited()
 
 
 @pytest.mark.asyncio

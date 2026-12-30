@@ -55,6 +55,5 @@ describe("combined profile navigation", () => {
     expect(dashboardRouteAccess("/dashboard/notifications")).toEqual({
       self: true,
     })
-    expect(dashboardRouteAccess("/dashboard/assistant")).toEqual({ self: true })
   })
 })

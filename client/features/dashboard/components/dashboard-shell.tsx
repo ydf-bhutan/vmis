@@ -26,6 +26,7 @@ import {
 } from "@/features/volunteer-shortlisting/lib/routes"
 
 import { AppSidebar } from "@/features/dashboard/components/app-sidebar"
+import { vimoPermissions } from "@/features/dashboard/lib/navigation"
 import { DashboardSessionPending } from "./dashboard-session-pending"
 import { NavigationSearch, NavigationSearchProvider } from "./navigation-search"
 import { CatalogNavigation } from "./catalog-navigation"
@@ -315,10 +316,12 @@ function formatRouteName(segment: string) {
 
 function DashboardHeader({
   ready,
+  canUseVimo,
   canReadServiceHours,
   serviceHours,
 }: {
   ready: boolean
+  canUseVimo: boolean
   canReadServiceHours: boolean
   serviceHours?: ServiceHoursOverview
 }) {
@@ -499,7 +502,7 @@ function DashboardHeader({
                 current={pathname === "/dashboard/volunteer-progress"}
               />
             )}
-            <AssistantLauncher />
+            {canUseVimo && <AssistantLauncher />}
             <NotificationBell />
           </>
         ) : (
@@ -587,6 +590,9 @@ export function DashboardShell({ children }: { children: ReactNode }) {
             />
             <DashboardHeader
               ready={Boolean(user)}
+              canUseVimo={vimoPermissions.some((code) =>
+                user?.permissions.includes(code)
+              )}
               canReadServiceHours={canReadServiceHours}
               serviceHours={serviceHoursQuery.data}
             />

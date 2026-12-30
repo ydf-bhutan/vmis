@@ -68,6 +68,7 @@ async def registration_options(settings: Settings = Depends(get_settings)):
             membership_requires_verification=settings.organization_membership_requires_verification,
             coordinator_documents_required=True,
             coordinator_email_verification_required=settings.onboarding_require_verified_email_for_applications,
+            area_can_review_organizations=settings.onboarding_area_can_review_organizations,
         )
     }
 

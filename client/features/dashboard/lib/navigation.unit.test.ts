@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import {
+  canReviewOrganizationRequests,
   catalogHub,
   catalogItems,
   catalogPermissions,
@@ -14,6 +15,41 @@ import {
 } from "./navigation"
 
 describe("workspace navigation", () => {
+  it("offers personal pages only with the permission each one needs", () => {
+    const items = [
+      ...primaryItems,
+      ...navigationGroups.flatMap((group) => group.items),
+      // The menu checks the appointment itself before showing the owner's profile.
+    ].filter((item) => !item.publicCoordinatorOwner)
+    const shown = (...codes: string[]) =>
+      items
+        .filter((item) => navigationItemVisible(item, new Set(codes), false))
+        .map((item) => item.label)
+    expect(shown()).toEqual([
+      "Dashboard",
+      "Notifications",
+      "Announcements",
+      "Resource Library",
+    ])
+    expect(shown("feedback.view")).toContain("Feedback")
+    expect(shown("profile.read")).toContain("My coordinator applications")
+    expect(shown("assistant.reporting.use")).toContain("Vimo Assistant")
+  })
+
+  it("offers Organization requests to coordinators only while area review is on", () => {
+    const scoped = new Set(["organizations.requests.read_scoped"])
+    expect(canReviewOrganizationRequests(scoped, true)).toBe(true)
+    expect(canReviewOrganizationRequests(scoped, false)).toBe(false)
+    expect(canReviewOrganizationRequests(scoped, undefined)).toBe(false)
+    expect(
+      canReviewOrganizationRequests(
+        new Set(["organizations.requests.read_all"]),
+        false
+      )
+    ).toBe(true)
+    expect(canReviewOrganizationRequests(new Set(), true)).toBe(false)
+  })
+
   it("keeps shortlist screens under the Volunteers sidebar item", () => {
     const people = navigationGroups.find((group) => group.id === "people")!
     const volunteers = people.items.find(
@@ -270,12 +306,10 @@ describe("workspace navigation", () => {
         "reports.receive_district",
         "reports.configure_routing"
       )
-      ).toEqual(["Programme reports", "Event reports", "Report submissions"])
-    expect(itemsFor("CLUSTER_COORDINATOR", "events.read", "reports.submit_cluster")).toEqual([
-      "Programme reports",
-      "Event reports",
-      "Report submissions",
-    ])
+    ).toEqual(["Programme reports", "Event reports", "Report submissions"])
+    expect(
+      itemsFor("CLUSTER_COORDINATOR", "events.read", "reports.submit_cluster")
+    ).toEqual(["Programme reports", "Event reports", "Report submissions"])
     expect(itemsFor("CLUSTER_COORDINATOR")).toEqual(["Programme reports"])
     expect(itemsFor("VOLUNTEER")).toEqual([])
   })

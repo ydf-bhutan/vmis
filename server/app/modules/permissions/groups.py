@@ -83,7 +83,7 @@ GROUPS: dict[str, dict[str, tuple[str, str, str] | tuple[str, str, str, bool]]] 
         ),
         "organizations.requests_assigned": (
             "Review assigned Organization / Institution requests",
-            "Approve, reject or return requests from their assigned areas.",
+            "Approve, reject or return requests from their assigned areas, while area review is on in Onboarding settings.",
             "organizations.requests.read_scoped organizations.requests.approve organizations.requests.reject organizations.requests.request_revision",
         ),
     },

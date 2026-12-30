@@ -92,12 +92,7 @@ describe("screens opened by each permission", () => {
         (path) => !forEveryone.has(path) && opens(path, granted)
       )
     })
-    // Vimo is on a page every signed-in person can open. Private files open from
-    // the records they belong to.
-    expect(withoutPage.sort()).toEqual([
-      "files.admin",
-      "vimo.staff",
-      "vimo.use",
-    ])
+    // Private files open from the records they belong to.
+    expect(withoutPage).toEqual(["files.admin"])
   })
 })

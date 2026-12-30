@@ -6,7 +6,7 @@ import {
   type TestInfo,
 } from "@playwright/test"
 
-type Actor =
+export type Actor =
   | "profile"
   | "volunteer"
   | "member"
@@ -18,6 +18,12 @@ type Actor =
   | "applicant"
   | "candidate"
   | "minor"
+  | "dzongkhag"
+  | "trainee"
+  | "event-approver"
+  | "feedback-manager"
+  | "librarian"
+  | "account-viewer"
 
 type AuthHeaders = { Authorization: string }
 

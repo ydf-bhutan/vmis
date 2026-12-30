@@ -16,7 +16,13 @@ import { ReviewContent } from "@/features/management/components/review-reason"
 import { useRecordRoute } from "@/features/management/hooks/use-record-route"
 import { useState, type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
-import { PermissionGate } from "@/features/permissions/components/permission-gate"
+import { Skeleton } from "@/components/ui/skeleton"
+import { canReviewOrganizationRequests } from "@/features/dashboard/lib/navigation"
+import { useRegistrationOptions } from "@/features/registration/hooks/use-registration-options"
+import {
+  AccessDenied,
+  PermissionGate,
+} from "@/features/permissions/components/permission-gate"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { useDebouncedValue } from "@/features/locations/hooks/use-debounced-value"
 import type { LocationSummary } from "@/features/locations/types"
@@ -65,9 +71,24 @@ export function OrganizationRequestsPage() {
       ]}
       mode="any"
     >
-      <RequestList />
+      <AreaReviewGate />
     </PermissionGate>
   )
+}
+
+/** Coordinators have nothing to open here while area review is switched off. */
+function AreaReviewGate() {
+  const access = usePermissions()
+  const options = useRegistrationOptions()
+  const allowed = canReviewOrganizationRequests(
+    new Set(access.permissions),
+    options.data?.area_can_review_organizations
+  )
+  if (!allowed && options.isPending)
+    return <Skeleton className="m-5 h-72" aria-label="Loading requests" />
+  // If the policy could not be read, the list request reports what happened.
+  if (!allowed && !options.isError) return <AccessDenied />
+  return <RequestList />
 }
 function RequestList() {
   const [search, setSearch] = useState(""),

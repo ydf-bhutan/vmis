@@ -17,6 +17,24 @@ type PermissionGateProps = {
   deniedFallback?: ReactNode
 }
 
+export function AccessDenied() {
+  return (
+    <section
+      role="alert"
+      className="grid min-h-48 place-items-center p-6 text-center"
+    >
+      <div>
+        <h2 className="font-semibold">
+          You don&apos;t have access to this page
+        </h2>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Contact an administrator if you need access.
+        </p>
+      </div>
+    </section>
+  )
+}
+
 export function PermissionGate({
   permissions,
   mode = "all",
@@ -60,23 +78,7 @@ export function PermissionGate({
   }
 
   if (!access.can(permissions, mode)) {
-    return (
-      deniedFallback ?? (
-        <section
-          role="alert"
-          className="grid min-h-48 place-items-center p-6 text-center"
-        >
-          <div>
-            <h2 className="font-semibold">
-              You don&apos;t have access to this page
-            </h2>
-            <p className="mt-2 text-sm text-muted-foreground">
-              Contact an administrator if you need access.
-            </p>
-          </div>
-        </section>
-      )
-    )
+    return deniedFallback ?? <AccessDenied />
   }
 
   return children

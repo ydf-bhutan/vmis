@@ -67,6 +67,7 @@ async def seed_scenarios(run_id: str, password: str, projects: list[str]) -> Non
     from app.seeders.seed_organization_types import seed as seed_org_types
     from app.seeders.seed_rbac import seed_catalog
     from tests.support.browser_reviews import seed_reviews
+    from tests.support.browser_roles import seed_custom_roles, seed_role_records
     from tests.support.factories import make_user
 
     register_models()
@@ -78,6 +79,7 @@ async def seed_scenarios(run_id: str, password: str, projects: list[str]) -> Non
             await seed_org_types(db)
             await seed_catalog(db)
             roles = {role.code: role.id for role in await db.scalars(select(Role))}
+            custom_roles = await seed_custom_roles(db)
             country = (
                 await db.scalars(select(Country).where(Country.is_bhutan.is_(True)))
             ).one()
@@ -118,6 +120,9 @@ async def seed_scenarios(run_id: str, password: str, projects: list[str]) -> Non
                     "applicant",
                     "candidate",
                     "minor",
+                    "dzongkhag",
+                    "trainee",
+                    *custom_roles,
                 ):
                     username = f"e2e-{run_id}-{project}-{name}"
                     actor = make_user(
@@ -134,6 +139,7 @@ async def seed_scenarios(run_id: str, password: str, projects: list[str]) -> Non
                 role_codes = {
                     "staff": "ADMIN",
                     "coordinator": "CLUSTER_COORDINATOR",
+                    "dzongkhag": "DZONGKHAG_COORDINATOR",
                     "profile": "VOLUNTEER",
                     "volunteer": "VOLUNTEER",
                     "minor": "VOLUNTEER",
@@ -143,13 +149,14 @@ async def seed_scenarios(run_id: str, password: str, projects: list[str]) -> Non
                         [
                             UserRole(
                                 user_id=user_id,
-                                role_id=roles[role_codes.get(name, "USER")],
+                                role_id=custom_roles.get(name)
+                                or roles[role_codes.get(name, "USER")],
                             ),
                             UserProfile(
                                 user_id=user_id,
                                 first_name=(
-                                    f"Applicant {project}"
-                                    if name == "applicant"
+                                    f"{name.title()} {project}"
+                                    if name in {"applicant", "trainee"}
                                     else name.title()
                                 ),
                                 last_name="E2E",
@@ -225,6 +232,9 @@ async def seed_scenarios(run_id: str, password: str, projects: list[str]) -> Non
                 )
                 await db.flush()
                 await seed_reviews(db, actors, appointment_org_id, skill.id, now)
+                await seed_role_records(
+                    db, actors, event_type.id, f"{project} {run_id}", now
+                )
                 db.add_all(
                     [
                         OrganizationCoordinatorAssignment(

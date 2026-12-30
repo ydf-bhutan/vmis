@@ -316,7 +316,10 @@ export function ResourceCategoriesPage() {
                           onCheckedChange={(active) =>
                             statusMutation.mutate({ id: category.id, active })
                           }
-                          disabled={statusMutation.isPending}
+                          disabled={
+                            !access.can("resource_categories.deactivate") ||
+                            statusMutation.isPending
+                          }
                           aria-label={`${category.is_active ? "Deactivate" : "Activate"} ${category.name}`}
                         />
                         <StatusBadge>

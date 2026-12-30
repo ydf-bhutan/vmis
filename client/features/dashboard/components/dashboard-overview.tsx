@@ -304,17 +304,16 @@ function ReviewRow({
 
 export function ReviewQueues({
   membershipReview,
+  organizationReview,
   membershipPolicyPending,
 }: {
   membershipReview: boolean
+  organizationReview: boolean
   membershipPolicyPending: boolean
 }) {
   const { can } = usePermissions()
   const applications = can("coordinators.applications.read_all")
-  const organizations = can(
-    ["organizations.requests.read_all", "organizations.requests.read_scoped"],
-    "any"
-  )
+  const organizations = organizationReview
   const canReviewMemberships = can("organizations.memberships.read_scoped")
   const memberships = membershipReview && canReviewMemberships
   const globalConsent = can("volunteers.consents.read_all")
