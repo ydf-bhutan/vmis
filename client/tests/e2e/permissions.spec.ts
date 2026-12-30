@@ -228,7 +228,11 @@ test("a person who only approves events approves one and changes nothing else", 
   await expect(
     page.getByRole("menuitem", { name: /edit|delete|cancel/i })
   ).toHaveCount(0)
-  await page.keyboard.press("Escape")
+  // Escape is ignored until the menu has finished opening.
+  await expect(async () => {
+    await page.keyboard.press("Escape")
+    await expect(page.getByRole("menu")).toHaveCount(0, { timeout: 1_000 })
+  }).toPass({ timeout: 15_000 })
   await page.getByRole("link", { name: title, exact: true }).click()
   await page.waitForURL(/\/dashboard\/events\/[\da-f-]+$/)
   await expect(page.getByText("Plant trees together.")).toBeVisible()
