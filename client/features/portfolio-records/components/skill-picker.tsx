@@ -14,7 +14,6 @@ import { Field, FieldError, FieldLabel } from "@/components/ui/field"
 import { useManagementQuery } from "@/features/management/hooks/use-management-mutation"
 import { useDebouncedValue } from "@/features/locations/hooks/use-debounced-value"
 import { searchSkills } from "../api"
-import { listCatalog } from "@/features/catalog-management/api/catalog-api"
 
 export function SkillPicker({
   value,
@@ -22,7 +21,6 @@ export function SkillPicker({
   onChange,
   error,
   disabled,
-  catalog = false,
   optional = false,
 }: {
   value: string
@@ -30,7 +28,6 @@ export function SkillPicker({
   onChange: (id: string, name: string) => void
   error?: string
   disabled?: boolean
-  catalog?: boolean
   optional?: boolean
 }) {
   const [open, setOpen] = useState(false),
@@ -40,15 +37,8 @@ export function SkillPicker({
   const searchRef = useRef<HTMLInputElement>(null)
   const term = useDebouncedValue(search.trim())
   const query = useManagementQuery({
-    queryKey: ["portfolio-records", "skills", catalog, term, page],
-    queryFn: ({ signal }) =>
-      catalog
-        ? listCatalog(
-            "skills",
-            { page, search: term, status: "active" },
-            signal
-          )
-        : searchSkills(term, page, signal),
+    queryKey: ["portfolio-records", "skills", term, page],
+    queryFn: ({ signal }) => searchSkills(term, page, signal),
     enabled: open && term === search.trim(),
   })
   const waiting = term !== search.trim() || query.isFetching || query.isPending

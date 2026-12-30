@@ -36,7 +36,7 @@ from .programme_schemas import (
     ProgrammeEvent,
     ProgrammeTrend,
 )
-from .scope import report_scope
+from .scope import programme_view_role
 from .yvia_period import programme_organizations
 
 REPORTING_AREAS = table(
@@ -60,7 +60,7 @@ def event_scope(actor: WorkflowActor):
     actor.require("reports.read")
     # Drafts are private to their creator, so programme analytics never include them.
     published = Event.status != "DRAFT"
-    if report_scope(actor).role == "ADMIN":
+    if programme_view_role(actor) == "ADMIN":
         return published
     return published & or_(
         Event.id.in_(
@@ -217,15 +217,17 @@ async def add_event_links(db, actor, rows, *, feedback=False):
 
 
 async def options(db: AsyncSession, actor: WorkflowActor):
-    role = report_scope(actor).role
+    role = programme_view_role(actor)
     areas = (
         select(Location.id, Location.name.label("label"))
         .join(LocationType, Location.location_type_id == LocationType.id)
         .where(LocationType.code == "DZONGKHAG", Location.is_active)
     )
-    orgs = programme_organizations(actor).with_only_columns(
-        Organization.id, Organization.name.label("label")
-    )
+    orgs = (
+        select(Organization).where(Organization.status == "ACTIVE")
+        if role == "ADMIN"
+        else programme_organizations(actor)
+    ).with_only_columns(Organization.id, Organization.name.label("label"))
     if role != "ADMIN":
         areas = areas.where(Location.id.in_(area_scope(actor.user_id)))
     types = select(EventType.id, EventType.name.label("label")).where(
@@ -343,7 +345,7 @@ async def _submission_count(db, actor, filters):
 
 
 async def overview(db, actor, filters, pagination) -> ProgrammeAnalytics:
-    role = report_scope(actor).role
+    role = programme_view_role(actor)
     available = await options(db, actor)
     for key, value in (
         ("organizations", filters.organization_id),

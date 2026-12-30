@@ -146,6 +146,7 @@ async def test_account_without_permissions_reaches_only_own_or_published_data(ac
         "GET /assistant/conversations",
         "GET /feedback/form",
         "GET /feedback/submissions/me",
+        "GET /lookups/skills",
         "GET /me/account",
         "GET /me/avatar",
         "GET /me/coordinator-application-drafts",
@@ -261,7 +262,6 @@ async def test_each_permission_alone_can_read_what_it_declares(access):
     assert refused == KNOWN_DEEPER_REQUIREMENTS
 
 
-@pytest.mark.xfail(strict=True, reason="F4: only Dzongkhag Coordinators are limited")
 async def test_coordinator_account_list_is_limited_to_the_assigned_area(access):
     role = await access.system_role("CLUSTER_COORDINATOR")
     code = await access.session.scalar(
@@ -276,7 +276,6 @@ async def test_coordinator_account_list_is_limited_to_the_assigned_area(access):
     assert response.status_code == 403 or response.json()["data"] == []
 
 
-@pytest.mark.xfail(strict=True, reason="F5: the list includes roles they cannot assign")
 async def test_role_choices_include_only_roles_the_person_can_assign(access):
     user = await access.user("access.assign", "accounts.manage")
     async with access.signed_in(user) as request:
@@ -284,7 +283,6 @@ async def test_role_choices_include_only_roles_the_person_can_assign(access):
     assert "Administrator" not in {row["name"] for row in response.json()["data"]}
 
 
-@pytest.mark.xfail(strict=True, reason="F6: nothing protects role management")
 async def test_administrator_role_keeps_role_management(access):
     role = await access.system_role("ADMIN")
     keep = [

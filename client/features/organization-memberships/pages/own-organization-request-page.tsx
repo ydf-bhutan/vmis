@@ -243,7 +243,6 @@ export function OwnOrganizationRequestPage({
                 {row.supporting_file_id && (
                   <DocumentAction
                     metadataSurface="plain"
-                    fileId={row.supporting_file_id}
                     path={`/api/v1/organization-registration-requests/${id}/supporting-document-url`}
                     label="View previous supporting document"
                   />

@@ -35,6 +35,7 @@ from app.modules.onboarding.services.review_policy import (
     get_programme_settings as get_settings,
 )
 from app.modules.organizations import repositories as org_repo
+from app.modules.users.services.related import with_related
 from app.shared import (
     ApiResponse,
     PaginatedApiResponse,
@@ -219,7 +220,10 @@ async def admin_list(
         submitted_to=submitted_to,
         search=search,
     )
-    return {"data": rows, "meta": meta}
+    return {
+        "data": await with_related(db, CoordinatorApplicationResponse, rows),
+        "meta": meta,
+    }
 
 
 @router.get(
@@ -243,7 +247,10 @@ async def admin_detail(
         "Coordinator application",
     )
     await require_submission_owner(db, row.applicant_user_id, "Coordinator application")
-    return {"data": await service.detail(db, row)}
+    [data] = await with_related(
+        db, CoordinatorApplicationResponse, [await service.detail(db, row)]
+    )
+    return {"data": data}
 
 
 @router.post(

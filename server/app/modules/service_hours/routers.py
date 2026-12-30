@@ -2,7 +2,6 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db
@@ -27,7 +26,7 @@ from app.modules.service_hours.schemas import (
     ServiceHourRecordRead,
     ServiceHourReviewInput,
 )
-from app.modules.users.models import User, UserProfile, UserStatus
+from app.modules.users.models import User
 from app.shared import ApiResponse
 
 router = APIRouter(prefix="/api/v1", tags=["service hours and recognition"])
@@ -149,90 +148,6 @@ async def my_contributions(
     return {"data": await contributions.contribution_view(db, None, actor.id, offset)}
 
 
-@router.get("/events/{event_id}/coordinator-options")
-async def coordinator_options(
-    event_id: uuid.UUID,
-    search: str = Query("", max_length=100),
-    actor: User = Depends(require_permission("events.coordinators")),
-    db: AsyncSession = Depends(get_db),
-):
-    event = await db.get(Event, event_id)
-    if event is None:
-        raise HTTPException(404, "Event not found")
-    is_admin, _ = await event_service.event_visibility_context(db, actor.id)
-    if not is_admin and event.created_by_user_id != actor.id:
-        raise HTTPException(404, "Event not found")
-    # Scope checks use each candidate's live role and assignment.
-    query = (
-        select(User, UserProfile)
-        .outerjoin(UserProfile, UserProfile.user_id == User.id)
-        .where(
-            User.deleted_at.is_(None),
-            User.status == UserStatus.ACTIVE,
-            User.id != event.created_by_user_id,
-        )
-        .order_by(User.username, User.id)
-        .limit(20)
-    )
-    if search.strip():
-        term = search.strip()
-        query = query.where(
-            or_(
-                User.username.icontains(term, autoescape=True),
-                User.email.icontains(term, autoescape=True),
-                UserProfile.full_name.icontains(term, autoescape=True),
-            )
-        )
-    # Eligibility is filtered in SQL before the limit.
-    from app.modules.coordinators.models import (
-        AdministrativeAreaCoordinatorAssignment,
-        OrganizationCoordinatorAssignment,
-    )
-    from app.modules.coordinators.services.scope import live_assignment, role_exists
-    from app.modules.organizations.models import Organization
-
-    query = query.where(
-        or_(
-            select(OrganizationCoordinatorAssignment.user_id)
-            .join(
-                Organization,
-                Organization.id == OrganizationCoordinatorAssignment.organization_id,
-            )
-            .where(
-                OrganizationCoordinatorAssignment.user_id == User.id,
-                live_assignment(OrganizationCoordinatorAssignment),
-                Organization.status == "ACTIVE",
-                role_exists(User.id, "CLUSTER_COORDINATOR").correlate(User),
-            )
-            .correlate(User)
-            .exists(),
-            select(AdministrativeAreaCoordinatorAssignment.user_id)
-            .where(
-                AdministrativeAreaCoordinatorAssignment.user_id == User.id,
-                live_assignment(AdministrativeAreaCoordinatorAssignment),
-                role_exists(User.id, "DZONGKHAG_COORDINATOR").correlate(User),
-            )
-            .correlate(User)
-            .exists(),
-        )
-    )
-    rows = (await db.execute(query)).all()
-    return {
-        "data": [
-            {
-                "id": str(user.id),
-                "name": (
-                    profile.full_name
-                    if profile and profile.full_name
-                    else user.username
-                ),
-                "email": user.email,
-            }
-            for user, profile in rows
-        ]
-    }
-
-
 @router.get(
     "/events/{event_id}/coordinator-contributions",
     response_model=ApiResponse[contributions.ContributionPage],
@@ -280,7 +195,7 @@ async def assign_event_contributor(
     ):
         raise HTTPException(403, "Missing permission to manage event coordinators.")
     record = await contributions.assign_contributor(
-        db, event, data.email, actor.id, manages_event=data.manages_event
+        db, event, data.user_id, actor.id, manages_event=data.manages_event
     )
     return {"data": {"id": record.id, "version": record.version}}
 

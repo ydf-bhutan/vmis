@@ -6,7 +6,7 @@ from typing import ClassVar, Literal
 from pydantic import Field, field_validator
 
 from app.modules.auth.schemas.current_user import CurrentUserRead
-from app.modules.coordinators.schemas import AssignmentResponse
+from app.modules.coordinators.schemas import AssignmentRecord
 from app.modules.portfolio_records.schemas import ApprovedRecord
 from app.modules.users.models import GenderCode
 from app.modules.users.schemas.account import (
@@ -27,7 +27,7 @@ from app.shared.review_text import optional_review_message
 from app.shared.workflow_schemas import Input, PatchInput
 
 
-class PortfolioAssignmentRead(AssignmentResponse):
+class PortfolioAssignmentRead(AssignmentRecord):
     scope_name: str
     is_current: bool
 

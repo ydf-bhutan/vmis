@@ -291,6 +291,15 @@ async def update_role_permissions(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Role not found")
     permissions = await _validated_permissions(session, data.permission_ids)
     await _require_delegation(session, actor, role, permissions)
+    if role.code == "ADMIN" and "access.manage" not in {
+        permission.code for permission in permissions
+    }:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "The Administrator role must keep "
+            f'"{PERMISSION_GROUPS["access.manage"].name}", or nobody could '
+            "change roles again.",
+        )
     previous_codes = {grant.permission.code for grant in role.permissions}
     next_codes = {permission.code for permission in permissions}
     if actor is not None and previous_codes != next_codes:

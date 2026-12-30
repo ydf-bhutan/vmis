@@ -86,6 +86,7 @@ const portfolio = {
 const assignment = {
   id: "assignment",
   user_id: "person",
+  people: { person: "Pema Dorji" },
   organization_id: "school",
   administrative_area_id: null,
   is_active: true,

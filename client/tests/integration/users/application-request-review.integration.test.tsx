@@ -60,6 +60,7 @@ function requestRecord() {
   return {
     id: "request",
     applicant_user_id: applicantId,
+    people: { [applicantId]: "Pema Wangmo" },
     organization_name: "Community School",
     organization_type_id: "school",
     country_id: null,
@@ -82,6 +83,7 @@ function applicationRecord() {
   return {
     id: "application",
     applicant_user_id: applicantId,
+    people: { [applicantId]: "Pema Wangmo" },
     application_type: "ORGANIZATION",
     organization_id: linkedRequest ? null : "organization",
     organization_registration_request_id: linkedRequest ? "request" : null,
@@ -353,7 +355,11 @@ describe.each<Kind>(["coordinator", "organization"])(
       expect(
         screen.queryByRole("button", { name: "Other actions" })
       ).not.toBeInTheDocument()
-      expect(screen.getByText("Account details are restricted")).toBeVisible()
+      // The name comes with the record; opening the account is a separate right.
+      expect(screen.getByText("Pema Wangmo")).toBeVisible()
+      expect(
+        screen.queryByRole("link", { name: /Pema Wangmo/ })
+      ).not.toBeInTheDocument()
     })
     it("shows only granted secondary decisions when approval is unavailable", async () => {
       const prefix =

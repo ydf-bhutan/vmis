@@ -27,7 +27,7 @@ const item: CoordinatorContribution = {
   event_ended: true,
   event_cancelled: false,
   user_id: "contributor",
-  email: "contributor@example.test",
+  name: "Pema Contributor",
   status: "CHANGES_REQUESTED",
   description: "Facilitated the event",
   feedback: "Clarify the preparation",

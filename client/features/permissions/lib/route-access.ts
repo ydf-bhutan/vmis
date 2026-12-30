@@ -252,11 +252,7 @@ export function dashboardRouteAccess(pathname: string): RouteAccess | null {
         }
       return {
         all: create
-          ? [
-              "coordinators.assignments.read",
-              "coordinators.assignments.manage",
-              "users.read",
-            ]
+          ? ["coordinators.assignments.read", "coordinators.assignments.manage"]
           : ["coordinators.assignments.read"],
       }
     case "organization-requests":

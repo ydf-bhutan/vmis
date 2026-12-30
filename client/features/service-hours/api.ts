@@ -135,7 +135,7 @@ export type CoordinatorContribution = ContributionContent & {
   event_ended: boolean
   event_cancelled: boolean
   user_id: string
-  email: string
+  name: string
   version: number
   hours: number
   history: (ContributionContent & {
@@ -165,12 +165,12 @@ export async function listContributions(
 
 export function assignContributor(
   eventId: string,
-  email: string,
+  userId: string,
   managesEvent?: boolean
 ) {
   return authenticatedApiRequest(contributionPath(eventId), {
     method: "POST",
-    body: JSON.stringify({ email, manages_event: managesEvent }),
+    body: JSON.stringify({ user_id: userId, manages_event: managesEvent }),
   })
 }
 
@@ -203,20 +203,4 @@ export function decideContribution(
       body: JSON.stringify({ version, decision, feedback }),
     }
   )
-}
-
-export type EventCoordinatorOption = { id: string; name: string; email: string }
-
-export async function getEventCoordinatorOptions(
-  eventId: string,
-  search: string,
-  signal?: AbortSignal
-) {
-  const params = new URLSearchParams({ search })
-  return (
-    await authenticatedApiRequest<ApiResponse<EventCoordinatorOption[]>>(
-      `/api/v1/events/${encodeURIComponent(eventId)}/coordinator-options?${params}`,
-      { signal }
-    )
-  ).data
 }

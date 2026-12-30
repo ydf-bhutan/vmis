@@ -8,12 +8,13 @@ import {
   registrationStatusLabel,
   type OrganizationDetails,
 } from "../types/details"
+import type { RelatedDetails } from "@/features/management/lib/workflow"
 
 export function OrganizationProfileDetails({
   details,
   certificatePath,
 }: {
-  details: OrganizationDetails
+  details: OrganizationDetails & Pick<RelatedDetails, "documents">
   certificatePath: string
 }) {
   const website =
@@ -76,7 +77,9 @@ export function OrganizationProfileDetails({
         details.registration_certificate_file_id && (
           <DocumentAction
             metadataSurface="plain"
-            fileId={details.registration_certificate_file_id}
+            document={
+              details.documents?.[details.registration_certificate_file_id]
+            }
             path={certificatePath}
             label="View registration certificate"
           />

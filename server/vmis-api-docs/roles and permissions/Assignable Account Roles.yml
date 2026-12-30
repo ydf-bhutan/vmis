@@ -18,6 +18,6 @@ settings:
   forwardAuthorizationHeader: false
 
 docs: |-
-  Requires roles.assign. Returns only active role IDs and names, constrained by live administrative-area appointment for scoped coordinators. This lookup exposes no permission lists.
+  Requires roles.assign. Returns only the active roles the signed-in person may assign. This lookup exposes no permission lists.
 
   Returns an ApiResponse envelope. Missing bearer returns 401; missing permission returns 403.

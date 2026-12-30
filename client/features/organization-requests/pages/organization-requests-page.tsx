@@ -310,7 +310,10 @@ export function OrganizationRequestDetails({
               <div className="space-y-2">
                 <p className="text-xs text-muted-foreground">Submitted by</p>
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <RelatedPerson id={row.applicant_user_id} />
+                  <RelatedPerson
+                    id={row.applicant_user_id}
+                    people={row.people}
+                  />
                   {row.applicant_user_id && access.can("users.read") && (
                     <Button
                       variant="outline"
@@ -351,19 +354,17 @@ export function OrganizationRequestDetails({
                 })
               }}
             >
-              {access.can("organizations.read") && (
-                <div className="space-y-2">
-                  <p className="text-sm text-muted-foreground">
-                    Already listed? Select the existing Organization /
-                    Institution to link this request.
-                  </p>
-                  <OrganizationChoice
-                    value={existing}
-                    onChange={setExisting}
-                    disabled={mutation.isPending}
-                  />
-                </div>
-              )}
+              <div className="space-y-2">
+                <p className="text-sm text-muted-foreground">
+                  Already listed? Select the existing Organization / Institution
+                  to link this request.
+                </p>
+                <OrganizationChoice
+                  value={existing}
+                  onChange={setExisting}
+                  disabled={mutation.isPending}
+                />
+              </div>
             </ReviewActions>
             <Accordion className="rounded-xl border bg-card px-4">
               <AccordionItem value="organization">
@@ -402,7 +403,7 @@ export function OrganizationRequestDetails({
                 </h2>
                 <DocumentAction
                   metadataSurface="plain"
-                  fileId={row.supporting_file_id}
+                  document={row.documents?.[row.supporting_file_id]}
                   path={`/api/v1/organization-registration-requests/${encodeURIComponent(id)}/supporting-document-url`}
                   label="View previous supporting document"
                 />
@@ -431,6 +432,7 @@ export function OrganizationRequestDetails({
                             <RelatedPerson
                               key="reviewer"
                               id={row.reviewed_by_user_id}
+                              people={row.people}
                             />,
                           ] as [string, ReactNode],
                         ]
@@ -444,6 +446,7 @@ export function OrganizationRequestDetails({
             )}
             <WorkflowHistory
               actions={row.actions}
+              people={row.people}
               collapsible
               title="Review history"
             />

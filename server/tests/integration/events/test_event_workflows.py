@@ -231,7 +231,7 @@ async def test_admin_can_grant_and_revoke_event_coordinator_access(events):
     )
     await db.commit()
     path = f"/events/{event['id']}"
-    grant = {"email": coordinator.email, "manages_event": True}
+    grant = {"user_id": str(coordinator.id), "manages_event": True}
     await flows.call(w, "GET", path, as_user="volunteer", expected=404)
     await flows.call(
         w,
@@ -421,19 +421,19 @@ async def test_coordinator_contributions_review_and_overlap(events):
         w,
         "POST",
         event_path,
-        {"email": second.email},
+        {"user_id": str(second.id)},
         as_user="other_applicant",
         expected=404,
     )
     await flows.call(
-        w, "POST", event_path, {"email": second.email}, as_user="volunteer"
+        w, "POST", event_path, {"user_id": str(second.id)}, as_user="volunteer"
     )
     assignment = await flows.call(
-        w, "POST", event_path, {"email": contributor.email}, as_user="volunteer"
+        w, "POST", event_path, {"user_id": str(contributor.id)}, as_user="volunteer"
     )
     assert (
         await flows.call(
-            w, "POST", event_path, {"email": contributor.email}, as_user="volunteer"
+            w, "POST", event_path, {"user_id": str(contributor.id)}, as_user="volunteer"
         )
         == assignment
     )
@@ -719,7 +719,9 @@ async def test_contribution_audit_keeps_private_review_text_in_domain_history(ev
     await db.commit()
     path = f"/events/{event_id}/coordinator-contributions"
     own = f"/me/service-hours/contributions/{event_id}"
-    assignment = await flows.call(events, "POST", path, {"email": participant.email})
+    assignment = await flows.call(
+        events, "POST", path, {"user_id": str(participant.id)}
+    )
     submission = {
         "version": assignment["version"],
         "description": "Private contribution description",
@@ -2439,7 +2441,7 @@ async def grant_certificate_request_scope(w, path, coordinator):
         w,
         "POST",
         f"{path}/coordinator-contributions",
-        {"email": coordinator.email, "manages_event": True},
+        {"user_id": str(coordinator.id), "manages_event": True},
     )
 
 
@@ -2637,7 +2639,7 @@ async def test_attendance_feedback_report_and_certificate(events, monkeypatch):
         w,
         "POST",
         f"{path}/coordinator-contributions",
-        {"email": coordinator.email, "manages_event": False},
+        {"user_id": str(coordinator.id), "manages_event": False},
     )
     await flows.call(
         w, "POST", request_path, rationale, as_user="applicant", expected=404

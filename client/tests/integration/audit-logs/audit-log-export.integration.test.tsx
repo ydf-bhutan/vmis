@@ -106,3 +106,55 @@ it("explains an oversized export without downloading a partial file", async () =
   await waitFor(() => expect(toastError).toHaveBeenCalledWith(detail))
   expect(downloadAuditLogs).not.toHaveBeenCalled()
 })
+
+it("filters by a person's name without permission to view accounts", async () => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  )
+  Element.prototype.scrollIntoView = vi.fn()
+  let purpose: string | null = null
+  let actorId: string | null = null
+  server.use(
+    http.get(`${origin}/lookups/users`, ({ request }) => {
+      purpose = new URL(request.url).searchParams.get("for")
+      return HttpResponse.json({
+        data: [{ id: "person", name: "Pema Dorji", avatar_file_id: null }],
+        meta: {
+          page: 1,
+          page_size: 20,
+          total_items: 1,
+          total_pages: 1,
+          has_next: false,
+          has_previous: false,
+        },
+      })
+    }),
+    http.get(endpoint, ({ request }) => {
+      actorId = new URL(request.url).searchParams.get("actor_id")
+      return HttpResponse.json({
+        data: [],
+        meta: { page: 1, page_size: 20, total_items: 0, total_pages: 0 },
+      })
+    })
+  )
+  const user = userEvent.setup()
+  renderWithProviders(<AuditLogsPage />)
+  // The first button only expands the toolbar on small screens.
+  const triggers = await screen.findAllByRole("button", { name: "Filters" })
+  await user.click(triggers.at(-1)!)
+  await user.click(await screen.findByRole("combobox", { name: "Person" }))
+  await user.click(await screen.findByRole("option", { name: /Pema Dorji/ }))
+  await user.click(screen.getByRole("button", { name: "Apply filters" }))
+  await waitFor(() => expect(actorId).toBe("person"))
+  expect(purpose).toBe("audit-logs")
+  // Reopening the filters still shows the name, never the ID.
+  await user.click(screen.getByRole("button", { name: "Filters (1)" }))
+  expect(
+    await screen.findByRole("combobox", { name: "Person" })
+  ).toHaveTextContent("Pema Dorji")
+})

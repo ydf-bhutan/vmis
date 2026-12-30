@@ -17,13 +17,3 @@ export const getDocumentUrl = async (path: string, signal?: AbortSignal) =>
       { signal }
     )
   ).data
-export const getDocumentMetadata = async (id: string, signal?: AbortSignal) =>
-  (
-    await request<
-      ApiResponse<{
-        original_filename: string
-        mime_type: string
-        size_bytes: number | null
-      }>
-    >(`/api/v1/files/${encodeURIComponent(id)}`, { signal })
-  ).data

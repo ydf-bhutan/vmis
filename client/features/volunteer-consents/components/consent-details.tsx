@@ -32,7 +32,11 @@ export function ConsentDetails({
   if (consent.reviewed_by_user_id)
     reviewFields.push([
       "Reviewed by",
-      <RelatedPerson key="reviewer" id={consent.reviewed_by_user_id} />,
+      <RelatedPerson
+        key="reviewer"
+        id={consent.reviewed_by_user_id}
+        people={consent.people}
+      />,
     ])
   return (
     <>
@@ -54,7 +58,7 @@ export function ConsentDetails({
       />
       {showDocument && (
         <DocumentAction
-          fileId={consent.document_file_id}
+          document={consent.documents?.[consent.document_file_id]}
           path={`/api/v1/${mode}/volunteer-consents/${encodeURIComponent(consent.id)}/document-url`}
           label="View consent form"
         />
@@ -70,6 +74,7 @@ export function ConsentDetails({
           title="Consent history"
           showActors
           actions={consent.actions}
+          people={consent.people}
         />
       )}
     </>

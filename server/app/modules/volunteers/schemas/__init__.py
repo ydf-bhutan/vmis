@@ -16,7 +16,7 @@ from app.modules.users.models import GenderCode
 from app.modules.users.schemas import VolunteerRegister
 from app.shared.dates import business_today
 from app.shared.phone import RegistrationPhone
-from app.shared.workflow_schemas import ActionRead, Input, PatchInput, Read
+from app.shared.workflow_schemas import ActionRead, Input, PatchInput, Read, RelatedRead
 
 
 class BasicAccountRegister(VolunteerRegister):
@@ -193,7 +193,7 @@ class ConsentActionRead(ActionRead):
     comment_html: str | None = None
 
 
-class ConsentResponse(ConsentSummary):
+class ConsentResponse(RelatedRead, ConsentSummary):
     applicant: "ReviewApplicant | None" = None
     related_membership_id: uuid.UUID | None = None
     can_review: bool = False

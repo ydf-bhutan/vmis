@@ -1,12 +1,14 @@
 import type { OrganizationRequest as SubmittedRequest } from "@/features/registration/types/api"
 import type {
+  RelatedDetails,
   RecordMetadata,
   WorkflowAction,
   ReviewStatus,
 } from "@/features/management/lib/workflow"
 import type { PaginationParams } from "@/lib/api/types"
 export type OrganizationRequest = SubmittedRequest &
-  RecordMetadata & {
+  RecordMetadata &
+  RelatedDetails & {
     applicant_user_id: string | null
     status: ReviewStatus
     submitted_at: string

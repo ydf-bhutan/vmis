@@ -65,8 +65,7 @@ export function CoordinatorApplicationsPage() {
   )
 }
 function ApplicationList() {
-  const access = usePermissions(),
-    [search, setSearch] = useState(""),
+  const [search, setSearch] = useState(""),
     [status, setStatus] = useState("PENDING"),
     [type, setType] = useState(""),
     [applicant, setApplicant] = useState<{ id: string; name: string } | null>(
@@ -151,20 +150,19 @@ function ApplicationList() {
         refreshing={query.isFetching}
         advanced={
           <>
-            {access.can("users.read") && (
-              <UserChoice
-                searchInDropdown
-                label="Applicant"
-                searchLabel="Search applicants"
-                emptyLabel="All applicants"
-                value={applicant}
-                onChange={(next) => {
-                  setApplicant(next)
-                  setPage(1)
-                }}
-              />
-            )}
-            {type === "ORGANIZATION" && access.can("organizations.read") && (
+            <UserChoice
+              purpose="coordinator-applications"
+              searchInDropdown
+              label="Applicant"
+              searchLabel="Search applicants"
+              emptyLabel="All applicants"
+              value={applicant}
+              onChange={(next) => {
+                setApplicant(next)
+                setPage(1)
+              }}
+            />
+            {type === "ORGANIZATION" && (
               <OrganizationChoice
                 searchInDropdown
                 value={organization}
@@ -288,7 +286,7 @@ function ApplicationList() {
           {query.data?.data.map((row) => (
             <TableRow key={row.id}>
               <TableCell>
-                <RelatedPerson id={row.applicant_user_id} />
+                <RelatedPerson id={row.applicant_user_id} people={row.people} />
               </TableCell>
               <TableCell>{workflowLabel(row.application_type)}</TableCell>
               <TableCell>
@@ -394,7 +392,10 @@ export function CoordinatorApplicationDetails({
             <div className="min-w-0 space-y-6">
               <section className="space-y-4 rounded-xl border bg-card p-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
-                  <RelatedPerson id={row.applicant_user_id} />
+                  <RelatedPerson
+                    id={row.applicant_user_id}
+                    people={row.people}
+                  />
                   <WorkflowStatus status={row.status} />
                 </div>
                 <div className="space-y-1">
@@ -566,6 +567,7 @@ export function CoordinatorApplicationDetails({
                               <RelatedPerson
                                 key="reviewer"
                                 id={row.reviewed_by_user_id}
+                                people={row.people}
                               />,
                             ] as [string, ReactNode],
                           ]
@@ -579,6 +581,7 @@ export function CoordinatorApplicationDetails({
               )}
               <WorkflowHistory
                 actions={row.actions}
+                people={row.people}
                 collapsible
                 title="Review history"
               />

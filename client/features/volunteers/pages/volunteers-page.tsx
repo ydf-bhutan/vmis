@@ -194,11 +194,8 @@ function VolunteerDirectory({
   const country =
     countryChoice ?? countries.data?.find((item) => item.is_bhutan)?.id ?? ""
   const access = usePermissions()
-  const canSkills = access.can("skills.read")
   const canHours = access.can("hours.read")
-  const canFilterOrganization =
-    !organizationId &&
-    access.can(["organizations.read", "organizations.read_scoped"], "any")
+  const canFilterOrganization = !organizationId
   const currentUser = useCurrentUser()
   const term = useDebouncedValue(search.trim())
   const minAgeTerm = useDebouncedValue(minAge)
@@ -226,7 +223,7 @@ function VolunteerDirectory({
       country_id: country || undefined,
       location_id: location?.id,
       qualification_id: qualification.id || undefined,
-      skill_id: canSkills ? skill.id || undefined : undefined,
+      skill_id: skill.id || undefined,
       min_age: minAgeTerm || undefined,
       max_age: maxAgeTerm || undefined,
       min_hours: canHours ? minHoursTerm || undefined : undefined,
@@ -241,7 +238,7 @@ function VolunteerDirectory({
     country,
     location?.id,
     qualification.id,
-    canSkills && skill.id,
+    skill.id,
     minAge,
     maxAge,
     canHours && minHours,
@@ -342,18 +339,15 @@ function VolunteerDirectory({
                   setPage(1)
                 }}
               />
-              {canSkills && (
-                <SkillPicker
-                  catalog
-                  optional
-                  value={skill.id}
-                  name={skill.name}
-                  onChange={(id, name) => {
-                    setSkill({ id, name })
-                    setPage(1)
-                  }}
-                />
-              )}
+              <SkillPicker
+                optional
+                value={skill.id}
+                name={skill.name}
+                onChange={(id, name) => {
+                  setSkill({ id, name })
+                  setPage(1)
+                }}
+              />
               <fieldset className="min-w-0 space-y-2">
                 <legend className="mb-2 text-sm font-medium">Age</legend>
                 <div className="grid grid-cols-2 gap-3">

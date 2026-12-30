@@ -33,7 +33,6 @@ export type AuditFilters = {
   search: string
   action: string
   actor_id: string
-  target_id: string
   outcome: string
   start: string
   end: string

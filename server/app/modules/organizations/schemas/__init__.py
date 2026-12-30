@@ -19,7 +19,14 @@ from app.shared.catalog_limits import (
 )
 from app.shared.phone import RegistrationPhone
 from app.shared.review_text import optional_review_message
-from app.shared.workflow_schemas import ActionRead, Input, Name255, PatchInput, Read
+from app.shared.workflow_schemas import (
+    ActionRead,
+    Input,
+    Name255,
+    PatchInput,
+    Read,
+    RelatedRead,
+)
 
 from .details import (
     DETAIL_FIELDS,
@@ -135,7 +142,7 @@ class OrganizationPublicDetails(OrganizationSummary):
     mission: str | None = None
 
 
-class OrganizationResponse(OrganizationPublicDetails):
+class OrganizationResponse(RelatedRead, OrganizationPublicDetails):
     registration_exemption_reason: str | None = None
     registration_certificate_file_id: uuid.UUID | None = None
     created_by_user_id: uuid.UUID | None
@@ -169,7 +176,7 @@ class OrganizationRequestUpdate(OrganizationDetailsPatch):
     logo_file_id: uuid.UUID | None = None
 
 
-class OrganizationRequestResponse(OrganizationDetailsRead, Read):
+class OrganizationRequestResponse(RelatedRead, OrganizationDetailsRead, Read):
     registration_exemption_reason: str | None = None
     registration_certificate_file_id: uuid.UUID | None = None
     country_id: uuid.UUID | None

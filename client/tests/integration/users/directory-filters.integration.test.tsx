@@ -95,7 +95,7 @@ beforeEach(() => {
 describe("directory filters", () => {
   it("combines qualification, verified skill, age and verified hours and clears them", async () => {
     navigation.pathname = "/dashboard/volunteers"
-    permissions.push("skills.read", "hours.read")
+    permissions.push("hours.read")
     server.use(
       http.get(`${origin}/public/qualifications`, () =>
         HttpResponse.json({
@@ -108,7 +108,7 @@ describe("directory filters", () => {
           },
         })
       ),
-      http.get(`${origin}/skills`, () =>
+      http.get(`${origin}/lookups/skills`, () =>
         HttpResponse.json({
           data: [{ id: "skill", name: "First aid" }],
           meta: {
@@ -184,8 +184,8 @@ describe("directory filters", () => {
       screen.getByRole("combobox", { name: "Highest qualification" })
     ).toBeInTheDocument()
     expect(
-      screen.queryByRole("combobox", { name: "Verified skill" })
-    ).not.toBeInTheDocument()
+      screen.getByRole("combobox", { name: "Verified skill" })
+    ).toBeInTheDocument()
     expect(
       screen.queryByRole("spinbutton", { name: "Minimum hours" })
     ).not.toBeInTheDocument()

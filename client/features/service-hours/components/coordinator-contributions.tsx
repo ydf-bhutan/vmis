@@ -24,11 +24,13 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { StatusBadge } from "@/components/ui/status-badge"
 import { Textarea } from "@/components/ui/textarea"
+import {
+  getPeopleOptions,
+  type PersonOption,
+} from "@/features/users/api/users-api"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import {
   assignContributor,
-  getEventCoordinatorOptions,
-  type EventCoordinatorOption,
   decideContribution,
   listContributions,
   submitContribution,
@@ -275,17 +277,23 @@ export function CoordinatorContributions({
   creatorCredited?: boolean
   hideWhenEmpty?: boolean
 }) {
-  const emailId = useId()
+  const coordinatorId = useId()
   const user = useCurrentUser()
   const userId = user.data?.id
   const [selectedCoordinator, setSelectedCoordinator] =
-    useState<EventCoordinatorOption | null>(null)
+    useState<PersonOption | null>(null)
   const [search, setSearch] = useState("")
   const debouncedSearch = useDebouncedValue(search.trim())
   const options = useQuery({
     queryKey: ["event-coordinator-options", userId, eventId, debouncedSearch],
     queryFn: ({ signal }) =>
-      getEventCoordinatorOptions(eventId!, debouncedSearch, signal),
+      getPeopleOptions(
+        "event-coordinators",
+        debouncedSearch,
+        1,
+        signal,
+        eventId
+      ),
     enabled: Boolean(userId && eventId && canAssign && canManageCoordinators),
   })
   const [offset, setOffset] = useState(0)
@@ -298,12 +306,12 @@ export function CoordinatorContributions({
   const refresh = () => cache.invalidateQueries({ queryKey: ["service-hours"] })
   const assignment = useMutation({
     mutationFn: ({
-      targetEmail,
+      targetId,
       managesEvent,
     }: {
-      targetEmail: string
+      targetId: string
       managesEvent?: boolean
-    }) => assignContributor(eventId!, targetEmail, managesEvent),
+    }) => assignContributor(eventId!, targetId, managesEvent),
     onSuccess: async () => {
       setSelectedCoordinator(null)
       setSearch("")
@@ -331,7 +339,7 @@ export function CoordinatorContributions({
       <CardContent className="space-y-4">
         {eventId && creatorHours != null && (
           <div className="rounded-lg border p-4">
-            <p className="font-medium">Lead coordinator ? Event creator</p>
+            <p className="font-medium">Lead coordinator · Event creator</p>
             <p className="text-sm text-muted-foreground">
               {Number(creatorHours).toLocaleString()} h{" "}
               {creatorCredited
@@ -347,17 +355,17 @@ export function CoordinatorContributions({
               event.preventDefault()
               if (selectedCoordinator) {
                 assignment.mutate({
-                  targetEmail: selectedCoordinator.email,
+                  targetId: selectedCoordinator.id,
                   managesEvent: true,
                 })
               }
             }}
           >
-            <Label htmlFor={emailId}>Coordinator</Label>
+            <Label htmlFor={coordinatorId}>Coordinator</Label>
             <div className="flex flex-wrap items-end gap-2">
               <div className="w-full max-w-sm">
                 <Combobox
-                  items={options.data ?? []}
+                  items={options.data?.data ?? []}
                   value={selectedCoordinator}
                   inputValue={search}
                   onInputValueChange={setSearch}
@@ -370,7 +378,7 @@ export function CoordinatorContributions({
                   filter={null}
                 >
                   <ComboboxInput
-                    id={emailId}
+                    id={coordinatorId}
                     placeholder="Search coordinators"
                     aria-label="Search coordinators"
                     className="w-full bg-card"
@@ -380,20 +388,13 @@ export function CoordinatorContributions({
                       {options.isError
                         ? "Could not load coordinators."
                         : options.isFetching
-                          ? "Loading coordinators?"
+                          ? "Loading coordinators…"
                           : "No matching coordinators."}
                     </ComboboxEmpty>
                     <ComboboxList>
                       {(item) => (
                         <ComboboxItem key={item.id} value={item}>
-                          <span className="flex min-w-0 flex-col">
-                            <span className="truncate font-medium">
-                              {item.name}
-                            </span>
-                            <span className="truncate text-xs text-muted-foreground">
-                              {item.email}
-                            </span>
-                          </span>
+                          <span className="truncate">{item.name}</span>
                         </ComboboxItem>
                       )}
                     </ComboboxList>
@@ -452,7 +453,7 @@ export function CoordinatorContributions({
           >
             <header className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="min-w-0 font-medium wrap-anywhere">
-                {eventId ? item.email : item.event_title}
+                {eventId ? item.name : item.event_title}
               </h3>
               <div className="flex items-center gap-2">
                 {item.manages_event && eventId && (
@@ -480,7 +481,7 @@ export function CoordinatorContributions({
                 disabled={assignment.isPending}
                 onClick={() =>
                   assignment.mutate({
-                    targetEmail: item.email,
+                    targetId: item.user_id,
                     managesEvent: false,
                   })
                 }

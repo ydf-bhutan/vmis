@@ -42,6 +42,7 @@ from app.modules.service_hours.directory import directory_hours
 from app.modules.users.models import User, UserProfile, UserStatus
 from app.modules.users.repositories.users import display_name
 from app.modules.users.services.avatars import avatar_download
+from app.modules.users.services.related import with_related
 from app.shared import (
     ApiResponse,
     PaginatedApiResponse,
@@ -246,12 +247,12 @@ async def coordinator(
                 }
             ),
             roles=sorted(await active_roles(db, user_id)),
-            organization_assignments=[
-                AssignmentResponse.model_validate(a) for a in orgs
-            ],
-            administrative_area_assignments=[
-                AssignmentResponse.model_validate(a) for a in areas
-            ],
+            organization_assignments=await with_related(
+                db, AssignmentResponse, orgs.all()
+            ),
+            administrative_area_assignments=await with_related(
+                db, AssignmentResponse, areas.all()
+            ),
         )
     }
 
@@ -280,7 +281,10 @@ async def organization_coordinators(
         .order_by(OCA.started_at.desc(), OCA.id),
         pagination,
     )
-    return {"data": rows, "meta": meta}
+    return {
+        "data": await with_related(db, AssignmentResponse, rows),
+        "meta": meta,
+    }
 
 
 @router.get(
@@ -307,7 +311,10 @@ async def area_coordinators(
         .order_by(ACA.started_at.desc(), ACA.id),
         pagination,
     )
-    return {"data": rows, "meta": meta}
+    return {
+        "data": await with_related(db, AssignmentResponse, rows),
+        "meta": meta,
+    }
 
 
 @router.post(

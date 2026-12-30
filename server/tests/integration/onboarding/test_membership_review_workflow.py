@@ -41,7 +41,7 @@ async def test_organization_lookup_returns_only_public_or_assigned_options(workf
     assert response.json()["meta"]["total_items"] == 2
 
 
-async def test_user_lookup_respects_live_area_scope_and_limits_fields(workflow):
+async def test_user_directory_respects_live_area_scope(workflow):
     await flows.approve_coordinator(workflow, area=True)
     profile = await workflow["db"].get(
         UserProfile, workflow["users"]["other_volunteer"]
@@ -50,18 +50,16 @@ async def test_user_lookup_respects_live_area_scope_and_limits_fields(workflow):
     profile.country_id = uuid.UUID(workflow["country"])
     await workflow["db"].commit()
 
-    path = "/lookups/users?status=ACTIVE&search=other_"
+    path = "/users?status=ACTIVE&search=other_"
     await flows.call(workflow, "GET", path, as_user="other_applicant", expected=403)
     scoped = await flows.call(workflow, "GET", path, as_user="applicant")
     assert len(scoped) == 1
     assert scoped[0]["id"] == str(profile.user_id)
-    assert set(scoped[0]) == {"id", "name"}
 
-    admin = await flows.call(workflow, "GET", path + "&include_avatar=true")
+    admin = await flows.call(workflow, "GET", path)
     assert {row["id"] for row in admin} == {
         str(workflow["users"][key]) for key in ("other_volunteer", "other_applicant")
     }
-    assert all(set(row) == {"id", "name", "avatar_file_id"} for row in admin)
 
 
 async def pending(w, org_id, user="volunteer"):

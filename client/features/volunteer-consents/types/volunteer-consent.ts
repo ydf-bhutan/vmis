@@ -1,6 +1,7 @@
 import type { Consent } from "@/features/registration/types/api"
 import type { ReviewApplicant } from "@/features/volunteers/types/volunteer"
 import type {
+  RelatedDetails,
   RecordMetadata,
   WorkflowAction,
 } from "@/features/management/lib/workflow"
@@ -17,7 +18,8 @@ export type ConsentSummary = RecordMetadata & {
   reviewed_at: string | null
 }
 export type ConsentDetail = Consent &
-  ConsentSummary & {
+  ConsentSummary &
+  RelatedDetails & {
     applicant?: ReviewApplicant | null
     related_membership_id?: string | null
     can_review?: boolean

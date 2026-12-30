@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import Annotated, ClassVar, Self
 
-from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 Name255 = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)
@@ -32,6 +32,20 @@ class Read(BaseModel):
     id: uuid.UUID
     created_at: datetime
     updated_at: datetime
+
+
+class DocumentSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    original_filename: str
+    mime_type: str
+    size_bytes: int | None
+
+
+class RelatedRead(BaseModel):
+    """Filled only on staff reads, by `users.services.related.with_related`."""
+
+    people: dict[uuid.UUID, str] = Field(default_factory=dict)
+    documents: dict[uuid.UUID, DocumentSummary] = Field(default_factory=dict)
 
 
 class Review(Input):

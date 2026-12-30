@@ -29,8 +29,8 @@ from app.modules.service_hours.models import (
     CoordinatorServiceContribution,
     ServiceHourRecord,
 )
-from app.modules.users.models import User, UserStatus
-from app.modules.users.repositories.users import undeleted_user_exists
+from app.modules.users.models import User, UserProfile, UserStatus
+from app.modules.users.repositories.users import display_name, undeleted_user_exists
 
 Contribution = CoordinatorServiceContribution
 Interval = tuple[datetime, datetime]
@@ -69,7 +69,7 @@ class ContributionReview(BaseModel, str_strip_whitespace=True):
 
 
 class ContributorAssignment(BaseModel, str_strip_whitespace=True):
-    email: str = Field(min_length=1, max_length=255)
+    user_id: uuid.UUID
     manages_event: bool | None = None
 
 
@@ -100,7 +100,7 @@ class ContributionRead(ContributionContent):
     event_ended: bool
     event_cancelled: bool
     user_id: uuid.UUID
-    email: str
+    name: str
     version: int
     hours: Decimal
     history: list[ContributionHistory]
@@ -437,7 +437,7 @@ async def _tell_contributor(
 async def assign_contributor(
     db: AsyncSession,
     event: Event,
-    email: str,
+    user_id: uuid.UUID,
     actor_id: uuid.UUID,
     *,
     manages_event: bool | None = None,
@@ -449,7 +449,7 @@ async def assign_contributor(
             409, "Contributors can only be added to published, uncancelled events."
         )
     candidate = select(User.id).where(
-        User.email == email.lower(),
+        User.id == user_id,
         User.deleted_at.is_(None),
         User.status == UserStatus.ACTIVE,
     )
@@ -460,15 +460,12 @@ async def assign_contributor(
                 role_exists(User.id, "DZONGKHAG_COORDINATOR"),
             )
         )
-    user_id = await db.scalar(candidate)
-    if user_id is None:
-        raise HTTPException(404, "No active coordinator was found for that email.")
+    if await db.scalar(candidate) is None:
+        raise HTTPException(404, "That person is not an active coordinator.")
     if manages_event is True and not await db.scalar(
         select(or_(organization_scope(user_id).exists(), area_scope(user_id).exists()))
     ):
-        raise HTTPException(
-            404, "No coordinator with an active assignment was found for that email."
-        )
+        raise HTTPException(404, "That person has no active coordinator assignment.")
     existing = await db.scalar(
         select(Contribution)
         .where(Contribution.event_id == event.id, Contribution.user_id == user_id)
@@ -657,7 +654,7 @@ async def contribution_view(
     statement = select(
         Contribution,
         Event,
-        User.email,
+        display_name(),
     ).select_from(Event)
     if user_id is not None:
         statement = (
@@ -668,6 +665,7 @@ async def contribution_view(
                 ),
             )
             .join(User, User.id == user_id)
+            .outerjoin(UserProfile, UserProfile.user_id == User.id)
             .where(
                 or_(
                     Contribution.id.is_not(None),
@@ -676,9 +674,11 @@ async def contribution_view(
             )
         )
     else:
-        statement = statement.join(
-            Contribution, Contribution.event_id == Event.id
-        ).join(User, User.id == Contribution.user_id)
+        statement = (
+            statement.join(Contribution, Contribution.event_id == Event.id)
+            .join(User, User.id == Contribution.user_id)
+            .outerjoin(UserProfile, UserProfile.user_id == User.id)
+        )
     if event_id is not None:
         statement = statement.where(Event.id == event_id)
     rows = (
@@ -722,7 +722,7 @@ async def contribution_view(
         else {}
     )
     items = []
-    for record, event, email in page:
+    for record, event, name in page:
         contributor_id = record.user_id if record is not None else user_id
         ended = contribution_window_open(
             event.status, event.published_at, event.cancelled_at, event.end_at
@@ -738,7 +738,7 @@ async def contribution_view(
                 "event_id": event.id,
                 "user_id": contributor_id,
                 "event_title": event.title,
-                "email": email,
+                "name": name,
                 "status": record.status if record is not None else "VERIFIED",
                 "manages_event": record.manages_event if record is not None else False,
                 "automatic_hours": automatic_hours,

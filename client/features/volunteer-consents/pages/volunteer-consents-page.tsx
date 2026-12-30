@@ -112,16 +112,14 @@ function ConsentList({ initialSearch }: { initialSearch: string }) {
         refreshing={query.isFetching}
         advanced={
           <>
-            {mode === "admin" && access.can("organizations.read") && (
-              <OrganizationChoice
-                searchInDropdown
-                value={organization}
-                onChange={(next) => {
-                  setOrganization(next)
-                  setPage(1)
-                }}
-              />
-            )}
+            <OrganizationChoice
+              searchInDropdown
+              value={organization}
+              onChange={(next) => {
+                setOrganization(next)
+                setPage(1)
+              }}
+            />
             <SubmittedDates
               from={from}
               to={to}

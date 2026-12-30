@@ -21,7 +21,10 @@ import {
   getManagedOrganizationOptions,
   getPublicOrganization,
 } from "@/features/organizations/api/organizations-api"
-import { getUserOptions } from "@/features/users/api/users-api"
+import {
+  getPeopleOptions,
+  type PeoplePurpose,
+} from "@/features/users/api/users-api"
 import { Choice, SearchField, QueryState } from "./workflow-ui"
 import { RemoteSearchChoice } from "./remote-search-choice"
 
@@ -326,6 +329,7 @@ export function OrganizationChoice({
   )
 }
 export function UserChoice({
+  purpose,
   value,
   onChange,
   disabled,
@@ -335,6 +339,7 @@ export function UserChoice({
   hideSinglePage = false,
   searchInDropdown = false,
 }: {
+  purpose: PeoplePurpose
   value: { id: string; name: string } | null
   onChange: (user: { id: string; name: string } | null) => void
   disabled?: boolean
@@ -349,14 +354,14 @@ export function UserChoice({
   const owner = useCurrentUser().data?.id
   const term = useDebouncedValue(search.trim())
   const query = useManagementQuery({
-    queryKey: ["management", "assignable-users", term, page],
-    queryFn: ({ signal }) => getUserOptions(term, page, signal),
+    queryKey: ["management", "people", purpose, term, page],
+    queryFn: ({ signal }) => getPeopleOptions(purpose, term, page, signal),
     enabled: !searchInDropdown,
   })
   const infinite = useInfiniteQuery({
-    queryKey: ["management", "assignable-users", owner, "choice", term],
+    queryKey: ["management", "people", purpose, owner, "choice", term],
     queryFn: ({ pageParam, signal }) =>
-      getUserOptions(term, pageParam, signal, { includeAvatar: true }),
+      getPeopleOptions(purpose, term, pageParam, signal),
     initialPageParam: 1,
     getNextPageParam: (last) =>
       last.meta.has_next ? last.meta.page + 1 : undefined,

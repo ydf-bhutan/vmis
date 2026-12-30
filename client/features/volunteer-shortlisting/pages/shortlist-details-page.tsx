@@ -101,10 +101,7 @@ function Details({ id, kind }: { id: string; kind: ShortlistKind }) {
     useState<SelectionRun | null>(null)
   const access = usePermissions()
   const canHours = access.can("hours.read")
-  const canSkills = access.can("skills.read")
-  const canFilterOrganization =
-    kind === "volunteer" &&
-    access.can(["organizations.read", "organizations.read_scoped"], "any")
+  const canFilterOrganization = kind === "volunteer"
   const [countryChoice, setCountryChoice] = useState<string | null>(null)
   const countries = useCountryOptions(false)
   const country =
@@ -152,7 +149,7 @@ function Details({ id, kind }: { id: string; kind: ShortlistKind }) {
     page: String(page),
     page_size: "20",
   })
-  if (canSkills && skill.id) params.set("skill_id", skill.id)
+  if (skill.id) params.set("skill_id", skill.id)
   if (qualification.id) params.set("qualification_id", qualification.id)
   if (minAgeTerm && !ageError) params.set("min_age", minAgeTerm)
   if (maxAgeTerm && !ageError) params.set("max_age", maxAgeTerm)
@@ -529,18 +526,15 @@ function Details({ id, kind }: { id: string; kind: ShortlistKind }) {
                       setPage(1)
                     }}
                   />
-                  {canSkills && (
-                    <SkillPicker
-                      catalog
-                      optional
-                      value={skill.id}
-                      name={skill.name}
-                      onChange={(id, name) => {
-                        setSkill({ id, name })
-                        setPage(1)
-                      }}
-                    />
-                  )}
+                  <SkillPicker
+                    optional
+                    value={skill.id}
+                    name={skill.name}
+                    onChange={(id, name) => {
+                      setSkill({ id, name })
+                      setPage(1)
+                    }}
+                  />
                   <fieldset className="min-w-0 space-y-2">
                     <legend className="mb-2 text-sm font-medium">Age</legend>
                     <div className="grid grid-cols-2 gap-3">

@@ -232,7 +232,7 @@ function CoordinatorList({
       <FilterBar
         action={
           !showEmptyCreate &&
-          access.can(["coordinators.assignments.manage", "users.read"]) && (
+          access.can("coordinators.assignments.manage") && (
             <Button onClick={onAdd}>Add Coordinator</Button>
           )
         }
@@ -250,27 +250,18 @@ function CoordinatorList({
         onRefresh={() => void query.refetch()}
         refreshing={query.isFetching}
         advanced={
-          type === "ADMINISTRATIVE_AREA" ||
-          (type === "ORGANIZATION" &&
-            access.can(
-              ["organizations.read", "organizations.read_scoped"],
-              "any"
-            )) ? (
+          type === "ADMINISTRATIVE_AREA" || type === "ORGANIZATION" ? (
             <>
-              {type === "ORGANIZATION" &&
-                access.can(
-                  ["organizations.read", "organizations.read_scoped"],
-                  "any"
-                ) && (
-                  <OrganizationChoice
-                    searchInDropdown
-                    value={organization}
-                    onChange={(next) => {
-                      setOrganization(next)
-                      setPage(1)
-                    }}
-                  />
-                )}
+              {type === "ORGANIZATION" && (
+                <OrganizationChoice
+                  searchInDropdown
+                  value={organization}
+                  onChange={(next) => {
+                    setOrganization(next)
+                    setPage(1)
+                  }}
+                />
+              )}
               {type === "ADMINISTRATIVE_AREA" && (
                 <LocationFilter
                   dzongkhag
@@ -354,7 +345,7 @@ function CoordinatorList({
               Clear Filters
             </Button>
           ) : (
-            access.can(["coordinators.assignments.manage", "users.read"]) && (
+            access.can("coordinators.assignments.manage") && (
               <Button onClick={onAdd}>Add Coordinator</Button>
             )
           )
@@ -590,7 +581,7 @@ function AssignmentRecord({
     <div className={showPerson ? "space-y-5" : "space-y-3"}>
       {showPerson && (
         <div className="flex flex-wrap items-center justify-between gap-3 pb-2">
-          <RelatedPerson id={assignment.user_id} />
+          <RelatedPerson id={assignment.user_id} people={assignment.people} />
           <StatusBadge>{assignment.is_active ? "Active" : "Ended"}</StatusBadge>
         </div>
       )}
@@ -626,6 +617,7 @@ function AssignmentRecord({
               <RelatedPerson
                 key="assigner"
                 id={assignment.assigned_by_user_id}
+                people={assignment.people}
               />
             ) : (
               "â€”"
@@ -641,7 +633,7 @@ function AssignmentRecord({
             </Button>
           )}
         {assignment.is_active &&
-          access.can(["coordinators.assignments.manage", "users.read"]) && (
+          access.can("coordinators.assignments.manage") && (
             <Button variant="outline" onClick={() => setReplacing(true)}>
               Replace Coordinator
             </Button>
@@ -684,6 +676,7 @@ function AssignmentRecord({
           wide
         >
           <UserChoice
+            purpose="appoint-coordinator"
             label="New coordinator"
             value={replacementUser}
             onChange={setReplacementUser}
@@ -818,7 +811,10 @@ function AssignmentHistory({ assignments }: { assignments: Assignment[] }) {
               <dt className="text-muted-foreground">Assigned by</dt>
               <dd className="mt-1">
                 {assignment.assigned_by_user_id ? (
-                  <RelatedPerson id={assignment.assigned_by_user_id} />
+                  <RelatedPerson
+                    id={assignment.assigned_by_user_id}
+                    people={assignment.people}
+                  />
                 ) : (
                   "â€”"
                 )}
@@ -890,11 +886,8 @@ export function OrganizationAssignments({
   )
 }
 function ManualAssignment({ onClose }: { onClose: () => void }) {
-  const access = usePermissions(),
-    mutation = useAssignCoordinator(),
-    [type, setType] = useState(
-      access.can("organizations.read") ? "ORGANIZATION" : "ADMINISTRATIVE_AREA"
-    ),
+  const mutation = useAssignCoordinator(),
+    [type, setType] = useState("ORGANIZATION"),
     [user, setUser] = useState<{ id: string; name: string } | null>(null),
     [organization, setOrganization] = useState<{
       id: string
@@ -942,14 +935,13 @@ function ManualAssignment({ onClose }: { onClose: () => void }) {
               setArea(null)
             }}
             options={[
-              ...(access.can("organizations.read")
-                ? [{ value: "ORGANIZATION", label: "Cluster Coordinator" }]
-                : []),
+              { value: "ORGANIZATION", label: "Cluster Coordinator" },
               { value: "ADMINISTRATIVE_AREA", label: "Dzongkhag Coordinator" },
             ]}
             disabled={mutation.isPending}
           />
           <UserChoice
+            purpose="appoint-coordinator"
             value={user}
             onChange={setUser}
             disabled={mutation.isPending}

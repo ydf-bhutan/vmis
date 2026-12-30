@@ -16,17 +16,18 @@ def user_actor(identifier="actor"):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("roles", [{"ADMIN"}, {"USER"}, set()])
 async def test_area_scope_is_unrestricted_without_area_coordinator(monkeypatch, roles):
-    monkeypatch.setattr(scope, "active_roles", AsyncMock(return_value=roles))
+    monkeypatch.setattr(scope, "held_roles", AsyncMock(return_value=roles))
     db = AsyncMock()
 
     assert await scope.area_ids(db, user_actor()) is None
+    assert await scope.member_ids(db, user_actor()) is None
     db.scalars.assert_not_awaited()
 
 
 @pytest.mark.asyncio
 async def test_area_coordinator_requires_live_assignment(monkeypatch):
     monkeypatch.setattr(
-        scope, "active_roles", AsyncMock(return_value={"DZONGKHAG_COORDINATOR"})
+        scope, "held_roles", AsyncMock(return_value={"DZONGKHAG_COORDINATOR"})
     )
     db = AsyncMock()
     db.scalars.return_value = iter(())
@@ -40,7 +41,7 @@ async def test_area_coordinator_requires_live_assignment(monkeypatch):
 @pytest.mark.asyncio
 async def test_area_coordinator_receives_assignment_and_descendant_ids(monkeypatch):
     monkeypatch.setattr(
-        scope, "active_roles", AsyncMock(return_value={"DZONGKHAG_COORDINATOR"})
+        scope, "held_roles", AsyncMock(return_value={"DZONGKHAG_COORDINATOR"})
     )
     db = AsyncMock()
     db.scalars.return_value = iter(["area", "district"])
@@ -51,6 +52,7 @@ async def test_area_coordinator_receives_assignment_and_descendant_ids(monkeypat
 @pytest.mark.asyncio
 async def test_allowed_user_ids_returns_all_users_for_unscoped_actor(monkeypatch):
     monkeypatch.setattr(scope, "area_ids", AsyncMock(return_value=None))
+    monkeypatch.setattr(scope, "member_ids", AsyncMock(return_value=None))
     db = AsyncMock()
 
     assert await scope.allowed_user_ids(db, user_actor()) is None
@@ -101,6 +103,7 @@ async def test_require_write_allows_administrator_to_manage_any_role_and_area(
     monkeypatch,
 ):
     monkeypatch.setattr(scope, "area_ids", AsyncMock(return_value=None))
+    monkeypatch.setattr(scope, "member_ids", AsyncMock(return_value=None))
     await scope.require_write(
         AsyncMock(), user_actor(), SimpleNamespace(code="ADMIN"), "any-area"
     )
@@ -155,3 +158,35 @@ async def test_require_write_validates_target_before_accepting_location(monkeypa
 
     assert error.value.status_code == 404
     target_check.assert_awaited_once()
+
+
+@pytest.fixture
+def cluster_coordinator(monkeypatch):
+    monkeypatch.setattr(scope, "area_ids", AsyncMock(return_value=None))
+    monkeypatch.setattr(scope, "member_ids", AsyncMock(return_value=["member"]))
+    monkeypatch.setattr(scope, "active_roles", AsyncMock(return_value={"USER"}))
+
+
+@pytest.mark.asyncio
+async def test_cluster_coordinator_manages_only_members(cluster_coordinator):
+    db, user = AsyncMock(), SimpleNamespace(code="USER")
+    assert await scope.allowed_user_ids(db, user_actor()) == ["member"]
+    await scope.require_write(db, user_actor(), user, "any-area", target="member")
+    for role, target, status in (
+        (user, "outside", 404),
+        (user, None, 403),
+        (SimpleNamespace(code="ADMIN"), "member", 403),
+    ):
+        with pytest.raises(HTTPException) as error:
+            await scope.require_write(db, user_actor(), role, "any-area", target=target)
+        assert error.value.status_code == status
+
+
+@pytest.mark.asyncio
+async def test_cluster_coordinator_without_an_assignment_sees_nobody(monkeypatch):
+    monkeypatch.setattr(
+        scope, "held_roles", AsyncMock(return_value={"CLUSTER_COORDINATOR"})
+    )
+    db = AsyncMock()
+    db.scalars.return_value = iter(())
+    assert await scope.allowed_user_ids(db, user_actor()) == []

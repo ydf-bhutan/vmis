@@ -10,7 +10,10 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useOptionalAssistantSession } from "@/features/assistant/components/assistant-session"
-import { reportingRole } from "@/features/dashboard/lib/navigation"
+import {
+  canViewProgrammeReports,
+  reportingRole,
+} from "@/features/dashboard/lib/navigation"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
@@ -40,6 +43,7 @@ function Overview() {
   const roles = new Set(user.data?.role_codes)
   const role = reportingRole(roles)
   const access = usePermissions()
+  const canView = canViewProgrammeReports(roles, new Set(access.permissions))
   const session = useOptionalAssistantSession()
   const pathname = usePathname()
   const [tab, setTab] = useState("overview")
@@ -57,7 +61,7 @@ function Overview() {
       page,
       order,
     ],
-    enabled: Boolean(user.data?.id && role),
+    enabled: Boolean(user.data?.id && canView),
     placeholderData: (previous, query) =>
       query?.queryKey[1] === user.data?.id && query?.queryKey[3] === filters
         ? previous
@@ -79,11 +83,11 @@ function Overview() {
     ],
     "any"
   )
-  if (!role && user.data)
+  if (!canView && user.data)
     return (
       <p className="p-6 text-sm text-muted-foreground">
-        Programme reports are available to coordinators and administrators with
-        reporting access.
+        Programme reports are available to administrators, coordinators, and
+        people who can view all volunteers and events.
       </p>
     )
   if (!initialOptions && query.data?.options) {
@@ -116,7 +120,7 @@ function Overview() {
         <div className="space-y-1">
           <PageTitle icon={ClipboardList}>Programme reports</PageTitle>
           <p className="text-sm text-muted-foreground">
-            {role === "ADMIN"
+            {role === "ADMIN" || !role
               ? "Review programme activity across VMIS."
               : role === "DZONGKHAG_COORDINATOR"
                 ? "Review programme activity in your assigned Dzongkhags and Organizations / Institutions."
@@ -135,7 +139,7 @@ function Overview() {
       <Tabs value={tab} onValueChange={setTab} className="gap-4">
         <TabsList aria-label="Programme reports">
           <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="prepare">Prepare a report</TabsTrigger>
+          {role && <TabsTrigger value="prepare">Prepare a report</TabsTrigger>}
         </TabsList>
         <TabsContent value="overview" className="min-w-0 space-y-5">
           <ReportFiltersBar
@@ -154,6 +158,7 @@ function Overview() {
             showEventType
             actions={
               session &&
+              role &&
               access.can("assistant.reporting.use") && (
                 <Button
                   variant="outline"
@@ -200,7 +205,7 @@ function Overview() {
           )}
         </TabsContent>
         <TabsContent value="prepare" className="min-w-0">
-          {options && user.data ? (
+          {role && options && user.data ? (
             <ProgrammePreparation
               account={user.data.id}
               initial={filters}

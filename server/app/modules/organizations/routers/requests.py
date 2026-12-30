@@ -29,6 +29,7 @@ from app.modules.organizations.schemas import (
     OrganizationRequestUpdate,
 )
 from app.modules.organizations.services import registration as service
+from app.modules.users.services.related import with_related
 from app.shared import (
     ApiResponse,
     PaginatedApiResponse,
@@ -212,7 +213,10 @@ async def admin_requests(
             (await db.scalars(area_descendants(actor.user_id, read_only=True))).all()
         )
     rows, meta = await repo.requests_list(db, pagination, **filters)
-    return {"data": rows, "meta": meta}
+    return {
+        "data": await with_related(db, OrganizationRequestResponse, rows),
+        "meta": meta,
+    }
 
 
 @router.get(
@@ -243,7 +247,10 @@ async def admin_request(
         else "organizations.requests.read_scoped"
     )
     await service.review_scope(db, actor, settings, row, code)
-    return {"data": await service.detail(db, row)}
+    [data] = await with_related(
+        db, OrganizationRequestResponse, [await service.detail(db, row)]
+    )
+    return {"data": data}
 
 
 @router.post(

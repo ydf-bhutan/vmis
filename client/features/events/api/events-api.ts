@@ -1,7 +1,6 @@
 import type { EventBannerTheme } from "@/features/events/lib/default-banners"
 import { getPublicOrganizationOptions } from "@/features/organizations/api/organizations-api"
 import type { MyCertificate } from "@/features/events/api/certificates-api"
-import { getUserOptions } from "@/features/users/api/users-api"
 import {
   authenticatedApiBlobRequest,
   authenticatedApiRequest,
@@ -655,14 +654,6 @@ function queryString(filters: EventFilters) {
 }
 
 export const getAudienceOrganizations = getPublicOrganizationOptions
-
-export async function searchAudienceUsers(
-  search: string,
-  signal?: AbortSignal
-) {
-  const result = await getUserOptions(search, 1, signal, { activeOnly: true })
-  return result.data
-}
 
 export async function getAudienceDzongkhags(
   countryId: string,

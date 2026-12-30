@@ -32,7 +32,6 @@ async def test_concurrent_assignment_and_review(integration_engine):
         uuid.uuid4() for _ in range(5)
     )
     user_ids = [coordinator_id, first_reviewer, second_reviewer]
-    email = f"{coordinator_id}@contributions.example"
     ended = datetime.now(UTC) - timedelta(hours=1)
     async with AsyncSession(integration_engine) as db, db.begin():
         role_id = await db.scalar(
@@ -71,7 +70,7 @@ async def test_concurrent_assignment_and_review(integration_engine):
     async def assign():
         async with AsyncSession(integration_engine, expire_on_commit=False) as db:
             event = await db.get(Event, event_id, with_for_update=True)
-            record = await assign_contributor(db, event, email, first_reviewer)
+            record = await assign_contributor(db, event, coordinator_id, first_reviewer)
             return record.id
 
     async def change(actor, data):

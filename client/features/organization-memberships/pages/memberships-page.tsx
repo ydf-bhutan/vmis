@@ -7,7 +7,6 @@ import { useState } from "react"
 import { UsersRound } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
-import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { useDebouncedSearch } from "@/features/catalog-management/hooks/use-catalog"
 import { useMemberships } from "../hooks/use-memberships"
 import { OrganizationChoice } from "@/features/management/components/management-selectors"
@@ -52,7 +51,6 @@ function MembershipList({
   organizationId?: string
   organizationName?: string
 }) {
-  const access = usePermissions()
   const defaultStatus = organizationId ? "ACTIVE" : "PENDING"
   const defaultOrganization = organizationId
     ? {
@@ -115,19 +113,14 @@ function MembershipList({
         onRefresh={() => void query.refetch()}
         refreshing={searchPending || query.isFetching}
         advanced={
-          access.can(
-            ["organizations.read", "organizations.read_scoped"],
-            "any"
-          ) ? (
-            <OrganizationChoice
-              searchInDropdown
-              value={organization}
-              onChange={(next) => {
-                setOrganization(next)
-                setPage(1)
-              }}
-            />
-          ) : undefined
+          <OrganizationChoice
+            searchInDropdown
+            value={organization}
+            onChange={(next) => {
+              setOrganization(next)
+              setPage(1)
+            }}
+          />
         }
         primaryControl={
           <SearchField

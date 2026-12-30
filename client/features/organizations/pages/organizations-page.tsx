@@ -591,6 +591,7 @@ export function OrganizationDetails({
                             <RelatedPerson
                               key="approver"
                               id={row.approved_by_user_id}
+                              people={row.people}
                             />
                           ) : (
                             "—"

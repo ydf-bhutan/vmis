@@ -179,7 +179,7 @@ export function searchSkills(
   signal?: AbortSignal
 ) {
   return request<PaginatedApiResponse<{ id: string; name: string }>>(
-    `${recordBase(false)}/options/skills?search=${encodeURIComponent(search)}&page=${page}&page_size=20`,
+    `/api/v1/lookups/skills?search=${encodeURIComponent(search)}&page=${page}&page_size=20`,
     { signal }
   )
 }

@@ -201,7 +201,11 @@ Known differences such as account-keyed versus older unscoped query families and
 
 Permission responses include `module_name`, `risk`, `sort_order` (display order) and `capabilities` alongside the existing atomic `code`, name and description. A capability contains `id`, `name`, `description`, `codes` and `risk`; selecting one explicitly selects its atomic codes. Role write payloads still use permission UUIDs. Disabled/retired codes cannot be newly assigned. Both creation and replacement of role grants require `permissions.update` in addition to the corresponding role write right.
 
-`GET /api/v1/lookups/roles` requires `roles.assign` and returns an `ApiResponse` array of active `{id,name,is_active}` choices, restricted to assignable role types for live administrative-area coordinators. It exposes no role permission lists.
+`GET /api/v1/lookups/roles` requires `roles.assign` and returns an `ApiResponse` array of active `{id,name,is_active}` choices, limited to roles the person may assign. It exposes no role permission lists.
+
+`GET /api/v1/lookups/users?for=<purpose>` returns a page of `{id,name,avatar_file_id}`. Purposes are `audit-logs`, `coordinator-applications`, `appoint-coordinator` and `event-coordinators` (which also needs `event_id`); each requires its own page's permission. `GET /api/v1/lookups/skills` returns active `{id,name}` skills to any signed-in person.
+
+`POST /api/v1/events/{event_id}/coordinator-contributions` takes `{user_id,manages_event}`.
 
 `GET /api/v1/events/options` accepts any event read/create/update right and returns `ApiResponse` data with `event_types`, `skills`, `focus_areas`, `sdgs`, `gnh_pillars`: arrays of active `{id,name}` choices. More than 1,000 entries in a family returns 409 rather than incomplete choices. This lookup grants no catalog administration access.
 

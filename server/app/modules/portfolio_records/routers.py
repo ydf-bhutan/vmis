@@ -29,8 +29,6 @@ from app.modules.portfolio_records.schemas import (
     ReviseSubmission,
     VersionInput,
 )
-from app.modules.skills.models import Skill
-from app.modules.skills.schemas.named_catalog import SkillRead
 from app.modules.users.services.avatars import avatar_download
 from app.shared import (
     ApiResponse,
@@ -70,28 +68,6 @@ async def own_policy(
 ):
     services.owner_access(actor)
     return {"data": await policy.read(db, actor=actor)}
-
-
-@router.get(
-    "/me/portfolio-records/options/skills",
-    response_model=PaginatedApiResponse[SkillRead],
-)
-async def skill_options(
-    search: str = Query("", max_length=100),
-    pagination: PaginationParams = Depends(pagination_params),
-    actor: WorkflowActor = Depends(get_actor),
-    db: AsyncSession = Depends(get_db),
-):
-    services.owner_access(actor)
-    statement = select(Skill).where(Skill.is_active.is_(True))
-    if search.strip():
-        statement = statement.where(
-            Skill.name.icontains(search.strip(), autoescape=True)
-        )
-    rows, meta = await paginate_statement(
-        db, statement.order_by(Skill.name, Skill.id), pagination
-    )
-    return {"data": rows, "meta": meta}
 
 
 @router.get(

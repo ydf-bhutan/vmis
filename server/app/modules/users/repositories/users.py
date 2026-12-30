@@ -9,7 +9,6 @@ from app.modules.organizations.models import Organization, OrganizationMembershi
 from app.modules.roles.models import Role, RolePermission, UserRole
 from app.modules.users.models import User, UserProfile, UserStatus
 from app.shared import PaginationMeta, PaginationParams, paginate_statement
-from app.shared.responses import paginate_mappings
 
 
 def undeleted_user_exists(
@@ -220,32 +219,3 @@ async def list_managed_users(
         sort_column.desc() if sort_order == "desc" else sort_column.asc(), User.id
     )
     return await paginate_statement(session, statement, pagination)
-
-
-async def list_user_options(
-    session: AsyncSession,
-    pagination: PaginationParams,
-    *,
-    search: str | None,
-    status: UserStatus | None,
-    scoped_location_ids: list[uuid.UUID] | None,
-    include_avatar: bool,
-):
-    name = func.coalesce(func.nullif(UserProfile.full_name, ""), User.username)
-    statement = (
-        select(User.id, name.label("name"))
-        .outerjoin(UserProfile, UserProfile.user_id == User.id)
-        .where(User.deleted_at.is_(None))
-        .order_by(User.created_at.desc(), User.id)
-    )
-    if include_avatar:
-        statement = statement.add_columns(
-            UserProfile.profile_image_file_id.label("avatar_file_id")
-        )
-    if scoped_location_ids is not None:
-        statement = statement.where(UserProfile.location_id.in_(scoped_location_ids))
-    if search:
-        statement = statement.where(_managed_user_search(search))
-    if status is not None:
-        statement = statement.where(User.status == status)
-    return await paginate_mappings(session, statement, pagination)

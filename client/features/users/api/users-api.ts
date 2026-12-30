@@ -9,22 +9,34 @@ import type {
   UpdateApiUserInput,
 } from "@/features/users/types/managed-user"
 
-type UserOption = { id: string; name: string; avatar_file_id?: string | null }
+export type PersonOption = {
+  id: string
+  name: string
+  avatar_file_id: string | null
+}
 
-export function getUserOptions(
+/** Names the page asking. The server decides who that page may list. */
+export type PeoplePurpose =
+  | "audit-logs"
+  | "coordinator-applications"
+  | "appoint-coordinator"
+  | "event-coordinators"
+
+export function getPeopleOptions(
+  purpose: PeoplePurpose,
   search: string,
   page: number,
   signal?: AbortSignal,
-  { activeOnly = false, includeAvatar = false } = {}
+  eventId?: string
 ) {
   const params = new URLSearchParams({
+    for: purpose,
     search: search.trim(),
     page: String(page),
     page_size: "20",
   })
-  if (activeOnly) params.set("status", "ACTIVE")
-  if (includeAvatar) params.set("include_avatar", "true")
-  return authenticatedApiRequest<PaginatedApiResponse<UserOption>>(
+  if (eventId) params.set("event_id", eventId)
+  return authenticatedApiRequest<PaginatedApiResponse<PersonOption>>(
     `/api/v1/lookups/users?${params}`,
     { signal }
   )

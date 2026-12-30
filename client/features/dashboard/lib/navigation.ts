@@ -38,7 +38,7 @@ export type NavigationItem = {
   aliases?: readonly string[]
   publicCoordinatorOwner?: boolean
   membershipReview?: boolean
-  reportRole?: ReportingRole | "any"
+  reportRole?: ReportingRole | "any" | "viewer"
 }
 
 export type ReportingRole =
@@ -51,6 +51,18 @@ export function reportingRole(
   if (roleCodes.has("DZONGKHAG_COORDINATOR")) return "DZONGKHAG_COORDINATOR"
   if (roleCodes.has("CLUSTER_COORDINATOR")) return "CLUSTER_COORDINATOR"
   return null
+}
+
+/** Matches the server: a custom role that sees all areas may view, not submit. */
+export function canViewProgrammeReports(
+  roleCodes: ReadonlySet<string>,
+  permissions: ReadonlySet<string>
+) {
+  return (
+    reportingRole(roleCodes) !== null ||
+    (permissions.has("volunteers.read_all") &&
+      permissions.has("events.manage_all"))
+  )
 }
 
 const reportNavigationPermissions = ["reports.view", "reports.read"] as const
@@ -430,7 +442,7 @@ export const navigationGroups: NavigationGroup[] = [
         href: "/dashboard/reports",
         icon: FileText,
         permissions: reportNavigationPermissions,
-        reportRole: "any",
+        reportRole: "viewer",
       },
       {
         label: "Event reports",
@@ -646,9 +658,11 @@ export function navigationItemVisible(
       item.permissions.some((code) => permissions.has(code))) &&
     (!item.membershipReview || membershipReview) &&
     (!item.reportRole ||
-      (item.reportRole === "any"
-        ? reportingRole(roleCodes) !== null
-        : item.reportRole === reportingRole(roleCodes)))
+      (item.reportRole === "viewer"
+        ? canViewProgrammeReports(roleCodes, permissions)
+        : item.reportRole === "any"
+          ? reportingRole(roleCodes) !== null
+          : item.reportRole === reportingRole(roleCodes)))
   )
 }
 

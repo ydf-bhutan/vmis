@@ -1053,8 +1053,19 @@
     "all": [],
     "any": [
       [
+        "coordinators.applications.read_all",
+        "coordinators.assignments.manage",
+        "coordinators.assignments.read",
+        "organizations.memberships.manage",
+        "organizations.memberships.read_scoped",
         "organizations.read",
-        "organizations.read_scoped"
+        "organizations.read_scoped",
+        "organizations.requests.read_all",
+        "organizations.requests.read_scoped",
+        "volunteers.consents.read_all",
+        "volunteers.consents.read_scoped",
+        "volunteers.read_all",
+        "volunteers.read_scoped"
       ]
     ],
     "endpoint": "app.modules.organizations.routers.admin.managed_organization_options",
@@ -2447,17 +2458,6 @@
     "policy": "permission-and-domain-scope"
   },
   {
-    "method": "GET",
-    "path": "/api/v1/chiwogs",
-    "authenticated": true,
-    "all": [
-      "users.read"
-    ],
-    "any": [],
-    "endpoint": "app.modules.users.routers.lookups.chiwogs",
-    "policy": "permission-and-domain-scope"
-  },
-  {
     "method": "POST",
     "path": "/api/v1/coordinator-applications",
     "authenticated": true,
@@ -2701,28 +2701,6 @@
     "all": [],
     "any": [],
     "endpoint": "app.modules.portfolios.routers.volunteer_portfolio",
-    "policy": "permission-and-domain-scope"
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/countries",
-    "authenticated": true,
-    "all": [
-      "users.read"
-    ],
-    "any": [],
-    "endpoint": "app.modules.users.routers.lookups.countries",
-    "policy": "permission-and-domain-scope"
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/dzongkhags",
-    "authenticated": true,
-    "all": [
-      "users.read"
-    ],
-    "any": [],
-    "endpoint": "app.modules.users.routers.lookups.dzongkhags",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3429,17 +3407,6 @@
     "policy": "permission-and-domain-scope"
   },
   {
-    "method": "GET",
-    "path": "/api/v1/events/{event_id}/coordinator-options",
-    "authenticated": true,
-    "all": [
-      "events.coordinators"
-    ],
-    "any": [],
-    "endpoint": "app.modules.service_hours.routers.coordinator_options",
-    "policy": "permission-and-domain-scope"
-  },
-  {
     "method": "DELETE",
     "path": "/api/v1/events/{event_id}/feedback",
     "authenticated": true,
@@ -4112,17 +4079,6 @@
   },
   {
     "method": "GET",
-    "path": "/api/v1/gewogs",
-    "authenticated": true,
-    "all": [
-      "users.read"
-    ],
-    "any": [],
-    "endpoint": "app.modules.users.routers.lookups.gewogs",
-    "policy": "permission-and-domain-scope"
-  },
-  {
-    "method": "GET",
     "path": "/api/v1/gnh-pillars",
     "authenticated": true,
     "all": [
@@ -4288,17 +4244,6 @@
   },
   {
     "method": "GET",
-    "path": "/api/v1/lookups/organizations",
-    "authenticated": true,
-    "all": [
-      "users.read"
-    ],
-    "any": [],
-    "endpoint": "app.modules.users.routers.lookups.organizations",
-    "policy": "permission-and-domain-scope"
-  },
-  {
-    "method": "GET",
     "path": "/api/v1/lookups/roles",
     "authenticated": true,
     "all": [
@@ -4310,13 +4255,27 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/lookups/skills",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.users.routers.lookups.skill_options",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/lookups/users",
     "authenticated": true,
-    "all": [
-      "users.read"
+    "all": [],
+    "any": [
+      [
+        "audit_logs.read",
+        "coordinators.applications.read_all",
+        "coordinators.assignments.manage",
+        "events.coordinators"
+      ]
     ],
-    "any": [],
-    "endpoint": "app.modules.users.routers.lookups.user_options",
+    "endpoint": "app.modules.users.routers.lookups.people_options",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -4728,15 +4687,6 @@
     "all": [],
     "any": [],
     "endpoint": "app.modules.portfolio_records.routers.category_options",
-    "policy": "permission-and-domain-scope"
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/me/portfolio-records/options/skills",
-    "authenticated": true,
-    "all": [],
-    "any": [],
-    "endpoint": "app.modules.portfolio_records.routers.skill_options",
     "policy": "permission-and-domain-scope"
   },
   {

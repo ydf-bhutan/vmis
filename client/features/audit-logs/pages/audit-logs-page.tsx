@@ -36,6 +36,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { UserChoice } from "@/features/management/components/management-selectors"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import { formatAuditLabel } from "../lib/format-audit-label"
@@ -50,7 +51,6 @@ const empty = {
   action: "",
   outcome: "",
   actor_id: "",
-  target_id: "",
   start: "",
   end: "",
 } satisfies Omit<AuditFilters, "search">
@@ -64,12 +64,9 @@ const outcomes = {
 } as const
 const filterFields = [
   ["action", "Action", "text"],
-  ["actor_id", "Actor ID", "text"],
-  ["target_id", "Target ID", "text"],
   ["start", "From date (UTC)", "date"],
   ["end", "Before date (UTC)", "date"],
 ] as const
-const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 
 export function AuditLogsPage() {
   const access = usePermissions()
@@ -77,6 +74,7 @@ export function AuditLogsPage() {
   const [search, setSearch] = useState("")
   const [draft, setDraft] = useState(empty)
   const [applied, setApplied] = useState(empty)
+  const [names, setNames] = useState<Record<string, string>>({})
   const [filterError, setFilterError] = useState("")
   const [filtersOpen, setFiltersOpen] = useState(false)
   const filterTrigger = useRef<HTMLButtonElement>(null)
@@ -112,14 +110,6 @@ export function AuditLogsPage() {
     setPage(1)
   }
   function applyFilters() {
-    if (
-      [draft.actor_id, draft.target_id].some(
-        (id) => id.trim() && !uuidPattern.test(id.trim())
-      )
-    ) {
-      setFilterError("Enter a valid actor or target ID.")
-      return
-    }
     if (draft.start && draft.end && draft.start >= draft.end) {
       setFilterError("The before date must be after the start date.")
       return
@@ -218,6 +208,27 @@ export function AuditLogsPage() {
                 }}
               >
                 <div className="grid gap-x-4 gap-y-3 min-[360px]:grid-cols-2 lg:grid-cols-3">
+                  <div className="min-w-0 min-[360px]:col-span-2 sm:col-span-1">
+                    <UserChoice
+                      purpose="audit-logs"
+                      searchInDropdown
+                      label="Person"
+                      searchLabel="Search people in the audit log"
+                      emptyLabel="Anyone"
+                      value={
+                        draft.actor_id
+                          ? {
+                              id: draft.actor_id,
+                              name: names[draft.actor_id] ?? "",
+                            }
+                          : null
+                      }
+                      onChange={(next) => {
+                        if (next) setNames({ ...names, [next.id]: next.name })
+                        setDraft({ ...draft, actor_id: next?.id ?? "" })
+                      }}
+                    />
+                  </div>
                   {filterFields.map(([key, label, type]) => (
                     <div
                       className={

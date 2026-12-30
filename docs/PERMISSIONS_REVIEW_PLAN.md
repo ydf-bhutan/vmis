@@ -3,14 +3,14 @@
 This file tracks two pieces of work: making permissions simpler for non-technical administrators, and proving that each one allows exactly what it says. Update it in the same change as the code.
 
 **Last updated:** 30 December 2026
-**Now:** the automatic check is built and passes. It found no way past the permission check, and confirmed the problems below. No permission code has changed.
-**Next:** step 2, starting with F4 and F6.
+**Now:** step 2 is built and waiting to be committed. The remaining problems (F1, F2, F7, F8, F13 and F15) come from how permissions are grouped, so step 3 fixes them.
+**Next:** step 3, after decisions D1, D2 and D5.
 
 | Step | Work | Status |
 | --- | --- | --- |
 | 0 | Review the current permissions and write this plan | **Done** |
 | 1 | Build the automatic permission check and record today's results | **Done** |
-| 2 | Fix the problems found (F1–F15, and anything step 1 finds) | To do |
+| 2 | Fix the problems found (F1–F15, and anything step 1 finds) | **Done** |
 | 3 | Simplify: 70 permissions become 45, with clearer names | Decide |
 | 4 | Check each module in depth (M1–M10) | To do |
 | 5 | Check the screens in a real browser, role by role | To do |
@@ -63,21 +63,21 @@ F1 to F6 and F13 are confirmed by tests. F7 to F12, F14 and F15 come from readin
 
 | # | Problem | Effect | Suggested fix | Status |
 | --- | --- | --- | --- | --- |
-| F1 | Some permissions do nothing alone. "Create and update user accounts" also needs "Assign roles to accounts" and "View user accounts". "Manage Organizations / Institutions" needs the view permission. "Manage all memberships" needs the assigned one before its page opens. | An administrator ticks a box and the person still cannot do the task. | Each permission includes everything it needs (step 3). | To do |
-| F2 | "Approve event submissions" cannot open an event without "View, create and edit managed events". | A person who should only approve must also be able to create and edit. | Add view access to the approve permission. | To do |
-| F3 | Report permissions also check the role itself. A custom role with "View reports" is refused with "An active reporting role is required". Submitting, forwarding and receiving reports work the same way. | Report permissions do nothing for custom roles. | See decision D3. | Decide |
-| F4 | The area limit on user accounts applies only to Dzongkhag Coordinators. Anyone else given "View user accounts", such as a Cluster Coordinator, sees every account. | Possible exposure of personal details. | See decision D4. | Decide |
-| F5 | The role list for new accounts includes roles the person is not allowed to assign, such as Administrator. The server refuses the choice when saving. | A confusing error, not a leak. | List only the roles they can assign. | To do |
-| F6 | No server check was found that stops an Administrator from removing "Manage roles and their permissions" from the Administrator role. | Everyone could be locked out of role management. A recovery script exists, but it needs server access. | Refuse that change with a clear message. | To do |
-| F7 | "Manage feedback, email and notifications" covers three unrelated jobs, and a separate permission covers email settings. | A person who should only read feedback can also send notifications. | Split feedback from email (step 3). | To do |
-| F8 | The [permission guide](PERMISSIONS.md) still says 119 choices, 182 actions and 426 operations. | Misleading guide. | Rewrite it in step 3. | To do |
-| F9 | Some filters and dropdowns disappear without an unrelated permission. This affects coordinator applications, coordinators, volunteers, shortlists, guardian consent, memberships and Organization / Institution requests. | The page opens, but the person cannot filter it or finish the task. | Use the [shared name lists](#filters-dropdowns-and-names), allowed by the page's own permission. | To do |
-| F10 | The audit log filter asks for an "Actor ID" and a "Target ID", which must be typed in full. | Nobody can use it without copying a long technical code. | Replace "Actor ID" with a person search that shows names, and stop asking for a target ID. | To do |
-| F11 | Pages that show who applied, reviewed or appointed someone load the full account to get the name. Without "View user accounts", they show "Account details are restricted". | A person can review a coordinator application without seeing who applied. | Send the person's name with the record. | To do |
-| F12 | No screen uses these five lookup APIs: `/lookups/organizations`, `/countries`, `/dzongkhags`, `/gewogs` and `/chiwogs`. Other APIs already return the same lists. | Duplicate code to protect and test. | Confirm nothing outside the project uses them, then remove them. | To do |
-| F13 | "Manage attendance, finalize records and verify service hours" cannot open the participant list without "View, create and edit managed events". | A person given only attendance cannot mark it. | Include view access in the permission. | To do |
-| F14 | Review pages show a document's file name, type and size only with "View and manage files system-wide". Opening the document works. | Reviewers do not see what they are about to open. | Send these details with the record. | To do |
-| F15 | 16 permissions open no page unless another permission is also given. | An administrator can tick a box that does nothing. | Each permission includes what it needs (step 3). | To do |
+| F1 | Some permissions do nothing alone. "Create and update user accounts" also needs "Assign roles to accounts" and "View user accounts". "Manage Organizations / Institutions" needs the view permission. "Manage all memberships" needs the assigned one before its page opens. | An administrator ticks a box and the person still cannot do the task. | Each permission includes everything it needs (step 3). | Step 3 |
+| F2 | "Approve event submissions" cannot open an event without "View, create and edit managed events". | A person who should only approve must also be able to create and edit. | Add view access to the approve permission. | Step 3 |
+| F3 | Report permissions also check the role itself. A custom role with "View reports" is refused with "An active reporting role is required". Submitting, forwarding and receiving reports work the same way. | Report permissions do nothing for custom roles. | Custom roles can view programme activity when they can also view all volunteers and all events. Nothing else about reports opens for them. | **Done** |
+| F4 | The area limit on user accounts applies only to Dzongkhag Coordinators. Anyone else given "View user accounts", such as a Cluster Coordinator, sees every account. | Possible exposure of personal details. | Cluster Coordinators see and manage only members of their assigned Organizations / Institutions. The limit stays while a coordinator is waiting for clearance. | **Done** |
+| F5 | The role list for new accounts includes roles the person is not allowed to assign, such as Administrator. The server refuses the choice when saving. | A confusing error, not a leak. | List only the roles they can assign. | **Done** |
+| F6 | No server check was found that stops an Administrator from removing "Manage roles and their permissions" from the Administrator role. | Everyone could be locked out of role management. A recovery script exists, but it needs server access. | Refuse that change with a clear message. | **Done** |
+| F7 | "Manage feedback, email and notifications" covers three unrelated jobs, and a separate permission covers email settings. | A person who should only read feedback can also send notifications. | Split feedback from email (step 3). | Step 3 |
+| F8 | The [permission guide](PERMISSIONS.md) still says 119 choices, 182 actions and 426 operations. | Misleading guide. | Rewrite it in step 3. | Step 3 |
+| F9 | Some filters and dropdowns disappear without an unrelated permission. This affects coordinator applications, coordinators, volunteers, shortlists, guardian consent, memberships and Organization / Institution requests. | The page opens, but the person cannot filter it or finish the task. | Use the [shared name lists](#filters-dropdowns-and-names), allowed by the page's own permission. | **Done** |
+| F10 | The audit log filter asks for an "Actor ID" and a "Target ID", which must be typed in full. | Nobody can use it without copying a long technical code. | Replace "Actor ID" with a person search that shows names, and stop asking for a target ID. | **Done** |
+| F11 | Pages that show who applied, reviewed or appointed someone load the full account to get the name. Without "View user accounts", they show "Account details are restricted". | A person can review a coordinator application without seeing who applied. | Send the person's name with the record. | **Done** |
+| F12 | No screen uses these five lookup APIs: `/lookups/organizations`, `/countries`, `/dzongkhags`, `/gewogs` and `/chiwogs`. Other APIs already return the same lists. | Duplicate code to protect and test. | Confirm nothing outside the project uses them, then remove them. | **Done** |
+| F13 | "Manage attendance, finalize records and verify service hours" cannot open the participant list without "View, create and edit managed events". | A person given only attendance cannot mark it. | Include view access in the permission. | Step 3 |
+| F14 | Review pages show a document's file name, type and size only with "View and manage files system-wide". Opening the document works. | Reviewers do not see what they are about to open. | Send these details with the record. | **Done** |
+| F15 | 16 permissions open no page unless another permission is also given. | An administrator can tick a box that does nothing. | Each permission includes what it needs (step 3). | Step 3 |
 
 New problems get the next F number. A confirmed leak is fixed before any other work.
 
@@ -175,10 +175,10 @@ Features reuse these. A new page adds an entry to an existing list, not a new AP
 
 | Kind of list | Shared API | Who can load it | What it returns |
 | --- | --- | --- | --- |
-| People | `GET /api/v1/lookups/users?for=<page>`, extending the current one | Anyone with the permission of the named page | ID, name, and a photo where the page shows one |
+| People | `GET /api/v1/lookups/users?for=<page>`, extending the current one | Anyone with the permission of the named page | ID and name. The photo is sent only to people who can view user accounts. |
 | Active Organizations / Institutions | `GET /api/v1/organizations/options` (exists) | Already public | ID, name and logo |
 | Assigned Organizations / Institutions | `GET /api/v1/admin/organizations/options` (exists) | Anyone with the permission of a page that uses it, limited to their assignment | ID, name and logo |
-| Skills, event types and similar lists | One shared list API, replacing the separate skill searches | Any signed-in person | ID and name of active items |
+| Skills | `GET /api/v1/lookups/skills`, replacing the separate skill searches | Any signed-in person | ID and name of active items |
 | Qualifications and locations | The current public APIs | Already public | ID and name |
 | Roles that can be assigned | `GET /api/v1/lookups/roles` (exists) | Anyone who can manage user accounts | ID and name of roles they may assign (F5) |
 
@@ -190,7 +190,6 @@ Features reuse these. A new page adds an entry to an existing list, not a new AP
 | `coordinator-applications` | Manage coordinators | People who have applied |
 | `appoint-coordinator` | Manage coordinators | Active accounts that can be appointed |
 | `event-coordinators` | Choose event coordinators | Coordinators who can help with that event. Replaces its separate API. |
-| `accounts` | View user accounts | Accounts the person can manage, as today |
 
 An unknown or missing `for` is refused. The person cannot widen the list, because the server chooses the permission and the area limit.
 
@@ -235,8 +234,8 @@ Step 1.6 checks every other page the same way and adds anything missed.
 | --- | --- | --- |
 | D1 | Is 45 the right level of detail? | Yes. Fewer would mean joining *all areas* with *assigned areas*, or approving with editing, which weakens control. |
 | D2 | Should coordinators be able to cancel events and delete drafts? Today only Administrators can. | Keep it separate (number 26), so you can give it to any role. |
-| D3 | Should reports work for custom roles? | Yes for viewing (number 32): a custom role with "View all volunteers" and "Work with events from all areas" sees all areas, and others are refused. Keep submitting (number 33) for coordinators only, and say so in its description. |
-| D4 | Who may see all user accounts? | Limit any coordinator to their assigned areas. Other custom roles see all accounts, and the description says so. |
+| D3 | Should reports work for custom roles? | **Agreed.** Yes for viewing (number 32): a custom role with "View all volunteers" and "Work with events from all areas" sees all areas, and others are refused. Keep submitting (number 33) for coordinators only, and say so in its description. |
+| D4 | Who may see all user accounts? | **Agreed.** Limit any coordinator to their assigned areas. Other custom roles see all accounts, and the description says so. |
 | D5 | Is it acceptable that whoever manages user accounts can also see the list of roles? | Yes. They need it to choose a role. |
 | D6 | Who can load names for filters and dropdowns? | Any signed-in person for lists that are not private. For people, only someone who can open the page that uses the list. |
 
@@ -288,17 +287,17 @@ These tests list today's known problems. Fixing one makes its test fail until th
 | Giving, editing or deleting the Administrator role and its accounts | Keep. This stops people giving themselves more access. |
 | Viewing and editing another person's full profile, including CID | Keep for Administrators, and say so in the permission's description. |
 | Audience of announcements and resources, and labels on feedback and testimonials | Keep. These describe people and do not give access. |
-| Reports, the Annual Work Plan and report routing | Change, following D3. |
-| Area limit on user accounts | Change, following D4. |
+| Reports, the Annual Work Plan and report routing | Viewing changed, following D3. Preparing, submitting and reviewing keep the role check. |
+| Area limit on user accounts | Changed, following D4. |
 
 ## Step 2: fix the problems
 
-- [ ] F1–F15 confirmed or closed as not a problem
-- [ ] Every leak from step 1 fixed, each with a test that failed before the fix
-- [ ] The shared lists are built, and every row in [every place to fix](#every-place-to-fix) uses them
-- [ ] The separate event coordinator search and the unused lookup APIs (F12) are removed
-- [ ] A test fails if a new route returns a list of people without using the shared API or a written reason
-- [ ] Tests for each `for` entry prove that:
+- [x] F1–F15 confirmed or closed as not a problem
+- [x] Every leak from step 1 fixed, each with a test that failed before the fix
+- [x] The shared lists are built, and every row in [every place to fix](#every-place-to-fix) uses them
+- [x] The separate event coordinator search and the unused lookup APIs (F12) are removed
+- [x] A test fails if a new route returns a list of people without using the shared API or a written reason
+- [x] Tests for each `for` entry prove that:
   - the page's permission alone is enough to load the list
   - a signed-in person without it gets 403
   - only the allowed fields are returned
@@ -306,6 +305,19 @@ These tests list today's known problems. Fixing one makes its test fail until th
   - searching by email finds nobody
   - an unknown `for` is refused
 - [ ] Step 1 checks pass, apart from items that step 3 resolves
+
+### What was built
+
+| Part | Where |
+| --- | --- |
+| People list, one entry per page | `server/app/modules/users/services/people_options.py` |
+| Names and document details sent with a record | `server/app/modules/users/services/related.py` |
+| Account limits for coordinators | `server/app/modules/users/services/management_scope.py` |
+| Who may view programme activity | `programme_view_role` in `server/app/modules/reports/scope.py` |
+| Tests with one permission at a time | `server/tests/integration/roles/test_shared_lookups.py` |
+| Check that stops a new duplicate list | `server/tests/contracts/permissions/test_shared_lists.py` |
+
+Adding or removing an event coordinator now uses the person's ID, not their email. The API and client must be deployed together.
 
 ## Step 3: simplify
 
@@ -375,6 +387,7 @@ Automated browser tests with made-up accounts:
 
 | Date | Change |
 | --- | --- |
+| 30 December 2026 | Step 2 built. Fixed F3–F6, F9–F12 and F14. |
 | 30 December 2026 | Step 1 built. Confirmed F1–F6 and added F13–F15. |
 | 30 December 2026 | Added shared name lists for filters, dropdowns and names across all features (F9–F12, D6). |
 | 30 December 2026 | Reviewed the current permissions and wrote this plan. |

@@ -71,6 +71,15 @@ test("badge and approved event certificates can be downloaded and verified", asy
   await page.reload()
   await expect(attendance).toContainText("Present")
 
+  // The username is the email's local part. The people list never matches email.
+  const [candidate] = await dataFrom<{ id: string }[]>(
+    await requestAs(
+      page.request,
+      "GET",
+      `/lookups/users?for=event-coordinators&event_id=${event.id}&search=${accountEmail(info, "coordinator").split("@")[0]}`,
+      staff
+    )
+  )
   expect(
     (
       await requestAs(
@@ -79,7 +88,7 @@ test("badge and approved event certificates can be downloaded and verified", asy
         `${base}/coordinator-contributions`,
         staff,
         {
-          email: accountEmail(info, "coordinator"),
+          user_id: candidate.id,
           manages_event: true,
         }
       )

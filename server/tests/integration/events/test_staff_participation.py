@@ -147,10 +147,10 @@ async def test_coordinators_take_part_once_their_psea_certificate_is_cleared(sta
     # A participant cannot also join the event team, and a team member
     # cannot register as a participant.
     path = f"/events/{event.id}/coordinator-contributions"
-    email = {"email": "applicant@workflow.example.com"}
-    await flows.call(w, "POST", path, email, expected=409)
+    member = {"user_id": str(w["users"]["applicant"])}
+    await flows.call(w, "POST", path, member, expected=409)
     other = await _event(w, creator="admin")
-    await flows.call(w, "POST", f"/events/{other.id}/coordinator-contributions", email)
+    await flows.call(w, "POST", f"/events/{other.id}/coordinator-contributions", member)
     await _register(w, other, "applicant", expected=409)
 
 
@@ -228,9 +228,9 @@ async def test_new_event_team_members_are_told(staff):
     await flows.approve_coordinator(w, org["id"])
     user = await w["db"].get(User, w["users"]["applicant"])
     path = f"/events/{event.id}/coordinator-contributions"
-    await flows.call(w, "POST", path, {"email": user.email})
-    await flows.call(w, "POST", path, {"email": user.email})
-    grant = {"email": user.email, "manages_event": True}
+    await flows.call(w, "POST", path, {"user_id": str(user.id)})
+    await flows.call(w, "POST", path, {"user_id": str(user.id)})
+    grant = {"user_id": str(user.id), "manages_event": True}
     await flows.call(w, "POST", path, grant)
     await flows.call(w, "POST", path, {**grant, "manages_event": False})
     assert await _notices(w, "EVENT_TEAM_ADDED") == [

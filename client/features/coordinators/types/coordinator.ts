@@ -1,12 +1,14 @@
 import type { Application } from "@/features/registration/types/api"
 import type {
+  RelatedDetails,
   RecordMetadata,
   WorkflowAction,
   ReviewStatus,
 } from "@/features/management/lib/workflow"
 import type { PaginationParams } from "@/lib/api/types"
 export type CoordinatorApplication = Application &
-  RecordMetadata & {
+  RecordMetadata &
+  RelatedDetails & {
     applicant_user_id: string | null
     status: ReviewStatus
     submitted_at: string
@@ -15,17 +17,18 @@ export type CoordinatorApplication = Application &
     review_comment: string | null
     actions: WorkflowAction[]
   }
-export type Assignment = RecordMetadata & {
-  user_id: string | null
-  organization_id: string | null
-  administrative_area_id: string | null
-  started_at: string
-  ended_at: string | null
-  is_active: boolean
-  assigned_by_user_id: string | null
-  source_application_id: string | null
-  source: string
-}
+export type Assignment = RecordMetadata &
+  RelatedDetails & {
+    user_id: string | null
+    organization_id: string | null
+    administrative_area_id: string | null
+    started_at: string
+    ended_at: string | null
+    is_active: boolean
+    assigned_by_user_id: string | null
+    source_application_id: string | null
+    source: string
+  }
 export type CoordinatorDirectoryAssignment = {
   id: string
   assignment_type: "ORGANIZATION" | "ADMINISTRATIVE_AREA"

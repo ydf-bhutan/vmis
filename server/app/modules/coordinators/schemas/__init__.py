@@ -5,7 +5,7 @@ from typing import Annotated, Literal, Self
 
 from pydantic import ConfigDict, Field, StringConstraints, model_validator
 
-from app.shared.workflow_schemas import ActionRead, Input, PatchInput, Read
+from app.shared.workflow_schemas import ActionRead, Input, PatchInput, Read, RelatedRead
 
 
 class CoordinatorApplicationCreate(Input):
@@ -85,7 +85,7 @@ class CoordinatorApplicationSummary(Input):
     psea_status: PseaStatus | None
 
 
-class CoordinatorApplicationResponse(Read):
+class CoordinatorApplicationResponse(RelatedRead, Read):
     applicant_user_id: uuid.UUID | None
     application_type: str
     organization_id: uuid.UUID | None
@@ -107,7 +107,7 @@ class CoordinatorApplicationResponse(Read):
     actions: list[ActionRead] = Field(default_factory=list)
 
 
-class AssignmentResponse(Read):
+class AssignmentRecord(Read):
     user_id: uuid.UUID | None
     organization_id: uuid.UUID | None = None
     administrative_area_id: uuid.UUID | None = None
@@ -117,6 +117,10 @@ class AssignmentResponse(Read):
     assigned_by_user_id: uuid.UUID | None
     source_application_id: uuid.UUID | None
     source: str
+
+
+class AssignmentResponse(RelatedRead, AssignmentRecord):
+    pass
 
 
 class ReplacementAssignment(Input):

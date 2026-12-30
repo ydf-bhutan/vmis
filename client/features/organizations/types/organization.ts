@@ -1,8 +1,12 @@
 import type { Organization as RegisteredOrganization } from "@/features/registration/types/api"
-import type { RecordMetadata } from "@/features/management/lib/workflow"
+import type {
+  RelatedDetails,
+  RecordMetadata,
+} from "@/features/management/lib/workflow"
 import type { PaginationParams } from "@/lib/api/types"
 export type Organization = RegisteredOrganization &
-  RecordMetadata & {
+  RecordMetadata &
+  RelatedDetails & {
     status: "ACTIVE" | "SUSPENDED" | "ARCHIVED"
     email: string | null
     phone: string | null

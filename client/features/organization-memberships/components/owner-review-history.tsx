@@ -5,16 +5,21 @@ import {
   AccordionContent,
 } from "@/components/ui/accordion"
 import { WorkflowTimeline } from "@/features/management/components/workflow-ui"
-import type { WorkflowAction } from "@/features/management/lib/workflow"
+import type {
+  RelatedDetails,
+  WorkflowAction,
+} from "@/features/management/lib/workflow"
 import { organizationDate } from "../api/owner-api"
 
 export function OwnerReviewHistory({
   actions,
+  people,
   title = "Request history",
   showActors = false,
   collapsible = false,
 }: {
   actions: WorkflowAction[]
+  people?: RelatedDetails["people"]
   title?: string
   showActors?: boolean
   collapsible?: boolean
@@ -23,6 +28,7 @@ export function OwnerReviewHistory({
   const entries = (
     <WorkflowTimeline
       actions={actions}
+      people={people}
       newestFirst
       showActors={showActors}
       formatEventDate={organizationDate}

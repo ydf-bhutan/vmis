@@ -9,6 +9,16 @@ export type WorkflowAction = {
   comment: string | null
   created_at: string
 }
+export type DocumentSummary = {
+  original_filename: string
+  mime_type: string
+  size_bytes: number | null
+}
+/** Names and document details the server sends with records staff may open. */
+export type RelatedDetails = {
+  people?: Record<string, string>
+  documents?: Record<string, DocumentSummary>
+}
 export type RecordMetadata = {
   id: string
   created_at: string

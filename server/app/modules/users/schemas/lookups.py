@@ -10,11 +10,7 @@ class LookupRead(BaseModel):
     name: str
 
 
-class ChildLookupRead(LookupRead):
-    parent_id: uuid.UUID
-
-
-class UserOption(LookupRead):
+class PersonOption(LookupRead):
     avatar_file_id: uuid.UUID | None = None
 
 

@@ -21,6 +21,7 @@ from app.modules.onboarding.services.review_policy import (
     get_programme_settings as get_settings,
 )
 from app.modules.users.services.avatars import avatar_download
+from app.modules.users.services.related import with_related
 from app.modules.volunteers import repositories as repo
 from app.modules.volunteers.schemas import ConsentResponse, ConsentSummary
 from app.modules.volunteers.services import consents
@@ -108,7 +109,12 @@ async def detail(
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ):
-    return {"data": await consents.reviewer_view(db, actor, settings, consent_id)}
+    [data] = await with_related(
+        db,
+        ConsentResponse,
+        [await consents.reviewer_view(db, actor, settings, consent_id)],
+    )
+    return {"data": data}
 
 
 @router.post(

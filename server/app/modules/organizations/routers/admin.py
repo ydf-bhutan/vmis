@@ -31,6 +31,7 @@ from app.modules.organizations.schemas import (
     OrganizationUpdate,
 )
 from app.modules.organizations.services import organizations as service
+from app.modules.users.services.related import with_related
 from app.shared import (
     ApiResponse,
     PaginatedApiResponse,
@@ -154,6 +155,27 @@ async def deactivate_type(
     return {"data": await service.set_type_active(db, actor, type_id, False)}
 
 
+# Any page with an Organization / Institution filter or choice can load its names.
+# Names of active ones are already public; assigned-area pages list only their own.
+OPTIONS_FOR_ALL = (
+    "organizations.read",
+    "organizations.memberships.manage",
+    "organizations.requests.read_all",
+    "volunteers.read_all",
+    "volunteers.consents.read_all",
+    "coordinators.applications.read_all",
+    "coordinators.assignments.read",
+    "coordinators.assignments.manage",
+)
+OPTIONS_FOR_ASSIGNED = (
+    "organizations.read_scoped",
+    "organizations.memberships.read_scoped",
+    "organizations.requests.read_scoped",
+    "volunteers.read_scoped",
+    "volunteers.consents.read_scoped",
+)
+
+
 def _read_scope(actor: WorkflowActor):
     if "organizations.read" in actor.permissions:
         return None
@@ -215,13 +237,18 @@ async def managed_organization_options(
     response: Response,
     search: str | None = Query(None, max_length=255),
     actor: WorkflowActor = Depends(
-        require_any_actor_permission("organizations.read", "organizations.read_scoped")
+        require_any_actor_permission(*OPTIONS_FOR_ALL, *OPTIONS_FOR_ASSIGNED)
     ),
     db: AsyncSession = Depends(get_db),
     pagination: PaginationParams = Depends(pagination_params),
 ):
     statement = repo.organization_statement(
-        public=False, search=search, status="ACTIVE", scope=_read_scope(actor)
+        public=False,
+        search=search,
+        status="ACTIVE",
+        scope=None
+        if actor.permissions.intersection(OPTIONS_FOR_ALL)
+        else managed_organization_scope(actor.user_id, read_only=True),
     ).with_only_columns(Organization.id, Organization.name, Organization.logo_file_id)
     rows, meta = await paginate_mappings(db, statement, pagination)
     response.headers["Cache-Control"] = "no-store"
@@ -244,9 +271,9 @@ async def get(
     db: AsyncSession = Depends(get_db),
 ):
     await require_managed_organization(db, actor, organization_id)
-    return {
-        "data": found(await repo.get(db, Organization, organization_id), "Organization")
-    }
+    row = found(await repo.get(db, Organization, organization_id), "Organization")
+    [data] = await with_related(db, OrganizationResponse, [row])
+    return {"data": data}
 
 
 @router.patch(

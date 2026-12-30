@@ -31,6 +31,20 @@ ROLE_KINDS = {
 }
 
 
+# A custom role that already sees every volunteer and event may view the totals.
+VIEW_ALL_AREAS = {"volunteers.read_all", "events.manage_all"}
+
+
+def programme_view_role(actor: WorkflowActor) -> str:
+    """Role whose programme activity this person may view. Viewing only.
+
+    Preparing, submitting and reviewing reports still needs a built-in role.
+    """
+    if not actor.roles.intersection(ROLE_KINDS) and VIEW_ALL_AREAS <= actor.permissions:
+        return "ADMIN"
+    return report_scope(actor).role
+
+
 def report_scope(actor: WorkflowActor, kind: str | None = None) -> ReportScope:
     role: Literal["ADMIN", "DZONGKHAG_COORDINATOR", "CLUSTER_COORDINATOR"]
     if "ADMIN" in actor.roles:
@@ -40,7 +54,11 @@ def report_scope(actor: WorkflowActor, kind: str | None = None) -> ReportScope:
     elif "CLUSTER_COORDINATOR" in actor.roles:
         role = "CLUSTER_COORDINATOR"
     else:
-        raise HTTPException(403, "An active reporting role is required")
+        raise HTTPException(
+            403,
+            "Reports are available to administrators, coordinators with an active "
+            "assignment, and people who can view all volunteers and events",
+        )
     if kind is not None and kind not in ROLE_KINDS[role]:
         raise HTTPException(403, "Report access is outside your assigned role")
     return ReportScope(user_id=actor.user_id, role=role, actor=actor)

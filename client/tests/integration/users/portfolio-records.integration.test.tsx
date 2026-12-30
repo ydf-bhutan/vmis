@@ -133,7 +133,7 @@ describe("evidence-backed skills and achievements", () => {
     let submitted: Record<string, unknown> | undefined
     const skillId = "22222222-2222-4222-8222-222222222222"
     server.use(
-      http.get(`${origin}/me/portfolio-records/options/skills`, () =>
+      http.get(`${origin}/lookups/skills`, () =>
         HttpResponse.json({
           data: [{ id: skillId, name: "First aid" }],
           meta: {

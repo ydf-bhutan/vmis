@@ -1,4 +1,5 @@
 "use client"
+import Link from "next/link"
 import {
   ReviewReasonEditor,
   ReviewContent,
@@ -12,7 +13,6 @@ import {
   type ReactNode,
   type ComponentProps,
 } from "react"
-import { useManagementQuery as useQuery } from "../hooks/use-management-mutation"
 import {
   Building2,
   AlertCircle,
@@ -56,9 +56,8 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { ChevronDown, EllipsisVertical } from "lucide-react"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
-import { getManagedUser } from "@/features/users/api/users-api"
 import { useVolunteer } from "@/features/volunteers/hooks/use-volunteers"
-import { getDocumentUrl, getDocumentMetadata } from "../api/management-api"
+import { getDocumentUrl } from "../api/management-api"
 import {
   workflowLabel,
   formatDate,
@@ -66,6 +65,8 @@ import {
   validateDownloadUrl,
   reviewCommentSchema,
   canReview,
+  type DocumentSummary,
+  type RelatedDetails,
   type WorkflowAction,
   type ConsentMode,
 } from "../lib/workflow"
@@ -242,26 +243,25 @@ export function Person({
     </div>
   )
 }
-export function RelatedPerson({ id }: { id: string | null }) {
+/** `people` comes with the record, so no permission to view accounts is needed. */
+export function RelatedPerson({
+  id,
+  people,
+}: {
+  id: string | null
+  people?: RelatedDetails["people"]
+}) {
   const access = usePermissions()
-  const query = useQuery({
-    queryKey: ["management", "related-user", id],
-    queryFn: () => getManagedUser(id!),
-    enabled: Boolean(id) && access.can("users.read"),
-  })
-  if (!id) return <span>Account no longer available</span>
-  if (!access.can("users.read"))
-    return <span>Account details are restricted</span>
+  const name = id ? people?.[id] : undefined
+  if (!id || !name) return <span>Account no longer available</span>
+  if (!access.can("users.read")) return <Person name={name} />
   return (
-    <QueryState
-      loading={query.isPending}
-      error={query.error}
-      retry={() => void query.refetch()}
+    <Link
+      href={`/dashboard/users/${encodeURIComponent(id)}`}
+      className="block rounded-sm underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
     >
-      {query.data && (
-        <Person name={query.data.fullName} email={query.data.email} />
-      )}
-    </QueryState>
+      <Person name={name} />
+    </Link>
   )
 }
 export function RelatedVolunteer({
@@ -299,11 +299,13 @@ export function RelatedVolunteer({
 }
 export function WorkflowTimeline({
   actions,
+  people,
   newestFirst = false,
   showActors = true,
   formatEventDate = formatDate,
 }: {
   actions: WorkflowAction[]
+  people?: RelatedDetails["people"]
   newestFirst?: boolean
   showActors?: boolean
   formatEventDate?: (value: string) => string
@@ -331,7 +333,9 @@ export function WorkflowTimeline({
             >
               {formatEventDate(action.created_at)}
             </time>
-            {showActors && <RelatedPerson id={action.actor_user_id} />}
+            {showActors && (
+              <RelatedPerson id={action.actor_user_id} people={people} />
+            )}
             {action.comment && (
               <div className="mt-3 min-w-0 border-l-2 border-border pl-3 text-muted-foreground">
                 <ReviewContent
@@ -348,15 +352,21 @@ export function WorkflowTimeline({
 
 export function WorkflowHistory({
   actions,
+  people,
   collapsible = false,
   title = "Workflow history",
 }: {
   actions: WorkflowAction[]
+  people?: RelatedDetails["people"]
   collapsible?: boolean
   title?: string
 }) {
   const entries = actions.length ? (
-    <WorkflowTimeline actions={actions} newestFirst={collapsible} />
+    <WorkflowTimeline
+      actions={actions}
+      people={people}
+      newestFirst={collapsible}
+    />
   ) : collapsible ? (
     <p className="text-sm text-muted-foreground">No review history yet.</p>
   ) : (
@@ -384,21 +394,15 @@ export function DocumentAction({
   path,
   label = "View Document",
   available = true,
-  fileId,
+  document: details,
   metadataSurface = "muted",
 }: {
   path: string
   label?: string
   available?: boolean
-  fileId?: string | null
+  document?: DocumentSummary
   metadataSurface?: "muted" | "card" | "plain"
 }) {
-  const access = usePermissions()
-  const metadata = useQuery({
-    queryKey: ["management", "document-metadata", fileId],
-    queryFn: ({ signal }) => getDocumentMetadata(fileId!, signal),
-    enabled: Boolean(fileId) && access.can("files.view_all"),
-  })
   const [pending, setPending] = useState(false),
     [error, setError] = useState("")
   const lock = useRef(false)
@@ -436,25 +440,19 @@ export function DocumentAction({
     )
   return (
     <div className="space-y-2">
-      {access.can("files.view_all") && metadata.data && (
+      {details && (
         <DetailFields
           surface={metadataSurface}
           fields={[
-            ["Filename", metadata.data.original_filename],
-            ["Type", metadata.data.mime_type],
+            ["Filename", details.original_filename],
+            ["Type", details.mime_type],
             [
               "Size",
-              metadata.data.size_bytes === null
+              details.size_bytes === null
                 ? "—"
-                : `${(metadata.data.size_bytes / 1024).toFixed(1)} KB`,
+                : `${(details.size_bytes / 1024).toFixed(1)} KB`,
             ],
           ]}
-        />
-      )}
-      {access.can("files.view_all") && metadata.error && (
-        <QueryState
-          error={metadata.error}
-          retry={() => void metadata.refetch()}
         />
       )}
       <Button variant="outline" disabled={pending} onClick={() => void open()}>
