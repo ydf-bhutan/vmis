@@ -120,7 +120,7 @@ For a future real Vimo backend, bind actor/context server-side, allowlist typed 
 
 | Finding                                                                                 | Evidence / implication                                                                                 |
 | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| No refresh-token family/reuse model                                                     | Rotation locking exists; do not claim token-family replay detection                                    |
+| No refresh-token family/reuse model                                                     | Rotation locks the session. A replaced token can fetch the same replacement for up to 60 seconds, then fails. Replay does not revoke the session, so do not claim token-family replay detection |
 | Secure cookie is configurable                                                           | Production must set correctly; no blanket enforcement of true was observed                             |
 | No app HTTPS redirect/TrustedHost policy observed                                       | Actual TLS/host/proxy posture is a deployment responsibility, not verified here                        |
 | Partial audit and private cache isolation                                               | Existing differences need scoped investigation before standardization                                  |

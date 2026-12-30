@@ -1,3 +1,4 @@
+import hmac
 from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException, Request, status
@@ -26,6 +27,7 @@ from app.modules.auth.services.security import (
     hash_password,
     hash_refresh_token,
     new_refresh_token,
+    next_refresh_token,
     verify_password,
 )
 from app.modules.users.models import User, UserStatus
@@ -33,6 +35,10 @@ from app.modules.users.repositories.users import (
     get_user_by_email_for_update,
     get_user_by_id,
 )
+
+# How long a replaced refresh token can still fetch its replacement. Covers a page
+# reloaded, or a second tab, while the first response was on its way.
+REFRESH_GRACE = timedelta(seconds=60)
 
 
 def invalid_session() -> HTTPException:
@@ -149,10 +155,15 @@ async def rotate_refresh(
     *,
     request: Request | None = None,
 ) -> tuple[str, str]:
+    """Replace a refresh token, or return the same replacement again.
+
+    The replaced token works for REFRESH_GRACE or until its replacement is used,
+    whichever comes first. It never creates a second replacement.
+    """
+    token_hash = hash_refresh_token(token)
+    auth_session = await get_refresh_session_for_update(session, token_hash)
+    # Read the time after waiting for another request to release the session.
     now = datetime.now(UTC)
-    auth_session = await get_refresh_session_for_update(
-        session, hash_refresh_token(token)
-    )
     if (
         auth_session is None
         or auth_session.revoked_at
@@ -167,9 +178,20 @@ async def rotate_refresh(
         or user.email_verified_at is None
     ):
         raise invalid_session()
+    refresh = next_refresh_token(token, settings)
+    refresh_hash = hash_refresh_token(refresh)
+    repeated = not hmac.compare_digest(auth_session.token_hash, token_hash)
+    if repeated and (
+        auth_session.rotated_at is None
+        or now - auth_session.rotated_at >= REFRESH_GRACE
+        or not hmac.compare_digest(auth_session.token_hash, refresh_hash)
+    ):
+        raise invalid_session()
     await admit_identity(request, "refresh_actor", str(user.id))
-    refresh = new_refresh_token()
-    auth_session.token_hash = hash_refresh_token(refresh)
+    if not repeated:
+        auth_session.previous_token_hash = token_hash
+        auth_session.token_hash = refresh_hash
+        auth_session.rotated_at = now
     await session.commit()
     return create_access_token(
         user.id,

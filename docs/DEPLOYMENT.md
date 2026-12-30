@@ -317,7 +317,7 @@ While the mail server is unreachable or rejects the sender, jobs wait without us
 
 Set `EMAIL_REPLY_TO_ADDRESS` (default `info@bhutanyouth.org`) or change **Reply-to address** in **Email Settings**. After deploying, use **Send test email** there to check the sender; it goes only to your own address. Failed emails are listed on the same page with a Retry button. Before going back to an older release, follow [rolling back the email release](#roll-back-the-email-release).
 
-Apply migration `20261229_0176` before starting the new API and workers. The email worker health checks add Redis ACL keys. Deploy Redis, Beat, the API and every worker together when upgrading to this release. Stop the old email workers before starting the new API, because they cancel email types they do not know, such as grouped decisions and event updates.
+Apply migrations through `20261230_0177` before starting the new API and workers. Signing in fails if the API starts before `20261230_0177`. The email worker health checks add Redis ACL keys. Deploy Redis, Beat, the API and every worker together when upgrading to this release. Stop the old email workers before starting the new API, because they cancel email types they do not know, such as grouped decisions and event updates.
 
 #### Roll back the email release
 

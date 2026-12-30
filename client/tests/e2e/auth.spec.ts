@@ -45,3 +45,48 @@ test("login sets an HttpOnly refresh cookie and restores the browser session", a
     page.getByRole("link", { name: "Forgot password?" })
   ).toHaveCount(0)
 })
+
+test("reloading while the session is being renewed keeps the user signed in", async ({
+  page,
+  context,
+}, testInfo) => {
+  await signIn(page, testInfo, "viewer")
+  const heading = page.getByRole("heading", { name: "Dashboard", exact: true })
+  await expect(heading).toBeVisible()
+  const refreshCookie = async () =>
+    (await context.cookies(api("/auth/refresh"))).find(
+      ({ name }) => name === "vmis_refresh"
+    )?.value
+  const before = await refreshCookie()
+
+  // The server renews the session, but the reload happens before the browser
+  // receives the new cookie. Node's fetch keeps it out of the browser.
+  const renewed = Promise.withResolvers<number>()
+  const reloaded = Promise.withResolvers<void>()
+  await page.route(
+    "**/api/v1/auth/refresh",
+    async (route) => {
+      const request = route.request()
+      const response = await fetch(request.url(), {
+        method: "POST",
+        headers: await request.allHeaders(),
+      })
+      renewed.resolve(response.status)
+      await reloaded.promise
+      await route.abort().catch(() => undefined)
+    },
+    { times: 1 }
+  )
+  await page.reload({ waitUntil: "commit" })
+  expect(await renewed.promise).toBe(200)
+  expect(await refreshCookie()).toBe(before)
+
+  const [retried] = await Promise.all([
+    apiResponse(page, "POST", "/auth/refresh"),
+    page.reload().finally(() => reloaded.resolve()),
+  ])
+  expect(retried.status()).toBe(200)
+  await expect(heading).toBeVisible()
+  await expect(page).toHaveURL(/\/dashboard\/?$/)
+  expect(await refreshCookie()).not.toBe(before)
+})

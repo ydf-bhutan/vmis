@@ -551,3 +551,5 @@ Revision `20261228_0175` joins `20261220_0174` (audit outbox) and `20261227_0173
 ### Workflow event retries
 
 Revision `20261229_0176` adds `dispatch_attempts` and `dispatch_retry_at` to `workflow_events`, so an event that fails to send waits between retries. It changes no existing rows' meaning and can be downgraded.
+
+Revision `20261230_0177` adds `previous_token_hash` and `rotated_at` to `auth_sessions`, so a browser that missed its new refresh cookie can ask for it again for 60 seconds. Existing sessions keep working, and the previous release ignores the new columns.

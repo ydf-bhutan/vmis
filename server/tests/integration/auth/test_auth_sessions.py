@@ -99,6 +99,82 @@ async def test_failed_login_lockout_is_persisted_and_success_resets_failures(
     assert auth_user.locked_until is None
 
 
+async def refresh_with(api_client, token):
+    return await api_client.post(
+        "/api/v1/auth/refresh", headers={"Cookie": f"{REFRESH_COOKIE_NAME}={token}"}
+    )
+
+
+async def test_missed_refresh_response_returns_the_same_replacement(
+    api_client, db_session, auth_user
+):
+    await sign_in(api_client, auth_user)
+    first = api_client.cookies[REFRESH_COOKIE_NAME]
+    api_client.cookies.clear()
+    lost = await refresh_with(api_client, first)
+    second = lost.cookies[REFRESH_COOKIE_NAME]
+    api_client.cookies.clear()
+    persisted = (await db_session.scalars(select(AuthSession))).one()
+    rotated_at = persisted.rotated_at
+
+    again = await refresh_with(api_client, first)
+    assert again.status_code == 200
+    assert again.cookies[REFRESH_COOKIE_NAME] == second
+    assert (
+        await api_client.get("/api/v1/auth/me", headers=bearer(again))
+    ).status_code == 200
+    # Repeating does not extend the time the old token works.
+    await db_session.refresh(persisted)
+    assert persisted.rotated_at == rotated_at
+
+    # Using the replacement retires the old token at once.
+    api_client.cookies.clear()
+    assert (await refresh_with(api_client, second)).status_code == 200
+    api_client.cookies.clear()
+    retired = await refresh_with(api_client, first)
+    assert retired.status_code == 401
+    assert "set-cookie" not in retired.headers
+
+
+@pytest.mark.parametrize("ended", ["late", "logout", "password", "inactive"])
+async def test_replaced_token_stops_working(api_client, db_session, auth_user, ended):
+    signed_in = await sign_in(api_client, auth_user)
+    first = api_client.cookies[REFRESH_COOKIE_NAME]
+    second = (await api_client.post("/api/v1/auth/refresh")).cookies[
+        REFRESH_COOKIE_NAME
+    ]
+    persisted = (await db_session.scalars(select(AuthSession))).one()
+    if ended == "late":
+        persisted.rotated_at -= timedelta(seconds=61)
+        await db_session.commit()
+    elif ended == "logout":
+        # The browser never received the second token, so it signs out with the first.
+        api_client.cookies.clear()
+        assert (
+            await api_client.post(
+                "/api/v1/auth/logout",
+                headers={"Cookie": f"{REFRESH_COOKIE_NAME}={first}"},
+            )
+        ).status_code == 200
+    elif ended == "password":
+        changed = await api_client.post(
+            "/api/v1/auth/change-password",
+            headers=bearer(signed_in),
+            json={
+                "current_password": PASSWORD,
+                "new_password": "A-different-password-42",
+            },
+        )
+        assert changed.status_code == 200
+    else:
+        auth_user.status = UserStatus.DEACTIVATED
+        await db_session.commit()
+    api_client.cookies.clear()
+    assert (await refresh_with(api_client, first)).status_code == 401
+    if ended != "late":
+        assert (await refresh_with(api_client, second)).status_code == 401
+
+
 async def test_refresh_rotation_rejects_replay_and_logout_revokes_session(
     api_client, db_session, auth_user
 ):
@@ -112,6 +188,8 @@ async def test_refresh_rotation_rejects_replay_and_logout_revokes_session(
     persisted = (await db_session.scalars(select(AuthSession))).one()
     assert persisted.token_hash == hash_refresh_token(new_refresh)
     assert new_refresh not in rotated.text
+    persisted.rotated_at -= timedelta(minutes=2)
+    await db_session.commit()
 
     replay = await api_client.post(
         "/api/v1/auth/refresh",

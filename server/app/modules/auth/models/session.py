@@ -18,6 +18,11 @@ class AuthSession(Base):
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), index=True
     )
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    # The token replaced last. It can fetch its replacement again for a short time.
+    previous_token_hash: Mapped[str | None] = mapped_column(
+        String(64), unique=True, index=True
+    )
+    rotated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     ip_address: Mapped[str | None] = mapped_column(INET)
     user_agent: Mapped[str | None] = mapped_column(String(255))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

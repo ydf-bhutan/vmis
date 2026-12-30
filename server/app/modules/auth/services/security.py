@@ -1,4 +1,6 @@
+import base64
 import hashlib
+import hmac
 import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -23,6 +25,16 @@ def verify_password(password: str, hashed_password: str) -> bool:
 
 def new_refresh_token() -> str:
     return secrets.token_urlsafe(48)
+
+
+def next_refresh_token(token: str, settings: Settings) -> str:
+    """Derive a token's replacement, so asking again returns the same one."""
+    digest = hmac.new(
+        settings.jwt_secret_key.encode("utf-8"),
+        b"vmis-refresh-rotation:" + token.encode("utf-8"),
+        hashlib.sha512,
+    ).digest()
+    return base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
 
 
 def hash_refresh_token(token: str) -> str:
