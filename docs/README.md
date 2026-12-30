@@ -30,6 +30,7 @@ Guides for building, operating and understanding VMIS. New contributors should s
 | --- | --- |
 | [Security](SECURITY.md) | Authentication, authorization and data protection |
 | [Permissions](PERMISSIONS.md) | Permission catalog and role editor |
+| [Permissions review plan](PERMISSIONS_REVIEW_PLAN.md) | Tracker for simplifying and testing permissions |
 | [Audit logging](AUDIT_LOGGING.md) | Audit history, retention and recovery |
 | [Audit coverage](AUDIT_COVERAGE_PLAN.md) | Audited events and verification by module |
 | [Notifications release plan](NOTIFICATIONS_RELEASE_PLAN.md) | Tracker for notification, email and release work |
