@@ -153,16 +153,17 @@ async def unread_count(db: AsyncSession, user_id: uuid.UUID) -> int:
     )
 
 
-async def mark_all_read(db: AsyncSession, user_id: uuid.UUID) -> int:
+async def mark_all_read(
+    db: AsyncSession, user_id: uuid.UUID, *, up_to: datetime | None = None
+) -> int:
     """Mark the caller's visible unread inbox items read; the caller commits."""
-    result = await db.execute(
-        update(Receipt)
-        .where(
-            Receipt.user_id == user_id,
-            Receipt.in_app.is_(True),
-            Receipt.read_at.is_(None),
-            Receipt.dismissed_at.is_(None),
-        )
-        .values(read_at=now())
+    statement = update(Receipt).where(
+        Receipt.user_id == user_id,
+        Receipt.in_app.is_(True),
+        Receipt.read_at.is_(None),
+        Receipt.dismissed_at.is_(None),
     )
+    if up_to is not None:
+        statement = statement.where(Receipt.created_at <= up_to)
+    result = await db.execute(statement.values(read_at=now()))
     return cast(CursorResult, result).rowcount

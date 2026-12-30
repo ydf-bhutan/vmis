@@ -9,7 +9,12 @@ from sqlalchemy import func, or_, select, update
 from app.core.config import Settings
 from app.modules.emails.models import EmailJob, EmailSenderPause
 from app.modules.emails.services.quota import sender_scope
-from app.modules.notifications.models import NotificationReceipt
+from app.modules.notifications.models import NotificationMessage, NotificationReceipt
+from app.modules.notifications.services.hints import (
+    Hint,
+    affects_account,
+    spread_for,
+)
 from app.modules.onboarding.services.common import now
 
 
@@ -115,9 +120,15 @@ async def publish_signals(sessions, settings: Settings) -> int:
     )
     try:
         async with sessions() as db:
-            rows = list(
-                await db.scalars(
-                    select(NotificationReceipt)
+            rows = (
+                await db.execute(
+                    select(
+                        NotificationReceipt.id,
+                        NotificationReceipt.user_id,
+                        NotificationMessage.category,
+                        NotificationMessage.type,
+                    )
+                    .join(NotificationReceipt.message)
                     .where(
                         NotificationReceipt.in_app.is_(True),
                         NotificationReceipt.signaled_at.is_(None),
@@ -125,18 +136,26 @@ async def publish_signals(sessions, settings: Settings) -> int:
                     .order_by(NotificationReceipt.created_at)
                     .limit(settings.notification_batch_size)
                 )
-            )
+            ).all()
             if not rows:
                 return 0
+            hints: dict[uuid.UUID, Hint] = {}
+            for _, user_id, category, notification_type in rows:
+                hint = Hint(account=affects_account(category, notification_type))
+                hints[user_id] = hints.get(user_id, Hint()).merge(hint)
+            spread = Hint(spread=spread_for(len(hints)))
             pipe = redis.pipeline(transaction=False)
-            for user_id in {row.user_id for row in rows}:
+            for user_id, hint in hints.items():
                 pipe.publish(
                     f"{settings.notification_namespace}:notifications:{user_id}",
-                    "changed",
+                    hint.merge(spread).encode(),
                 )
             await pipe.execute()
-            for row in rows:
-                row.signaled_at = now()
+            await db.execute(
+                update(NotificationReceipt)
+                .where(NotificationReceipt.id.in_([row.id for row in rows]))
+                .values(signaled_at=now())
+            )
             await db.commit()
             return len(rows)
     finally:

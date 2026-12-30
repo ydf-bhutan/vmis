@@ -60,11 +60,13 @@ return 1
 """)
 
 
-@dataclass(frozen=True)
+@dataclass
 class NotificationLease:
     limiter: RateLimiter
     keys: list[str]
     token: str
+    # When Redis would drop the lease; a slow reply before then is not a loss.
+    expires_at: float = 0
 
     @classmethod
     async def acquire(
@@ -97,6 +99,7 @@ class NotificationLease:
             limiter.observe("notification_lease", "denied", started)
             raise limited(retry)
         limiter.observe("notification_lease", "within_budget", started)
+        lease.expires_at = started + LEASE_MS / 1000
         return lease
 
     async def renew(self) -> bool:
@@ -107,7 +110,9 @@ class NotificationLease:
             )
         except LimiterUnavailable:
             self.limiter.observe("notification_lease", "renew_unavailable", started)
-            return False
+            return monotonic() < self.expires_at
+        if valid:
+            self.expires_at = started + LEASE_MS / 1000
         self.limiter.observe(
             "notification_lease", "renewed" if valid else "lost", started
         )

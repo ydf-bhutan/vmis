@@ -49,9 +49,11 @@ export function markRead(id: string, isRead = true) {
     { method: "PATCH", body: JSON.stringify({ is_read: isRead }) }
   )
 }
-export function readAll() {
+/** `upTo` is the newest item on screen, so later arrivals stay unread. */
+export function readAll(upTo: string) {
   return authenticatedApiRequest("/api/v1/me/notifications/read-all", {
     method: "POST",
+    body: JSON.stringify({ up_to: upTo }),
   })
 }
 export function dismiss(id: string) {

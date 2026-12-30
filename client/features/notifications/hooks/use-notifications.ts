@@ -1,5 +1,5 @@
 "use client"
-import { useEffect } from "react"
+import { useEffect, useRef } from "react"
 import {
   useInfiniteQuery,
   useQuery,
@@ -16,6 +16,9 @@ import { getPreferences, inbox, unreadCount } from "../api/notifications-api"
 export const notificationKeys = {
   all: (id?: string) => ["notifications", id] as const,
 }
+// The server sends something at least every ten seconds.
+const STREAM_SILENCE_MS = 35000
+
 function retry(count: number, error: Error) {
   return (
     !(
@@ -56,6 +59,20 @@ export function useNotificationPreferences(enabled = true) {
     retry,
   })
 }
+type Hint = { account: boolean; spread: number }
+
+function readHint(event: string): Hint {
+  try {
+    const data = JSON.parse(/^data: (.*)$/m.exec(event)?.[1] ?? "")
+    return {
+      account: data.account !== false,
+      spread: Math.min(Math.max(Number(data.spread) || 0, 0), 20000),
+    }
+  } catch {
+    return { account: true, spread: 0 }
+  }
+}
+
 export function useNotificationRefresh(includePreferences = false) {
   const client = useQueryClient(),
     owner = useCurrentUser().data?.id
@@ -67,6 +84,32 @@ export function useNotificationRefresh(includePreferences = false) {
     })
 }
 
+/** Refresh loaded lists when polling, rather than the stream, finds a new count. */
+export function useInboxFollowsCount() {
+  const owner = useCurrentUser().data?.id,
+    client = useQueryClient(),
+    { data: count, dataUpdatedAt } = useUnreadCount(),
+    previous = useRef<{ owner?: string; count?: number }>({})
+  useEffect(() => {
+    const before = previous.current
+    previous.current = { owner, count }
+    if (
+      before.owner !== owner ||
+      before.count === undefined ||
+      count === undefined ||
+      before.count === count
+    )
+      return
+    void client.invalidateQueries({
+      queryKey: [...notificationKeys.all(owner), "inbox"],
+      // A list fetched together with this count is already current.
+      predicate: (query) =>
+        query.state.fetchStatus === "idle" &&
+        query.state.dataUpdatedAt < dataUpdatedAt - 1000,
+    })
+  }, [owner, client, count, dataUpdatedAt])
+}
+
 export function useNotificationStream() {
   const owner = useCurrentUser().data?.id,
     client = useQueryClient()
@@ -74,41 +117,67 @@ export function useNotificationStream() {
     if (!owner) return
     const controller = new AbortController()
     let timer: ReturnType<typeof setTimeout> | undefined
+    let accountTimer: ReturnType<typeof setTimeout> | undefined
     let pending = false
-    function changed() {
+    let account = false
+    function refreshAccount() {
+      clearTimeout(accountTimer)
+      accountTimer = undefined
+      void client.invalidateQueries({ queryKey: userQueryKeys.current() })
+    }
+    function changed(hint: Hint) {
+      account ||= hint.account
       if (!pending) {
         pending = true
-        timer = setTimeout(() => {
-          pending = false
-          void client.invalidateQueries({
-            queryKey: notificationKeys.all(owner),
-            predicate: (query) => query.queryKey[2] !== "preferences",
-          })
-          // A review notification can update the application and effective permissions.
-          void client.invalidateQueries({ queryKey: userQueryKeys.current() })
-          void client.invalidateQueries({
-            queryKey: [...userQueryKeys.all, "portfolio", owner, "me"],
-          })
-          void client.invalidateQueries({ queryKey: ["onboarding", owner] })
-          void client.invalidateQueries({
-            queryKey: ["volunteer-applications", owner],
-          })
-          void client.invalidateQueries({
-            queryKey: ["my-coordinator-applications", owner],
-          })
-          void client.invalidateQueries({
-            queryKey: ["my-coordinator-application", owner],
-          })
-          void client.invalidateQueries({ queryKey: applicationKeys.all })
-        }, 250)
+        timer = setTimeout(
+          () => {
+            pending = false
+            void client.invalidateQueries({
+              queryKey: notificationKeys.all(owner),
+              predicate: (query) => query.queryKey[2] !== "preferences",
+            })
+            // The profile and permissions are costly to load, so only when they
+            // may have changed. The lists below refresh only while on screen.
+            if (account) refreshAccount()
+            account = false
+            void client.invalidateQueries({
+              queryKey: [...userQueryKeys.all, "portfolio", owner, "me"],
+            })
+            void client.invalidateQueries({ queryKey: ["onboarding", owner] })
+            void client.invalidateQueries({
+              queryKey: ["volunteer-applications", owner],
+            })
+            void client.invalidateQueries({
+              queryKey: ["my-coordinator-applications", owner],
+            })
+            void client.invalidateQueries({
+              queryKey: ["my-coordinator-application", owner],
+            })
+            void client.invalidateQueries({ queryKey: applicationKeys.all })
+          },
+          250 + Math.random() * hint.spread
+        )
       }
     }
     async function connect() {
       let failures = 0
+      let connectedBefore = false
       while (!controller.signal.aborted) {
         let retryAfter = 0
+        let connectedAt = 0
+        let expired = false
+        let silence: ReturnType<typeof setTimeout> | undefined
+        // A connection can die without an error, such as after sleep.
+        const connection = new AbortController()
+        const heard = () => {
+          clearTimeout(silence)
+          silence = setTimeout(() => connection.abort(), STREAM_SILENCE_MS)
+        }
+        const stop = () => connection.abort()
+        controller.signal.addEventListener("abort", stop, { once: true })
         try {
           const token = getAccessToken() ?? (await refreshAccessToken())
+          heard()
           const response = await fetch(
             `${getApiBaseUrl()}/api/v1/me/notifications/stream`,
             {
@@ -116,7 +185,7 @@ export function useNotificationStream() {
                 Authorization: `Bearer ${token}`,
                 Accept: "text/event-stream",
               },
-              signal: controller.signal,
+              signal: connection.signal,
               credentials: "omit",
               cache: "no-store",
             }
@@ -131,16 +200,20 @@ export function useNotificationStream() {
           }
           if (!response.ok || !response.body)
             throw new Error("Stream unavailable")
-          const connectedAt = Date.now()
-          changed() // REST reconciliation closes any subscribe/reconnect gap.
+          connectedAt = Date.now()
+          // A role change may have been missed while disconnected. After an API
+          // restart every tab does this, so it is spread over a minute.
+          if (connectedBefore)
+            accountTimer ??= setTimeout(refreshAccount, Math.random() * 60000)
+          connectedBefore = true
           const reader = response.body.getReader(),
             decoder = new TextDecoder()
-          let buffer = "",
-            expired = false
+          let buffer = ""
           try {
             while (!controller.signal.aborted) {
               const { value, done } = await reader.read()
               if (done) break
+              heard()
               buffer = (
                 buffer + decoder.decode(value, { stream: true })
               ).replace(/\r\n/g, "\n")
@@ -150,8 +223,10 @@ export function useNotificationStream() {
               while ((end = buffer.indexOf("\n\n")) !== -1) {
                 const event = buffer.slice(0, end)
                 buffer = buffer.slice(end + 2)
-                if (/^event: (notifications\.changed|connected)$/m.test(event))
-                  changed()
+                // Also sent once the server is listening, which closes the
+                // gap between loading the inbox and receiving live updates.
+                if (/^event: notifications\.changed$/m.test(event))
+                  changed(readHint(event))
                 if (/^event: session-expired$/m.test(event)) {
                   expired = true
                   break
@@ -162,7 +237,6 @@ export function useNotificationStream() {
           } finally {
             await reader.cancel().catch(() => undefined)
           }
-          if (Date.now() - connectedAt >= 10000) failures = 0
           if (expired) await refreshAccessToken()
         } catch (error) {
           if (controller.signal.aborted) return
@@ -170,10 +244,17 @@ export function useNotificationStream() {
             if (error.status === 401) return
             retryAfter = Math.max(retryAfter, error.retryAfterSeconds ?? 0)
           }
+        } finally {
+          clearTimeout(silence)
+          controller.signal.removeEventListener("abort", stop)
         }
+        if (connectedAt && Date.now() - connectedAt >= 10000) failures = 0
         const backoff = Math.min(30000, 1000 * 2 ** Math.min(++failures, 5))
+        // An API restart disconnects every tab together, so spread them out.
+        // A renewed session only concerns this one.
+        const spread = expired ? 1000 : connectedAt ? 10000 : backoff
         const delay =
-          Math.max(backoff, retryAfter * 1000) + Math.random() * 1000
+          Math.max(backoff, retryAfter * 1000) + Math.random() * spread
         await new Promise<void>((resolve) => {
           function finish() {
             clearTimeout(timeout)
@@ -189,7 +270,8 @@ export function useNotificationStream() {
     void connect()
     return () => {
       controller.abort()
-      if (timer) clearTimeout(timer)
+      clearTimeout(timer)
+      clearTimeout(accountTimer)
     }
   }, [owner, client])
 }

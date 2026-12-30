@@ -166,7 +166,7 @@ class Settings(BaseSettings):
     email_critical_inflight_reserve: int = Field(default=4, ge=0, le=999)
     notification_retention_days: int = Field(180, ge=7, le=3650)
     notification_max_streams_per_user: int = Field(5, ge=1, le=20)
-    notification_max_streams: int = Field(250, ge=1, le=5000)
+    notification_max_streams: int = Field(1000, ge=1, le=5000)
     redis_url: SecretStr = SecretStr("redis://127.0.0.1:6379/0")
     rate_limit_redis_url: SecretStr | None = Field(default=None, repr=False)
     rate_limit_hmac_key: SecretStr | None = Field(

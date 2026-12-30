@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { authenticatedApiRequest } from "@/lib/api/authenticated-request"
-import { dismiss, inbox, markRead, safeActionPath } from "./notifications-api"
+import {
+  dismiss,
+  inbox,
+  markRead,
+  readAll,
+  safeActionPath,
+} from "./notifications-api"
 
 vi.mock("@/lib/api/authenticated-request", () => ({
   authenticatedApiRequest: vi.fn(),
@@ -28,6 +34,14 @@ describe("notification actions", () => {
     expect(params.get("limit")).toBe("10")
     expect(params.get("unread_only")).toBe("true")
     expect(params.get("cursor")).toBe("cursor+/=")
+  })
+
+  it("marks everything read only up to the newest item shown", async () => {
+    await readAll("2026-10-20T10:00:00.123456Z")
+    expect(request).toHaveBeenCalledWith("/api/v1/me/notifications/read-all", {
+      method: "POST",
+      body: JSON.stringify({ up_to: "2026-10-20T10:00:00.123456Z" }),
+    })
   })
 
   it("encodes notification IDs in mutation URLs", async () => {

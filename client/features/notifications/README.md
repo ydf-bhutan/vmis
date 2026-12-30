@@ -7,7 +7,10 @@ read/unread/dismiss controls and category channel preferences.
 The API client uses the existing bearer session. Query keys include the account ID;
 inbox and preferences load on demand. Redis/SSE hints invalidate inbox/count data
 without loading preferences, and periodic unread reconciliation recovers missed
-hints. Reconnect delays are bounded, and logout/unmount aborts the stream.
+hints. The profile and permissions reload only when a hint says the account may
+have changed, or within a minute of a reconnect. Refreshes after a notice to many
+people are spread out. A changed count also refreshes loaded lists. A stream that is silent
+for 35 seconds is reconnected. Reconnect delays are bounded, and logout/unmount aborts the stream.
 
 Bodies render as plain text. Links accept only safe relative application paths.
 Linked domain routes remain responsible for their own permissions. Switch labels

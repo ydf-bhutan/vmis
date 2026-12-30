@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+import yaml
 from celery.beat import ScheduleEntry
 from celery.exceptions import SoftTimeLimitExceeded
 
@@ -13,7 +14,18 @@ from app.core.config import Settings
 from app.core.rate_limit_policies import Budget
 from app.integrations.celery import celery_app
 from app.modules.notifications import tasks
-from app.modules.notifications.services import realtime, runtime, scheduler
+from app.modules.notifications.services import (
+    realtime,
+    runtime,
+    scheduler,
+    stream_leases,
+)
+from app.modules.notifications.services.hints import (
+    Hint,
+    affects_account,
+    decode,
+    spread_for,
+)
 
 
 def settings(**values):
@@ -189,11 +201,111 @@ async def test_clients_refresh_after_realtime_reconnect(monkeypatch):
     monkeypatch.setattr(realtime.Redis, "from_url", lambda *a, **k: client)
     queue = await hub.attach(uuid.uuid4())
     try:
-        assert await asyncio.wait_for(queue.get(), 1) == "changed"
+        assert await asyncio.wait_for(queue.get(), 1) == Hint(spread=20)
         await sleep(0.01)
         assert queue.empty()
     finally:
         await hub.close()
+
+
+@pytest.mark.asyncio
+async def test_each_tab_refreshes_once_the_server_is_listening(monkeypatch):
+    """A notice sent before the subscription exists would otherwise be missed."""
+    hub, sleep = realtime.NotificationHub(), asyncio.sleep
+    listening = asyncio.Event()
+
+    class PubSub:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        async def subscribe(self, *channels):
+            await listening.wait()
+
+        unsubscribe = AsyncMock()
+
+        async def get_message(self, **kwargs):
+            await sleep(0)
+
+    client = MagicMock(pubsub=PubSub, aclose=AsyncMock())
+    monkeypatch.setattr(realtime.Redis, "from_url", lambda *a, **k: client)
+    user_id = uuid.uuid4()
+    first = await hub.attach(user_id)
+    try:
+        await sleep(0.01)
+        assert first.empty()
+        listening.set()
+        assert await asyncio.wait_for(first.get(), 1) == Hint(spread=20)
+
+        second = await hub.attach(user_id)
+        assert await asyncio.wait_for(second.get(), 1) == Hint()
+        await sleep(0.01)
+        assert first.empty() and second.empty()
+    finally:
+        await hub.close()
+
+
+def test_waiting_hints_are_combined_without_losing_an_account_change():
+    hub, user_id = realtime.NotificationHub(), uuid.uuid4()
+    queue: asyncio.Queue[Hint] = asyncio.Queue(maxsize=1)
+    hub.clients[user_id].add(queue)
+    hub.hint(user_id, Hint(account=True, spread=20))
+    hub.hint(user_id, Hint(spread=2000))
+    assert queue.get_nowait() == Hint(account=True, spread=2000)
+    assert queue.empty()
+
+
+def test_hints_carry_only_what_to_refresh():
+    hint = Hint(account=True, spread=40)
+    assert hint.encode() == '{"account":true,"spread":40}'
+    assert decode(hint.encode().encode()) == hint
+    # Workers from the previous release send this while an update rolls out.
+    assert decode(b"changed") == Hint(account=True)
+    assert [spread_for(n) for n in (1, 100, 5000)] == [20, 2000, 20_000]
+
+
+@pytest.mark.parametrize(
+    "category,kind,expected",
+    [
+        ("SYSTEM", "COORDINATOR_ASSIGNED", True),
+        ("WORKFLOW", "coordinator_application.APPROVED", True),
+        ("WORKFLOW", "volunteer_application.REVIEW_REQUIRED", False),
+        ("WORKFLOW", "REVIEW_REMINDER", False),
+        ("SYSTEM", "EMAIL_DELIVERY_PROBLEM", False),
+        ("EVENT", "EVENT_CANCELLED", False),
+    ],
+)
+def test_only_account_news_reloads_the_profile(category, kind, expected):
+    assert affects_account(category, kind) is expected
+
+
+@pytest.mark.asyncio
+async def test_a_slow_redis_reply_does_not_drop_a_valid_lease(monkeypatch):
+    clock = [100.0]
+    monkeypatch.setattr(stream_leases, "monotonic", lambda: clock[0])
+    limiter = MagicMock(execute=AsyncMock(return_value=0))
+    lease = await stream_leases.NotificationLease.acquire(limiter, uuid.uuid4())
+    limiter.execute.side_effect = stream_leases.LimiterUnavailable
+    clock[0] += 40
+    assert await lease.renew()
+    clock[0] += 5  # Redis would have expired it by now.
+    assert not await lease.renew()
+    limiter.execute.side_effect = None
+    limiter.execute.return_value = 0  # Redis no longer holds the lease.
+    assert not await lease.renew()
+
+
+def test_open_streams_cannot_hold_up_an_api_shutdown():
+    root = Path(__file__).resolve().parents[4]
+    api = yaml.safe_load((root / "compose.production.yml").read_text(encoding="utf-8"))[
+        "services"
+    ]["api"]
+    command = api["command"]
+    limit = int(command[command.index("--timeout-graceful-shutdown") + 1])
+    # Leaves time after the limit to close connections before Docker's kill.
+    assert 0 < limit <= int(api["stop_grace_period"].removesuffix("s")) - 15
 
 
 @pytest.fixture

@@ -31,7 +31,9 @@ docs: |
 
   `POST /api/v1/me/notifications/read-all`. Success: 200.
 
-  Marks current owned, undismissed in-app receipts read and returns {updated}. Does not delete messages or change email delivery.
+  Marks current owned, undismissed in-app receipts read and returns {updated}.
+  Send {"up_to": "<created_at>"} with the newest item shown to leave later
+  arrivals unread. Without a body, everything is marked. Does not delete messages or change email delivery.
 
   Use auth/Login and the inherited access_token. All own-inbox APIs require an
   active account, and all queries derive the recipient from authentication.

@@ -56,15 +56,16 @@ export function NotificationsPage() {
     refresh = useNotificationRefresh()
   const refreshPreferences = useNotificationRefresh(true)
   const action = useMutation({
-    mutationFn: (data: {
-      action: "read" | "unread" | "dismiss" | "all"
-      id?: string
-    }) =>
+    mutationFn: (
+      data:
+        | { action: "read" | "unread" | "dismiss"; id: string }
+        | { action: "all"; upTo: string }
+    ) =>
       data.action === "all"
-        ? readAll()
+        ? readAll(data.upTo)
         : data.action === "dismiss"
-          ? dismiss(data.id!)
-          : markRead(data.id!, data.action === "read"),
+          ? dismiss(data.id)
+          : markRead(data.id, data.action === "read"),
     onSuccess: refresh,
     onError: (error) => toast.error(error.message),
   })
@@ -128,8 +129,10 @@ export function NotificationsPage() {
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="min-w-44">
                 <DropdownMenuItem
-                  disabled={!count.data || action.isPending}
-                  onClick={() => action.mutate({ action: "all" })}
+                  disabled={!count.data || !items.length || action.isPending}
+                  onClick={() =>
+                    action.mutate({ action: "all", upTo: items[0].created_at })
+                  }
                 >
                   <CheckCheck className="size-4" />
                   Mark all read

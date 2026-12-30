@@ -118,6 +118,12 @@ class ReadUpdate(BaseModel):
     is_read: StrictBool = True
 
 
+class ReadAll(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    # The newest item the reader has seen; later arrivals stay unread.
+    up_to: AwareDatetime | None = None
+
+
 class PreferenceUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     in_app: StrictBool

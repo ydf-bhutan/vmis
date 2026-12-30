@@ -1,6 +1,6 @@
 import uuid
 from datetime import UTC, datetime, timedelta
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 import pytest_asyncio
@@ -16,7 +16,10 @@ from app.modules.notifications.schemas import NotificationSend
 from app.modules.notifications.services.cleanup import cleanup
 from app.modules.notifications.services.dispatch import dispatch_batch
 from app.modules.notifications.services.notifications import NotificationService
-from app.modules.notifications.services.publisher import publish_email_jobs
+from app.modules.notifications.services.publisher import (
+    publish_email_jobs,
+    publish_signals,
+)
 from app.modules.onboarding.models import WorkflowEvent
 from app.modules.onboarding.services.common import now
 from tests.support import email as emails
@@ -135,6 +138,91 @@ async def test_owner_only_read_dismiss_preferences_and_admin_permissions(notific
         as_user="volunteer",
         expected=422,
     )
+
+
+async def test_signals_combine_each_persons_news_once(notifications, monkeypatch):
+    w = notifications
+    both = [str(w["users"][name]) for name in ("volunteer", "other_volunteer")]
+    for number, (category, people) in enumerate(
+        [("EVENT", both), ("WORKFLOW", both[:1])]
+    ):
+        await flows.call(
+            w,
+            "POST",
+            "/admin/notifications",
+            payload(
+                w,
+                category=category,
+                channels=["IN_APP"],
+                recipient_ids=people,
+                idempotency_key=f"signal-{number}",
+            ),
+            expected=201,
+        )
+    pipe = MagicMock(execute=AsyncMock())
+    redis = MagicMock(aclose=AsyncMock())
+    redis.pipeline.return_value = pipe
+    monkeypatch.setattr(
+        "app.modules.notifications.services.publisher.Redis.from_url",
+        lambda *a, **k: redis,
+    )
+    assert await publish_signals(w["sessions"], w["settings"]) == 3
+    sent = {
+        call.args[0].rpartition(":")[2]: call.args[1]
+        for call in pipe.publish.call_args_list
+    }
+    assert sent == {
+        both[0]: '{"account":true,"spread":40}',
+        both[1]: '{"account":false,"spread":40}',
+    }
+    assert pipe.publish.call_count == 2
+    assert await publish_signals(w["sessions"], w["settings"]) == 0
+
+
+async def test_mark_all_read_leaves_later_arrivals_unread(notifications):
+    w, db = notifications, notifications["db"]
+    for title in ("Seen", "Arrived later"):
+        await flows.call(
+            w,
+            "POST",
+            "/admin/notifications",
+            payload(w, title=title, channels=["IN_APP"], idempotency_key=title),
+            expected=201,
+        )
+    seen_at = now() - timedelta(hours=1)
+    await db.execute(
+        update(NotificationReceipt)
+        .where(
+            NotificationReceipt.message_id.in_(
+                select(NotificationMessage.id).where(
+                    NotificationMessage.title == "Seen"
+                )
+            )
+        )
+        .values(created_at=seen_at)
+    )
+    await db.commit()
+
+    async def read_all(body, **options):
+        return await flows.call(
+            w,
+            "POST",
+            "/me/notifications/read-all",
+            body,
+            as_user="volunteer",
+            **options,
+        )
+
+    inbox = await flows.call(w, "GET", "/me/notifications", as_user="volunteer")
+    # Uses the time exactly as the inbox returned it.
+    assert await read_all({"up_to": inbox[-1]["created_at"]}) == {"updated": 1}
+    inbox = await flows.call(w, "GET", "/me/notifications", as_user="volunteer")
+    assert {row["title"]: row["read_at"] is not None for row in inbox} == {
+        "Seen": True,
+        "Arrived later": False,
+    }
+    await read_all({"up_to": "2026-12-30T10:00:00"}, expected=422)
+    assert await read_all(None) == {"updated": 1}
 
 
 async def test_preferences_and_late_email_suppression(notifications):

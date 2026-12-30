@@ -33,6 +33,7 @@ from app.modules.notifications.schemas import (
     NotificationRead,
     NotificationSend,
     PreferenceUpdate,
+    ReadAll,
     ReadUpdate,
 )
 from app.modules.notifications.services.notifications import NotificationService
@@ -101,10 +102,12 @@ async def count(
 
 @router.post("/api/v1/me/notifications/read-all", response_model=ApiResponse[dict])
 async def read_all(
-    user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+    data: ReadAll | None = None,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
 ):
     async with mutation(db):
-        changed = await mark_all_read(db, user.id)
+        changed = await mark_all_read(db, user.id, up_to=data.up_to if data else None)
     return ApiResponse(data={"updated": changed})
 
 
@@ -209,8 +212,8 @@ async def stream(request: Request):
                     return
                 verified = now()
             try:
-                await asyncio.wait_for(queue.get(), RENEW_SECONDS)
-                yield "event: notifications.changed\ndata: {}\n\n"
+                hint = await asyncio.wait_for(queue.get(), RENEW_SECONDS)
+                yield f"event: notifications.changed\ndata: {hint.encode()}\n\n"
             except TimeoutError:
                 yield ": heartbeat\n\n"
 

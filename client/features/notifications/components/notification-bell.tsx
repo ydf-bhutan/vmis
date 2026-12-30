@@ -16,6 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { markRead, readAll, safeActionPath } from "../api/notifications-api"
 import {
   useInbox,
+  useInboxFollowsCount,
   useNotificationRefresh,
   useNotificationStream,
   useUnreadCount,
@@ -27,8 +28,11 @@ export function NotificationBell() {
     query = useInbox(false, open, 5),
     refresh = useNotificationRefresh()
   useNotificationStream()
+  useInboxFollowsCount()
+  const newest = query.data?.pages[0]?.data[0]?.created_at
   const mutation = useMutation({
-    mutationFn: (id?: string) => (id ? markRead(id) : readAll()),
+    mutationFn: (data: { id: string } | { upTo: string }) =>
+      "id" in data ? markRead(data.id) : readAll(data.upTo),
     onSuccess: refresh,
     onError: (error) => toast.error(error.message),
   })
@@ -64,8 +68,8 @@ export function NotificationBell() {
             variant="ghost"
             size="icon-sm"
             aria-label="Mark all notifications read"
-            disabled={mutation.isPending || !count.data}
-            onClick={() => mutation.mutate(undefined)}
+            disabled={mutation.isPending || !count.data || !newest}
+            onClick={() => newest && mutation.mutate({ upTo: newest })}
           >
             <CheckCheck className="size-4" />
           </Button>
@@ -99,7 +103,7 @@ export function NotificationBell() {
                         "/dashboard/notifications"
                       }
                       onClick={() => {
-                        if (!item.read_at) mutation.mutate(item.id)
+                        if (!item.read_at) mutation.mutate({ id: item.id })
                         setOpen(false)
                       }}
                       className="group flex items-start gap-2.5 px-4 py-2.5 hover:bg-muted/60 hover:no-underline focus-visible:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
