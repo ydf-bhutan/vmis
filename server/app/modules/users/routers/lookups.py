@@ -12,6 +12,7 @@ from app.modules.onboarding.services.common import (
     WorkflowActor,
     require_any_actor_permission,
 )
+from app.modules.permissions.catalog import exceeds
 from app.modules.permissions.repositories import get_user_permission_codes
 from app.modules.permissions.services import require_permission
 from app.modules.permissions.services.authorization import get_current_user
@@ -105,6 +106,6 @@ async def assignable_roles(
         data=[
             AssignableRoleRead.model_validate(row)
             for row in rows
-            if {grant.permission.code for grant in row.permissions} <= held
+            if not exceeds((grant.permission.code for grant in row.permissions), held)
         ]
     )

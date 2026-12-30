@@ -163,11 +163,11 @@ async def test_seeing_every_event_needs_its_own_permission(events):
         permission.code: permission.id
         for permission in await db.scalars(
             select(Permission).where(
-                Permission.code.in_(["events.organize", "events.administer"])
+                Permission.code.in_(["events.run", "events.all_areas"])
             )
         )
     }
-    role.permissions = [RolePermission(permission_id=grants["events.organize"])]
+    role.permissions = [RolePermission(permission_id=grants["events.run"])]
     db.add(role)
     await db.flush()
     await assign_account_role(db, w["users"]["other_applicant"], role)
@@ -177,7 +177,7 @@ async def test_seeing_every_event_needs_its_own_permission(events):
     assert theirs.title not in await _titles(w, "other_applicant")
     await flows.call(w, "GET", path, as_user="other_applicant", expected=404)
 
-    db.add(RolePermission(role_id=role.id, permission_id=grants["events.administer"]))
+    db.add(RolePermission(role_id=role.id, permission_id=grants["events.all_areas"]))
     await db.commit()
     # The next request sees the change, without signing in again.
     assert theirs.title in await _titles(w, "other_applicant")

@@ -1,52 +1,63 @@
 """Assignable permissions, grouped in display order, and the operations each authorizes.
 
-Each entry is (name, description, operation patterns). The role editor shows the name
-and description; the patterns decide what the permission allows.
+Each entry is (name, description, operation patterns) with an optional SENSITIVE mark.
+The role editor shows the name and description; the patterns decide what is allowed.
+
+- One permission is one job, and works without ticking another one.
+- Changing what a permission allows needs a new code and a migration, so that no
+  existing role gains access unnoticed.
 """
 
-GROUPS: dict[str, dict[str, tuple[str, str, str]]] = {
-    "Accounts": {
-        "accounts.view": (
-            "View user accounts",
-            "See user accounts and their details. Does not allow editing them.",
-            "users.read",
+SENSITIVE = True
+# Pages that attach a file also need the person's own uploads.
+OWN_FILES = "files.upload files.view_own files.delete_own"
+
+GROUPS: dict[str, dict[str, tuple[str, str, str] | tuple[str, str, str, bool]]] = {
+    "Personal use": {
+        "personal.use": (
+            "Use personal features",
+            "Manage their own profile and files, browse events and send feedback. Most roles need this.",
+            f"profile.read profile.update activities.read feedback.submit feedback.delete_own {OWN_FILES}",
         ),
-        "accounts.manage": (
-            "Create and update user accounts",
-            "Invite users, edit account details, resend invitations and send password recovery links.",
-            "users.create users.update users.resend_invitation users.send_recovery_link",
+        "events.take_part": (
+            "Take part in events",
+            "Register for events, see their own service hours and write testimonials.",
+            "activities.read registrations.create registrations.cancel hours.read testimonials.*_own",
         ),
-        "accounts.status": (
-            "Activate and deactivate accounts",
-            "Allow an account to sign in, or stop it from signing in.",
-            "users.activate users.deactivate",
+        "vimo.use": (
+            "Use Vimo",
+            "Ask Vimo for help, and confirm changes it prepares for them.",
+            "assistant.guidance.use assistant.personal.use assistant.actions.use",
         ),
-        "accounts.delete": (
-            "Delete user accounts",
-            "Remove user accounts while keeping their history.",
-            "users.delete",
-        ),
-        "account.self_service": (
-            "Manage own profile",
-            "View and update the user's own personal profile only.",
-            "profile.read profile.update",
+        "vimo.staff": (
+            "Use Vimo for staff work",
+            "Ask Vimo about events and reports they can already open.",
+            "assistant.coordination.use assistant.reporting.use",
         ),
     },
-    "Roles & permissions": {
-        "access.view": (
-            "View roles and permissions",
-            "See roles, the permissions they include and the full permission list.",
-            "roles.read permissions.read",
+    "Users and roles": {
+        "accounts.view": (
+            "View user accounts",
+            "See accounts and their details. Coordinators see only people in their assigned areas.",
+            "users.read",
         ),
-        "access.manage": (
-            "Manage roles and their permissions",
-            "Create, edit, activate and delete roles, and choose what each role can do. This can grant any access.",
-            "roles.create roles.update roles.delete permissions.update",
+        "accounts.administer": (
+            "Manage user accounts",
+            "Invite, edit, activate and deactivate accounts, and choose their role. They cannot give anyone more access than they have.",
+            "users.read users.create users.update users.resend_invitation users.send_recovery_link users.activate users.deactivate roles.assign roles.read permissions.read",
+            SENSITIVE,
         ),
-        "access.assign": (
-            "Assign roles to accounts",
-            "Give an available role to a user account. Does not allow changing the role itself.",
-            "roles.assign",
+        "accounts.remove": (
+            "Delete user accounts",
+            "View accounts and remove them while keeping their history.",
+            "users.read users.delete",
+            SENSITIVE,
+        ),
+        "access.administer": (
+            "Manage roles and permissions",
+            "Create roles and choose what each role can do, within their own access.",
+            "roles.read roles.create roles.update roles.delete permissions.read permissions.update",
+            SENSITIVE,
         ),
     },
     "Organizations / Institutions": {
@@ -55,330 +66,210 @@ GROUPS: dict[str, dict[str, tuple[str, str, str]]] = {
             "See every Organization / Institution, including suspended ones.",
             "organizations.read",
         ),
-        "organizations.manage": (
-            "Manage Organizations / Institutions system-wide",
-            "Add, edit, activate, suspend and delete any Organization / Institution.",
-            "organizations.create organizations.update organizations.activate organizations.suspend organizations.delete",
+        "organizations.manage_all": (
+            "Manage all Organizations / Institutions",
+            "Add, edit, suspend and delete any Organization / Institution, and review its members.",
+            "organizations.read organizations.create organizations.update organizations.activate organizations.suspend organizations.delete organizations.memberships.*",
         ),
-        "organizations.scoped": (
+        "organizations.manage_assigned": (
             "Manage assigned Organizations / Institutions",
-            "View and edit only the Organizations / Institutions the coordinator is assigned to.",
-            "organizations.read_scoped organizations.update_scoped",
+            "Edit the Organizations / Institutions they are assigned to, and review their members.",
+            "organizations.read_scoped organizations.update_scoped organizations.memberships.read_scoped organizations.memberships.review",
         ),
-        "organizations.proposals_admin": (
-            "Review all Organization / Institution proposals",
-            "See registration proposals from every area. Also select the assigned proposals permission to approve or reject them.",
-            "organizations.requests.read_all organizations.requests.review",
+        "organizations.requests_all": (
+            "Review all new Organization / Institution requests",
+            "Approve, reject or return requests from every area.",
+            "organizations.requests.read_all organizations.requests.review organizations.requests.approve organizations.requests.reject organizations.requests.request_revision",
         ),
-        "organizations.proposals_scoped": (
-            "Review assigned Organization / Institution proposals",
-            "Approve, reject or return registration proposals from the coordinator's assigned areas.",
+        "organizations.requests_assigned": (
+            "Review assigned Organization / Institution requests",
+            "Approve, reject or return requests from their assigned areas.",
             "organizations.requests.read_scoped organizations.requests.approve organizations.requests.reject organizations.requests.request_revision",
-        ),
-        "organizations.members_admin": (
-            "Manage all Organization / Institution memberships",
-            "See membership requests for all Organizations / Institutions. Also select the assigned memberships permission to approve or reject them.",
-            "organizations.memberships.manage",
-        ),
-        "organizations.members_scoped": (
-            "Review memberships in assigned Organizations / Institutions",
-            "Approve, reject or return membership requests for the coordinator's assigned Organizations / Institutions.",
-            "organizations.memberships.read_scoped organizations.memberships.review",
         ),
     },
     "Volunteers": {
         "volunteers.view_all": (
-            "View all volunteer profiles",
-            "See volunteer profile summaries from every area.",
+            "View all volunteers",
+            "See volunteer profiles from every area.",
             "volunteers.read_all",
         ),
         "volunteers.view_scoped": (
-            "View assigned volunteer profiles",
-            "See volunteer profile summaries within the coordinator's assignment only.",
+            "View assigned volunteers",
+            "See volunteer profiles from their assigned areas.",
             "volunteers.read_scoped",
         ),
         "volunteers.applications_review": (
             "Review volunteer applications",
-            "Approve or reject applications to become a volunteer.",
+            "Approve or reject people who apply to volunteer.",
             "volunteers.applications_review",
         ),
-        "consent.review_all": (
-            "Review guardian consent system-wide",
-            "See guardian consent forms from every area. Also select the assigned areas permission to verify or reject them.",
-            "volunteers.consents.read_all volunteers.consents.admin_override",
+        "consent.manage_all": (
+            "Review all guardian consent forms",
+            "Check, approve, reject or return consent forms from every area.",
+            "volunteers.consents.read_all volunteers.consents.admin_override volunteers.consents.verify volunteers.consents.request_revision volunteers.consents.reject",
+            SENSITIVE,
         ),
         "consent.review_scoped": (
-            "Review guardian consent in assigned areas",
-            "Verify, reject or return guardian consent forms from the coordinator's assigned areas.",
+            "Review assigned guardian consent forms",
+            "Check, approve, reject or return consent forms from their assigned areas.",
             "volunteers.consents.read_scoped volunteers.consents.verify volunteers.consents.request_revision volunteers.consents.reject",
+            SENSITIVE,
         ),
         "portfolio.review_all": (
-            "Review skills and achievements system-wide",
-            "Review skills and achievements submitted by any volunteer or coordinator, except the user's own.",
+            "Review all skills and achievements",
+            "Approve or return entries from anyone except themselves.",
             "portfolio_records.read_all portfolio_records.review_all",
         ),
         "portfolio.review_scoped": (
-            "Review skills and achievements for assigned volunteers",
-            "Review skills and achievements only from volunteers within the coordinator's assignment.",
+            "Review assigned skills and achievements",
+            "Approve or return entries from their assigned volunteers.",
             "portfolio_records.read_scoped portfolio_records.review_scoped",
         ),
     },
     "Coordinators": {
-        "coordinators.review": (
-            "Review coordinator applications",
-            "Approve, reject or return coordinator applications. Approval assigns the coordinator role and area.",
-            "coordinators.applications.read_all coordinators.applications.approve coordinators.applications.reject coordinators.applications.request_revision",
-        ),
         "coordinators.assignments_view": (
-            "View coordinator assignments",
-            "See current and past coordinator assignments in every area.",
+            "View all coordinators",
+            "See current and past coordinators in every area.",
             "coordinators.assignments.read",
         ),
         "coordinators.assignments_view_scoped": (
-            "View Cluster Coordinators in assigned Dzongkhags",
-            "See current Cluster Coordinators only within the coordinator's assigned Dzongkhags.",
+            "View assigned Cluster Coordinators",
+            "See Cluster Coordinators in their assigned Dzongkhags.",
             "coordinators.assignments.read_scoped",
         ),
-        "coordinators.assignments_edit": (
-            "Appoint and reassign coordinators",
-            "Appoint coordinators, change their assigned areas and end their assignments.",
-            "coordinators.assignments.manage",
+        "coordinators.administer": (
+            "Manage coordinators",
+            "Review applications, appoint coordinators, change their areas and end their assignments.",
+            "coordinators.applications.* coordinators.assignments.read coordinators.assignments.manage",
+            SENSITIVE,
         ),
     },
     "Events": {
-        "events.browse": (
-            "Discover events",
-            "Find events and see their details. Does not include registering.",
-            "activities.read",
+        "events.view": (
+            "View events",
+            "See the events they help manage, without changing them.",
+            "events.read",
         ),
-        "events.participate": (
-            "Register for and withdraw from events",
-            "Register for eligible events, withdraw and see the user's own service hours.",
-            "registrations.create registrations.cancel hours.read",
+        "events.run": (
+            "Create and run events",
+            "Create, edit and publish events, mark attendance and confirm service hours.",
+            f"events.read events.create events.update events.publish events.archive registrations.read checkins.record hours.verify {OWN_FILES}",
         ),
-        "events.organize": (
-            "View, create and edit managed events",
-            "Create event drafts and edit events the user manages.",
-            "events.read events.create events.update",
+        "events.withdraw": (
+            "Cancel and delete events",
+            "Cancel published events and delete drafts.",
+            "events.read events.cancel events.delete",
         ),
-        "events.release": (
-            "Publish managed events",
-            "Publish events, or submit them for approval where approval is required.",
-            "events.publish",
+        "events.approvals": (
+            "Approve events",
+            "Approve or reject events sent for approval.",
+            "events.read events.approve",
         ),
-        "events.lifecycle": (
-            "Cancel and delete managed events",
-            "Cancel published events with a reason and delete drafts that were never submitted.",
-            "events.cancel events.delete",
+        "events.choose_coordinators": (
+            "Choose event coordinators",
+            "Choose which coordinators help with an event.",
+            "events.read events.coordinators",
         ),
-        "events.review": (
-            "Approve event submissions",
-            "Approve or reject events submitted for approval.",
-            "events.approve",
+        "events.all_areas": (
+            "Work with events from all areas",
+            "See events from every area, and use their other event permissions on them.",
+            "events.read events.manage_all",
+            SENSITIVE,
         ),
-        "events.coordinators": (
-            "Manage event coordinators",
-            "Choose which coordinators contribute to events within the user's scope.",
-            "events.coordinators",
+    },
+    "Certificates": {
+        "certificates.templates": (
+            "Manage certificate templates",
+            "Create templates and choose which one is used.",
+            "certificate_templates.*",
         ),
-        "events.attendance": (
-            "Manage attendance, finalize records and verify service hours",
-            "See participants, mark attendance, verify service hours and lock records for completed events.",
-            "registrations.read checkins.record events.archive hours.verify",
-        ),
-        "events.administer": (
-            "Manage events across all audiences",
-            "Extend the role's other event permissions to events from every organizer and area.",
-            "events.manage_all",
+        "certificates.approvals": (
+            "Approve and revoke certificates",
+            "Approve or reject requests, and withdraw certificates. People who also run events can issue theirs without a request.",
+            "certificates.review_events certificates.issue_events certificates.revoke",
         ),
     },
     "Reports": {
         "reports.view": (
             "View reports",
-            "See operational reports, such as event and participation reports.",
+            "See reports for the areas they coordinate. Other roles must also be able to view all volunteers and work with events from all areas.",
             "reports.read",
         ),
-        "reports.cluster": (
-            "Submit cluster programme reports",
-            "Prepare and submit reports for the coordinator's assigned cluster.",
-            "reports.submit_cluster",
+        "reports.prepare": (
+            "Submit coordinator reports",
+            "Prepare reports for their assignment and forward them. Works only for coordinators.",
+            "reports.submit_cluster reports.submit_district reports.receive_district reports.forward",
         ),
-        "reports.district": (
-            "Submit Dzongkhag programme reports",
-            "Prepare and submit reports for the coordinator's assigned Dzongkhag.",
-            "reports.submit_district",
-        ),
-        "reports.district_inbox": (
-            "Review and forward cluster programme reports",
-            "Read cluster reports sent to an assigned Dzongkhag and forward them to administrators.",
-            "reports.receive_district reports.forward",
-        ),
-        "reports.admin_inbox": (
-            "View submitted programme reports",
-            "Read the programme reports submitted to administrators.",
-            "reports.receive_all",
-        ),
-        "reports.routing": (
-            "Manage programme report routing",
-            "Choose who receives submitted programme reports.",
-            "reports.configure_routing",
+        "reports.administer": (
+            "Manage submitted reports",
+            "Read submitted reports and choose who receives them. Works only for Administrators.",
+            "reports.receive_all reports.configure_routing",
         ),
     },
-    "Certificates": {
-        "certificates.view": (
-            "View certificate templates",
-            "See saved certificate templates.",
-            "certificate_templates.read",
+    "Content": {
+        "resources.administer": (
+            "Manage resources",
+            "Add, edit, archive and delete Resource Library items, and choose who can read them.",
+            f"resources.* {OWN_FILES}",
         ),
-        "certificates.manage": (
-            "Manage certificate templates",
-            "Create templates, choose the one used for future event certificates and delete unused ones.",
-            "certificate_templates.create certificate_templates.activate certificate_templates.delete",
-        ),
-        "certificates.review_events": (
-            "Review event certificate requests",
-            "Approve or reject certificate requests for events, and retry failed ones.",
-            "certificates.review_events",
-        ),
-        "certificates.issue_events": (
-            "Issue event certificates directly",
-            "Issue certificates for completed events the user manages, without requesting approval.",
-            "certificates.issue_events",
-        ),
-        "certificates.revoke": (
-            "Revoke issued certificates",
-            "Withdraw any issued event or badge certificate with a recorded reason.",
-            "certificates.revoke",
-        ),
-    },
-    "Resources & files": {
-        "resources.view": (
-            "View managed resources",
-            "See all Resource Library items, including drafts and archived ones.",
-            "resources.read",
-        ),
-        "resources.manage": (
-            "Create and maintain resources",
-            "Add, edit, archive and restore Resource Library items, and choose who can read them.",
-            "resources.read resources.create resources.update resources.archive",
-        ),
-        "resources.delete": (
-            "Delete resources",
-            "Remove items from the Resource Library while keeping their audit records.",
-            "resources.delete",
-        ),
-        "files.own": (
-            "Upload and manage own files",
-            "Upload files, download them and delete the user's own unused files.",
-            "files.upload files.view_own files.delete_own",
-        ),
-        "files.admin": (
-            "View and manage files system-wide",
-            "Open any user's private files, purge deleted files and check storage health.",
-            "files.view_all files.manage",
-        ),
-    },
-    "Communication": {
-        "announcements.view": (
-            "View managed announcements",
-            "See announcement history, including drafts and archived announcements.",
-            "announcements.read",
-        ),
-        "announcements.manage": (
-            "Create and publish announcements",
-            "Create, edit, schedule, publish, archive and delete announcements.",
-            "announcements.*",
-        ),
-        "testimonials.submit": (
-            "Manage own testimonials",
-            "Write, view, withdraw and delete the user's own testimonials.",
-            "testimonials.*_own",
+        "announcements.administer": (
+            "Manage announcements",
+            "Write, schedule, publish and delete announcements.",
+            f"announcements.* {OWN_FILES}",
         ),
         "testimonials.moderate": (
-            "Review and publish testimonials",
-            "Add testimonials, publish or reject submissions and remove published ones.",
+            "Manage testimonials",
+            "Add testimonials, and publish, reject or remove them.",
             "testimonials.*",
         ),
-        "feedback.participate": (
-            "Submit and remove own feedback",
-            "Answer the VMIS feedback form and delete the user's own responses.",
-            "feedback.submit feedback.delete_own",
-        ),
-        "communication.manage": (
-            "Manage feedback, email and notifications",
-            "Read, export and delete feedback, edit the feedback form, send notifications and manage queued emails.",
-            "feedback.* emails.* notifications.*",
+        "feedback.administer": (
+            "Manage feedback",
+            "Read, export and delete feedback, and edit the feedback form.",
+            "feedback.*",
         ),
     },
-    "Vimo assistant": {
-        "assistant.guidance.use": (
-            "Use Vimo platform guidance",
-            "Ask Vimo how to use the parts of VMIS the user can access.",
-            "assistant.guidance.use",
-        ),
-        "assistant.personal.use": (
-            "Use Vimo personal assistance",
-            "Ask Vimo about the user's own events, service hours, certificates and announcements.",
-            "assistant.personal.use",
-        ),
-        "assistant.coordination.use": (
-            "Use Vimo event coordination",
-            "Ask Vimo about attendance, feedback and reports for events the user can already manage.",
-            "assistant.coordination.use",
-        ),
-        "assistant.reporting.use": (
-            "Use Vimo reporting",
-            "Ask Vimo for report figures or a draft overview, within the user's existing report access.",
-            "assistant.reporting.use",
-        ),
-        "assistant.actions.use": (
-            "Confirm changes proposed by Vimo",
-            "Let Vimo prepare changes, such as event registrations, that run only after the user confirms them.",
-            "assistant.actions.use",
-        ),
-    },
-    "Categories & locations": {
+    "Lists and locations": {
         "catalogs.view": (
-            "View categories and frameworks",
-            "See skills, qualifications, event types, focus areas, SDGs, GNH pillars and other lists used in forms.",
+            "View lists and locations",
+            "See the skills, event types, locations and other lists used in forms.",
             "qualifications.read resource_categories.read sdgs.read event_types.read skills.read badge_rules.read occupations.read gnh_pillars.read focus_areas.read locations.read",
         ),
-        "catalogs.manage": (
-            "Manage categories and frameworks",
-            "Add, edit and remove skills, qualifications, event types, Organization / Institution types and other lists.",
-            "qualifications.* resource_categories.* sdgs.* event_types.* skills.* badge_rules.* occupations.* gnh_pillars.* focus_areas.* organizations.types.* achievement_categories.manage",
-        ),
-        "geography.manage": (
-            "Manage countries and locations",
-            "Add, edit and remove countries, Dzongkhags and other locations.",
-            "locations.*",
+        "catalogs.administer": (
+            "Manage lists and locations",
+            "Add, edit and remove items in those lists.",
+            f"qualifications.* resource_categories.* sdgs.* event_types.* skills.* badge_rules.* occupations.* gnh_pillars.* focus_areas.* organizations.types.* achievement_categories.manage locations.* {OWN_FILES}",
         ),
     },
-    "System & audit logs": {
+    "System": {
         "system.configure": (
-            "Manage programme and assistant settings",
+            "Change programme settings",
             "Change onboarding, event, skill review and Vimo settings for the whole platform.",
             "onboarding.settings.* portfolio_records.settings.* assistant.settings.* events.settings.*",
+            SENSITIVE,
         ),
-        "email_delivery.manage": (
-            "Manage email delivery settings",
-            "Change the email server, sender details and sending limits for the whole platform.",
-            "email_delivery.manage",
+        "communication.administer": (
+            "Manage email and notifications",
+            "Change email settings, retry failed emails and send notifications.",
+            "email_delivery.manage emails.* notifications.*",
+            SENSITIVE,
         ),
-        "audit.view": (
+        "files.admin": (
+            "Open all private files",
+            "Open anyone's private files and remove deleted ones.",
+            "files.view_all files.manage",
+            SENSITIVE,
+        ),
+        "audit.review": (
             "View audit logs",
-            "See who did what in VMIS, and when.",
-            "audit_logs.read",
-        ),
-        "audit_logs.export": (
-            "Export audit logs",
-            "Download audit records. Also select View audit logs.",
-            "audit_logs.export",
+            "See and download the record of who did what.",
+            "audit_logs.read audit_logs.export",
+            SENSITIVE,
         ),
         "audit_logs.retention.manage": (
-            "Manage audit log retention",
-            "Choose how long audit logs are kept and schedule their deletion.",
+            "Manage audit log storage",
+            "Choose how long audit logs are kept before they are deleted.",
             "audit_logs.retention.manage",
+            SENSITIVE,
         ),
     },
 }

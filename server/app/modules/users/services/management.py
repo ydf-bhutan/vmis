@@ -19,6 +19,7 @@ from app.modules.auth.repositories.account_actions import (
 from app.modules.auth.services.account_links import queue_account_link
 from app.modules.auth.services.account_notices import queue_account_notice
 from app.modules.auth.services.security import hash_password
+from app.modules.permissions.catalog import exceeds
 from app.modules.permissions.repositories.permissions import (
     get_user_permission_codes,
     user_has_active_role,
@@ -59,7 +60,7 @@ async def require_assignable_role(
             403, "Only an administrator can assign the administrator role"
         )
     permissions = await get_user_permission_codes(session, actor.id)
-    if not {grant.permission.code for grant in role.permissions} <= permissions:
+    if exceeds((grant.permission.code for grant in role.permissions), permissions):
         raise HTTPException(403, "You can assign only roles whose permissions you hold")
 
 
@@ -72,8 +73,16 @@ async def require_account_management(
         raise HTTPException(
             403, "Only an administrator can manage administrator accounts"
         )
+    if any(assignment.role.code in COORDINATOR_ROLES for assignment in user.roles):
+        from app.modules.users.services.management_scope import is_limited
+
+        # Coordinators may hold the same permissions, but do not manage each other.
+        if await is_limited(session, actor):
+            raise HTTPException(
+                403, "Only an administrator can manage coordinator accounts"
+            )
     target_permissions = await get_user_permission_codes(session, user.id)
-    if not target_permissions <= await get_user_permission_codes(session, actor.id):
+    if exceeds(target_permissions, await get_user_permission_codes(session, actor.id)):
         raise HTTPException(403, "You can manage only accounts within your own access")
 
 

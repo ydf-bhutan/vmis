@@ -172,7 +172,7 @@ async def test_profile_organization_rejects_foreign_owner_and_reviewer_fields(wo
     )
     role_id = await w["db"].scalar(select(Role.id).where(Role.code == "USER"))
     permission_id = await w["db"].scalar(
-        select(Permission.id).where(Permission.code == "account.self_service")
+        select(Permission.id).where(Permission.code == "personal.use")
     )
     await w["db"].execute(
         delete(RolePermission).where(
@@ -339,7 +339,7 @@ async def test_complete_profile_requires_owner_permissions_and_rejects_privilege
     )
     role_id = await w["db"].scalar(select(Role.id).where(Role.code == "USER"))
     permission_id = await w["db"].scalar(
-        select(Permission.id).where(Permission.code == "account.self_service")
+        select(Permission.id).where(Permission.code == "personal.use")
     )
     await w["db"].execute(
         delete(RolePermission).where(
@@ -711,7 +711,7 @@ async def test_private_profile_requires_the_administrator_role(workflow):
     await db.flush()
     for permission_id in await db.scalars(
         select(Permission.id).where(
-            Permission.code.in_(("accounts.view", "accounts.manage"))
+            Permission.code.in_(("accounts.view", "accounts.administer"))
         )
     ):
         db.add(RolePermission(role_id=role.id, permission_id=permission_id))

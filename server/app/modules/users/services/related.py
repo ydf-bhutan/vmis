@@ -48,10 +48,10 @@ async def with_related[Record: RelatedRead](
         )
         names = {identifier: name for identifier, name in found}
     if documents:
-        found = await db.scalars(
+        stored = await db.scalars(
             select(File).where(File.id.in_(documents), File.deleted_at.is_(None))
         )
-        files = {file.id: DocumentSummary.model_validate(file) for file in found}
+        files = {file.id: DocumentSummary.model_validate(file) for file in stored}
     return [
         record.model_copy(
             update={

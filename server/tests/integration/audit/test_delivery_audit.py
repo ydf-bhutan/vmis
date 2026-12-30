@@ -553,7 +553,7 @@ async def test_admin_recovery_is_recorded_and_ends_sessions(workflow, monkeypatc
     db.add(session)
     role_id = await db.scalar(select(Role.id).where(Role.code == "ADMIN"))
     permission_id = await db.scalar(
-        select(Permission.id).where(Permission.code == "access.view")
+        select(Permission.id).where(Permission.code == "access.administer")
     )
     grant = await db.get(RolePermission, (role_id, permission_id))
     if grant is not None:
@@ -581,7 +581,7 @@ async def test_admin_recovery_is_recorded_and_ends_sessions(workflow, monkeypatc
         for item in await staged(w, "role", role_id)
         if item["action"] == "ROLE_PERMISSIONS_UPDATED"
     ]
-    assert role["changes"] == {"added": ["access.view"]}
+    assert role["changes"] == {"added": ["access.administer"]}
 
 
 @pytest.mark.parametrize("path", ["/admin/notifications/stats", "/admin/emails"])

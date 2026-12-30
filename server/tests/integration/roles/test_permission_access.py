@@ -8,6 +8,7 @@ own, and private operations that declare no permission.
 import json
 import uuid
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
@@ -18,6 +19,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db
 from app.main import app
+from app.modules.coordinators.models import AdministrativeAreaCoordinatorAssignment
+from app.modules.locations.models import Location, LocationType
 from app.modules.permissions.catalog import GROUP_OPERATIONS
 from app.modules.permissions.models import Permission
 from app.modules.permissions.services.authorization import get_current_user
@@ -167,8 +170,8 @@ async def test_account_without_permissions_reaches_only_own_or_published_data(ac
 VOLUNTEERS = {"volunteers.view_all", "volunteers.view_scoped"}
 SKILLS = {"portfolio.review_all", "portfolio.review_scoped"}
 OPENED_BY = {
-    "GET /achievement-categories": {"catalogs.manage"},
-    "GET /achievement-categories/{identifier}": {"catalogs.manage"},
+    "GET /achievement-categories": {"catalogs.administer"},
+    "GET /achievement-categories/{identifier}": {"catalogs.administer"},
     "GET /admin/portfolio-review-settings": {"system.configure"},
     "GET /portfolio-records": SKILLS,
     "GET /portfolio-records/{identifier}": SKILLS,
@@ -190,27 +193,23 @@ async def test_undeclared_staff_reads_need_the_expected_permission(access):
 
 # Rights the code asks for beyond the declared one. Remove an entry once it is fixed.
 KNOWN_DEEPER_REQUIREMENTS = {
-    "accounts.view": {"GET /admin/users/{user_id}/portfolio"},  # Administrator role
-    "announcements.view": {"GET /announcements/options"},  # Form options for editors
-    # F13: needs events.read.
-    "events.attendance": {
-        "GET /events/{event_id}/participants",
-        "GET /events/{event_id}/participants/export",
-        "GET /events/{event_id}/participants/{registration_id}",
-        "GET /events/{event_id}/participants/{registration_id}/service-hours",
+    # Another person's full profile is for the Administrator role only.
+    **{
+        code: {"GET /admin/users/{user_id}/portfolio"}
+        for code in ("accounts.view", "accounts.administer", "accounts.remove")
     },
     # Service hours of other people also need the matching directory permission.
-    "events.participate": {
+    "events.take_part": {
         "GET /admin/coordinators/{user_id}/event-experience",
         "GET /admin/volunteers/{user_id}/event-experience",
     },
     # The default submission mode depends on a coordinator's own assignment.
-    "events.organize": {"GET /events/submission-policy"},
-    "events.release": {"GET /events/submission-policy"},
-    # Area review of proposals is off in the default settings.
-    "organizations.proposals_scoped": {"GET /admin/organization-registration-requests"},
-    # F3: also needs a built-in reporting role.
-    "reports.routing": {"GET /programme-reports/routing"},
+    "events.run": {"GET /events/submission-policy"},
+    # Area review of requests is off in the default settings.
+    "organizations.requests_assigned": {
+        "GET /admin/organization-registration-requests"
+    },
+    # Other roles view the programme overview only, and only with all areas.
     "reports.view": {
         "GET /admin/reports/consolidated/{report_id}",
         "GET /admin/reports/overview",
@@ -221,13 +220,17 @@ KNOWN_DEEPER_REQUIREMENTS = {
         "GET /admin/reports/system/{report_id}/export.xlsx",
         "GET /admin/reports/yvia-period/list",
     },
+    "reports.administer": {"GET /programme-reports/routing"},
     # The volunteer shortlist kind needs the volunteer directory.
-    "coordinators.assignments_view": {
-        "GET /volunteer-shortlists",
-        "GET /volunteer-shortlists/{identifier}",
-        "GET /volunteer-shortlists/{identifier}/selection/report",
-        "GET /volunteer-shortlists/{identifier}/selection/results",
-        "GET /volunteer-shortlists/{identifier}/volunteers",
+    **{
+        code: {
+            "GET /volunteer-shortlists",
+            "GET /volunteer-shortlists/{identifier}",
+            "GET /volunteer-shortlists/{identifier}/selection/report",
+            "GET /volunteer-shortlists/{identifier}/selection/results",
+            "GET /volunteer-shortlists/{identifier}/volunteers",
+        }
+        for code in ("coordinators.assignments_view", "coordinators.administer")
     },
     # An unknown volunteer is reported as out of scope.
     **{
@@ -276,8 +279,37 @@ async def test_coordinator_account_list_is_limited_to_the_assigned_area(access):
     assert response.status_code == 403 or response.json()["data"] == []
 
 
+@pytest.mark.parametrize("target", ["CLUSTER_COORDINATOR", "DZONGKHAG_COORDINATOR"])
+async def test_coordinators_cannot_manage_each_other(access, target):
+    # Both users hold the same permissions, so only this rule keeps them apart.
+    area = await access.session.scalar(
+        select(Location.id)
+        .join(LocationType, LocationType.id == Location.location_type_id)
+        .where(LocationType.code == "DZONGKHAG", Location.is_active.is_(True))
+        .limit(1)
+    )
+    assert area, "Seed geography in the disposable database first"
+    actor = await access.user(role=await access.system_role("DZONGKHAG_COORDINATOR"))
+    colleague = await access.user(role=await access.system_role(target))
+    member = await access.user(role=await access.system_role("USER"))
+    colleague.profile.location_id = member.profile.location_id = area
+    access.session.add(
+        AdministrativeAreaCoordinatorAssignment(
+            user_id=actor.id,
+            administrative_area_id=area,
+            is_active=True,
+            started_at=datetime.now(UTC) - timedelta(days=1),
+        )
+    )
+    await access.session.commit()
+    async with access.signed_in(actor) as request:
+        for user, status in ((member, 200), (colleague, 403)):
+            response = await request("POST", f"/api/v1/users/{user.id}/deactivate")
+            assert response.status_code == status, response.text
+
+
 async def test_role_choices_include_only_roles_the_person_can_assign(access):
-    user = await access.user("access.assign", "accounts.manage")
+    user = await access.user("accounts.administer")
     async with access.signed_in(user) as request:
         response = await request("GET", "/api/v1/lookups/roles")
     assert "Administrator" not in {row["name"] for row in response.json()["data"]}
@@ -291,7 +323,8 @@ async def test_administrator_role_keeps_role_management(access):
             select(RolePermission.permission_id)
             .join(Permission, Permission.id == RolePermission.permission_id)
             .where(
-                RolePermission.role_id == role.id, Permission.code != "access.manage"
+                RolePermission.role_id == role.id,
+                Permission.code != "access.administer",
             )
         )
     ]

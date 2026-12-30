@@ -59,13 +59,15 @@ async def api():
                 row.code: row
                 for row in await session.scalars(
                     select(Permission).where(
-                        Permission.code.in_({"catalogs.view", "geography.manage"})
+                        Permission.code.in_({"catalogs.view", "catalogs.administer"})
                     )
                 )
             }
             permissions = {
                 code: grouped[
-                    "catalogs.view" if code == "locations.read" else "geography.manage"
+                    "catalogs.view"
+                    if code == "locations.read"
+                    else "catalogs.administer"
                 ]
                 for code in LOCATION_PERMISSIONS
             }

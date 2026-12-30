@@ -23,11 +23,10 @@ async def announcements(workflow):
     role = await workflow["db"].scalar(
         select(Role).where(Role.code == "TEST_LOCATION_MANAGER")
     )
-    for code in ("announcements.view", "announcements.manage"):
-        permission = await workflow["db"].scalar(
-            select(Permission).where(Permission.code == code)
-        )
-        workflow["db"].add(RolePermission(role_id=role.id, permission_id=permission.id))
+    permission = await workflow["db"].scalar(
+        select(Permission).where(Permission.code == "announcements.administer")
+    )
+    workflow["db"].add(RolePermission(role_id=role.id, permission_id=permission.id))
     await workflow["db"].commit()
     return workflow
 
@@ -395,7 +394,10 @@ async def test_announcement_writes_require_correct_permissions(announcements):
     db.add(reviewer)
     await db.flush()
     await assign_account_role(db, w["users"]["volunteer"], reviewer)
-    for code, expected in (("announcements.view", 403), ("announcements.manage", 200)):
+    for code, expected in (
+        ("resources.administer", 403),
+        ("announcements.administer", 200),
+    ):
         permission = await db.scalar(select(Permission).where(Permission.code == code))
         db.add(RolePermission(role_id=reviewer.id, permission_id=permission.id))
         await db.commit()

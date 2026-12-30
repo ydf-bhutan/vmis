@@ -182,7 +182,7 @@ async def test_each_people_list_needs_only_its_own_permission(access):  # noqa: 
 
 
 async def test_people_lists_refuse_unknown_or_missing_purposes(access):  # noqa: F811
-    async with access.signed_in(await access.user("audit.view")) as request:
+    async with access.signed_in(await access.user("audit.review")) as request:
         for params in ({}, {"for": "anything"}, {"search": "a"}):
             response = await request("GET", PEOPLE, params=params)
             assert response.status_code == 422, params

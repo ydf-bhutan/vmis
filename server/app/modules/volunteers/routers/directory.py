@@ -91,7 +91,6 @@ async def directory(
 ):
     validate_person_filters(
         actor,
-        skill_id=skill_id,
         min_age=min_age,
         max_age=max_age,
         min_hours=min_hours,

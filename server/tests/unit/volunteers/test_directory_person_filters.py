@@ -13,7 +13,7 @@ from app.shared import PaginationParams
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "criteria", [{"skill_id": uuid.uuid4()}, {"min_hours": Decimal(1)}]
+    "criteria", [{"min_hours": Decimal(1)}, {"max_hours": Decimal(1)}]
 )
 async def test_directory_rejects_filters_without_permission(criteria):
     actor = WorkflowActor(
@@ -41,7 +41,7 @@ async def test_directory_applies_person_filters_to_scoped_query_before_paginatio
     monkeypatch.setattr(router, "paginate_statement", paginate)
     actor = WorkflowActor(
         uuid.uuid4(),
-        frozenset({"volunteers.read_scoped", "skills.read", "hours.read"}),
+        frozenset({"volunteers.read_scoped", "hours.read"}),
         frozenset(),
         True,
     )

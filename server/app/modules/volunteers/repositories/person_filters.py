@@ -8,9 +8,7 @@ from app.modules.service_hours.models import ServiceHourRecord
 from app.modules.users.models import User, UserProfile
 
 
-def validate_person_filters(actor, *, skill_id, min_age, max_age, min_hours, max_hours):
-    if skill_id is not None:
-        actor.require("skills.read")
+def validate_person_filters(actor, *, min_age, max_age, min_hours, max_hours):
     if min_hours is not None or max_hours is not None:
         actor.require("hours.read")
     if min_hours is not None and max_hours is not None and min_hours > max_hours:

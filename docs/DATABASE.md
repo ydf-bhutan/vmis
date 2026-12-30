@@ -553,3 +553,13 @@ Revision `20261228_0175` joins `20261220_0174` (audit outbox) and `20261227_0173
 Revision `20261229_0176` adds `dispatch_attempts` and `dispatch_retry_at` to `workflow_events`, so an event that fails to send waits between retries. It changes no existing rows' meaning and can be downgraded.
 
 Revision `20261230_0177` adds `previous_token_hash` and `rotated_at` to `auth_sessions`, so a browser that missed its new refresh cookie can ask for it again for 60 seconds. Existing sessions keep working, and the previous release ignores the new columns.
+
+### Simpler permissions
+
+Revision `20261230_0178` replaces the 70 assignable permissions with 45 and moves every saved role to them. Built-in roles keep their access. A role gets a new permission only if it already allowed everything in it, apart from the person's own profile, files and feedback. Otherwise it loses that feature until an administrator decides.
+
+1. Run `uv run python -m app.scripts.role_permission_report` before the upgrade. It changes nothing, and lists what each role becomes and each decision needed. To keep a feature, first add the missing permissions it names in the current role editor.
+2. Upgrade the database, API and client together. The previous API does not know the new permissions, so staff features are refused if it keeps running.
+3. Run the report again to see what is still undecided.
+
+`role_permission_backups` keeps the earlier permissions of each role and never grants access. A downgrade restores them exactly, except for roles edited after the upgrade. Those get only the old permissions that their current access fully covers.

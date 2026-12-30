@@ -1,6 +1,7 @@
 """Reviewed permission metadata and task-based choices; never grants access itself."""
 
 import json
+from collections.abc import Iterable
 from fnmatch import fnmatchcase
 from pathlib import Path
 from types import MappingProxyType
@@ -23,6 +24,7 @@ class AssignablePermission(NamedTuple):
     name: str
     description: str
     operations: str
+    sensitive: bool = False
 
 
 PERMISSION_GROUPS = {
@@ -49,6 +51,14 @@ OPERATION_GROUPS = {
 
 def effective_permissions(codes: set[str]) -> set[str]:
     return codes.union(*(GROUP_OPERATIONS.get(code, ()) for code in codes))
+
+
+def exceeds(codes: Iterable[str], held: set[str]) -> bool:
+    """Whether these grants allow an operation the holder does not have.
+
+    Compares operations, so a person may pass on a narrower permission than their own.
+    """
+    return any(not GROUP_OPERATIONS.get(code, {code}) <= held for code in codes)
 
 
 def permission_groups_for(operation: str) -> frozenset[str]:

@@ -1,55 +1,92 @@
 {
+  "personal.use": [
+    "activities.read",
+    "feedback.delete_own",
+    "feedback.submit",
+    "files.delete_own",
+    "files.upload",
+    "files.view_own",
+    "profile.read",
+    "profile.update"
+  ],
+  "events.take_part": [
+    "activities.read",
+    "hours.read",
+    "registrations.cancel",
+    "registrations.create",
+    "testimonials.create_own",
+    "testimonials.delete_own",
+    "testimonials.read_own",
+    "testimonials.withdraw_own"
+  ],
+  "vimo.use": [
+    "assistant.actions.use",
+    "assistant.guidance.use",
+    "assistant.personal.use"
+  ],
+  "vimo.staff": ["assistant.coordination.use", "assistant.reporting.use"],
   "accounts.view": ["users.read"],
-  "accounts.manage": [
+  "accounts.administer": [
+    "permissions.read",
+    "roles.assign",
+    "roles.read",
+    "users.activate",
     "users.create",
+    "users.deactivate",
+    "users.read",
     "users.resend_invitation",
     "users.send_recovery_link",
     "users.update"
   ],
-  "accounts.status": ["users.activate", "users.deactivate"],
-  "accounts.delete": ["users.delete"],
-  "account.self_service": ["profile.read", "profile.update"],
-  "access.view": ["permissions.read", "roles.read"],
-  "access.manage": [
+  "accounts.remove": ["users.delete", "users.read"],
+  "access.administer": [
+    "permissions.read",
     "permissions.update",
     "roles.create",
     "roles.delete",
+    "roles.read",
     "roles.update"
   ],
-  "access.assign": ["roles.assign"],
   "organizations.view": ["organizations.read"],
-  "organizations.manage": [
+  "organizations.manage_all": [
     "organizations.activate",
     "organizations.create",
     "organizations.delete",
+    "organizations.memberships.manage",
+    "organizations.memberships.read_scoped",
+    "organizations.memberships.review",
+    "organizations.read",
     "organizations.suspend",
     "organizations.update"
   ],
-  "organizations.scoped": [
+  "organizations.manage_assigned": [
+    "organizations.memberships.read_scoped",
+    "organizations.memberships.review",
     "organizations.read_scoped",
     "organizations.update_scoped"
   ],
-  "organizations.proposals_admin": [
+  "organizations.requests_all": [
+    "organizations.requests.approve",
     "organizations.requests.read_all",
+    "organizations.requests.reject",
+    "organizations.requests.request_revision",
     "organizations.requests.review"
   ],
-  "organizations.proposals_scoped": [
+  "organizations.requests_assigned": [
     "organizations.requests.approve",
     "organizations.requests.read_scoped",
     "organizations.requests.reject",
     "organizations.requests.request_revision"
   ],
-  "organizations.members_admin": ["organizations.memberships.manage"],
-  "organizations.members_scoped": [
-    "organizations.memberships.read_scoped",
-    "organizations.memberships.review"
-  ],
   "volunteers.view_all": ["volunteers.read_all"],
   "volunteers.view_scoped": ["volunteers.read_scoped"],
   "volunteers.applications_review": ["volunteers.applications_review"],
-  "consent.review_all": [
+  "consent.manage_all": [
     "volunteers.consents.admin_override",
-    "volunteers.consents.read_all"
+    "volunteers.consents.read_all",
+    "volunteers.consents.reject",
+    "volunteers.consents.request_revision",
+    "volunteers.consents.verify"
   ],
   "consent.review_scoped": [
     "volunteers.consents.read_scoped",
@@ -65,74 +102,75 @@
     "portfolio_records.read_scoped",
     "portfolio_records.review_scoped"
   ],
-  "coordinators.review": [
-    "coordinators.applications.approve",
-    "coordinators.applications.read_all",
-    "coordinators.applications.reject",
-    "coordinators.applications.request_revision"
-  ],
   "coordinators.assignments_view": ["coordinators.assignments.read"],
   "coordinators.assignments_view_scoped": [
     "coordinators.assignments.read_scoped"
   ],
-  "coordinators.assignments_edit": ["coordinators.assignments.manage"],
-  "events.browse": ["activities.read"],
-  "events.participate": [
-    "hours.read",
-    "registrations.cancel",
-    "registrations.create"
+  "coordinators.administer": [
+    "coordinators.applications.approve",
+    "coordinators.applications.read_all",
+    "coordinators.applications.reject",
+    "coordinators.applications.request_revision",
+    "coordinators.assignments.manage",
+    "coordinators.assignments.read"
   ],
-  "events.organize": ["events.create", "events.read", "events.update"],
-  "events.release": ["events.publish"],
-  "events.lifecycle": ["events.cancel", "events.delete"],
-  "events.review": ["events.approve"],
-  "events.coordinators": ["events.coordinators"],
-  "events.attendance": [
+  "events.view": ["events.read"],
+  "events.run": [
     "checkins.record",
     "events.archive",
+    "events.create",
+    "events.publish",
+    "events.read",
+    "events.update",
+    "files.delete_own",
+    "files.upload",
+    "files.view_own",
     "hours.verify",
     "registrations.read"
   ],
-  "events.administer": ["events.manage_all"],
-  "reports.view": ["reports.read"],
-  "reports.cluster": ["reports.submit_cluster"],
-  "reports.district": ["reports.submit_district"],
-  "reports.district_inbox": ["reports.forward", "reports.receive_district"],
-  "reports.admin_inbox": ["reports.receive_all"],
-  "reports.routing": ["reports.configure_routing"],
-  "certificates.view": ["certificate_templates.read"],
-  "certificates.manage": [
+  "events.withdraw": ["events.cancel", "events.delete", "events.read"],
+  "events.approvals": ["events.approve", "events.read"],
+  "events.choose_coordinators": ["events.coordinators", "events.read"],
+  "events.all_areas": ["events.manage_all", "events.read"],
+  "certificates.templates": [
     "certificate_templates.activate",
     "certificate_templates.create",
-    "certificate_templates.delete"
+    "certificate_templates.delete",
+    "certificate_templates.read"
   ],
-  "certificates.review_events": ["certificates.review_events"],
-  "certificates.issue_events": ["certificates.issue_events"],
-  "certificates.revoke": ["certificates.revoke"],
-  "resources.view": ["resources.read"],
-  "resources.manage": [
+  "certificates.approvals": [
+    "certificates.issue_events",
+    "certificates.review_events",
+    "certificates.revoke"
+  ],
+  "reports.view": ["reports.read"],
+  "reports.prepare": [
+    "reports.forward",
+    "reports.receive_district",
+    "reports.submit_cluster",
+    "reports.submit_district"
+  ],
+  "reports.administer": ["reports.configure_routing", "reports.receive_all"],
+  "resources.administer": [
+    "files.delete_own",
+    "files.upload",
+    "files.view_own",
     "resources.archive",
     "resources.create",
+    "resources.delete",
     "resources.read",
     "resources.update"
   ],
-  "resources.delete": ["resources.delete"],
-  "files.own": ["files.delete_own", "files.upload", "files.view_own"],
-  "files.admin": ["files.manage", "files.view_all"],
-  "announcements.view": ["announcements.read"],
-  "announcements.manage": [
+  "announcements.administer": [
     "announcements.archive",
     "announcements.create",
     "announcements.delete",
     "announcements.publish",
     "announcements.read",
-    "announcements.update"
-  ],
-  "testimonials.submit": [
-    "testimonials.create_own",
-    "testimonials.delete_own",
-    "testimonials.read_own",
-    "testimonials.withdraw_own"
+    "announcements.update",
+    "files.delete_own",
+    "files.upload",
+    "files.view_own"
   ],
   "testimonials.moderate": [
     "testimonials.create",
@@ -145,24 +183,14 @@
     "testimonials.unpublish",
     "testimonials.withdraw_own"
   ],
-  "feedback.participate": ["feedback.delete_own", "feedback.submit"],
-  "communication.manage": [
-    "emails.manage",
-    "emails.read",
+  "feedback.administer": [
     "feedback.delete",
     "feedback.delete_own",
     "feedback.export",
     "feedback.settings.manage",
     "feedback.submit",
-    "feedback.view",
-    "notifications.manage",
-    "notifications.send"
+    "feedback.view"
   ],
-  "assistant.guidance.use": ["assistant.guidance.use"],
-  "assistant.personal.use": ["assistant.personal.use"],
-  "assistant.coordination.use": ["assistant.coordination.use"],
-  "assistant.reporting.use": ["assistant.reporting.use"],
-  "assistant.actions.use": ["assistant.actions.use"],
   "catalogs.view": [
     "badge_rules.read",
     "event_types.read",
@@ -175,7 +203,7 @@
     "sdgs.read",
     "skills.read"
   ],
-  "catalogs.manage": [
+  "catalogs.administer": [
     "achievement_categories.manage",
     "badge_rules.create",
     "badge_rules.deactivate",
@@ -187,6 +215,9 @@
     "event_types.delete",
     "event_types.read",
     "event_types.update",
+    "files.delete_own",
+    "files.upload",
+    "files.view_own",
     "focus_areas.create",
     "focus_areas.deactivate",
     "focus_areas.delete",
@@ -197,6 +228,25 @@
     "gnh_pillars.delete",
     "gnh_pillars.read",
     "gnh_pillars.update",
+    "locations.areas.activate",
+    "locations.areas.create",
+    "locations.areas.deactivate",
+    "locations.areas.delete",
+    "locations.areas.move",
+    "locations.areas.update",
+    "locations.countries.activate",
+    "locations.countries.create",
+    "locations.countries.deactivate",
+    "locations.countries.delete",
+    "locations.countries.update",
+    "locations.parent_rules.manage",
+    "locations.read",
+    "locations.read_inactive",
+    "locations.types.activate",
+    "locations.types.create",
+    "locations.types.deactivate",
+    "locations.types.delete",
+    "locations.types.update",
     "occupations.create",
     "occupations.deactivate",
     "occupations.delete",
@@ -225,27 +275,6 @@
     "skills.read",
     "skills.update"
   ],
-  "geography.manage": [
-    "locations.areas.activate",
-    "locations.areas.create",
-    "locations.areas.deactivate",
-    "locations.areas.delete",
-    "locations.areas.move",
-    "locations.areas.update",
-    "locations.countries.activate",
-    "locations.countries.create",
-    "locations.countries.deactivate",
-    "locations.countries.delete",
-    "locations.countries.update",
-    "locations.parent_rules.manage",
-    "locations.read",
-    "locations.read_inactive",
-    "locations.types.activate",
-    "locations.types.create",
-    "locations.types.deactivate",
-    "locations.types.delete",
-    "locations.types.update"
-  ],
   "system.configure": [
     "assistant.settings.read",
     "assistant.settings.update",
@@ -256,8 +285,14 @@
     "portfolio_records.settings.read",
     "portfolio_records.settings.update"
   ],
-  "email_delivery.manage": ["email_delivery.manage"],
-  "audit.view": ["audit_logs.read"],
-  "audit_logs.export": ["audit_logs.export"],
+  "communication.administer": [
+    "email_delivery.manage",
+    "emails.manage",
+    "emails.read",
+    "notifications.manage",
+    "notifications.send"
+  ],
+  "files.admin": ["files.manage", "files.view_all"],
+  "audit.review": ["audit_logs.export", "audit_logs.read"],
   "audit_logs.retention.manage": ["audit_logs.retention.manage"]
 }

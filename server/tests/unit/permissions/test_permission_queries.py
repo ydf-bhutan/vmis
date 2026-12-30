@@ -13,11 +13,11 @@ from app.shared import PaginationParams
 @pytest.mark.asyncio
 async def test_effective_permission_query_filters_inactive_and_expired_grants():
     db = AsyncMock()
-    db.execute.return_value = [("events.organize", True)]
+    db.execute.return_value = [("events.withdraw", True)]
 
     codes = await permissions.get_user_permission_codes(db, uuid.uuid4())
 
-    assert codes == {"events.organize", "events.read", "events.create", "events.update"}
+    assert codes == {"events.withdraw", "events.read", "events.cancel", "events.delete"}
     sql = str(db.execute.call_args.args[0])
     assert "roles.is_active IS true" in sql
     assert "permissions.is_active IS true" in sql
@@ -30,20 +30,22 @@ async def test_effective_permission_query_filters_inactive_and_expired_grants():
 async def test_pending_coordinator_grants_only_allowlisted_read_operations():
     db = AsyncMock()
     db.execute.return_value = [
-        ("account.self_service", True),
-        ("events.organize", False),
+        ("vimo.use", True),
+        ("events.run", False),
         ("consent.review_scoped", False),
-        ("organizations.members_scoped", False),
+        ("organizations.manage_assigned", False),
         ("reports.view", False),
         ("assistant.shortlisting.use", False),
     ]
     assert await permissions.get_user_permission_codes(db, uuid.uuid4()) == {
-        "account.self_service",
-        "profile.read",
-        "profile.update",
+        "vimo.use",
+        "assistant.guidance.use",
+        "assistant.personal.use",
+        "assistant.actions.use",
         "events.read",
         "volunteers.consents.read_scoped",
         "organizations.memberships.read_scoped",
+        "organizations.read_scoped",
     }
 
 

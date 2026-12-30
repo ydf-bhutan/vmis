@@ -35,8 +35,9 @@ profile, affiliation and consent rules.
 System role names, descriptions, status and deletion are protected. Authorized
 operators can change their permission grants and manage custom roles. A custom
 role can be deleted after it has no account or content references. The catalog
-groups related actions and keeps scoped access separate from
-system-wide access. Backend checks still validate ownership, state and live
+has 45 permissions, each one job that works on its own, and keeps assigned-area
+access separate from access to every area. Nobody can create or assign a role with more
+access than they have. Backend checks still validate ownership, state and live
 coordinator assignments. Seeding preserves changes to existing role grants.
 
 Approving a coordinator application or manually appointing a coordinator replaces
@@ -197,7 +198,7 @@ Sources: [memberships](../server/app/modules/organizations/services/memberships.
 
 [General coordinator scope](../server/app/modules/coordinators/services/scope.py) combines active membership in assigned organizations, organizations in assigned area descendants, or personal-profile location in those descendants. Live means active and started, with no end or a future end. Broad permissions and consent override/read permissions are distinct authorities.
 
-[Managed-user scope](../server/app/modules/users/services/management_scope.py) is separate: nonadmin district coordinators manage by profile location, cannot manage ADMIN targets, and writes may assign only VOLUNTEER/APPLICANT. Its assignment query requires no end date, unlike general future-end support. Permission checks remain required even where no extra area predicate applies. User status PATCH requires both activation/deactivation grants; dedicated actions require their corresponding grant.
+[Managed-user scope](../server/app/modules/users/services/management_scope.py) is separate: Dzongkhag Coordinators manage by profile location and Cluster Coordinators by membership of their assigned Organizations / Institutions. They cannot manage ADMIN targets, and may assign only the User role. Its assignment query requires no end date, unlike general future-end support. Permission checks remain required even where no extra area predicate applies. User status PATCH requires both activation/deactivation grants; dedicated actions require their corresponding grant.
 
 ## Deletion, geography and recognition invariants
 

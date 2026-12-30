@@ -97,20 +97,9 @@ def test_only_the_declared_permission_opens_the_operation(request_with, row):
     assert request_with(row, needed) in PASSED
 
 
-# Operations that one permission starts but cannot finish. Remove an entry once fixed.
-NEEDS_ANOTHER_PERMISSION = {
-    # F1: editing an account also asks for the right to assign roles, and vice versa.
-    "accounts.manage": {"POST /api/v1/users", "PUT /api/v1/users/{user_id}"},
-    "access.assign": {"POST /api/v1/users", "PUT /api/v1/users/{user_id}"},
-    "events.organize": {
-        "POST /api/v1/events/{event_id}/certificate-requests/issue",
-    },
-    "certificates.issue_events": {
-        "POST /api/v1/events/{event_id}/certificate-requests/issue",
-    },
-    "audit.view": {"GET /api/v1/admin/audit-logs/export"},
-    "audit_logs.export": {"GET /api/v1/admin/audit-logs/export"},
-}
+# Issuing without a request is offered only to people who also run the event.
+ISSUE = "POST /api/v1/events/{event_id}/certificate-requests/issue"
+NEEDS_ANOTHER_PERMISSION = {"events.run": {ISSUE}, "certificates.approvals": {ISSUE}}
 
 
 def test_permissions_that_depend_on_another_permission_are_known():

@@ -57,5 +57,6 @@ class PermissionRead(BaseModel):
             self.name = group.name
             self.description = group.description
             self.category = group.category
+            self.risk = "sensitive" if group.sensitive else "standard"
             self.sort_order = PERMISSION_ORDER[self.code]
         return self

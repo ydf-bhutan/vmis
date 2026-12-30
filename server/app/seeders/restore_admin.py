@@ -19,6 +19,7 @@ from app.modules.permissions import models as permission_models  # noqa: F401
 from app.modules.permissions.models import Permission
 from app.modules.roles.models import Role, RolePermission
 from app.modules.roles.repositories.roles import assign_account_role
+from app.modules.roles.services.roles import ROLE_MANAGEMENT
 from app.modules.users.models import User, UserStatus
 
 RECOVERY = "Administrator recovery"
@@ -101,7 +102,7 @@ async def restore_admin(
         if restore_role_management:
             permissions = await session.execute(
                 select(Permission.id, Permission.code).where(
-                    Permission.code.in_({"access.view", "access.manage"}),
+                    Permission.code == ROLE_MANAGEMENT,
                     Permission.is_active.is_(True),
                 )
             )

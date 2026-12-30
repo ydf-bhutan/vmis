@@ -92,38 +92,12 @@ describe("screens opened by each permission", () => {
         (path) => !forEveryone.has(path) && opens(path, granted)
       )
     })
-    expect(withoutPage.sort()).toEqual(
-      [
-        // Used on pages every signed-in person can open.
-        "announcements.view",
-        "assistant.actions.use",
-        "assistant.coordination.use",
-        "assistant.guidance.use",
-        "assistant.personal.use",
-        "assistant.reporting.use",
-        "files.own",
-        "resources.delete",
-        "resources.view",
-        // Only shows file details on review pages.
-        "files.admin",
-        // Useless without another permission. Remove each one once it is fixed.
-        "access.assign",
-        "access.manage",
-        "accounts.delete",
-        "accounts.manage",
-        "accounts.status",
-        "audit_logs.export",
-        "certificates.issue_events",
-        "certificates.manage",
-        "coordinators.assignments_edit",
-        "events.administer",
-        "events.attendance",
-        "events.coordinators",
-        "events.lifecycle",
-        "events.release",
-        "events.review",
-        "organizations.members_admin",
-      ].sort()
-    )
+    // Vimo is on a page every signed-in person can open. Private files open from
+    // the records they belong to.
+    expect(withoutPage.sort()).toEqual([
+      "files.admin",
+      "vimo.staff",
+      "vimo.use",
+    ])
   })
 })

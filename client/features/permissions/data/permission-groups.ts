@@ -7,6 +7,7 @@ export type PermissionGroup = {
     code: Permission["code"]
     label: string
     description?: string
+    sensitive?: boolean
   }[]
 }
 
@@ -34,6 +35,7 @@ export function getPermissionGroups(catalog: Permission[]): PermissionGroup[] {
         permission.description !== permission.name
           ? (permission.description ?? undefined)
           : undefined,
+      sensitive: permission.risk === "sensitive",
     })
     groups.set(category, group)
   }

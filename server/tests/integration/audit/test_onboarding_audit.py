@@ -54,7 +54,7 @@ async def permission_ids(w, *codes):
 async def test_role_history_records_deltas_and_survives_deletion(workflow):
     w = workflow
     read, create = await permission_ids(
-        w, "audit_logs.export", "audit_logs.retention.manage"
+        w, "audit.review", "audit_logs.retention.manage"
     )
     role = await flows.call(
         w,
@@ -90,19 +90,19 @@ async def test_role_history_records_deltas_and_survives_deletion(workflow):
     _, updated, permissions, status, deleted = logs
     assert updated.changes == {
         "changed_fields": ["description", "name", "permissions"],
-        "before": {"name": "Audit reviewer", "permissions": ["audit_logs.export"]},
+        "before": {"name": "Audit reviewer", "permissions": ["audit.review"]},
         "after": {"name": "Audit lead", "permissions": ["audit_logs.retention.manage"]},
         "added": ["audit_logs.retention.manage"],
-        "removed": ["audit_logs.export"],
+        "removed": ["audit.review"],
     }
-    assert permissions.changes == {"added": ["audit_logs.export"], "removed": []}
+    assert permissions.changes == {"added": ["audit.review"], "removed": []}
     assert status.changes == {
         "before": {"is_active": True},
         "after": {"is_active": False},
     }
     assert deleted.target_snapshot["name"] == "Audit lead"
     assert deleted.changes["before"]["permissions"] == [
-        "audit_logs.export",
+        "audit.review",
         "audit_logs.retention.manage",
     ]
     assert all(log.actor_user_id == w["users"]["admin"] for log in logs)
@@ -127,7 +127,7 @@ async def test_role_change_rolls_back_when_evidence_cannot_be_staged(
             "/roles",
             {
                 "name": "Unrecorded role",
-                "permission_ids": await permission_ids(w, "audit_logs.export"),
+                "permission_ids": await permission_ids(w, "audit.review"),
             },
         )
     await w["db"].rollback()

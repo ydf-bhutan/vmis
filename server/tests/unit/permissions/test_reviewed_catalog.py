@@ -25,6 +25,7 @@ from app.modules.permissions.catalog import (
     PERMISSION_ORDER,
     RETIRED_CODES,
     effective_permissions,
+    exceeds,
 )
 from app.modules.permissions.schemas import PermissionRead
 from app.modules.roles.defaults import DEFAULT_GRANTS
@@ -33,8 +34,8 @@ from app.seeders.seed_rbac import PERMISSIONS, ROLE_PERMISSIONS
 
 
 def test_finalization_belongs_to_attendance_without_cancel_or_delete():
-    assert "events.archive" in GROUP_OPERATIONS["events.attendance"]
-    assert GROUP_OPERATIONS["events.lifecycle"] == {"events.cancel", "events.delete"}
+    assert "events.archive" in GROUP_OPERATIONS["events.run"]
+    assert not {"events.cancel", "events.delete"} & GROUP_OPERATIONS["events.run"]
     for role in ("CLUSTER_COORDINATOR", "DZONGKHAG_COORDINATOR"):
         grants = effective_permissions(DEFAULT_GRANTS[role])
         assert {"events.archive", "checkins.record", "hours.verify"} <= grants
@@ -65,13 +66,17 @@ def test_editor_metadata_replaces_stored_labels(code: str):
         created_at=now,
     )
     assert (read.category, read.name, read.description) == group[:3]
+    assert read.risk == ("sensitive" if group.sensitive else "standard")
     assert read.sort_order == PERMISSION_ORDER[code]
     assert read.description and read.description != read.name
 
 
-def test_resource_deletion_requires_its_own_grant():
-    assert "resources.delete" not in effective_permissions({"resources.manage"})
-    assert "resources.delete" in effective_permissions({"resources.delete"})
+def test_people_may_pass_on_only_what_they_can_do_themselves():
+    held = effective_permissions({"accounts.administer"})
+    # A narrower permission is fine, even though its own code is not held.
+    assert not exceeds({"accounts.view"}, held)
+    assert exceeds({"accounts.remove"}, held)
+    assert exceeds({"accounts.view", "unknown"}, held)
 
 
 @pytest.mark.parametrize("role_code", DEFAULT_GRANTS)
@@ -100,9 +105,7 @@ async def test_assignment_repository_rejects_inactive_and_retired_permission_ids
     query = session.scalars.call_args.args[0]
     assert "permissions.is_active IS true" in str(query)
     groups = next(
-        value
-        for value in query.compile().params.values()
-        if "account.self_service" in value
+        value for value in query.compile().params.values() if "personal.use" in value
     )
     assert set(groups) == set(PERMISSIONS)
     assert not RETIRED_CODES.intersection(groups)

@@ -99,7 +99,6 @@ async def list_results(db, actor, shortlist_id, group, pagination, run_id=None):
 def validate_permissions(actor, criteria: SelectionCriteria):
     validate_person_filters(
         actor,
-        skill_id=criteria.skill_id,
         min_hours=criteria.min_hours,
         max_hours=criteria.max_hours,
         min_age=criteria.min_age,

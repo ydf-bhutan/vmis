@@ -16,46 +16,31 @@ SYSTEM_ROLES = {
     "VOLUNTEER": ("Volunteer", "Participates in VMIS as an approved volunteer."),
 }
 
-USER_PERMISSIONS = {
-    "assistant.guidance.use",
-    "assistant.personal.use",
-    "assistant.actions.use",
-    "account.self_service",
-    "files.own",
-    "events.browse",
-    "feedback.participate",
-}
-VOLUNTEER_PERMISSIONS = USER_PERMISSIONS | {"events.participate", "testimonials.submit"}
+USER_PERMISSIONS = {"personal.use", "vimo.use"}
+VOLUNTEER_PERMISSIONS = USER_PERMISSIONS | {"events.take_part"}
 COORDINATOR_PERMISSIONS = VOLUNTEER_PERMISSIONS | {
-    "assistant.coordination.use",
-    "assistant.reporting.use",
-    "organizations.scoped",
-    "organizations.members_scoped",
+    "vimo.staff",
+    "organizations.manage_assigned",
     "volunteers.view_scoped",
     "consent.review_scoped",
     "portfolio.review_scoped",
-    "events.organize",
-    "events.release",
-    "events.attendance",
+    "events.view",
+    "events.run",
     "reports.view",
+    "reports.prepare",
     "catalogs.view",
 }
 DEFAULT_GRANTS = {
-    "ADMIN": set(PERMISSION_GROUPS)
-    - {"reports.cluster", "reports.district", "reports.district_inbox"},
-    "CLUSTER_COORDINATOR": COORDINATOR_PERMISSIONS | {"reports.cluster"},
+    # Coordinator reports follow a live assignment, which administrators do not have.
+    "ADMIN": set(PERMISSION_GROUPS) - {"reports.prepare"},
+    "CLUSTER_COORDINATOR": COORDINATOR_PERMISSIONS,
     "DZONGKHAG_COORDINATOR": COORDINATOR_PERMISSIONS
     | {
-        "events.coordinators",
-        "reports.district",
-        "reports.district_inbox",
+        "events.choose_coordinators",
         "coordinators.assignments_view_scoped",
-        "organizations.proposals_scoped",
+        "organizations.requests_assigned",
         "accounts.view",
-        "accounts.manage",
-        "accounts.status",
-        "access.view",
-        "access.assign",
+        "accounts.administer",
     },
     "USER": USER_PERMISSIONS,
     "VOLUNTEER": VOLUNTEER_PERMISSIONS,

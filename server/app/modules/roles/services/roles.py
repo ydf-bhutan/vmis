@@ -5,7 +5,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.audit.capture import capture
-from app.modules.permissions.catalog import PERMISSION_GROUPS
+from app.modules.permissions.catalog import PERMISSION_GROUPS, exceeds
 from app.modules.permissions.models import Permission
 from app.modules.permissions.repositories.permissions import (
     get_user_permission_codes,
@@ -31,6 +31,8 @@ from app.modules.roles.schemas import (
 )
 from app.modules.users.models import User
 from app.shared import PaginationMeta, PaginationParams
+
+ROLE_MANAGEMENT = "access.administer"
 
 
 def duplicate_role_detail(role: Role, code: str, name: str) -> str:
@@ -98,7 +100,7 @@ async def _require_delegation(
     if actor is None:
         return
     actor_permissions = await get_user_permission_codes(session, actor.id)
-    if "access.manage" not in actor_permissions:
+    if ROLE_MANAGEMENT not in actor_permissions:
         raise HTTPException(403, "Manage roles and permissions access is required")
     if await user_has_active_role(session, actor.id, "ADMIN"):
         return
@@ -109,7 +111,7 @@ async def _require_delegation(
                 403, "Only an administrator can manage administrator permissions"
             )
         codes.update(grant.permission.code for grant in role.permissions)
-    if not codes <= actor_permissions:
+    if exceeds(codes, actor_permissions):
         raise HTTPException(
             403, "You can manage only roles and permissions within your own access"
         )
@@ -291,13 +293,13 @@ async def update_role_permissions(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Role not found")
     permissions = await _validated_permissions(session, data.permission_ids)
     await _require_delegation(session, actor, role, permissions)
-    if role.code == "ADMIN" and "access.manage" not in {
+    if role.code == "ADMIN" and ROLE_MANAGEMENT not in {
         permission.code for permission in permissions
     }:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
             "The Administrator role must keep "
-            f'"{PERMISSION_GROUPS["access.manage"].name}", or nobody could '
+            f'"{PERMISSION_GROUPS[ROLE_MANAGEMENT].name}", or nobody could '
             "change roles again.",
         )
     previous_codes = {grant.permission.code for grant in role.permissions}

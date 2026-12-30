@@ -277,7 +277,7 @@ async def test_selection_preview_labels_every_filter_from_live_catalogs(
     await db_session.flush()
     actor = WorkflowActor(
         owner.id,
-        frozenset({"volunteers.read_all", "hours.read", "skills.read"}),
+        frozenset({"volunteers.read_all", "hours.read"}),
         frozenset(),
         True,
     )

@@ -654,7 +654,7 @@ async def test_staff_add_stories_on_behalf_of_people_without_accounts(
     api_client, db_session
 ):
     curator = await group_member(db_session, "curator", ["testimonials.moderate"])
-    volunteer = await group_member(db_session, "sharer", ["testimonials.submit"])
+    volunteer = await group_member(db_session, "sharer", ["events.take_part"])
 
     denied = await api_client.post(ADMIN, json=STORY, headers=volunteer)
     assert denied.status_code == 403

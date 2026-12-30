@@ -76,7 +76,7 @@ Notification stream leases cap active connections across workers at five per act
 
 ## Authorization, ownership and confidentiality
 
-See the [permission model and route review](PERMISSIONS.md) for friendly task choices, API policy coverage, frontend gates and rollout/testing boundaries.
+See the [permission model and route review](PERMISSIONS.md) for the assignable permissions, API policy coverage, frontend gates and rollout.
 
 - Database-derived permissions, active roles/expiry and live target assignments matter. Custom roles can have grants; a role label or UI gate alone is insufficient.
 - Domain reads and actions must preserve object scope. Coordinator directory visibility and managed-user area scope differ; see [business rules](BUSINESS_RULES.md).
@@ -102,7 +102,7 @@ Membership and consent reviewer details authorize the exact record using current
 
 Onboarding mutations record actor/entity/state/action metadata, not full guardian records, passwords, tokens, signed URLs or evidence content. Credential-related request validation strips rejected input only on explicitly selected paths in [main.py](../server/app/main.py). Do not infer blanket redaction on every endpoint.
 
-The audit API protects historical identities behind audit history access. Export and retention management have separate permissions. The audit coverage matrix and retention operating procedures document the captured actions and remaining coverage gaps. Separate database logins can make the audit worker the only service able to write or expire the history. They are opt-in and need confirmation on each deployment. [Audit history and retention](AUDIT_LOGGING.md#restrict-audit-history-writes)
+The audit API protects historical identities behind audit history access. Viewing includes export; retention management has a separate permission. The audit coverage matrix and retention operating procedures document the captured actions and remaining coverage gaps. Separate database logins can make the audit worker the only service able to write or expire the history. They are opt-in and need confirmation on each deployment. [Audit history and retention](AUDIT_LOGGING.md#restrict-audit-history-writes)
 
 Email rendering rechecks current token/recipient/scope. SQL job leases, publication tokens, idempotency, quotas and retry handling reduce duplicates/failures. SMTP acceptance and retry recovery cannot guarantee inbox arrival or exactly-once email. Broker jobs carry IDs rather than credential bodies. [Notification guide](../server/docs/notifications.md).
 

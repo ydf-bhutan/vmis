@@ -12,15 +12,14 @@ from app.shared import PaginationParams
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("skill_id", "min_hours", "max_hours"),
+    ("min_hours", "max_hours"),
     [
-        (uuid.uuid4(), None, None),
-        (None, Decimal(1), None),
-        (None, None, Decimal(5)),
+        (Decimal(1), None),
+        (None, Decimal(5)),
     ],
 )
 async def test_sensitive_filters_require_their_permissions(
-    monkeypatch, skill_id, min_hours, max_hours
+    monkeypatch, min_hours, max_hours
 ):
     retrieve = AsyncMock()
     query = AsyncMock()
@@ -38,7 +37,6 @@ async def test_sensitive_filters_require_their_permissions(
             response=Response(),
             search=None,
             view="all",
-            skill_id=skill_id,
             min_hours=min_hours,
             max_hours=max_hours,
             actor=actor,

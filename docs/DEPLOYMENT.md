@@ -357,7 +357,7 @@ After `uv sync --locked`, install the matching browser runtime for certificate P
 
 Event and period reports are exported only as DOCX, filled into the checked-in Y-VIA template; open the file in Word or Google Docs to save a PDF. No office suite is needed on the API host. Certificates issued from the old Word certificate templates are drawn with the Classic design from their signed details.
 
-From `server/`, verify the target, take a restorable backup, and run `uv run alembic upgrade head`. Rehearse the upgrade against a restored copy and compare record counts and existing role grants, especially across the role consolidation and catalog removals. Bootstrap an empty installation using the [database seeding instructions](DATABASE.md). Verify event management and certificate-template access for intended roles before enabling issuance.
+From `server/`, verify the target, take a restorable backup, and run `uv run alembic upgrade head`. Rehearse the upgrade against a restored copy and compare record counts and existing role grants, especially across the role consolidation and catalog removals. Before revision `20261230_0178`, run the [role report](DATABASE.md#simpler-permissions). Bootstrap an empty installation using the [database seeding instructions](DATABASE.md). Verify event management and certificate-template access for intended roles before enabling issuance.
 
 ### Authenticator app sign-in
 

@@ -10,7 +10,7 @@ from app.modules.assistant.services.capability_access import (
     Capability,
     require_capability,
 )
-from app.modules.permissions.catalog import PERMISSION_GROUPS
+from app.modules.permissions.catalog import permission_groups_for
 
 
 @pytest.mark.asyncio
@@ -26,7 +26,8 @@ async def test_capability_requires_live_configuration_and_grant(capability, cond
     db = AsyncMock()
     db.get.return_value = None if condition == "unconfigured" else row
     permissions = set() if condition == "no_grant" else {capability.permission}
-    assert capability.permission in PERMISSION_GROUPS
+    [group] = permission_groups_for(capability.permission)
+    assert group in {"vimo.use", "vimo.staff"}
 
     if condition == "available":
         await require_capability(db, capability, permissions)

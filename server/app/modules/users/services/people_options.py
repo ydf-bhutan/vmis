@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from fastapi import HTTPException
-from sqlalchemy import exists, func, or_, select
+from sqlalchemy import ColumnElement, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.audit.models import AuditLog
@@ -71,7 +71,9 @@ async def _event_coordinators(db, actor, event_id):
 @dataclass(frozen=True)
 class PeopleList:
     permission: str
-    people: Callable[[AsyncSession, WorkflowActor, uuid.UUID | None], Awaitable[object]]
+    people: Callable[
+        [AsyncSession, WorkflowActor, uuid.UUID | None], Awaitable[ColumnElement[bool]]
+    ]
 
 
 PEOPLE_LISTS: dict[PeoplePurpose, PeopleList] = {

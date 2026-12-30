@@ -44,31 +44,31 @@ const capabilities = [
     key: "guidance",
     label: "Platform guidance",
     access:
-      "Requires Use Vimo platform guidance. Each guide is also filtered by the permissions for its workflow.",
+      "Requires “Use Vimo”. Each guide is also filtered by the permissions for its workflow.",
   },
   {
     key: "personal",
     label: "Personal assistance",
     access:
-      "Requires Use Vimo personal assistance. Vimo reads only the user's own events, service hours, certificates, notifications, announcements and resources, each with its usual permission.",
+      "Requires “Use Vimo”. Vimo reads only the user's own events, service hours, certificates, notifications, announcements and resources, each with its usual permission.",
   },
   {
     key: "coordination",
     label: "Event coordination",
     access:
-      "Requires Use Vimo event coordination and permission to read events. Vimo summarizes only events the user manages or reviews; written feedback is summarized only by a local model.",
+      "Requires “Use Vimo for staff work” and permission to view events. Vimo summarizes only events the user manages or reviews; written feedback is summarized only by a local model.",
   },
   {
     key: "reporting",
     label: "Reporting",
     access:
-      "Requires Use Vimo reporting and report access. Vimo reads only the evidence within the user's reporting scope.",
+      "Requires “Use Vimo for staff work” and report access. Vimo reads only the evidence within the user's reporting scope.",
   },
   {
     key: "actions",
     label: "Confirmed changes",
     access:
-      "Requires Confirm changes proposed by Vimo and the permission for each change. Vimo only proposes; nothing changes until the user confirms, and access is checked again then.",
+      "Requires “Use Vimo” and the permission for each change. Vimo only proposes; nothing changes until the user confirms, and access is checked again then.",
   },
 ] as const
 type Capability = (typeof capabilities)[number]["key"]

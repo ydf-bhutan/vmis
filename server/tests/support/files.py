@@ -34,7 +34,9 @@ async def files_api(api):
     permissions = {
         row.code: row
         for row in await db.scalars(
-            select(Permission).where(Permission.code.in_({"files.own", "files.admin"}))
+            select(Permission).where(
+                Permission.code.in_({"personal.use", "files.admin"})
+            )
         )
     }
     admin_role = await db.scalar(
@@ -56,7 +58,7 @@ async def files_api(api):
     await assign_account_role(db, ordinary.id, own_role)
     for code, row in permissions.items():
         db.add(RolePermission(role_id=admin_role.id, permission_id=row.id))
-        if code == "files.own":
+        if code == "personal.use":
             db.add(RolePermission(role_id=own_role.id, permission_id=row.id))
     await db.commit()
     settings = get_settings().model_copy(update={"s3_private_bucket": "vmis-private"})

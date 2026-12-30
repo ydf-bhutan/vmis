@@ -15,13 +15,7 @@ pytestmark = geography.pytestmark
 
 @pytest_asyncio.fixture
 async def catalogs(api):
-    role = await api[1].scalar(select(Role).where(Role.code == "TEST_LOCATION_MANAGER"))
-    permission = await api[1].scalar(
-        select(Permission).where(Permission.code == "catalogs.manage")
-    )
-    assert permission is not None, "Migrate the disposable database to head first"
-    api[1].add(RolePermission(role_id=role.id, permission_id=permission.id))
-    await api[1].commit()
+    # The location manager role already manages every list.
     return api
 
 
@@ -163,7 +157,7 @@ async def test_view_permission_cannot_change_catalog_records(catalogs, route):
     # The role keeps catalogs.view, the read half of the grouped permissions.
     role = await c[1].scalar(select(Role).where(Role.code == "TEST_LOCATION_MANAGER"))
     manage = await c[1].scalar(
-        select(Permission).where(Permission.code == "catalogs.manage")
+        select(Permission).where(Permission.code == "catalogs.administer")
     )
     await c[1].delete(await c[1].get(RolePermission, (role.id, manage.id)))
     await c[1].commit()

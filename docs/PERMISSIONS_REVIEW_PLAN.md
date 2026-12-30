@@ -3,15 +3,15 @@
 This file tracks two pieces of work: making permissions simpler for non-technical administrators, and proving that each one allows exactly what it says. Update it in the same change as the code.
 
 **Last updated:** 30 December 2026
-**Now:** step 2 is built and waiting to be committed. The remaining problems (F1, F2, F7, F8, F13 and F15) come from how permissions are grouped, so step 3 fixes them.
-**Next:** step 3, after decisions D1, D2 and D5.
+**Now:** step 3 is built and waiting to be committed. Only 3.7, the test with two non-technical people, is left.
+**Next:** step 4.
 
 | Step | Work | Status |
 | --- | --- | --- |
 | 0 | Review the current permissions and write this plan | **Done** |
 | 1 | Build the automatic permission check and record today's results | **Done** |
 | 2 | Fix the problems found (F1–F15, and anything step 1 finds) | **Done** |
-| 3 | Simplify: 70 permissions become 45, with clearer names | Decide |
+| 3 | Simplify: 70 permissions become 45, with clearer names | **Done**, except 3.7 (**Needs you**) |
 | 4 | Check each module in depth (M1–M10) | To do |
 | 5 | Check the screens in a real browser, role by role | To do |
 | 6 | Release checks on the test server | Needs you |
@@ -63,21 +63,23 @@ F1 to F6 and F13 are confirmed by tests. F7 to F12, F14 and F15 come from readin
 
 | # | Problem | Effect | Suggested fix | Status |
 | --- | --- | --- | --- | --- |
-| F1 | Some permissions do nothing alone. "Create and update user accounts" also needs "Assign roles to accounts" and "View user accounts". "Manage Organizations / Institutions" needs the view permission. "Manage all memberships" needs the assigned one before its page opens. | An administrator ticks a box and the person still cannot do the task. | Each permission includes everything it needs (step 3). | Step 3 |
-| F2 | "Approve event submissions" cannot open an event without "View, create and edit managed events". | A person who should only approve must also be able to create and edit. | Add view access to the approve permission. | Step 3 |
+| F1 | Some permissions do nothing alone. "Create and update user accounts" also needs "Assign roles to accounts" and "View user accounts". "Manage Organizations / Institutions" needs the view permission. "Manage all memberships" needs the assigned one before its page opens. | An administrator ticks a box and the person still cannot do the task. | Each permission includes everything it needs (step 3). | **Done** |
+| F2 | "Approve event submissions" cannot open an event without "View, create and edit managed events". | A person who should only approve must also be able to create and edit. | Add view access to the approve permission. | **Done** |
 | F3 | Report permissions also check the role itself. A custom role with "View reports" is refused with "An active reporting role is required". Submitting, forwarding and receiving reports work the same way. | Report permissions do nothing for custom roles. | Custom roles can view programme activity when they can also view all volunteers and all events. Nothing else about reports opens for them. | **Done** |
 | F4 | The area limit on user accounts applies only to Dzongkhag Coordinators. Anyone else given "View user accounts", such as a Cluster Coordinator, sees every account. | Possible exposure of personal details. | Cluster Coordinators see and manage only members of their assigned Organizations / Institutions. The limit stays while a coordinator is waiting for clearance. | **Done** |
 | F5 | The role list for new accounts includes roles the person is not allowed to assign, such as Administrator. The server refuses the choice when saving. | A confusing error, not a leak. | List only the roles they can assign. | **Done** |
 | F6 | No server check was found that stops an Administrator from removing "Manage roles and their permissions" from the Administrator role. | Everyone could be locked out of role management. A recovery script exists, but it needs server access. | Refuse that change with a clear message. | **Done** |
-| F7 | "Manage feedback, email and notifications" covers three unrelated jobs, and a separate permission covers email settings. | A person who should only read feedback can also send notifications. | Split feedback from email (step 3). | Step 3 |
-| F8 | The [permission guide](PERMISSIONS.md) still says 119 choices, 182 actions and 426 operations. | Misleading guide. | Rewrite it in step 3. | Step 3 |
+| F7 | "Manage feedback, email and notifications" covers three unrelated jobs, and a separate permission covers email settings. | A person who should only read feedback can also send notifications. | Split feedback from email (step 3). | **Done** |
+| F8 | The [permission guide](PERMISSIONS.md) still says 119 choices, 182 actions and 426 operations. | Misleading guide. | Rewrite it in step 3. | **Done** |
 | F9 | Some filters and dropdowns disappear without an unrelated permission. This affects coordinator applications, coordinators, volunteers, shortlists, guardian consent, memberships and Organization / Institution requests. | The page opens, but the person cannot filter it or finish the task. | Use the [shared name lists](#filters-dropdowns-and-names), allowed by the page's own permission. | **Done** |
 | F10 | The audit log filter asks for an "Actor ID" and a "Target ID", which must be typed in full. | Nobody can use it without copying a long technical code. | Replace "Actor ID" with a person search that shows names, and stop asking for a target ID. | **Done** |
 | F11 | Pages that show who applied, reviewed or appointed someone load the full account to get the name. Without "View user accounts", they show "Account details are restricted". | A person can review a coordinator application without seeing who applied. | Send the person's name with the record. | **Done** |
 | F12 | No screen uses these five lookup APIs: `/lookups/organizations`, `/countries`, `/dzongkhags`, `/gewogs` and `/chiwogs`. Other APIs already return the same lists. | Duplicate code to protect and test. | Confirm nothing outside the project uses them, then remove them. | **Done** |
-| F13 | "Manage attendance, finalize records and verify service hours" cannot open the participant list without "View, create and edit managed events". | A person given only attendance cannot mark it. | Include view access in the permission. | Step 3 |
+| F13 | "Manage attendance, finalize records and verify service hours" cannot open the participant list without "View, create and edit managed events". | A person given only attendance cannot mark it. | Include view access in the permission. | **Done** |
 | F14 | Review pages show a document's file name, type and size only with "View and manage files system-wide". Opening the document works. | Reviewers do not see what they are about to open. | Send these details with the record. | **Done** |
-| F15 | 16 permissions open no page unless another permission is also given. | An administrator can tick a box that does nothing. | Each permission includes what it needs (step 3). | Step 3 |
+| F15 | 16 permissions open no page unless another permission is also given. | An administrator can tick a box that does nothing. | Each permission includes what it needs (step 3). | **Done** |
+| F16 | Filtering volunteers by skill still needed "View lists and locations", although the filter itself loaded. | The page showed an error after choosing a skill. | The page's own permission is enough. | **Done** |
+| F17 | Total service hours in the volunteer and coordinator lists appear only for people who also have "Take part in events". | Two unrelated permissions together show more than each says. | Decide in step 4 (M4) whether viewing volunteers includes their hours. | Step 4 |
 
 New problems get the next F number. A confirmed leak is fixed before any other work.
 
@@ -232,11 +234,11 @@ Step 1.6 checks every other page the same way and adds anything missed.
 
 | # | Question | Suggested answer |
 | --- | --- | --- |
-| D1 | Is 45 the right level of detail? | Yes. Fewer would mean joining *all areas* with *assigned areas*, or approving with editing, which weakens control. |
-| D2 | Should coordinators be able to cancel events and delete drafts? Today only Administrators can. | Keep it separate (number 26), so you can give it to any role. |
+| D1 | Is 45 the right level of detail? | **Agreed.** Yes. Fewer would mean joining *all areas* with *assigned areas*, or approving with editing, which weakens control. |
+| D2 | Should coordinators be able to cancel events and delete drafts? Today only Administrators can. | **Agreed.** Keep it separate (number 26), so you can give it to any role. |
 | D3 | Should reports work for custom roles? | **Agreed.** Yes for viewing (number 32): a custom role with "View all volunteers" and "Work with events from all areas" sees all areas, and others are refused. Keep submitting (number 33) for coordinators only, and say so in its description. |
 | D4 | Who may see all user accounts? | **Agreed.** Limit any coordinator to their assigned areas. Other custom roles see all accounts, and the description says so. |
-| D5 | Is it acceptable that whoever manages user accounts can also see the list of roles? | Yes. They need it to choose a role. |
+| D5 | Is it acceptable that whoever manages user accounts can also see the list of roles? | **Agreed.** Yes. They need it to choose a role. |
 | D6 | Who can load names for filters and dropdowns? | Any signed-in person for lists that are not private. For people, only someone who can open the page that uses the list. |
 
 ## How each step is worked
@@ -304,7 +306,7 @@ These tests list today's known problems. Fixing one makes its test fail until th
   - people outside the reviewer's area never appear
   - searching by email finds nobody
   - an unknown `for` is refused
-- [ ] Step 1 checks pass, apart from items that step 3 resolves
+- [x] Step 1 checks pass, apart from items that step 3 resolves
 
 ### What was built
 
@@ -321,14 +323,29 @@ Adding or removing an event coordinator now uses the person's ID, not their emai
 
 ## Step 3: simplify
 
-- [ ] **3.1** Write the 45 permissions in `server/app/modules/permissions/groups.py` and the built-in roles in `server/app/modules/roles/defaults.py`.
-- [ ] **3.2** Write a report that lists every existing role and what it would gain or lose. Run it before the migration.
-- [ ] **3.3** Add a new migration that moves saved roles to the new permissions. A custom role that holds only part of a new permission **must not gain access silently**: it is listed for an administrator to decide.
-- [ ] **3.4** Compare the detailed actions of all five built-in roles before and after.
-- [ ] **3.5** Role editor: mark sensitive permissions and explain *all* and *assigned*.
-- [ ] **3.6** Update Vimo guidance, the API collection, [PERMISSIONS.md](PERMISSIONS.md), [SECURITY.md](SECURITY.md) and [BUSINESS_RULES.md](BUSINESS_RULES.md).
+- [x] **3.1** Write the 45 permissions in `server/app/modules/permissions/groups.py` and the built-in roles in `server/app/modules/roles/defaults.py`.
+- [x] **3.2** Write a report that lists every existing role and what it would gain or lose. Run it before the migration.
+- [x] **3.3** Add a new migration that moves saved roles to the new permissions. A custom role that holds only part of a new permission **must not gain access silently**: it is listed for an administrator to decide.
+- [x] **3.4** Compare the detailed actions of all five built-in roles before and after.
+- [x] **3.5** Role editor: mark sensitive permissions and explain *all* and *assigned*.
+- [x] **3.6** Update Vimo guidance, the API collection, [PERMISSIONS.md](PERMISSIONS.md), [SECURITY.md](SECURITY.md) and [BUSINESS_RULES.md](BUSINESS_RULES.md).
 - [ ] **3.7** Ask two non-technical people to set up a role from a written request, such as "someone who only approves events". Change any name they misread.
-- [ ] **3.8** Run step 1 again. No permission may need a second one to work.
+- [x] **3.8** Run step 1 again. No permission may need a second one to work.
+
+### What was built
+
+| Part | Where |
+| --- | --- |
+| The 45 permissions and the built-in roles | `server/app/modules/permissions/groups.py`, `server/app/modules/roles/defaults.py` |
+| Migration of saved roles, with exact undo | Revision `20261230_0178` |
+| Role report, before or after the upgrade | `python -m app.scripts.role_permission_report` from `server/` |
+| *Sensitive* labels, and what *all* and *assigned* mean | The role editor |
+
+- **Built-in roles:** compared action by action. Nothing is lost. The only gain is the shared report permission of the two coordinator roles, and the server still allows each only its own steps.
+- **Custom roles:** every pair of old permissions was checked, and none gains access. A role that held only part of a new permission loses that part until an administrator decides. The report names each case.
+- **Every permission works alone**, apart from the limits written in its description. All of them open their own page except Vimo, which everyone's assistant page uses, and private files, which open from the records they belong to.
+- **Coordinators cannot manage each other's accounts.** Sharing the report permission made the two roles equal, which would have allowed a Dzongkhag Coordinator to deactivate a Cluster Coordinator. The server now refuses this directly.
+- **Giving access to others** now compares what a role can do, so a person may give out a narrower permission than their own.
 
 ## Step 4: check each module
 
@@ -387,6 +404,7 @@ Automated browser tests with made-up accounts:
 
 | Date | Change |
 | --- | --- |
+| 30 December 2026 | Step 3 built. D1, D2 and D5 agreed. Fixed F1, F2, F7, F8, F13, F15 and F16, and added F17. |
 | 30 December 2026 | Step 2 built. Fixed F3–F6, F9–F12 and F14. |
 | 30 December 2026 | Step 1 built. Confirmed F1–F6 and added F13–F15. |
 | 30 December 2026 | Added shared name lists for filters, dropdowns and names across all features (F9–F12, D6). |

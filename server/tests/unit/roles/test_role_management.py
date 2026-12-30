@@ -120,7 +120,7 @@ async def test_update_role_replaces_permissions(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     old = Permission(id=uuid.uuid4(), code="accounts.view", name="Read users")
-    new = Permission(id=uuid.uuid4(), code="accounts.manage", name="Update users")
+    new = Permission(id=uuid.uuid4(), code="accounts.administer", name="Update users")
     role = Role(
         id=uuid.uuid4(),
         code="MANAGER",
@@ -149,7 +149,7 @@ async def test_update_role_replaces_permissions(
     )
 
     assert result.name == "Updated manager"
-    assert result.permissions == ["accounts.manage"]
+    assert result.permissions == ["accounts.administer"]
     session.commit.assert_awaited_once()
 
 

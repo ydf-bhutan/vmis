@@ -31,7 +31,7 @@ async def audit(deletion):
         select(Role).where(Role.code == "TEST_LOCATION_MANAGER")
     )
     permission = await w["db"].scalar(
-        select(Permission).where(Permission.code == "audit.view")
+        select(Permission).where(Permission.code == "audit.review")
     )
     w["db"].add(RolePermission(role_id=role.id, permission_id=permission.id))
     await w["db"].commit()
@@ -195,8 +195,6 @@ async def test_export_permissions_and_formula_redaction(audit):
     from app.modules.roles.repositories.roles import assign_account_role
 
     db = audit["db"]
-    role = await db.scalar(select(Role).where(Role.code == "TEST_LOCATION_MANAGER"))
-    await assign_account_role(db, audit["users"]["volunteer"], role)
     row = AuditLog(
         actor_type="system",
         actor_snapshot={"name": "=1+1"},
@@ -209,14 +207,18 @@ async def test_export_permissions_and_formula_redaction(audit):
     )
     db.add(row)
     await db.commit()
-    await flows.call(
-        audit, "GET", "/admin/audit-logs?action=EXPORT_FIXTURE", as_user="volunteer"
-    )
     path = "/api/v1/admin/audit-logs/export?action=EXPORT_FIXTURE"
     client = audit["client"]
     assert (
         await client.get(path, headers=audit["headers"]["volunteer"])
     ).status_code == 403
+    # Viewing the audit log includes downloading it.
+    role = await db.scalar(select(Role).where(Role.code == "TEST_LOCATION_MANAGER"))
+    await assign_account_role(db, audit["users"]["volunteer"], role)
+    await db.commit()
+    assert (
+        await client.get(path, headers=audit["headers"]["volunteer"])
+    ).status_code == 200
     response = await client.get(path, headers=audit["headers"]["admin"])
     assert response.status_code == 200
     assert "'=1+1" in response.text

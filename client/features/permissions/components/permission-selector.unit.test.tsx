@@ -20,6 +20,33 @@ const groups: PermissionGroup[] = [
 ]
 
 describe("permission choices", () => {
+  it("marks sensitive permissions for everyone, including screen readers", () => {
+    const [group] = groups
+    render(
+      <PermissionSelector
+        groups={[
+          {
+            ...group,
+            permissions: group.permissions.map((permission) => ({
+              ...permission,
+              sensitive: permission.code === "accounts.delete",
+            })),
+          },
+        ]}
+        value={[]}
+        onChange={vi.fn()}
+      />
+    )
+    expect(
+      screen.getByRole("checkbox", { name: "Delete user accounts" })
+    ).toHaveAccessibleDescription(
+      "Sensitive Remove user accounts while keeping their history."
+    )
+    expect(
+      screen.getByRole("checkbox", { name: "View user accounts" })
+    ).not.toHaveAccessibleDescription()
+  })
+
   it("toggles one consolidated permission at a time", async () => {
     const change = vi.fn()
     render(

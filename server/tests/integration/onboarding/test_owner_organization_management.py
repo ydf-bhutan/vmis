@@ -32,7 +32,7 @@ async def test_owners_without_profile_access_cannot_read_or_change_affiliations(
     )[0]
     role = await w["db"].scalar(select(Role.id).where(Role.code == "USER"))
     permission = await w["db"].scalar(
-        select(Permission.id).where(Permission.code == "account.self_service")
+        select(Permission.id).where(Permission.code == "personal.use")
     )
     await w["db"].execute(
         delete(RolePermission).where(

@@ -443,10 +443,10 @@ async def test_seed_file_permissions_idempotent_and_role_scope(files_api, monkey
         second = list((await ctx[1].scalars(select(RolePermission))).all())
         assert len(first) == len(second)
         for role, expected in [
-            ("ADMIN", {"files.own", "files.admin"}),
-            ("USER", {"files.own"}),
-            ("CLUSTER_COORDINATOR", {"files.own"}),
-            ("DZONGKHAG_COORDINATOR", {"files.own"}),
+            ("ADMIN", {"personal.use", "files.admin"}),
+            ("USER", {"personal.use"}),
+            ("CLUSTER_COORDINATOR", {"personal.use"}),
+            ("DZONGKHAG_COORDINATOR", {"personal.use"}),
         ]:
             codes = set(
                 (
@@ -457,7 +457,10 @@ async def test_seed_file_permissions_idempotent_and_role_scope(files_api, monkey
                             RolePermission.permission_id == Permission.id,
                         )
                         .join(Role, Role.id == RolePermission.role_id)
-                        .where(Role.code == role, Permission.module == "files")
+                        .where(
+                            Role.code == role,
+                            Permission.code.in_(("personal.use", "files.admin")),
+                        )
                     )
                 ).all()
             )

@@ -52,7 +52,7 @@ async def mail(workflow):
 
     w["sessions"] = sessions
     perm = await w["db"].scalar(
-        select(Permission).where(Permission.code == "communication.manage")
+        select(Permission).where(Permission.code == "communication.administer")
     )
     role = await w["db"].scalar(
         select(Role).where(Role.code == "TEST_LOCATION_MANAGER")

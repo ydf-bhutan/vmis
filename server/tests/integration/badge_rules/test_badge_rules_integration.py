@@ -36,7 +36,7 @@ async def grant_catalog_reader(w, user_id):
     db.add(role)
     await db.flush()
     permissions = await db.scalars(
-        select(Permission).where(Permission.code.in_(["catalogs.view", "files.own"]))
+        select(Permission).where(Permission.code.in_(["catalogs.view", "personal.use"]))
     )
     db.add_all(
         RolePermission(role_id=role.id, permission_id=permission.id)

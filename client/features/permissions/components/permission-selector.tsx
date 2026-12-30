@@ -9,6 +9,7 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
@@ -65,8 +66,25 @@ export function PermissionSelector({ groups, value, onChange, error }: Props) {
     >
       <legend className="text-base font-semibold">Permissions</legend>
       <p className="mt-1 text-sm text-muted-foreground">
-        Choose what people with this role can see and do.
+        Choose what people with this role can see and do. Each permission works
+        on its own.
       </p>
+      <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-muted-foreground">
+        <li>
+          <strong className="font-medium text-foreground">All</strong> means
+          every area.
+        </li>
+        <li>
+          <strong className="font-medium text-foreground">Assigned</strong>{" "}
+          means only the Organizations / Institutions or Dzongkhags a
+          coordinator is appointed to.
+        </li>
+        <li>
+          <strong className="font-medium text-foreground">Sensitive</strong>{" "}
+          marks access to private details or control over other people’s access.
+          Give it only to people who need it.
+        </li>
+      </ul>
       {error && (
         <p
           id={`${id}-error`}
@@ -169,9 +187,12 @@ export function PermissionSelector({ groups, value, onChange, error }: Props) {
                             }
                             aria-labelledby={`${key}-label`}
                             aria-describedby={
-                              permission.description
-                                ? `${key}-description`
-                                : undefined
+                              [
+                                permission.sensitive && `${key}-sensitive`,
+                                permission.description && `${key}-description`,
+                              ]
+                                .filter(Boolean)
+                                .join(" ") || undefined
                             }
                             className="mt-0.5"
                           />
@@ -182,6 +203,15 @@ export function PermissionSelector({ groups, value, onChange, error }: Props) {
                             >
                               {permission.label}
                             </span>
+                            {permission.sensitive && (
+                              <Badge
+                                id={`${key}-sensitive`}
+                                variant="outline"
+                                className="mt-1"
+                              >
+                                Sensitive
+                              </Badge>
+                            )}
                             {permission.description && (
                               <span
                                 id={`${key}-description`}
