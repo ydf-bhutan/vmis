@@ -35,8 +35,13 @@ async function expectVisits(page: Page, key: string, visits: number) {
     .toMatchObject({ visits })
 }
 
+// The heading can show before the session is restored. Leaving then would drop
+// the replacement refresh cookie and sign the browser out.
 async function revisitDashboard(page: Page) {
-  await page.goto("/dashboard/notifications")
+  await Promise.all([
+    apiResponse(page, "GET", "/auth/me"),
+    page.goto("/dashboard/notifications"),
+  ])
   await page.getByRole("heading", { name: "Notifications" }).waitFor()
   await page.goto("/dashboard")
 }
