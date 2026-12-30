@@ -17,6 +17,7 @@ PSEA_PENDING_READ_OPERATIONS = frozenset(
     {
         "coordinators.assignments.read_scoped",
         "events.read",
+        "hours.read_others",
         "organizations.read_scoped",
         "organizations.memberships.read_scoped",
         "organizations.requests.read_scoped",

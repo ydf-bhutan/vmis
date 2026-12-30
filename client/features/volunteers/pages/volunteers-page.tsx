@@ -194,7 +194,7 @@ function VolunteerDirectory({
   const country =
     countryChoice ?? countries.data?.find((item) => item.is_bhutan)?.id ?? ""
   const access = usePermissions()
-  const canHours = access.can("hours.read")
+  const canHours = access.can("hours.read_others")
   const canFilterOrganization = !organizationId
   const currentUser = useCurrentUser()
   const term = useDebouncedValue(search.trim())

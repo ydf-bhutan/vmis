@@ -21,7 +21,7 @@ import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 const pageSize = 20
 
 export function ScopedClusterCoordinatorsPage() {
-  const canHours = usePermissions().can("hours.read")
+  const canHours = usePermissions().can("hours.read_others")
   const [search, setSearch] = useState("")
   const [page, setPage] = useState(1)
   const term = useDebouncedValue(search.trim())

@@ -16,6 +16,7 @@ from app.modules.onboarding.services.common import (
     found,
     get_actor,
     require_actor_permission,
+    require_any_actor_permission,
 )
 from app.modules.onboarding.services.review_policy import (
     get_programme_settings as get_settings,
@@ -262,7 +263,9 @@ async def volunteer_event_experience(
     kind: Literal["participated", "coordinated"] = "participated",
     search: str | None = Query(None, max_length=200),
     pagination: PaginationParams = Depends(pagination_params),
-    actor: WorkflowActor = Depends(require_actor_permission("hours.read")),
+    actor: WorkflowActor = Depends(
+        require_any_actor_permission("volunteers.read_all", "volunteers.read_scoped")
+    ),
     db: AsyncSession = Depends(get_db),
 ):
     found(
@@ -286,7 +289,9 @@ async def coordinator_event_experience(
     kind: Literal["participated", "coordinated"] = "participated",
     search: str | None = Query(None, max_length=200),
     pagination: PaginationParams = Depends(pagination_params),
-    actor: WorkflowActor = Depends(require_actor_permission("hours.read")),
+    actor: WorkflowActor = Depends(
+        require_actor_permission("coordinators.assignments.read")
+    ),
     db: AsyncSession = Depends(get_db),
 ):
     await authorized_coordinator(db, actor, user_id)

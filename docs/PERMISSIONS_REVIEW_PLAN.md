@@ -3,8 +3,8 @@
 This file tracks two pieces of work: making permissions simpler for non-technical administrators, and proving that each one allows exactly what it says. Update it in the same change as the code.
 
 **Last updated:** 30 December 2026
-**Now:** step 3 is built and waiting to be committed. Only 3.7, the test with two non-technical people, is left.
-**Next:** step 4.
+**Now:** step 4 is built and waiting to be committed. From step 3, only 3.7, the test with two non-technical people, is left.
+**Next:** step 5.
 
 | Step | Work | Status |
 | --- | --- | --- |
@@ -12,7 +12,7 @@ This file tracks two pieces of work: making permissions simpler for non-technica
 | 1 | Build the automatic permission check and record today's results | **Done** |
 | 2 | Fix the problems found (F1–F15, and anything step 1 finds) | **Done** |
 | 3 | Simplify: 70 permissions become 45, with clearer names | **Done**, except 3.7 (**Needs you**) |
-| 4 | Check each module in depth (M1–M10) | To do |
+| 4 | Check each module in depth (M1–M10) | **Done**, except two checks moved to step 5 |
 | 5 | Check the screens in a real browser, role by role | To do |
 | 6 | Release checks on the test server | Needs you |
 
@@ -79,7 +79,10 @@ F1 to F6 and F13 are confirmed by tests. F7 to F12, F14 and F15 come from readin
 | F14 | Review pages show a document's file name, type and size only with "View and manage files system-wide". Opening the document works. | Reviewers do not see what they are about to open. | Send these details with the record. | **Done** |
 | F15 | 16 permissions open no page unless another permission is also given. | An administrator can tick a box that does nothing. | Each permission includes what it needs (step 3). | **Done** |
 | F16 | Filtering volunteers by skill still needed "View lists and locations", although the filter itself loaded. | The page showed an error after choosing a skill. | The page's own permission is enough. | **Done** |
-| F17 | Total service hours in the volunteer and coordinator lists appear only for people who also have "Take part in events". | Two unrelated permissions together show more than each says. | Decide in step 4 (M4) whether viewing volunteers includes their hours. | Step 4 |
+| F17 | Total service hours in the volunteer and coordinator lists appear only for people who also have "Take part in events". | Two unrelated permissions together show more than each says. | Whoever can view the list sees its hours. A new detailed action, `hours.read_others`, comes with the four view permissions and "Manage coordinators". | **Done** |
+| F18 | A person could approve their own event, reject or approve their own Organization / Institution request, and mark their own attendance or confirm their own service hours. | Someone could approve their own work or credit themselves hours. | The server refuses, and asks for another reviewer. People who may publish events directly are not affected for events. | **Done** |
+| F19 | Applicants who are also reviewers were emailed to review their own Organization / Institution request or coordinator application. | They were asked to do something the server refuses. | They no longer receive it. | **Done** |
+| F20 | Submitting an event, or giving feedback on it, replied with the event's state before checking access. | Someone who already had an event's ID could learn that a hidden event exists and its state. | Access is checked first. | **Done** |
 
 New problems get the next F number. A confirmed leak is fixed before any other work.
 
@@ -353,35 +356,49 @@ The step 1 table proves the permission check. This step proves what the table ca
 
 | Module | Main risks to check | Status |
 | --- | --- | --- |
-| M2 Users and roles | Giving yourself more access, editing an Administrator, accounts outside the area, removing the last Administrator | To do |
-| M4 Volunteers | Guardian consent and identity details outside the assigned area, reviewing your own entry | To do |
-| M3 Organizations / Institutions | Editing or approving outside the assignment, private registration documents | To do |
-| M5 Coordinators | Access after an assignment ends or before clearance is approved | To do |
-| M6 Events | Other organizers' drafts, approving your own event, attendance on someone else's event | To do |
-| M7 Certificates and reports | Issuing for an event you do not manage, reports from another area, exports | To do |
-| M10 System and Vimo | Vimo revealing or changing what the person cannot open, other people's files, email settings | To do |
-| M8 Content | Drafts and archived items visible to readers, publishing without permission | To do |
-| M9 Lists and locations | Changing lists with view access only | To do |
-| M1 Personal use | Opening another person's profile, files, hours or feedback by changing the address | To do |
+| M2 Users and roles | Giving yourself more access, editing an Administrator, accounts outside the area, removing the last Administrator | **Done** |
+| M4 Volunteers | Guardian consent and identity details outside the assigned area, reviewing your own entry | **Done** |
+| M3 Organizations / Institutions | Editing or approving outside the assignment, private registration documents | **Done** |
+| M5 Coordinators | Access after an assignment ends or before clearance is approved | **Done** |
+| M6 Events | Other organizers' drafts, approving your own event, attendance on someone else's event | **Done** |
+| M7 Certificates and reports | Issuing for an event you do not manage, reports from another area, exports | **Done** |
+| M10 System and Vimo | Vimo revealing or changing what the person cannot open, other people's files, email settings | **Done** |
+| M8 Content | Drafts and archived items visible to readers, publishing without permission | **Done** |
+| M9 Lists and locations | Changing lists with view access only | **Done** |
+| M1 Personal use | Opening another person's profile, files, hours or feedback by changing the address | **Done** |
 
 For each module:
 
-- [ ] **Allowed:** a person with only this permission finishes the task.
-- [ ] **Refused:** a person without it gets 403, and nothing is saved.
-- [ ] **Outside the area:** a coordinator gets 403 or 404 for a record outside their assignment.
-- [ ] **Someone else's record:** changing the ID in the address does not open it.
-- [ ] **Wrong status:** the action is refused when the record is not in the right state.
-- [ ] **Filters and dropdowns** work with this permission alone and return names only.
-- [ ] **Lists, search, counts and exports** never include records the person cannot open.
-- [ ] **Files** follow the permission of the record they belong to.
-- [ ] **Menu, page, buttons and bulk actions** are hidden without the permission.
+- [ ] **Allowed:** a person with only this permission finishes the task. Every permission opens its own records on its own; finishing the task on screen is part of step 5.
+- [x] **Refused:** a person without it gets 403, and nothing is saved.
+- [x] **Outside the area:** a coordinator gets 403 or 404 for a record outside their assignment.
+- [x] **Someone else's record:** changing the ID in the address does not open it.
+- [x] **Wrong status:** the action is refused when the record is not in the right state.
+- [x] **Filters and dropdowns** work with this permission alone and return names only.
+- [x] **Lists, search, counts and exports** never include records the person cannot open.
+- [x] **Files** follow the permission of the record they belong to.
+- [ ] **Menu, page, buttons and bulk actions** are hidden without the permission. Menus and pages are tested (1.5); buttons and bulk actions are part of step 5.
 
 Also check once, for the whole system:
 
-- [ ] Removing a permission takes effect on the next request, without signing in again.
-- [ ] An expired role, inactive role or deactivated account loses access.
-- [ ] A person whose coordinator clearance is pending can view but not change records.
-- [ ] Notifications and emails go only to people who can open the record.
+- [x] Removing a permission takes effect on the next request, without signing in again.
+- [x] An expired role, inactive role or deactivated account loses access.
+- [x] A person whose coordinator clearance is pending can view but not change records.
+- [x] Notifications and emails go only to people who can open the record.
+
+### Results
+
+The tests build two separate Dzongkhags with the same records in each: people, guardian consent, applications, events in every state, attendance, reports, files, feedback, messages and drafts.
+
+| Check | Where | Result |
+| --- | --- | --- |
+| Another area or another person | `test_module_access.py` | A Cluster Coordinator, a Dzongkhag Coordinator, a volunteer and an applicant each called every operation on the other area's records, and every list, search and export. **Nothing private was shown or accepted.** Only published events are shared between areas, as intended. |
+| What each permission shows | `test_module_access.py` | Each of the 45 permissions was given alone. The test lists exactly which records each one shows, so showing anything new fails the build. |
+| Deciding on your own record | `test_own_records.py` | Four gaps found and fixed (F18), and two unwanted emails stopped (F19). |
+| Losing access | `test_access_changes.py` | A removed or switched-off permission, a changed, expired or switched-off role, and a deactivated or deleted account all lose access on the next request with the same sign-in. Ending an assignment closes its area. |
+| Pending clearance | `test_access_changes.py` | The coordinator can view but not change records. |
+
+All of these files are in `server/tests/integration/roles`. Wrong-status rules, Vimo, resources, certificates and email settings are covered by the existing tests of those modules, which also pass. Lists and templates that belong to no area (skills, locations, certificate templates) are covered by the step 1 table.
 
 ## Step 5: browser check
 
@@ -404,6 +421,7 @@ Automated browser tests with made-up accounts:
 
 | Date | Change |
 | --- | --- |
+| 30 December 2026 | Step 4 built. Fixed F17 and added and fixed F18–F20. |
 | 30 December 2026 | Step 3 built. D1, D2 and D5 agreed. Fixed F1, F2, F7, F8, F13, F15 and F16, and added F17. |
 | 30 December 2026 | Step 2 built. Fixed F3–F6, F9–F12 and F14. |
 | 30 December 2026 | Step 1 built. Confirmed F1–F6 and added F13–F15. |

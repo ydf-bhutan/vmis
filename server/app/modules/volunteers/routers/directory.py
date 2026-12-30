@@ -162,7 +162,11 @@ async def directory(
         db, statement.order_by(func.lower(display_name()), User.id), pagination
     )
     ids = [u.id for u in rows]
-    hours = await directory_hours(db, ids) if "hours.read" in actor.permissions else {}
+    hours = (
+        await directory_hours(db, ids)
+        if "hours.read_others" in actor.permissions
+        else {}
+    )
     profiles = {
         p.user_id: p
         for p in await db.scalars(

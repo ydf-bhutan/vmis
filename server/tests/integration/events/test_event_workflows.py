@@ -616,10 +616,10 @@ async def test_coordinator_contributions_review_and_overlap(events):
     from app.shared import PaginationParams
 
     scoped_actor = WorkflowActor(
-        w["users"]["volunteer"], frozenset({"hours.read"}), frozenset(), True
+        w["users"]["volunteer"], frozenset({"hours.read_others"}), frozenset(), True
     )
     unrelated_actor = WorkflowActor(
-        second_id, frozenset({"hours.read"}), frozenset(), True
+        second_id, frozenset({"hours.read_others"}), frozenset(), True
     )
     visible, meta = await list_experience(
         db,

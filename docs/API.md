@@ -79,9 +79,9 @@ are applied before pagination and do not expand the caller's candidate scope.
 `min_age` and `max_age` are inclusive ages on the current Bhutan business date.
 Profiles without a date of birth or qualification do not match those filters.
 The admin and coordinator volunteer directories accept the same qualification,
-age, approved-skill and verified-participation-hours filters. Skill and hours
-filters require `skills.read` and `hours.read` respectively, and directory scope
-is applied before pagination.
+age, approved-skill and verified-participation-hours filters. The directory
+permission is enough for every filter, and directory scope is applied before
+pagination.
 Automatic selection is available for an empty, active volunteer shortlist.
 `POST /{id}/selection/preview` accepts the shortlist `version`, structured
 `criteria`, `method` (`all` or `draw`), and `capacity` for a draw. Include a

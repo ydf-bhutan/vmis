@@ -12,8 +12,10 @@ The role editor lists **45 permissions** in 11 sections. [groups.py](../server/a
 - *Submit coordinator reports* works only for the two coordinator roles, and *Manage submitted reports* only for Administrators, because those steps follow a live appointment or role.
 - The Administrator role always keeps *Manage roles and permissions*.
 - A person can create or assign only roles within their own access.
+- Nobody decides on their own record, whichever permissions they hold. See [business rules](BUSINESS_RULES.md#scope-differences-agents-must-preserve).
+- Viewing volunteers or coordinators includes their service hours (`hours.read_others`). `hours.read` covers only a person's own hours.
 
-Behind them are **204 detailed actions** in [catalog.json](../server/app/modules/permissions/catalog.json), such as `events.update`. Routes and services check these actions, never the assigned permission's code. They also check current role expiry, ownership, live assignments and record status.
+Behind them are **205 detailed actions** in [catalog.json](../server/app/modules/permissions/catalog.json), such as `events.update`. Routes and services check these actions, never the assigned permission's code. They also check current role expiry, ownership, live assignments and record status.
 
 [defaults.py](../server/app/modules/roles/defaults.py) sets the permissions of the five built-in roles on a new installation. Seeding never overwrites an existing role.
 

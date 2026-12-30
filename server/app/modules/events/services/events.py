@@ -6,6 +6,7 @@ import textwrap
 import uuid
 import zipfile
 import zlib
+from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from html import unescape
@@ -1411,6 +1412,18 @@ def parse_event_attendance_import(
     return parsed
 
 
+def _require_other_participants(
+    registrations: Iterable[EventRegistration], actor_id: uuid.UUID
+) -> None:
+    """Attendance credits service hours, so nobody records their own."""
+    if any(row.volunteer_user_id == actor_id for row in registrations):
+        raise HTTPException(
+            403,
+            "Someone else must record your own attendance. Leave yourself out and "
+            "try again.",
+        )
+
+
 async def import_event_attendance(
     db: AsyncSession,
     event: Event,
@@ -1456,6 +1469,7 @@ async def import_event_attendance(
             409,
             "A row refers to someone who is no longer registered for this event. Refresh the roster and try again.",
         )
+    _require_other_participants(registrations, actor_id)
     decisions = {
         registration_id: (action, note) for registration_id, action, note in rows
     }
@@ -1786,6 +1800,7 @@ async def update_participant_attendance(
     )
     if registration is None:
         raise HTTPException(404, "Registered participant not found")
+    _require_other_participants([registration], actor_id)
     effective_status = event_read(event).status
     if effective_status not in {"OPEN", "FULL", "COMPLETED"}:
         raise HTTPException(409, "Attendance is closed for this event")
@@ -1973,6 +1988,7 @@ async def bulk_update_participant_attendance(
             409,
             "Some selected participants are no longer registered. Refresh the roster and try again.",
         )
+    _require_other_participants(registrations, actor_id)
     effective_status = event_read(event).status
     if effective_status not in {"OPEN", "FULL", "COMPLETED"}:
         raise HTTPException(409, "Attendance is closed for this event")
@@ -3529,8 +3545,10 @@ async def submit_event_feedback(
     user_id: uuid.UUID,
 ) -> EventFeedbackRead:
     event = await get_event(db, event_id, lock=True)
-    if event is None:
+    if event is None or event.published_at is None:
         raise HTTPException(404, "Event not found")
+    if await user_event_registration(db, event_id, user_id) is None:
+        raise HTTPException(403, "Only volunteers marked present can submit feedback")
     completed = event.status in {"COMPLETED", "ARCHIVED"} or (
         event.status == "OPEN"
         and event.end_at is not None
@@ -4681,6 +4699,18 @@ async def _require_owner_or_admin(
         raise HTTPException(404, "Event not found")
 
 
+async def _require_other_reviewer(
+    db: AsyncSession, actor_id: uuid.UUID, submitter_ids: set[uuid.UUID]
+) -> None:
+    from app.modules.permissions.repositories import get_user_permission_codes
+
+    # Whoever publishes directly has no approval to wait for in the first place.
+    if actor_id in submitter_ids and "events.manage_all" not in (
+        await get_user_permission_codes(db, actor_id)
+    ):
+        raise HTTPException(403, "Another reviewer must review your event")
+
+
 async def require_event_management_access(
     db: AsyncSession, event: Event, actor_id: uuid.UUID
 ) -> None:
@@ -5761,6 +5791,9 @@ async def review_event_change_request(
     )
     if request is None or request.proposed_data is None:
         raise HTTPException(404, "Pending event change request not found")
+    await _require_other_reviewer(
+        db, actor_id, {event.created_by_user_id, request.submitted_by_user_id}
+    )
     now = datetime.now(UTC)
     if data.decision == "REJECT" and len((data.comment or "").strip()) < 3:
         raise HTTPException(422, "Enter a review reason with at least 3 characters")
@@ -5935,11 +5968,12 @@ async def publish_event(
     event = await get_event(db, event_id, lock=True)
     if event is None:
         raise HTTPException(404, "Event not found")
-    if event.status not in {"DRAFT", "REJECTED"}:
-        raise HTTPException(409, "Only a draft or rejected event can be submitted")
+    # Access comes first, so a refusal never describes someone else's event.
     if event.status == "REJECTED" and event.created_by_user_id != actor_id:
         raise HTTPException(404, "Event not found")
     await _require_owner_or_admin(db, event, actor_id)
+    if event.status not in {"DRAFT", "REJECTED"}:
+        raise HTTPException(409, "Only a draft or rejected event can be submitted")
     policy = await get_submission_policy(db, actor_id)
     _set_publication_scope(event, policy)
     _validate_publish_ready(event)
@@ -6084,6 +6118,9 @@ async def review_event(
     if not publication_requests:
         raise HTTPException(409, "Event approval request was not found")
     request = max(publication_requests, key=lambda row: row.submitted_at)
+    await _require_other_reviewer(
+        db, actor_id, {event.created_by_user_id, request.submitted_by_user_id}
+    )
     action = "APPROVED" if data.decision == "APPROVE" else "REJECTED"
     if action == "APPROVED":
         _set_publication_scope(

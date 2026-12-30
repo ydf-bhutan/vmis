@@ -331,6 +331,8 @@ async def review(
             await repo.get(db, Request, identifier, lock=True), "Organization request"
         )
         await review_scope(db, actor, settings, row, permission)
+        if row.applicant_user_id == actor.user_id:
+            raise HTTPException(403, "Another reviewer must review your request")
         require_comment(target, comment)
         if row.status != "PENDING":
             raise HTTPException(409, f"Cannot transition {row.status} to {target}")

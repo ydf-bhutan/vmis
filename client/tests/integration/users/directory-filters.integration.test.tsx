@@ -95,7 +95,7 @@ beforeEach(() => {
 describe("directory filters", () => {
   it("combines qualification, verified skill, age and verified hours and clears them", async () => {
     navigation.pathname = "/dashboard/volunteers"
-    permissions.push("hours.read")
+    permissions.push("hours.read_others")
     server.use(
       http.get(`${origin}/public/qualifications`, () =>
         HttpResponse.json({
@@ -553,7 +553,7 @@ describe("directory filters", () => {
 describe("directory columns", () => {
   it("shows where volunteers belong and flags only accounts that are not active", async () => {
     navigation.pathname = "/dashboard/volunteers"
-    permissions.push("hours.read")
+    permissions.push("hours.read_others")
     const volunteer = {
       username: "pema.a4b519f62c30",
       last_name: "Dorji",

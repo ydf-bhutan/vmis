@@ -64,6 +64,7 @@ import {
   EVENT_REPORT_WORD_LIMIT,
   EVENT_RICH_TEXT_MARKUP_LIMIT,
 } from "@/features/events/lib/event-rich-text-limits"
+import { canReviewEvent } from "@/features/events/lib/event-review"
 import { formatEventDate } from "@/features/events/lib/event-time"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import type { EventStatus } from "@/features/events/api/events-api"
@@ -134,7 +135,9 @@ function EventDetailsContent({
     return () => window.clearTimeout(timer)
   }, [eventId])
   const currentUser = useCurrentUser()
-  const canReviewChangeRequests = access.can("events.approve")
+  const canReviewChangeRequests = Boolean(
+    event && canReviewEvent(event, currentUser.data?.id, access.can)
+  )
   const canViewChangeRequests = Boolean(
     event &&
     (currentUser.data?.id === event.created_by_user_id ||

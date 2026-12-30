@@ -110,7 +110,7 @@ async def portfolio_view(
     db: AsyncSession, user: User, actor: WorkflowActor, settings: Settings
 ) -> PortfolioRead:
     volunteer_hours = None
-    if actor.user_id != user.id and "hours.read" in actor.permissions:
+    if actor.user_id != user.id and "hours.read_others" in actor.permissions:
         totals = (
             await db.execute(
                 select(

@@ -163,7 +163,7 @@ beforeEach(() => {
 describe("Staff portfolio pages", () => {
   it("shows the service summary first and distinguishes participation from coordinator contributions", async () => {
     navigation.pathname = "/dashboard/volunteers/person"
-    permissions = ["volunteers.read_scoped", "hours.read", "events.read"]
+    permissions = ["volunteers.read_scoped", "hours.read_others", "events.read"]
     server.use(
       http.get(`${origin}/admin/:kind/:id/portfolio`, () =>
         HttpResponse.json({

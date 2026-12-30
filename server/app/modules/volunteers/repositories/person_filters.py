@@ -10,7 +10,7 @@ from app.modules.users.models import User, UserProfile
 
 def validate_person_filters(actor, *, min_age, max_age, min_hours, max_hours):
     if min_hours is not None or max_hours is not None:
-        actor.require("hours.read")
+        actor.require("hours.read_others")
     if min_hours is not None and max_hours is not None and min_hours > max_hours:
         raise HTTPException(422, "Minimum hours cannot exceed maximum hours")
     if min_age is not None and max_age is not None and min_age > max_age:

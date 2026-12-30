@@ -108,7 +108,7 @@ def validate_permissions(actor, criteria: SelectionCriteria):
 
 
 def validate_ranking_permissions(actor, evidence_required):
-    if evidence_required and "hours.read" not in actor.permissions:
+    if evidence_required and "hours.read_others" not in actor.permissions:
         raise HTTPException(
             403, "You do not have access to volunteer participation evidence."
         )

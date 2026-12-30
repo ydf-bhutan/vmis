@@ -262,7 +262,7 @@ async def candidates(
     if (gender is not None or min_events is not None) and kind != "volunteer":
         raise HTTPException(422, "These criteria apply to volunteer shortlists")
     if min_events is not None:
-        actor.require("hours.read")
+        actor.require("hours.read_others")
     if organization_id is not None:
         if kind != "volunteer":
             raise HTTPException(

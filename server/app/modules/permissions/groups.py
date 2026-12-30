@@ -91,12 +91,12 @@ GROUPS: dict[str, dict[str, tuple[str, str, str] | tuple[str, str, str, bool]]] 
         "volunteers.view_all": (
             "View all volunteers",
             "See volunteer profiles from every area.",
-            "volunteers.read_all",
+            "volunteers.read_all hours.read_others",
         ),
         "volunteers.view_scoped": (
             "View assigned volunteers",
             "See volunteer profiles from their assigned areas.",
-            "volunteers.read_scoped",
+            "volunteers.read_scoped hours.read_others",
         ),
         "volunteers.applications_review": (
             "Review volunteer applications",
@@ -130,17 +130,17 @@ GROUPS: dict[str, dict[str, tuple[str, str, str] | tuple[str, str, str, bool]]] 
         "coordinators.assignments_view": (
             "View all coordinators",
             "See current and past coordinators in every area.",
-            "coordinators.assignments.read",
+            "coordinators.assignments.read hours.read_others",
         ),
         "coordinators.assignments_view_scoped": (
             "View assigned Cluster Coordinators",
             "See Cluster Coordinators in their assigned Dzongkhags.",
-            "coordinators.assignments.read_scoped",
+            "coordinators.assignments.read_scoped hours.read_others",
         ),
         "coordinators.administer": (
             "Manage coordinators",
             "Review applications, appoint coordinators, change their areas and end their assignments.",
-            "coordinators.applications.* coordinators.assignments.read coordinators.assignments.manage",
+            "coordinators.applications.* coordinators.assignments.read coordinators.assignments.manage hours.read_others",
             SENSITIVE,
         ),
     },

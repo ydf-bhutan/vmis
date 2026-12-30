@@ -325,7 +325,7 @@ async def list_candidates(
     )
     ids = [u.id for u in rows]
     hours_by_user = {}
-    if ids and "hours.read" in actor.permissions and kind == "coordinator":
+    if ids and "hours.read_others" in actor.permissions and kind == "coordinator":
         hours_by_user = dict(
             (
                 await db.execute(
@@ -333,7 +333,7 @@ async def list_candidates(
                 )
             ).all()
         )
-    elif ids and "hours.read" in actor.permissions:
+    elif ids and "hours.read_others" in actor.permissions:
         hours_by_user = dict(
             (
                 await db.execute(
@@ -397,12 +397,13 @@ async def list_candidates(
                 shortlisted=user.id in selected,
                 verified_participation_hours=(
                     hours_by_user.get(user.id, 0)
-                    if "hours.read" in actor.permissions and kind == "volunteer"
+                    if "hours.read_others" in actor.permissions and kind == "volunteer"
                     else None
                 ),
                 verified_coordinator_hours=(
                     hours_by_user.get(user.id, 0)
-                    if "hours.read" in actor.permissions and kind == "coordinator"
+                    if "hours.read_others" in actor.permissions
+                    and kind == "coordinator"
                     else None
                 ),
             )

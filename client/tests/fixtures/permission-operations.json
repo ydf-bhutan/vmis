@@ -78,8 +78,8 @@
     "organizations.requests.reject",
     "organizations.requests.request_revision"
   ],
-  "volunteers.view_all": ["volunteers.read_all"],
-  "volunteers.view_scoped": ["volunteers.read_scoped"],
+  "volunteers.view_all": ["hours.read_others", "volunteers.read_all"],
+  "volunteers.view_scoped": ["hours.read_others", "volunteers.read_scoped"],
   "volunteers.applications_review": ["volunteers.applications_review"],
   "consent.manage_all": [
     "volunteers.consents.admin_override",
@@ -102,9 +102,13 @@
     "portfolio_records.read_scoped",
     "portfolio_records.review_scoped"
   ],
-  "coordinators.assignments_view": ["coordinators.assignments.read"],
+  "coordinators.assignments_view": [
+    "coordinators.assignments.read",
+    "hours.read_others"
+  ],
   "coordinators.assignments_view_scoped": [
-    "coordinators.assignments.read_scoped"
+    "coordinators.assignments.read_scoped",
+    "hours.read_others"
   ],
   "coordinators.administer": [
     "coordinators.applications.approve",
@@ -112,7 +116,8 @@
     "coordinators.applications.reject",
     "coordinators.applications.request_revision",
     "coordinators.assignments.manage",
-    "coordinators.assignments.read"
+    "coordinators.assignments.read",
+    "hours.read_others"
   ],
   "events.view": ["events.read"],
   "events.run": [

@@ -47,7 +47,7 @@ async def list_experience(
     pagination: PaginationParams,
     search: str | None,
 ) -> tuple[list[EventExperience], PaginationMeta]:
-    actor.require("hours.read")
+    actor.require("hours.read_others")
     statement: (
         Select[tuple[EventRegistration, Event, ServiceHourRecord]]
         | Select[tuple[CoordinatorServiceContribution, Event]]

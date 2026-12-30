@@ -277,7 +277,7 @@ async def test_selection_preview_labels_every_filter_from_live_catalogs(
     await db_session.flush()
     actor = WorkflowActor(
         owner.id,
-        frozenset({"volunteers.read_all", "hours.read"}),
+        frozenset({"volunteers.read_all", "hours.read_others"}),
         frozenset(),
         True,
     )
@@ -330,7 +330,10 @@ async def test_automatic_selection_persists_one_reviewed_result(
     await db_session.commit()
     volunteer_ids = [person.id for person in volunteers]
     actor = WorkflowActor(
-        owner.id, frozenset({"volunteers.read_all", "hours.read"}), frozenset(), True
+        owner.id,
+        frozenset({"volunteers.read_all", "hours.read_others"}),
+        frozenset(),
+        True,
     )
     stranger = WorkflowActor(outsider.id, actor.permissions, frozenset(), True)
     shortlist = await services.create(

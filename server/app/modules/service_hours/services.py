@@ -516,6 +516,8 @@ async def review_service_hours(
     )
     if registration is None:
         raise HTTPException(404, "Registered participant not found")
+    if registration.volunteer_user_id == actor_id:
+        raise HTTPException(403, "Someone else must review your own service hours")
     if registration.attendance_status != "PRESENT":
         raise HTTPException(409, "Only Present attendance can be verified for hours")
     if event.end_at is None or event.end_at > datetime.now(UTC):

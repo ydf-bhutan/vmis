@@ -100,7 +100,7 @@ function Details({ id, kind }: { id: string; kind: ShortlistKind }) {
   const [completedSelection, setCompletedSelection] =
     useState<SelectionRun | null>(null)
   const access = usePermissions()
-  const canHours = access.can("hours.read")
+  const canHours = access.can("hours.read_others")
   const canFilterOrganization = kind === "volunteer"
   const [countryChoice, setCountryChoice] = useState<string | null>(null)
   const countries = useCountryOptions(false)

@@ -361,7 +361,9 @@ function CoordinatorList({
             "Coordinator type",
             "Assigned to",
             active ? "Since" : "Period",
-            ...(access.can("hours.read") ? ["Verified coordinator hours"] : []),
+            ...(access.can("hours.read_others")
+              ? ["Verified coordinator hours"]
+              : []),
             "Actions",
           ]}
           footer={
@@ -413,7 +415,7 @@ function CoordinatorList({
                   row.assignments?.[0]?.ended_at &&
                   ` – ${formatDay(row.assignments[0].ended_at)}`}
               </TableCell>
-              {access.can("hours.read") && (
+              {access.can("hours.read_others") && (
                 <TableCell>
                   {formatHours(row.verified_coordinator_hours)}
                 </TableCell>

@@ -83,10 +83,10 @@ export function EventExperience({
         { signal }
       )
     },
-    enabled: Boolean(account && access.can("hours.read")),
+    enabled: Boolean(account && access.can("hours.read_others")),
     retry: false,
   })
-  if (!access.can("hours.read")) return null
+  if (!access.can("hours.read_others")) return null
   return (
     <ProfileSection
       title="Event experience"

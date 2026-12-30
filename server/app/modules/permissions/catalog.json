@@ -332,6 +332,16 @@
       "risk": "standard"
     },
     {
+      "code": "hours.read_others",
+      "name": "View other people's service hours",
+      "description": "View the service hours of volunteers and coordinators the person can already open.",
+      "module": "hours",
+      "module_name": "Service hours",
+      "category": "Events",
+      "active": true,
+      "risk": "standard"
+    },
+    {
       "code": "hours.verify",
       "name": "Verify service hours",
       "description": "Verify submitted service hours.",

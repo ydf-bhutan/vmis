@@ -109,6 +109,7 @@ import {
   useEventSummary,
   useEventSubmissionPolicy,
 } from "@/features/events/hooks/use-events"
+import { canReviewEvent } from "@/features/events/lib/event-review"
 import { formatEventDate } from "@/features/events/lib/event-time"
 
 type DialogAction = {
@@ -900,7 +901,7 @@ function EventsContent() {
                   access.can("events.delete") && canDeleteEvent(event)
                 const canReview =
                   event.status === "PENDING_APPROVAL" &&
-                  access.can("events.approve")
+                  canReviewEvent(event, currentUser.data?.id, access.can)
                 const canCancel =
                   canManage &&
                   (published || event.status === "PENDING_APPROVAL") &&

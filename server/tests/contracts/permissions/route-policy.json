@@ -307,7 +307,7 @@
     "path": "/api/v1/admin/coordinators/{user_id}/event-experience",
     "authenticated": true,
     "all": [
-      "hours.read"
+      "coordinators.assignments.read"
     ],
     "any": [],
     "endpoint": "app.modules.portfolios.routers.coordinator_event_experience",
@@ -1945,10 +1945,13 @@
     "method": "GET",
     "path": "/api/v1/admin/volunteers/{user_id}/event-experience",
     "authenticated": true,
-    "all": [
-      "hours.read"
+    "all": [],
+    "any": [
+      [
+        "volunteers.read_all",
+        "volunteers.read_scoped"
+      ]
     ],
-    "any": [],
     "endpoint": "app.modules.portfolios.routers.volunteer_event_experience",
     "policy": "permission-and-domain-scope"
   },

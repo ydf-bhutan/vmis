@@ -69,7 +69,12 @@ class Access:
         user.profile = UserProfile(first_name="Access", last_name="Check")
         self.session.add(user)
         if role is None:
-            role = Role(code=f"T_{suffix}", name=f"Test {suffix}", is_active=True)
+            role = Role(
+                code=f"T_{suffix}",
+                name=f"Test {suffix}",
+                is_active=True,
+                is_system_role=False,
+            )
             role.permissions = [
                 RolePermission(permission_id=permission.id)
                 for permission in await self.session.scalars(
@@ -87,8 +92,11 @@ class Access:
         return (await self.session.scalars(select(Role).where(Role.code == code))).one()
 
     @asynccontextmanager
-    async def signed_in(self, user: User):
-        """Each request gets its own transaction, which is always rolled back."""
+    async def signed_in(self, user: User, *, token: str | None = None):
+        """Each request gets its own transaction, which is always rolled back.
+
+        With a token, the real sign-in check runs instead of the shortcut.
+        """
 
         async def request(method, path, **kwargs):
             transaction = await self.connection.begin_nested()
@@ -101,7 +109,10 @@ class Access:
                     return await session.get(User, user.id)
 
                 app.dependency_overrides[get_db] = db
-                app.dependency_overrides[get_current_user] = current_user
+                if token is None:
+                    app.dependency_overrides[get_current_user] = current_user
+                else:
+                    app.dependency_overrides.pop(get_current_user, None)
                 try:
                     return await client.request(method, path, **kwargs)
                 finally:
@@ -111,7 +122,8 @@ class Access:
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app, raise_app_exceptions=False),
             base_url="https://api.vmis.test",
-            headers={"Origin": "http://localhost:3000"},
+            headers={"Origin": "http://localhost:3000"}
+            | ({"Authorization": f"Bearer {token}"} if token else {}),
         ) as client:
             yield request
 
@@ -197,11 +209,6 @@ KNOWN_DEEPER_REQUIREMENTS = {
     **{
         code: {"GET /admin/users/{user_id}/portfolio"}
         for code in ("accounts.view", "accounts.administer", "accounts.remove")
-    },
-    # Service hours of other people also need the matching directory permission.
-    "events.take_part": {
-        "GET /admin/coordinators/{user_id}/event-experience",
-        "GET /admin/volunteers/{user_id}/event-experience",
     },
     # The default submission mode depends on a coordinator's own assignment.
     "events.run": {"GET /events/submission-policy"},

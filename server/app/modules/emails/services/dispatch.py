@@ -347,9 +347,11 @@ async def reviewer_page(
             User.id.in_(select(ACA.user_id).where(live_assignment(ACA)))
             if settings.onboarding_area_can_review_organizations
             else false(),
-        )
+        ) & (User.id != owner)
     else:
-        candidates = User.id.in_(permission_users("coordinators.applications.approve"))
+        candidates = User.id.in_(
+            permission_users("coordinators.applications.approve")
+        ) & (User.id != owner)
     candidates_query = (
         select(User.id)
         .where(

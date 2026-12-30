@@ -125,7 +125,7 @@ async def list_coordinators(
     )
     hours = (
         await directory_hours(db, [user.id for user in rows])
-        if "hours.read" in actor.permissions
+        if "hours.read_others" in actor.permissions
         else {}
     )
     profiles = {
@@ -187,7 +187,7 @@ async def list_scoped_cluster_coordinators(
     )
     hours = (
         await directory_hours(db, [row["user_id"] for row in rows])
-        if "hours.read" in actor.permissions
+        if "hours.read_others" in actor.permissions
         else {}
     )
     return {

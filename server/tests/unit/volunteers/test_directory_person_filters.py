@@ -41,7 +41,7 @@ async def test_directory_applies_person_filters_to_scoped_query_before_paginatio
     monkeypatch.setattr(router, "paginate_statement", paginate)
     actor = WorkflowActor(
         uuid.uuid4(),
-        frozenset({"volunteers.read_scoped", "hours.read"}),
+        frozenset({"volunteers.read_scoped", "hours.read_others"}),
         frozenset(),
         True,
     )
@@ -87,7 +87,7 @@ async def test_directory_applies_person_filters_to_scoped_query_before_paginatio
 async def test_directory_rejects_reversed_ranges():
     actor = WorkflowActor(
         uuid.uuid4(),
-        frozenset({"volunteers.read_all", "hours.read"}),
+        frozenset({"volunteers.read_all", "hours.read_others"}),
         frozenset(),
         True,
     )

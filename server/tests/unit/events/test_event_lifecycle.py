@@ -120,6 +120,7 @@ async def test_review_records_decision_and_resolves_latest_request(
     context, monkeypatch, decision, status
 ):
     db, event, event_id, actor_id, _, _ = context
+    event.created_by_user_id = submitter = uuid.uuid4()
     monkeypatch.setattr(
         service,
         "get_submission_policy",
@@ -131,12 +132,14 @@ async def test_review_records_decision_and_resolves_latest_request(
         request_type="PUBLICATION",
         status="PENDING",
         id=uuid.uuid4(),
+        submitted_by_user_id=submitter,
         submitted_at=datetime(2025, 1, 1, tzinfo=UTC),
     )
     latest = SimpleNamespace(
         request_type="PUBLICATION",
         status="PENDING",
         id=uuid.uuid4(),
+        submitted_by_user_id=submitter,
         submitted_at=datetime.now(UTC),
     )
     event.status = "PENDING_APPROVAL"
