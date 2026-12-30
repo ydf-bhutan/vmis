@@ -4,7 +4,7 @@ This file tracks the work that takes VMIS notifications and email to production.
 
 **Last updated:** 30 December 2026
 **Now:** steps 1 to 8 are built and tested. Nothing is deployed.
-**Next:** step 9, release checks.
+**Next:** step 9. The checks that can run on a local computer are finished. The rest needs GitHub, a test server, real data or a person.
 
 | Step | Work | Items | Status |
 | --- | --- | --- | --- |
@@ -22,7 +22,7 @@ This file tracks the work that takes VMIS notifications and email to production.
 
 Step 9 must be finished before launch. The rest improves the service but does not block a launch.
 
-**Status words.** *Done*: built, tested and documented. *To do*: not started. *Needs you*: needs an account, a domain or a person outside the code. *Decide*: waiting for a decision.
+**Status words.** *Done*: built, tested and documented. *Started*: some items are done. *To do*: not started. *Needs you*: needs an account, a domain or a person outside the code. *Decide*: waiting for a decision.
 
 ## How each step is worked
 
@@ -41,7 +41,7 @@ A bug found along the way gets the next B number and is fixed before the step cl
 | --- | --- | --- | --- |
 | D1 | Should publishing an announcement send email? | Not yet. Announcements already show in a dashboard banner. If email is wanted, add an "Also send by email" option for urgent ones after D3, because one announcement can use the whole daily limit. | — |
 | D2 | Who is told about an event report when the Dzongkhag has no active coordinator? | **Decided:** admins, with a note that the area has no coordinator. | — |
-| D3 | Which email provider for events above about 300 people? | Choose one with bounce tracking. The current limit is 400 emails a day, with 80 kept for account emails. | 43 |
+| D3 | Which email provider for launch? | Decided on 30 December 2026: a paid Google Workspace account. The limit is now 1,800 emails a day, with 200 kept for account emails. Before launch, confirm that Google allows the account 2,000 a day. | 43 |
 | D4 | Do reviewers want a daily summary email? | Leave it until reviewers ask. | 44 |
 
 ## Step 0: fewer duplicate emails and better reminders
@@ -185,23 +185,23 @@ No migration is needed. Before rolling back to an older version, restore the env
 VMIS is ready for production when every line here is ticked, with the date and result in the change log.
 
 - [x] **R1.** CI runs every backend test folder, in six groups with PostgreSQL and Redis. New integration folders are included by themselves. The same six groups passed on a local computer on 30 December 2026; the first run on GitHub is part of R2.
-- [ ] **R2.** All CI jobs pass on GitHub: server, client and browser tests.
+- [ ] **R2.** All CI jobs pass on GitHub: server, client and browser tests. The same tests pass on a local computer. Still to do: push the branch.
 - [ ] **R3.** A test server runs the full production setup. Redis permission tests pass and every container reports healthy.
-- [ ] **R4.** Migrations run on a copy of the real data. A database and file backup is restored successfully.
-- [ ] **R5.** Failure tests on the test server: stop the mail server for 30 minutes, restart Redis, and stop each worker. No email is lost, alerts arrive, and everything recovers.
-- [ ] **R6.** Load test: cancel an event with 600 volunteers. The cancellation succeeds, and account emails still arrive on time.
+- [ ] **R4.** Migrations run on a copy of the real data. A database and file backup is restored successfully. *Tried with made-up data:* a database backup was restored with identical contents, and the new migration was undone and applied again without changing data. Still to do: real data and the file backup. *Needs you.*
+- [ ] **R5.** Failure tests on the test server: stop the mail server for 30 minutes, restart Redis, and stop each worker. No email is lost, alerts arrive, and everything recovers. *Rehearsed on a local computer:* mail was down for 12 minutes, Redis was restarted empty, and Beat and the dispatch and email workers were each stopped and started. No email was lost or sent twice, no attempts were used, the admin alert arrived, and sending resumed 77 seconds after mail returned. No worker was stopped in the middle of sending an email. Still to do: the full test on the test server, including the maintenance worker.
+- [ ] **R6.** Load test: cancel an event with 600 volunteers. The cancellation succeeds, and account emails still arrive on time. *Rehearsed on a local computer with raised limits:* cancelling took 0.8 seconds, all 600 volunteers got their email, and an account email went out in 1.2 seconds with 519 emails waiting. The production limits are now 1,800 emails a day and 60 a minute, for a paid Google Workspace account, so 600 emails should take about 12 minutes. A trial or new account limited to 500 a day would need about two days. Still to do: the test server.
 - [ ] **R7.** An outside monitor watches `/health/ready` and `/health/worker`. *Needs you.*
 - [ ] **6.** SPF, DKIM and DMARC are set for the sending domain. *Needs you.*
 - [ ] **7.** Real emails reach Gmail and Outlook inboxes, not spam, and look right on a phone. *Needs you.*
 - [ ] **R8.** One full run for each role, from sign-up to certificate, checking every bell and email on the way.
-- [ ] **R9.** Security review of all changes in this plan. No secrets or private details in emails, logs or alerts.
-- [ ] **R10.** Guides match what was built, including [current status](PROJECT_STATUS.md). The rollback steps are written down and tried once.
+- [x] **R9.** Security review of all changes in this plan. No secrets or private details in emails, logs or alerts. Every change was read again on 30 December 2026: permissions, reviewer scope, email contents, logs and database queries. No problems found. This was done by the same assistant that wrote the code, so a second reviewer is still useful.
+- [x] **R10.** Guides match what was built, including [current status](PROJECT_STATUS.md). The [rollback steps](DEPLOYMENT.md#roll-back-the-email-release) are written down and were tried once on a local computer: the older release started on the new database and sent email, and the new release then took over again. The trial also showed why the steps are needed: without them the older release sends no email, and it cancels new kinds of email that are still waiting.
 
 **When deploying:** apply migration `20261229_0176` first, then stop the old email workers and update Redis, Beat, the API and all workers together. An older worker ignores the new review notices for events, event changes, reports, certificates and public profiles, cancels the new account and reminder emails, and the new health checks need the new Redis permissions. A saved Email Settings value or an existing `EMAIL_MAX_ATTEMPTS` overrides the new limit of 10.
 
 ## After launch
 
-- [ ] **43.** Provider with bounce tracking, or a higher sending limit. *Decide: D3.* This must move before launch if an event above about 300 people is planned.
+- [ ] **43.** Provider with bounce tracking, or Google's SMTP relay for a higher limit. Needed if VMIS gets close to 1,600 routine emails a day.
 - [ ] **44.** Optional daily summary for reviewers. *Decide: D4.*
 
 ## Staying silent on purpose
@@ -212,6 +212,7 @@ These send nothing, by choice: registration closing or reopening, leaving an Org
 
 | Date | Change | Checks |
 | --- | --- | --- |
+| 30 December 2026 | R9 and R10 finished. R4, R5 and R6 rehearsed on a local computer with made-up data. Rollback steps added to the deployment guide. | Client lint and production build pass, and all 32 Chromium browser tests pass. The rehearsals and the rollback trial used real Beat, dispatch and email workers and a test mail server. Not run: containers, production Redis permissions, real email, real data. |
 | 30 December 2026 | R1: CI now runs every backend test. This showed that one Vimo chat test, never run by CI, was out of date; the test is fixed and the app was correct. | The six groups run locally: 1752 tests pass, 15 skipped (live file storage, Qdrant, production Redis permissions, optional API tools). This now includes the tests that need Redis. |
 | 30 December 2026 | Step 8 built. | Backend: 1538 unit tests, 972 contract tests and 760 database tests pass, with lint and types. Client: 356 unit and 360 screen tests, lint and types; 14 timed out under load and passed when run again. The page was tested in Chromium at desktop and phone size. Not run: tests that need Redis or file storage, containers, client build. |
 | 30 December 2026 | Step 7 built. | Backend: 1536 unit tests, 968 contract tests and 754 database tests pass, with lint and types. Not run: tests that need Redis or file storage, containers. |
