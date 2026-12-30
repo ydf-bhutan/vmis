@@ -4,7 +4,7 @@ This file tracks the work that takes VMIS notifications and email to production.
 
 **Last updated:** 30 December 2026
 **Now:** steps 1 to 8 are built and tested. Nothing is deployed.
-**Next:** step 9. The checks that can run on a local computer are finished. The rest needs GitHub, a test server, real data or a person.
+**Next:** step 9. The checks that can run on a local computer are finished. The rest needs a test server, real data or a person.
 
 | Step | Work | Items | Status |
 | --- | --- | --- | --- |
@@ -184,8 +184,8 @@ No migration is needed. Before rolling back to an older version, restore the env
 
 VMIS is ready for production when every line here is ticked, with the date and result in the change log.
 
-- [x] **R1.** CI runs every backend test folder, in six groups with PostgreSQL and Redis. New integration folders are included by themselves. The same six groups passed on a local computer on 30 December 2026; the first run on GitHub is part of R2.
-- [ ] **R2.** All CI jobs pass on GitHub: server, client and browser tests. The same tests pass on a local computer. Still to do: push the branch.
+- [x] **R1.** CI runs every backend test folder, in six groups with PostgreSQL and Redis. New integration folders are included by themselves. The same six groups passed on a local computer on 30 December 2026, and on GitHub the same day.
+- [x] **R2.** All CI jobs pass on GitHub: server, client and browser tests. Passed on 30 December 2026 for commit `68a5b16b` on `main`.
 - [ ] **R3.** A test server runs the full production setup. Redis permission tests pass and every container reports healthy.
 - [ ] **R4.** Migrations run on a copy of the real data. A database and file backup is restored successfully. *Tried with made-up data:* a database backup was restored with identical contents, and the new migration was undone and applied again without changing data. Still to do: real data and the file backup. *Needs you.*
 - [ ] **R5.** Failure tests on the test server: stop the mail server for 30 minutes, restart Redis, and stop each worker. No email is lost, alerts arrive, and everything recovers. *Rehearsed on a local computer:* mail was down for 12 minutes, Redis was restarted empty, and Beat and the dispatch and email workers were each stopped and started. No email was lost or sent twice, no attempts were used, the admin alert arrived, and sending resumed 77 seconds after mail returned. No worker was stopped in the middle of sending an email. Still to do: the full test on the test server, including the maintenance worker.
@@ -212,6 +212,7 @@ These send nothing, by choice: registration closing or reopening, leaving an Org
 
 | Date | Change | Checks |
 | --- | --- | --- |
+| 30 December 2026 | R2 finished. Two fixes were needed: a browser test that left a page too early, and people being signed out when they reload during session renewal (migration `20261230_0177`). | All CI jobs pass on GitHub for `68a5b16b`: client, seven server jobs and 33 Chromium browser tests. |
 | 30 December 2026 | R9 and R10 finished. R4, R5 and R6 rehearsed on a local computer with made-up data. Rollback steps added to the deployment guide. | Client lint and production build pass, and all 32 Chromium browser tests pass. The rehearsals and the rollback trial used real Beat, dispatch and email workers and a test mail server. Not run: containers, production Redis permissions, real email, real data. |
 | 30 December 2026 | R1: CI now runs every backend test. This showed that one Vimo chat test, never run by CI, was out of date; the test is fixed and the app was correct. | The six groups run locally: 1752 tests pass, 15 skipped (live file storage, Qdrant, production Redis permissions, optional API tools). This now includes the tests that need Redis. |
 | 30 December 2026 | Step 8 built. | Backend: 1538 unit tests, 972 contract tests and 760 database tests pass, with lint and types. Client: 356 unit and 360 screen tests, lint and types; 14 timed out under load and passed when run again. The page was tested in Chromium at desktop and phone size. Not run: tests that need Redis or file storage, containers, client build. |
