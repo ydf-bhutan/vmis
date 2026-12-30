@@ -1,7 +1,6 @@
 """Every mounted operation needs a reviewed authentication/permission policy."""
 
 import json
-import re
 import uuid
 from pathlib import Path
 from types import SimpleNamespace
@@ -17,25 +16,11 @@ from app.modules.files.routers.dependencies import get_file_actor
 from app.modules.onboarding.services.common import WorkflowActor, get_actor
 from app.modules.permissions.catalog import DEFINITIONS
 from app.modules.permissions.services import authorization
-from tests.support.permission_inventory import inventory
+from tests.support.permission_inventory import concrete_path, inventory
 
 POLICY = json.loads(Path(__file__).with_name("route-policy.json").read_text())
 PRIVATE = [row for row in POLICY if row["policy"] != "public-auth-or-reference"]
 GUARDED = [row for row in PRIVATE if row["all"] or row["any"]]
-
-
-def concrete_path(row):
-    if row["path"].endswith("/psea-certificate/{action}"):
-        return (
-            row["path"]
-            .replace("{application_id}", str(uuid.uuid4()))
-            .replace("{action}", "approve")
-        )
-    return re.sub(
-        r"\{([^}]+)\}",
-        lambda match: "1" if match[1] == "part_number" else str(uuid.uuid4()),
-        row["path"],
-    )
 
 
 @pytest.fixture

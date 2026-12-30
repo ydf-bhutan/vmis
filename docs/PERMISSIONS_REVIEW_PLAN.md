@@ -3,14 +3,14 @@
 This file tracks two pieces of work: making permissions simpler for non-technical administrators, and proving that each one allows exactly what it says. Update it in the same change as the code.
 
 **Last updated:** 30 December 2026
-**Now:** the plan is written. No permission code has changed.
-**Next:** answer the [decisions](#decisions-needed), then start step 1.
+**Now:** the automatic check is built and passes. It found no way past the permission check, and confirmed the problems below. No permission code has changed.
+**Next:** step 2, starting with F4 and F6.
 
 | Step | Work | Status |
 | --- | --- | --- |
 | 0 | Review the current permissions and write this plan | **Done** |
-| 1 | Build the automatic permission check and record today's results | To do |
-| 2 | Fix the problems found (F1–F12, and anything step 1 finds) | To do |
+| 1 | Build the automatic permission check and record today's results | **Done** |
+| 2 | Fix the problems found (F1–F15, and anything step 1 finds) | To do |
 | 3 | Simplify: 70 permissions become 45, with clearer names | Decide |
 | 4 | Check each module in depth (M1–M10) | To do |
 | 5 | Check the screens in a real browser, role by role | To do |
@@ -46,16 +46,20 @@ The server decides access. Hiding a button is only for convenience, so every che
 - Pages without an access rule are blocked by default.
 - Tests already prove that every private operation refuses signed-out people, and that each of the 415 refuses a person with no permissions (1,063 permission tests pass).
 
+**Proven by step 1**
+
+- All 415 operations refuse a person who has every permission *except* the needed one, and accept a person with only the needed one.
+- An account with no permissions reaches only its own records and published content.
+- No menu item leads to a page that its own permission cannot open.
+
 **Not proven yet**
 
-- That a person with the *wrong* permission is refused. Today's tests only use a person with *none*.
-- That a person with *only* the right permission can finish the task.
-- That menus, pages and buttons agree with the server for every permission.
-- 20 detailed actions are checked deeper in the code, not on the route, so the current route tests do not cover them.
+- That a person can finish a whole task on the screen (step 5).
+- That areas, ownership and record status are respected in every module (step 4).
 
 ## Problems found while reading the code
 
-These come from reading the code. Step 1 must confirm each one with a test before it is fixed.
+F1 to F6 and F13 are confirmed by tests. F7 to F12, F14 and F15 come from reading the code. Each one gets a test before it is fixed.
 
 | # | Problem | Effect | Suggested fix | Status |
 | --- | --- | --- | --- | --- |
@@ -71,6 +75,9 @@ These come from reading the code. Step 1 must confirm each one with a test befor
 | F10 | The audit log filter asks for an "Actor ID" and a "Target ID", which must be typed in full. | Nobody can use it without copying a long technical code. | Replace "Actor ID" with a person search that shows names, and stop asking for a target ID. | To do |
 | F11 | Pages that show who applied, reviewed or appointed someone load the full account to get the name. Without "View user accounts", they show "Account details are restricted". | A person can review a coordinator application without seeing who applied. | Send the person's name with the record. | To do |
 | F12 | No screen uses these five lookup APIs: `/lookups/organizations`, `/countries`, `/dzongkhags`, `/gewogs` and `/chiwogs`. Other APIs already return the same lists. | Duplicate code to protect and test. | Confirm nothing outside the project uses them, then remove them. | To do |
+| F13 | "Manage attendance, finalize records and verify service hours" cannot open the participant list without "View, create and edit managed events". | A person given only attendance cannot mark it. | Include view access in the permission. | To do |
+| F14 | Review pages show a document's file name, type and size only with "View and manage files system-wide". Opening the document works. | Reviewers do not see what they are about to open. | Send these details with the record. | To do |
+| F15 | 16 permissions open no page unless another permission is also given. | An administrator can tick a box that does nothing. | Each permission includes what it needs (step 3). | To do |
 
 New problems get the next F number. A confirmed leak is fixed before any other work.
 
@@ -246,22 +253,47 @@ Step 1.6 checks every other page the same way and adds anything missed.
 
 Checking 70 permissions by hand on 589 operations is not practical. The tests build the full table from the permission list itself, so new permissions and routes are covered automatically and the same tests work before and after step 3.
 
-- [ ] **1.1 Server, one permission at a time.** Give a test person only that permission. Every operation outside it must return 403, and every operation inside it must pass the permission check. This finds both leaks and permissions that do not work alone.
-- [ ] **1.2 Server, one permission removed.** Give everything except one permission. Its operations must return 403 unless another permission also includes them.
-- [ ] **1.3 Actions checked deeper in the code.** Write tests against a disposable database for the 20 actions with no route check:
+- [x] **1.1 Server, one permission at a time.** Give a test person only that permission. Every operation outside it must return 403, and every operation inside it must pass the permission check. This finds both leaks and permissions that do not work alone.
+- [x] **1.2 Server, one permission removed.** Give everything except one permission. Its operations must return 403 unless another permission also includes them.
+- [x] **1.3 Actions checked deeper in the code.** Write tests against a disposable database for the 20 actions with no route check:
   - Vimo: the 5 `assistant.*.use` actions
   - Skills and achievements: read and review (all and assigned), settings read and update, `achievement_categories.manage`
   - Reviews: `organizations.requests.review`, `organizations.memberships.manage`, `volunteers.consents.admin_override`
   - Others: `events.manage_all`, `feedback.submit`, `files.view_all`, `files.delete_own`, `locations.read_inactive`
-- [ ] **1.4 Routes with no declared permission.** Read each of the 174 and confirm it is public on purpose, limited to the person's own records, or checked in the service.
-- [ ] **1.5 Screens.** For each permission alone, list the menu items and pages that open. Compare them with the server's answer. A page that opens but fails to load, or a permission with no page, is a problem.
-- [ ] **1.6 Filters and dropdowns.** With only the page's own permission, every filter and dropdown must appear and load. List each one that needs another permission today.
-- [ ] **1.7 Role-name checks.** List every place that checks a role name instead of a permission. Keep it only where the reason is written down.
-- [ ] **1.8** Record the results as new F items here.
+- [x] **1.4 Routes with no declared permission.** Read each of the 174 and confirm it is public on purpose, limited to the person's own records, or checked in the service.
+- [x] **1.5 Screens.** For each permission alone, list the menu items and pages that open. Compare them with the server's answer. A page that opens but fails to load, or a permission with no page, is a problem.
+- [x] **1.6 Filters and dropdowns.** With only the page's own permission, every filter and dropdown must appear and load. List each one that needs another permission today.
+- [x] **1.7 Role-name checks.** List every place that checks a role name instead of a permission. Keep it only where the reason is written down.
+- [x] **1.8** Record the results as new F items here.
+
+### Results
+
+| Check | Where | Result |
+| --- | --- | --- |
+| 1.1, 1.2 | `server/tests/contracts/permissions/test_permission_boundaries.py` | 415 of 415 operations pass. 6 permissions depend on another one. |
+| 1.1 real requests | `server/tests/integration/roles/test_permission_access.py` | No leaks. Extra requirements inside the code are listed in the test. F3 to F6 and F13 confirmed. |
+| 1.3 | The file above, plus tests for private files, guardian consent and events | The untested actions now have tests. The others already had them. |
+| 1.4 | `test_account_without_permissions_reaches_only_own_or_published_data` | 119 private operations with no declared permission were called. 19 opened, all for the person's own or published data. |
+| 1.5 | `client/features/permissions/lib/permission-screens.unit.test.ts` | Menus and pages agree. 26 permissions open no page of their own: 10 are used on shared pages, and 16 are F15. |
+| 1.6 | [Every place to fix](#every-place-to-fix) | No further filters found. |
+| 1.7 | See below | Role checks sorted into keep and change. |
+
+These tests list today's known problems. Fixing one makes its test fail until the entry is removed, so the list cannot go out of date.
+
+**Role-name checks (1.7)**
+
+| Where | Decision |
+| --- | --- |
+| Coordinator assignments and area limits | Keep. These follow a live appointment, not a permission. |
+| Giving, editing or deleting the Administrator role and its accounts | Keep. This stops people giving themselves more access. |
+| Viewing and editing another person's full profile, including CID | Keep for Administrators, and say so in the permission's description. |
+| Audience of announcements and resources, and labels on feedback and testimonials | Keep. These describe people and do not give access. |
+| Reports, the Annual Work Plan and report routing | Change, following D3. |
+| Area limit on user accounts | Change, following D4. |
 
 ## Step 2: fix the problems
 
-- [ ] F1–F12 confirmed or closed as not a problem
+- [ ] F1–F15 confirmed or closed as not a problem
 - [ ] Every leak from step 1 fixed, each with a test that failed before the fix
 - [ ] The shared lists are built, and every row in [every place to fix](#every-place-to-fix) uses them
 - [ ] The separate event coordinator search and the unused lookup APIs (F12) are removed
@@ -343,5 +375,6 @@ Automated browser tests with made-up accounts:
 
 | Date | Change |
 | --- | --- |
+| 30 December 2026 | Step 1 built. Confirmed F1–F6 and added F13–F15. |
 | 30 December 2026 | Added shared name lists for filters, dropdowns and names across all features (F9–F12, D6). |
 | 30 December 2026 | Reviewed the current permissions and wrote this plan. |

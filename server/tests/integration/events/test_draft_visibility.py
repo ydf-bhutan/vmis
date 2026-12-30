@@ -10,7 +10,8 @@ from app.modules.audit.ingestion import drain_batch
 from app.modules.audit.models import AuditLog
 from app.modules.event_types.models import EventType
 from app.modules.events.models import Event
-from app.modules.roles.models import Role
+from app.modules.permissions.models import Permission
+from app.modules.roles.models import Role, RolePermission
 from app.modules.roles.repositories.roles import assign_account_role
 from app.modules.service_hours.models import CoordinatorServiceContribution
 from tests.support import onboarding as flows
@@ -152,3 +153,32 @@ async def test_deleting_an_account_removes_its_private_drafts(events):
     assert audit.changes == {"before": {"status": "DRAFT"}, "after": None}
     assert audit.reason_code == "CREATOR_ACCOUNT_DELETED"
     assert audit.target_snapshot["name"] == private.title
+
+
+async def test_seeing_every_event_needs_its_own_permission(events):
+    w, db = events, events["db"]
+    theirs = await _event(w, "applicant", status="OPEN", title="Another organizer")
+    role = Role(code=f"T_{uuid.uuid4().hex}", name=f"Events {uuid.uuid4().hex}")
+    grants = {
+        permission.code: permission.id
+        for permission in await db.scalars(
+            select(Permission).where(
+                Permission.code.in_(["events.organize", "events.administer"])
+            )
+        )
+    }
+    role.permissions = [RolePermission(permission_id=grants["events.organize"])]
+    db.add(role)
+    await db.flush()
+    await assign_account_role(db, w["users"]["other_applicant"], role)
+    await db.commit()
+
+    path = f"/events/{theirs.id}"
+    assert theirs.title not in await _titles(w, "other_applicant")
+    await flows.call(w, "GET", path, as_user="other_applicant", expected=404)
+
+    db.add(RolePermission(role_id=role.id, permission_id=grants["events.administer"]))
+    await db.commit()
+    # The next request sees the change, without signing in again.
+    assert theirs.title in await _titles(w, "other_applicant")
+    await flows.call(w, "GET", path, as_user="other_applicant")

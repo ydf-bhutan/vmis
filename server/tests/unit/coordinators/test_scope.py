@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from sqlalchemy.dialects import postgresql
 
 from app.modules.coordinators.services.scope import (
+    consent_scope,
     managed_organization_scope,
     membership_scope,
     require_managed_organization,
@@ -119,3 +120,30 @@ def test_organization_scope_checks_both_assignment_types_and_active_state():
     assert "organization_coordinator_assignments" in sql
     assert "administrative_area_coordinator_assignments" in sql
     assert "organizations.status" in sql
+
+
+@pytest.mark.parametrize(
+    "permission, reads_all, reviews_all",
+    [
+        ("volunteers.consents.admin_override", True, True),
+        ("volunteers.consents.read_all", True, False),
+        ("volunteers.consents.read_scoped", False, False),
+    ],
+)
+def test_reading_every_consent_form_does_not_allow_deciding_it(
+    permission, reads_all, reviews_all
+):
+    settings = SimpleNamespace(
+        onboarding_review_destination="ADMIN", onboarding_consent_fallback="ADMIN"
+    )
+
+    def everywhere(*, review):
+        condition = consent_scope(actor(permission), settings, review=review)
+        return "true" in str(
+            condition.compile(
+                dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}
+            )
+        )
+
+    assert everywhere(review=False) is reads_all
+    assert everywhere(review=True) is reviews_all

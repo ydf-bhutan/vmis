@@ -1,8 +1,24 @@
 """Read dependency declarations for audit/tests, never used to grant access."""
 
 import inspect
+import re
+import uuid
 
 from fastapi.routing import APIRoute, iter_route_contexts
+
+
+def concrete_path(row):
+    if row["path"].endswith("/psea-certificate/{action}"):
+        return (
+            row["path"]
+            .replace("{application_id}", str(uuid.uuid4()))
+            .replace("{action}", "approve")
+        )
+    return re.sub(
+        r"\{([^}]+)\}",
+        lambda match: "1" if match[1] == "part_number" else str(uuid.uuid4()),
+        row["path"],
+    )
 
 
 def dependency_calls(node):
@@ -51,11 +67,22 @@ def inventory(routes):
 
 if __name__ == "__main__":
     import json
+    import sys
     from pathlib import Path
 
     from tests.support.environment import configure_test_environment
 
     configure_test_environment()
+    if "--write-client-fixture" in sys.argv:
+        from app.modules.permissions.catalog import GROUP_OPERATIONS
+
+        target = (
+            Path(__file__).resolve().parents[3]
+            / "client/tests/fixtures/permission-operations.json"
+        )
+        operations = {code: sorted(items) for code, items in GROUP_OPERATIONS.items()}
+        target.write_text(json.dumps(operations, indent=2) + "\n", encoding="utf-8")
+        raise SystemExit(f"Wrote {target.name}")
     from app.main import app
 
     reviewed = json.loads(
