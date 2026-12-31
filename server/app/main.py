@@ -129,10 +129,16 @@ async def lifespan(application: FastAPI):
                 get_object_storage.cache_clear()
 
 
+# Hiding only the pages would still leave the full schema downloadable.
+api_docs_enabled = settings.app_env != "production"
+
 app = FastAPI(
     title="VMIS API",
     description="Backend API for the Volunteer Management Information System",
     version="1.0.0",
+    docs_url="/docs" if api_docs_enabled else None,
+    redoc_url="/redoc" if api_docs_enabled else None,
+    openapi_url="/openapi.json" if api_docs_enabled else None,
     lifespan=lifespan,
 )
 

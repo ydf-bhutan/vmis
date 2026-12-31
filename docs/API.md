@@ -34,7 +34,7 @@ Finish reuses the existing affiliation/proposal policy without assigning roles o
 
 Profile organization selection uses the paginated approved directory without country/location filters. Top-level `country`, `countryCode`, `dzongkhag`, `gewog` and `chiwog` remain rejected in `data.organization`. When `mode` is `request`, optional `requestLocation` stores partial values for those fields. Other modes reject a non-null request location, and the database permits the persisted key only in request mode. Finish requires a valid organization country and a district for Bhutan, validates country/location consistency and submits the request geography independently of `data.personal`. Migration `0058` adds this request-only constraint. Organization administration and coordinator application contracts retain geography.
 
-[main.py](../server/app/main.py) mounts domain routers. With a configured running server, `/docs`, `/redoc` and `/openapi.json` expose generated contracts. [API collection guide](../server/vmis-api-docs/README.md) and focused module docs provide executable requests. Do not maintain a second exhaustive copied endpoint catalog here.
+[main.py](../server/app/main.py) mounts domain routers. With a configured running server, `/docs`, `/redoc` and `/openapi.json` expose generated contracts, except when `APP_ENV=production`, where all three return 404. [API collection guide](../server/vmis-api-docs/README.md) and focused module docs provide executable requests. Do not maintain a second exhaustive copied endpoint catalog here.
 
 ## Organization / Institution profile fields
 
