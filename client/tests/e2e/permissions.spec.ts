@@ -225,10 +225,13 @@ test("a person who only approves events approves one and changes nothing else", 
   await page.getByRole("tab", { name: "All events" }).click()
   await expect(page.getByText("Add events", { exact: true })).toHaveCount(0)
   await page.getByRole("button", { name: `Actions for ${title}` }).click()
+  // Wait for the menu to open. Until then nothing in it can be missing or closed.
+  await expect(
+    page.getByRole("menuitem", { name: "Approve event" })
+  ).toBeVisible()
   await expect(
     page.getByRole("menuitem", { name: /edit|delete|cancel/i })
   ).toHaveCount(0)
-  // Escape is ignored until the menu has finished opening.
   await expect(async () => {
     await page.keyboard.press("Escape")
     await expect(page.getByRole("menu")).toHaveCount(0, { timeout: 1_000 })
