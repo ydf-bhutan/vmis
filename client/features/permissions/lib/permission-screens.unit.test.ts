@@ -92,7 +92,8 @@ describe("screens opened by each permission", () => {
         (path) => !forEveryone.has(path) && opens(path, granted)
       )
     })
-    // Private files open from the records they belong to.
-    expect(withoutPage).toEqual(["files.admin"])
+    // Private files open from the records they belong to. The Knowledge Base page
+    // is step 3 of its plan.
+    expect(withoutPage).toEqual(["knowledge.administer", "files.admin"])
   })
 })

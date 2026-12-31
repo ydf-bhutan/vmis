@@ -41,12 +41,12 @@ async def grants(connection) -> dict[str, set[str]]:
 
 async def run(connection, direction: str) -> None:
     # Later revisions add permissions of their own, so they are undone first.
-    later = (
-        ScriptDirectory.from_config(Config("alembic.ini"))
-        .get_revision("20261231_0180")
-        .module
-    )
-    steps = [later, conversion()]
+    scripts = ScriptDirectory.from_config(Config("alembic.ini"))
+    later = [
+        scripts.get_revision(revision).module
+        for revision in ("20270101_0181", "20261231_0180")
+    ]
+    steps = [*later, conversion()]
     if direction == "upgrade":
         steps.reverse()
 

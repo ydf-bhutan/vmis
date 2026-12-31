@@ -40,6 +40,7 @@ from app.modules.files.routers import router as files_router
 from app.modules.files.services.logging import configure_file_logging
 from app.modules.focus_areas.routers import router as focus_areas_router
 from app.modules.gnh_pillars.routers import router as gnh_pillars_router
+from app.modules.knowledge.routers import router as knowledge_router
 from app.modules.locations.routers.admin import router as admin_locations_router
 from app.modules.locations.routers.public import router as locations_router
 from app.modules.notifications.routers.notifications import (
@@ -179,6 +180,7 @@ app.include_router(focus_areas_router)
 app.include_router(testimonials_router)
 app.include_router(resource_categories_router)
 app.include_router(resources_router)
+app.include_router(knowledge_router)
 app.include_router(reports_router)
 app.include_router(programme_reports_router)
 app.include_router(public_resources_router)
@@ -216,6 +218,7 @@ async def credential_validation_error(request: Request, exc: RequestValidationEr
             "/api/v1/admin/email-settings",
             "/api/v1/announcements",
             "/api/v1/resources",
+            "/api/v1/knowledge",
             "/api/v1/testimonials",
             "/api/v1/me/account/delete",
         )
@@ -251,6 +254,7 @@ async def file_cache_control(request: Request, call_next):
             "/api/v1/admin/notifications",
             "/api/v1/announcements",
             "/api/v1/resources",
+            "/api/v1/knowledge",
             "/api/v1/public/resources",
             "/api/v1/testimonials",
             "/api/v1/skills",

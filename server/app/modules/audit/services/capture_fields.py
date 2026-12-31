@@ -59,6 +59,7 @@ TARGETS = {
     "achievement_category": ("achievement_categories", "name"),
     "profile_setup_draft": ("profile_setup_drafts", None),
     "resource": ("resources", "name"),
+    "knowledge_document": ("knowledge_documents", "title"),
     "resource_category": ("resource_categories", "name"),
     "testimonial": ("testimonials", "title"),
     "programme_report": ("programme_reports", "title"),
@@ -290,6 +291,7 @@ ENTITY_FIELDS = {
         {"verification_required", "review_destination"}
     ),
     "resource": frozenset({"is_public", "access_all"}),
+    "knowledge_document": frozenset({"access_all"}),
     "user_role": frozenset({"restored_role"}),
     "coordinator_application": frozenset(
         {"application_type", "psea_required", "psea_version"}

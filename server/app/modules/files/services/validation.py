@@ -70,6 +70,7 @@ def detect_mime(content: bytes) -> str:
     return str(found.mime)
 
 
+MARKDOWN = "text/markdown"
 OFFICE_PACKAGE_TYPES = {
     "word/document.xml": (
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -86,8 +87,26 @@ OFFICE_PACKAGE_TYPES = {
 }
 
 
+def is_plain_text(content: bytes) -> bool:
+    """Readable UTF-8 with no control characters, and not another known file type."""
+    if filetype.guess(content) is not None or content.lstrip().startswith(b"%PDF-"):
+        return False
+    try:
+        text = content.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return False
+    return bool(text.strip()) and not any(
+        unicodedata.category(character) == "Cc" and character not in "\t\n\r\f"
+        for character in text
+    )
+
+
 def detect_resource_document_mime(content: bytes, declared_mime: str) -> str:
     """Verify supported OOXML packages without extracting or decompressing parts."""
+    if declared_mime == MARKDOWN:
+        if not is_plain_text(content):
+            raise HTTPException(422, "This is not a readable UTF-8 text file")
+        return MARKDOWN
     if declared_mime not in {mime for mime, _ in OFFICE_PACKAGE_TYPES.values()}:
         return detect_mime(content)
     try:

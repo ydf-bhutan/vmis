@@ -4148,6 +4148,160 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/knowledge/documents",
+    "authenticated": true,
+    "all": [
+      "knowledge.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.knowledge.routers.documents.list_documents",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/knowledge/documents",
+    "authenticated": true,
+    "all": [
+      "knowledge.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.knowledge.routers.documents.create_document",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/knowledge/documents/options",
+    "authenticated": true,
+    "all": [
+      "knowledge.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.knowledge.routers.documents.get_options",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/knowledge/documents/{document_id}",
+    "authenticated": true,
+    "all": [
+      "knowledge.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.knowledge.routers.documents.delete_document",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/knowledge/documents/{document_id}",
+    "authenticated": true,
+    "all": [
+      "knowledge.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.knowledge.routers.documents.get_document",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/knowledge/documents/{document_id}",
+    "authenticated": true,
+    "all": [
+      "knowledge.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.knowledge.routers.documents.update_document",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/knowledge/documents/{document_id}/archive",
+    "authenticated": true,
+    "all": [
+      "knowledge.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.knowledge.routers.documents.archive_document",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/knowledge/documents/{document_id}/publish",
+    "authenticated": true,
+    "all": [
+      "knowledge.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.knowledge.routers.documents.publish_document",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/knowledge/documents/{document_id}/restore",
+    "authenticated": true,
+    "all": [
+      "knowledge.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.knowledge.routers.documents.restore_document",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/knowledge/documents/{document_id}/versions",
+    "authenticated": true,
+    "all": [
+      "knowledge.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.knowledge.routers.documents.add_document_version",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/knowledge/documents/{document_id}/versions/{version_id}/article",
+    "authenticated": true,
+    "all": [
+      "knowledge.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.knowledge.routers.documents.get_article",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/knowledge/documents/{document_id}/versions/{version_id}/download",
+    "authenticated": true,
+    "all": [
+      "knowledge.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.knowledge.routers.documents.download_version",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/knowledge/documents/{document_id}/versions/{version_id}/retry",
+    "authenticated": true,
+    "all": [
+      "knowledge.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.knowledge.routers.documents.retry_version",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/knowledge/documents/{document_id}/versions/{version_id}/sections",
+    "authenticated": true,
+    "all": [
+      "knowledge.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.knowledge.routers.documents.list_sections",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/locations/areas",
     "authenticated": false,
     "all": [],

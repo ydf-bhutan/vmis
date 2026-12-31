@@ -11,7 +11,10 @@ from app.modules.files.policies.uploads import UploadPolicy
 from app.modules.files.services.avatar_images import validate_avatar_image
 from app.modules.files.services.badge_artwork import validate_badge_artwork
 from app.modules.files.services.scanning import FileScanner, require_approved_scan
-from app.modules.files.services.validation import detect_resource_document_mime
+from app.modules.files.services.validation import (
+    MARKDOWN,
+    detect_resource_document_mime,
+)
 
 
 @dataclass(frozen=True)
@@ -43,7 +46,9 @@ async def verify_object(
     mime = info.content_type.split(";", 1)[0].strip().lower()
     if mime != upload.expected_mime_type:
         raise HTTPException(422, "Uploaded Content-Type does not match the session")
-    is_office_package = upload.expected_mime_type in {
+    # These are recognised from the whole file, others from their first bytes.
+    needs_whole_file = upload.expected_mime_type in {
+        MARKDOWN,
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "application/vnd.openxmlformats-officedocument.presentationml.presentation",
@@ -51,7 +56,7 @@ async def verify_object(
     initial = await storage.get_object_range(
         file.bucket,
         key,
-        info.size_bytes if is_office_package else min(info.size_bytes, 8192),
+        info.size_bytes if needs_whole_file else min(info.size_bytes, 8192),
         etag=info.etag,
     )
     detected = (

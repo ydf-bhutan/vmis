@@ -1242,6 +1242,26 @@
       "risk": "sensitive"
     },
     {
+      "code": "knowledge.read",
+      "name": "View the knowledge base",
+      "description": "View every document, article and version in the knowledge base, including unpublished and restricted ones.",
+      "module": "knowledge",
+      "module_name": "Knowledge Base",
+      "category": "Communication",
+      "active": true,
+      "risk": "sensitive"
+    },
+    {
+      "code": "knowledge.manage",
+      "name": "Manage the knowledge base",
+      "description": "Add, edit, publish, archive and delete the documents Vimo answers from. File uploads require Upload files.",
+      "module": "knowledge",
+      "module_name": "Knowledge Base",
+      "category": "Communication",
+      "active": true,
+      "risk": "sensitive"
+    },
+    {
       "code": "resources.read",
       "name": "View all library records",
       "description": "View draft, active and archived library records, including content outside your normal reader audience.",

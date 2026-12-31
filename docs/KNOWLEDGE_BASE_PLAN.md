@@ -3,13 +3,13 @@
 A page where authorised staff upload documents, and Vimo answers from them, names its source, or says it does not know. The built-in platform guidance is managed from the same page.
 
 **Last updated:** 1 January 2027
-**Now:** step 0 is done. Its measurements changed three choices; see [what step 0 found](#what-step-0-found).
-**Next:** step 1.
+**Now:** steps 0 and 1 are done. The measurements in step 0 changed three choices; see [what step 0 found](#what-step-0-found).
+**Next:** step 2.
 
 | Step | Work | Status |
 | --- | --- | --- |
 | 0 | Decisions, test questions and a tool comparison | **Done** |
-| 1 | Permission, database tables and upload API | To do |
+| 1 | Permission, database tables and upload API | **Done** |
 | 2 | Background processing for Markdown and Word | To do |
 | 3 | Knowledge Base page | To do |
 | 4 | Vimo answers from the knowledge, or says it does not know | To do |
@@ -274,10 +274,10 @@ Each step ends with something you can try and its own commit.
 
 ### Step 1. Permission, tables and upload API
 
-- [ ] Add the permissions, the administrator-facing choice and the route rules.
-- [ ] Add the migration, models and audit events.
-- [ ] Add the file purpose for Markdown, Word and PDF, with a safe Markdown check.
-- [ ] Build the API to upload, list, read, edit, publish, archive and delete.
+- [x] Add the permissions, the administrator-facing choice and the route rules.
+- [x] Add the migration, models and audit events.
+- [x] Add the file purpose for Markdown, Word and PDF, with a safe Markdown check.
+- [x] Build the API to upload, list, read, edit, publish, archive and delete.
 
 **Done when** permission tests prove that only allowed people can manage documents, and the migration passes on a disposable database.
 

@@ -148,6 +148,18 @@ class UploadPolicyRegistry:
                 ),
             },
         )
+        word = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        self._policies["KNOWLEDGE_DOCUMENT"] = UploadPolicy(
+            "KNOWLEDGE_DOCUMENT",
+            min(20 * 1024**2, settings.file_max_upload_size_bytes),
+            frozenset({"application/pdf", "text/markdown", word}),
+            {
+                "application/pdf": frozenset({"pdf"}),
+                "text/markdown": frozenset({"md", "markdown", "txt"}),
+                word: frozenset({"docx"}),
+            },
+            allow_multipart=False,
+        )
 
     def register(self, policy: UploadPolicy) -> None:
         """Internal startup extension point; not exposed to clients."""

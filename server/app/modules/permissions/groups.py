@@ -217,6 +217,12 @@ GROUPS: dict[str, dict[str, tuple[str, str, str] | tuple[str, str, str, bool]]] 
             "Add, edit, archive and delete Resource Library items, and choose who can read them.",
             f"resources.* {OWN_FILES}",
         ),
+        "knowledge.administer": (
+            "Manage the knowledge base",
+            "Add, publish, archive and delete the documents Vimo answers from, and choose who gets answers from them.",
+            f"knowledge.* {OWN_FILES}",
+            SENSITIVE,
+        ),
         "announcements.administer": (
             "Manage announcements",
             "Write, schedule, publish and delete announcements.",
