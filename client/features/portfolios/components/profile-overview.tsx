@@ -144,8 +144,9 @@ export function ProfileOverview({
   const organizationsHref = `/dashboard/my-organizations${organizationParams.size ? `?${organizationParams}` : ""}`
   return (
     <div className="space-y-6">
-      <Card>
-        <CardContent className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+      <Card className="relative">
+        <BannerPattern variant="descending" />
+        <CardContent className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex min-w-0 items-start gap-4">
             <UserAvatar user={data.account} className="size-16 shrink-0" />
             <div className="min-w-0 space-y-2">

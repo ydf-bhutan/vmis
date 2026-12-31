@@ -48,7 +48,8 @@ const ARRANGEMENTS = {
     knots: [{ x: -150, y: 10, scale: 78 }],
   },
   descending: {
-    fade: "",
+    // Softer at the edge, where a card keeps its buttons.
+    fade: "mask-[linear-gradient(to_left,rgb(0_0_0/0.45),black_16rem)] max-sm:opacity-20",
     knots: [
       { x: -60, scale: 30 },
       { x: -190, scale: 17, opacity: 0.9 },
