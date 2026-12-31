@@ -313,6 +313,7 @@ uv run python -m app.scripts.notification_worker --queue-group maintenance
 uv run python -m app.scripts.notification_worker --queue-group audit
 uv run python -m app.scripts.notification_worker --queue-group critical
 uv run python -m app.scripts.notification_worker --queue-group regular
+uv run python -m app.scripts.notification_worker --queue-group knowledge
 uv run python -m app.scripts.notification_worker --beat
 ```
 

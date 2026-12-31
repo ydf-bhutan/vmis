@@ -12,6 +12,8 @@ QUEUE_GROUPS = {
     "audit": ("audit_ingest", "audit"),
     "critical": ("email_critical",),
     "regular": ("email",),
+    # Its own process: a long document must not delay email or maintenance.
+    "knowledge": ("knowledge",),
 }
 
 
@@ -54,7 +56,7 @@ def main():
             "worker",
             "--loglevel=INFO",
             "--pool=solo" if os.name == "nt" else "--pool=prefork",
-            f"--concurrency={1 if os.name == 'nt' else settings.celery_worker_concurrency}",
+            f"--concurrency={1 if os.name == 'nt' or args.queue_group == 'knowledge' else settings.celery_worker_concurrency}",
             f"--queues={queues}",
         ]
     )

@@ -98,6 +98,7 @@ async def maintenance():
     )
     from app.modules.events.services.settings import finalize_due_events
     from app.modules.files.services.image_variants import publish_image_variant_jobs
+    from app.modules.knowledge.services.jobs import publish_jobs
     from app.modules.notifications.services.review_reminders import (
         send_review_reminders,
     )
@@ -115,6 +116,9 @@ async def maintenance():
 
     async def image_variants():
         await publish_image_variant_jobs(sessions, settings, celery_app)
+
+    async def knowledge():
+        await publish_jobs(sessions, settings, celery_app)
 
     async def clean_up():
         global _next_cleanup
@@ -136,6 +140,7 @@ async def maintenance():
         ("review_reminders", with_session(send_review_reminders)),
         ("certificates", with_session(reconcile_certificates)),
         ("image_variants", image_variants),
+        ("knowledge", knowledge),
         ("cleanup", clean_up),
     ):
         try:

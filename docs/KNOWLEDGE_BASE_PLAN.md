@@ -3,14 +3,14 @@
 A page where authorised staff upload documents, and Vimo answers from them, names its source, or says it does not know. The built-in platform guidance is managed from the same page.
 
 **Last updated:** 1 January 2027
-**Now:** steps 0 and 1 are done. The measurements in step 0 changed three choices; see [what step 0 found](#what-step-0-found).
-**Next:** step 2.
+**Now:** steps 0 to 2 are done. The measurements in step 0 changed three choices; see [what step 0 found](#what-step-0-found).
+**Next:** step 3.
 
 | Step | Work | Status |
 | --- | --- | --- |
 | 0 | Decisions, test questions and a tool comparison | **Done** |
 | 1 | Permission, database tables and upload API | **Done** |
-| 2 | Background processing for Markdown and Word | To do |
+| 2 | Background processing for Markdown and Word | **Done** |
 | 3 | Knowledge Base page | To do |
 | 4 | Vimo answers from the knowledge, or says it does not know | To do |
 | 5 | PDF files, including tables and scans | To do |
@@ -246,7 +246,7 @@ The 91 guides stay in the code as defaults, because developers update them along
 - Each stage is saved and safe to repeat. Temporary failures retry with increasing delays; a bad file stops at once with a clear message.
 - Unchanged chunks are recognised by their hash and not embedded again.
 - Qdrant is updated by the same durable jobs. Every result is checked against PostgreSQL before use, so an outdated index can never reveal an unpublished or deleted document.
-- Changing the embedding model builds a new collection beside the old one, then [switches the alias in one step](https://qdrant.tech/documentation/concepts/collections/)†.
+- Each embedding model has its own collection. After a change, documents are added to the new collection while keyword search carries on.
 - If Qdrant or the embedding service is down, keyword search carries on alone. In step 0 it found 39 of 42 answers in the top five.
 
 ### Starting limits
@@ -283,11 +283,13 @@ Each step ends with something you can try and its own commit.
 
 ### Step 2. Background processing for Markdown and Word
 
-- [ ] Add the job table, queue, worker command and recovery of stuck jobs.
-- [ ] Read headings, lists and tables from Markdown and Word; split, embed and index them. Recognise numbered lines as headings when a Word file has no heading styles.
-- [ ] Add versions, reuse of unchanged chunks and complete removal on delete.
+- [x] Add the job table, queue, worker command and recovery of stuck jobs.
+- [x] Read headings, lists and tables from Markdown and Word; split, embed and index them. Recognise numbered lines as headings when a Word file has no heading styles.
+- [x] Add versions, reuse of unchanged chunks and complete removal on delete.
 
 **Done when** a document survives a worker crash halfway, processing it twice creates no duplicates, and deleting it leaves nothing in the index.
+
+All three are proven by tests with separate database sessions, and by a run with your three Word files against a real Qdrant and Ollama. Each file took under half a second to read and about half a second to index.
 
 ### Step 3. Knowledge Base page
 

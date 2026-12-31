@@ -133,7 +133,7 @@ async def test_managed_celery_child_lifecycle_and_secret_environment(monkeypatch
 
         await asyncio.sleep(0)
         assert started
-    assert spawn.call_count == 5
+    assert spawn.call_count == 6
     namespace = configured.notification_namespace
     queues = [
         call.args[0][call.args[0].index("--queues") + 1]
@@ -141,9 +141,10 @@ async def test_managed_celery_child_lifecycle_and_secret_environment(monkeypatch
     ]
     assert f"{namespace}.audit_ingest,{namespace}.audit" in queues
     assert f"{namespace}.maintenance,{namespace}.files" in queues
+    assert f"{namespace}.knowledge" in queues
     assert "app.scripts.managed_notification_worker" in spawn.call_args.args[0]
     assert "--pool=solo" in spawn.call_args.args[0]
-    assert process.terminate.call_count == 5
+    assert process.terminate.call_count == 6
     assert worker_environment(configured)["NOTIFICATIONS_WORKER_IN_APP"] == "false"
 
 
