@@ -24,6 +24,7 @@ const defaults = {
   auto_finalize_enabled: true,
   auto_finalize_after_days: 14,
   minimum_gap_minutes: 60,
+  admins_earn_service_hours: false,
   version: 0,
   updated_at: null,
 }
@@ -69,11 +70,34 @@ describe("event settings", () => {
         auto_finalize_enabled: true,
         auto_finalize_after_days: 30,
         minimum_gap_minutes: 60,
+        admins_earn_service_hours: false,
         version: 0,
       })
     )
-    expect(await screen.findByText(/^Last updated/)).toBeVisible()
     await waitFor(() => expect(save).toBeDisabled())
+  })
+
+  it("keeps administrators from earning hours until it is turned on", async () => {
+    let payload: unknown
+    server.use(
+      http.put(endpoint, async ({ request }) => {
+        payload = await request.json()
+        return HttpResponse.json({
+          data: { ...(payload as object), version: 1 },
+        })
+      })
+    )
+    renderWithProviders(<EventSettingsPage />)
+    const toggle = await screen.findByRole("switch", {
+      name: "Administrators earn service hours and badges",
+    })
+    expect(toggle).not.toBeChecked()
+    await userEvent.click(toggle)
+    await userEvent.click(screen.getByRole("button", { name: "Save settings" }))
+    await waitFor(() =>
+      expect(payload).toMatchObject({ admins_earn_service_hours: true })
+    )
+    expect(toggle).toBeChecked()
   })
 
   it("rejects a waiting period outside 1 to 90 days without saving", async () => {

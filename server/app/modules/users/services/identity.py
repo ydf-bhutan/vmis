@@ -10,6 +10,9 @@ def current_identity(
     profile: UserProfile | None,
     permissions: set[str],
     role_codes: set[str] | frozenset[str] = frozenset(),
+    *,
+    earns_service_hours: bool | None = None,
+    has_own_organizations: bool | None = None,
 ) -> CurrentUserRead:
     names = {
         field: getattr(profile, field, None) for field in ("first_name", "last_name")
@@ -24,6 +27,8 @@ def current_identity(
         status=user.status,
         permissions=sorted(permissions),
         role_codes=sorted(role_codes),
+        earns_service_hours=earns_service_hours,
+        has_own_organizations=has_own_organizations,
         **names,
         full_name=joined
         or ((profile.full_name or "").strip() if profile else None)

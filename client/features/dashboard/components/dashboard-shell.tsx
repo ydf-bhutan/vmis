@@ -40,6 +40,7 @@ import { useRoles } from "@/features/permissions/hooks/use-roles"
 import {
   useAcknowledgeBadgeCelebration,
   useMyServiceHours,
+  useShowsServiceProgress,
 } from "@/features/service-hours/hooks"
 import {
   Breadcrumb,
@@ -319,12 +320,12 @@ function formatRouteName(segment: string) {
 function DashboardHeader({
   ready,
   canUseVimo,
-  canReadServiceHours,
+  showsServiceProgress,
   serviceHours,
 }: {
   ready: boolean
   canUseVimo: boolean
-  canReadServiceHours: boolean
+  showsServiceProgress: boolean
   serviceHours?: ServiceHoursOverview
 }) {
   const { data: user } = useCurrentUser()
@@ -499,7 +500,7 @@ function DashboardHeader({
         {ready ? (
           <>
             <NavigationSearch compact />
-            {canReadServiceHours && (
+            {showsServiceProgress && (
               <ServiceProgressLink
                 data={serviceHours}
                 current={pathname === "/dashboard/volunteer-progress"}
@@ -511,7 +512,7 @@ function DashboardHeader({
         ) : (
           <>
             <Skeleton className="size-8 rounded-lg pointer-coarse:size-9" />
-            {canReadServiceHours && (
+            {showsServiceProgress && (
               <Skeleton className="size-8 rounded-lg lg:w-20 max-lg:pointer-coarse:size-9" />
             )}
             {pathname !== "/dashboard/assistant" && (
@@ -556,6 +557,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
   }
   const canReadServiceHours = Boolean(user?.permissions.includes("hours.read"))
   const serviceHoursQuery = useMyServiceHours(canReadServiceHours)
+  const showsServiceProgress = useShowsServiceProgress()
   const acknowledgeBadge = useAcknowledgeBadgeCelebration()
   const [dismissedCelebration, setDismissedCelebration] = useState<{
     userId: string
@@ -597,7 +599,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
               canUseVimo={vimoPermissions.some((code) =>
                 user?.permissions.includes(code)
               )}
-              canReadServiceHours={canReadServiceHours}
+              showsServiceProgress={showsServiceProgress}
               serviceHours={serviceHoursQuery.data}
             />
             <AuthGate

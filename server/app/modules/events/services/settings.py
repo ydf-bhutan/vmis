@@ -28,6 +28,7 @@ def _settings_read(row: EventSettings | None) -> EventSettingsRead:
             auto_finalize_enabled=DEFAULT_AUTO_FINALIZE_ENABLED,
             auto_finalize_after_days=DEFAULT_AUTO_FINALIZE_AFTER_DAYS,
             minimum_gap_minutes=60,
+            admins_earn_service_hours=False,
             version=0,
             updated_at=None,
         )
@@ -35,6 +36,7 @@ def _settings_read(row: EventSettings | None) -> EventSettingsRead:
         auto_finalize_enabled=row.auto_finalize_enabled,
         auto_finalize_after_days=row.auto_finalize_after_days,
         minimum_gap_minutes=row.minimum_gap_minutes,
+        admins_earn_service_hours=row.admins_earn_service_hours,
         version=row.version,
         updated_at=row.updated_at,
     )
@@ -77,16 +79,23 @@ async def update_event_settings(
             if data.minimum_gap_minutes is None
             else data.minimum_gap_minutes
         )
+        admins_earn_service_hours = (
+            row.admins_earn_service_hours
+            if data.admins_earn_service_hours is None
+            else data.admins_earn_service_hours
+        )
         updated = {
             "auto_finalize_enabled": data.auto_finalize_enabled,
             "auto_finalize_after_days": data.auto_finalize_after_days,
             "minimum_gap_minutes": minimum_gap_minutes,
+            "admins_earn_service_hours": admins_earn_service_hours,
         }
         changed = [
             field for field, value in updated.items() if getattr(row, field) != value
         ]
         previous = {field: getattr(row, field) for field in changed}
         row.minimum_gap_minutes = minimum_gap_minutes
+        row.admins_earn_service_hours = admins_earn_service_hours
         row.auto_finalize_enabled = data.auto_finalize_enabled
         row.auto_finalize_after_days = data.auto_finalize_after_days
         row.version = 1 if inserted else row.version + 1

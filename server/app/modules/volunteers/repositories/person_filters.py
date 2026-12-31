@@ -3,8 +3,10 @@
 from fastapi import HTTPException
 from sqlalchemy import and_, case, exists, extract, func, or_, select
 
+from app.modules.events.models import Event
 from app.modules.portfolio_records.models import PortfolioRecord
 from app.modules.service_hours.models import ServiceHourRecord
+from app.modules.service_hours.services.admin_credit import counts_toward_hours
 from app.modules.users.models import User, UserProfile
 
 
@@ -39,9 +41,11 @@ def approved_skill_exists(skill_id):
 def verified_participation_hours():
     return (
         select(func.sum(ServiceHourRecord.hours))
+        .join(Event, Event.id == ServiceHourRecord.event_id)
         .where(
             ServiceHourRecord.volunteer_user_id == User.id,
             ServiceHourRecord.status == "VERIFIED",
+            counts_toward_hours(ServiceHourRecord.volunteer_user_id, Event.start_at),
         )
         .correlate(User)
         .scalar_subquery()

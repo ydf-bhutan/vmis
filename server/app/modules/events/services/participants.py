@@ -182,7 +182,7 @@ async def require_participant(
         raise HTTPException(
             403,
             {
-                "message": "Volunteer is not eligible to register",
+                "message": "You are not eligible to register for this event yet",
                 "blocking_reasons": result.blocking_reasons,
             },
         )

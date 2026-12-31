@@ -11,11 +11,16 @@ from app.modules.audit.services.capture import capture
 from app.modules.audit.services.snapshots import account_snapshot
 from app.modules.badge_rules.models.recognition_level import RecognitionLevel
 from app.modules.badge_rules.models.recognition_rule import RecognitionRule
+from app.modules.events.models import Event
 from app.modules.notifications.schemas.notification import NotificationSend
 from app.modules.notifications.services.notifications import NotificationService
 from app.modules.service_hours.models import ServiceHourRecord, VolunteerAward
 from app.modules.service_hours.schemas.service_hour import (
     BadgeCelebrationAcknowledgedRead,
+)
+from app.modules.service_hours.services.admin_credit import (
+    counts_toward_hours,
+    earns_hours,
 )
 from app.modules.service_hours.services.coordinator_credit import coordinator_totals
 from app.modules.users.models import User
@@ -63,9 +68,12 @@ async def verified_service_hours(
     """
     volunteer = Decimal(
         await db.scalar(
-            select(func.coalesce(func.sum(ServiceHourRecord.hours), 0)).where(
+            select(func.coalesce(func.sum(ServiceHourRecord.hours), 0))
+            .join(Event, Event.id == ServiceHourRecord.event_id)
+            .where(
                 ServiceHourRecord.volunteer_user_id == user_id,
                 ServiceHourRecord.status == "VERIFIED",
+                counts_toward_hours(user_id, Event.start_at),
             )
         )
         or 0
@@ -108,6 +116,8 @@ async def award_automatic_hour_badges(
     volunteer_user_id: uuid.UUID,
     now: datetime,
 ) -> bool:
+    if not await earns_hours(db, volunteer_user_id):
+        return False
     await lock_volunteer_credit(db, volunteer_user_id)
     # Recompute after serializing this user's concurrent credits.
     await db.flush()

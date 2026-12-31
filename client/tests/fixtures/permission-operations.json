@@ -9,6 +9,12 @@
     "profile.read",
     "profile.update"
   ],
+  "portfolio.add_own": [
+    "files.delete_own",
+    "files.upload",
+    "files.view_own",
+    "portfolio_records.manage_own"
+  ],
   "events.take_part": [
     "activities.read",
     "hours.read",

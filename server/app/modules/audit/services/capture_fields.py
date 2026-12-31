@@ -200,7 +200,7 @@ ENTITY_FIELDS = {
             "promoted_count",
         }
     ),
-    "event_settings": frozenset({"minimum_gap_minutes"}),
+    "event_settings": frozenset({"minimum_gap_minutes", "admins_earn_service_hours"}),
     "event_certificate": frozenset({"matched"}),
     "catalog_import": frozenset(
         {

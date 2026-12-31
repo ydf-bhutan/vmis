@@ -5,7 +5,7 @@ from decimal import Decimal
 from typing import Any
 
 from fastapi import HTTPException
-from sqlalchemy import func, select, union_all
+from sqlalchemy import func, or_, select, union_all
 from sqlalchemy.engine import Row
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -28,6 +28,7 @@ from app.modules.service_hours.schemas.service_hour import (
     ServiceHourJourneyStepRead,
     ServiceHourMilestoneRead,
 )
+from app.modules.service_hours.services.admin_credit import counts_toward_hours
 from app.modules.service_hours.services.badge_awards import (
     award_automatic_hour_badges,
     unearned_automatic_hour_rules,
@@ -72,6 +73,7 @@ async def load_pending_attendance(
         EventRegistration.status == "REGISTERED",
         Event.published_at.is_not(None),
         Event.cancelled_at.is_(None),
+        counts_toward_hours(volunteer_user_id, Event.start_at),
     )
     single_day_pending = (
         select(Event.id.label("event_id"), Event.service_hours.label("hours"))
@@ -134,6 +136,7 @@ async def load_pending_attendance(
 async def load_earned_awards(
     db: AsyncSession,
     volunteer_user_id: uuid.UUID,
+    combined_hours: Decimal,
 ) -> Sequence[Row[tuple[VolunteerAward, RecognitionRule, RecognitionLevel, uuid.UUID]]]:
     earned_rows = (
         await db.execute(
@@ -153,7 +156,14 @@ async def load_earned_awards(
                 (EventCertificate.badge_award_id == VolunteerAward.id)
                 & (EventCertificate.status == "ISSUED"),
             )
-            .where(VolunteerAward.volunteer_user_id == volunteer_user_id)
+            .where(
+                VolunteerAward.volunteer_user_id == volunteer_user_id,
+                # A badge the remaining hours still reach stays earned.
+                or_(
+                    counts_toward_hours(volunteer_user_id, VolunteerAward.awarded_at),
+                    VolunteerAward.threshold_at_award <= combined_hours,
+                ),
+            )
             .order_by(RecognitionLevel.display_order, VolunteerAward.awarded_at)
         )
     ).all()
@@ -250,7 +260,10 @@ async def build_entries(
         await db.execute(
             select(ServiceHourRecord, Event)
             .join(Event, ServiceHourRecord.event_id == Event.id)
-            .where(ServiceHourRecord.volunteer_user_id == volunteer_user_id)
+            .where(
+                ServiceHourRecord.volunteer_user_id == volunteer_user_id,
+                counts_toward_hours(volunteer_user_id, Event.start_at),
+            )
             .order_by(ServiceHourRecord.submitted_at.desc(), ServiceHourRecord.id)
             .limit(50)
         )
@@ -291,7 +304,7 @@ async def my_service_hours(
     files: FileService,
     file_actor: FileActor,
 ) -> MyServiceHoursRead:
-    verified, pending = (
+    verified, pending, can_earn = (
         await db.execute(
             select(
                 func.sum(ServiceHourRecord.hours).filter(
@@ -300,7 +313,13 @@ async def my_service_hours(
                 func.sum(ServiceHourRecord.hours).filter(
                     ServiceHourRecord.status == "PENDING"
                 ),
-            ).where(ServiceHourRecord.volunteer_user_id == volunteer_user_id)
+                counts_toward_hours(volunteer_user_id, func.now()),
+            )
+            .join(Event, Event.id == ServiceHourRecord.event_id)
+            .where(
+                ServiceHourRecord.volunteer_user_id == volunteer_user_id,
+                counts_toward_hours(volunteer_user_id, Event.start_at),
+            )
         )
     ).one()
     verified_value = Decimal(verified or 0)
@@ -310,7 +329,7 @@ async def my_service_hours(
     now = datetime.now(UTC)
     # Reconcile new rules and newly eligible creator hours. Ordinary reads
     # with no new eligible rule do not lock the user or write any records.
-    if await db.scalar(
+    if can_earn and await db.scalar(
         unearned_automatic_hour_rules(volunteer_user_id, combined_hours, now)
         .exists()
         .select()
@@ -323,7 +342,7 @@ async def my_service_hours(
     pending_attendance_rows, pending_attendance_hours = await load_pending_attendance(
         db, volunteer_user_id, now
     )
-    earned_rows = await load_earned_awards(db, volunteer_user_id)
+    earned_rows = await load_earned_awards(db, volunteer_user_id, combined_hours)
     badges = [
         RecognitionBadgeRead(
             id=award.id,
@@ -346,7 +365,8 @@ async def my_service_hours(
         for award, _rule, level, certificate_id in earned_rows
     ]
     awarded_rules = {rule.id for _award, rule, _level, _certificate_id in earned_rows}
-    rule_rows = await load_active_rules(db, now)
+    # Someone who cannot earn keeps earlier badges but has none to work toward.
+    rule_rows = await load_active_rules(db, now) if can_earn else []
     journey = await build_journey(
         files, file_actor, awarded_rules, combined_hours, earned_rows, rule_rows
     )
@@ -357,6 +377,7 @@ async def my_service_hours(
     ]
     entries = await build_entries(db, volunteer_user_id, pending_attendance_rows)
     return MyServiceHoursRead(
+        can_earn=can_earn,
         verified_hours=verified_value,
         coordinator_hours=coordinator_hours,
         combined_hours=combined_hours,

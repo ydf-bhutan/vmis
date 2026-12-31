@@ -12,6 +12,7 @@ from app.modules.users.models import User, UserProfile
 from app.modules.users.schemas.account import AccountSettingsRead
 from app.modules.users.schemas.appearance import Appearance
 from app.modules.users.schemas.management import UserRoleRead
+from app.modules.users.services.administrators import is_only_administrator
 from app.modules.users.services.identity import current_identity
 
 
@@ -39,6 +40,7 @@ async def settings_view(
         last_login_at=user.last_login_at,
         password_changed_at=user.password_changed_at,
         created_at=user.created_at,
+        is_only_administrator=await is_only_administrator(db, user.id),
     )
 
 

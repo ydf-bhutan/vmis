@@ -2,7 +2,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.events.models import (
@@ -11,6 +11,7 @@ from app.modules.events.models import (
     EventSession,
     EventSessionAttendance,
 )
+from app.modules.service_hours.services.admin_credit import counts_toward_hours
 from app.modules.service_hours.services.credit_windows import duration
 from app.modules.users.repositories.users import undeleted_user_exists
 
@@ -59,6 +60,7 @@ def creator_credit_requirements():
         Event.cancelled_at.is_(None),
         Event.end_at <= datetime.now(UTC),
         Event.service_hours > 0,
+        counts_toward_hours(Event.created_by_user_id, Event.start_at),
     )
 
 
@@ -70,6 +72,19 @@ async def creator_credit_eligible(db: AsyncSession, event_id: uuid.UUID) -> bool
     return bool(
         await db.scalar(
             select(Event.id).where(Event.id == event_id, *creator_credit_requirements())
+        )
+    )
+
+
+async def creator_earns_hours(db: AsyncSession, event_id: uuid.UUID) -> bool:
+    """Whether creating this event can credit hours at all."""
+    return bool(
+        await db.scalar(
+            select(
+                counts_toward_hours(
+                    Event.created_by_user_id, func.coalesce(Event.start_at, func.now())
+                )
+            ).where(Event.id == event_id)
         )
     )
 

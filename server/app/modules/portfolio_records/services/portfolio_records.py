@@ -35,7 +35,7 @@ from app.shared.review_text import review_plain_text
 
 
 def owner_access(actor: WorkflowActor, *, write: bool = False) -> None:
-    actor.require("profile.update" if write else "profile.read")
+    actor.require("portfolio_records.manage_own")
     if write and not actor.email_verified:
         raise HTTPException(403, "Verify your email before submitting evidence")
 

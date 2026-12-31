@@ -11,7 +11,10 @@ from app.modules.permissions.repositories.permissions import (
     get_user_permission_codes,
     user_has_active_role,
 )
-from app.modules.roles.defaults import LEGACY_ROLE_CODES
+from app.modules.roles.defaults import (
+    ADMIN_REQUIRED_PERMISSIONS,
+    LEGACY_ROLE_CODES,
+)
 from app.modules.roles.models import Role, RolePermission
 from app.modules.roles.repositories.role_catalog import list_roles
 from app.modules.roles.repositories.roles import (
@@ -62,6 +65,15 @@ async def get_role(session: AsyncSession, role_id: uuid.UUID) -> RoleRead:
     return role_read(role, counts.get(role.id, 0))
 
 
+def required_permissions(role: Role) -> set[str]:
+    """Permissions this role holds and must keep; granting others stays optional."""
+    if role.code != "ADMIN":
+        return set()
+    return {
+        grant.permission.code for grant in role.permissions
+    } & ADMIN_REQUIRED_PERMISSIONS
+
+
 def role_read(role: Role, assigned_user_count: int = 0) -> RoleRead:
     return RoleRead(
         id=role.id,
@@ -77,6 +89,7 @@ def role_read(role: Role, assigned_user_count: int = 0) -> RoleRead:
             if item.permission.code in PERMISSION_GROUPS
             and item.permission.is_active is not False
         ),
+        required_permissions=sorted(required_permissions(role)),
     )
 
 
@@ -293,17 +306,19 @@ async def update_role_permissions(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Role not found")
     permissions = await _validated_permissions(session, data.permission_ids)
     await _require_delegation(session, actor, role, permissions)
-    if role.code == "ADMIN" and ROLE_MANAGEMENT not in {
-        permission.code for permission in permissions
-    }:
-        raise HTTPException(
-            status.HTTP_409_CONFLICT,
-            "The Administrator role must keep "
-            f'"{PERMISSION_GROUPS[ROLE_MANAGEMENT].name}", or nobody could '
-            "change roles again.",
-        )
     previous_codes = {grant.permission.code for grant in role.permissions}
     next_codes = {permission.code for permission in permissions}
+    if lost := required_permissions(role) - next_codes:
+        names = ", ".join(
+            f'"{group.name}"'
+            for code, group in PERMISSION_GROUPS.items()
+            if code in lost
+        )
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"The Administrator role must keep {names}, so that administrators "
+            "can always manage VMIS.",
+        )
     if actor is not None and previous_codes != next_codes:
         await capture(
             session,

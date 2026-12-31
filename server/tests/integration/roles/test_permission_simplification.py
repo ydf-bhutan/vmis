@@ -4,8 +4,10 @@ import uuid
 
 import pytest
 import pytest_asyncio
+from alembic.config import Config
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
+from alembic.script import ScriptDirectory
 from sqlalchemy import text
 
 from app.modules.roles.defaults import DEFAULT_GRANTS
@@ -38,9 +40,20 @@ async def grants(connection) -> dict[str, set[str]]:
 
 
 async def run(connection, direction: str) -> None:
+    # Later revisions add permissions of their own, so they are undone first.
+    later = (
+        ScriptDirectory.from_config(Config("alembic.ini"))
+        .get_revision("20261231_0180")
+        .module
+    )
+    steps = [later, conversion()]
+    if direction == "upgrade":
+        steps.reverse()
+
     def migrate(sync):
         with Operations.context(MigrationContext.configure(sync)):
-            getattr(conversion(), direction)()
+            for step in steps:
+                getattr(step, direction)()
 
     await connection.run_sync(migrate)
 
@@ -110,7 +123,7 @@ async def test_custom_roles_never_gain_access_and_the_change_can_be_undone(conne
     await run(connection, "upgrade")
     after = await grants(connection)
     assert after["T_WHOLE"] == {"events.view", "events.run"}
-    assert after["T_PART"] == {"personal.use", "events.view"}
+    assert after["T_PART"] == {"personal.use", "portfolio.add_own", "events.view"}
     assert after["T_FEEDBACK"] == {"feedback.administer"}
     assert "T_EXPORT" not in after and "T_EMPTY" not in after
 

@@ -33,6 +33,7 @@ def _row(**values):
         "auto_finalize_enabled": True,
         "auto_finalize_after_days": 14,
         "minimum_gap_minutes": 60,
+        "admins_earn_service_hours": False,
         "version": 1,
         "updated_at": datetime.now(UTC),
         "updated_by_user_id": None,
@@ -45,6 +46,7 @@ async def test_defaults_apply_until_settings_are_saved():
     settings = await service.read_event_settings(_db())
     assert settings.auto_finalize_enabled is True
     assert settings.auto_finalize_after_days == 14
+    assert settings.admins_earn_service_hours is False
     assert settings.version == 0 and settings.updated_at is None
 
 
@@ -69,6 +71,7 @@ async def test_saving_bumps_the_version_and_audits_changed_fields():
             auto_finalize_enabled=True,
             auto_finalize_after_days=30,
             minimum_gap_minutes=90,
+            admins_earn_service_hours=True,
             version=1,
         ),
     )
@@ -80,8 +83,16 @@ async def test_saving_bumps_the_version_and_audits_changed_fields():
     audit = AuditEvent.model_validate(audit.payload)
     assert audit.entity_type == "event_settings"
     assert audit.changes == {
-        "before": {"auto_finalize_after_days": 14, "minimum_gap_minutes": 60},
-        "after": {"auto_finalize_after_days": 30, "minimum_gap_minutes": 90},
+        "before": {
+            "auto_finalize_after_days": 14,
+            "minimum_gap_minutes": 60,
+            "admins_earn_service_hours": False,
+        },
+        "after": {
+            "auto_finalize_after_days": 30,
+            "minimum_gap_minutes": 90,
+            "admins_earn_service_hours": True,
+        },
         "version": 2,
     }
     db.commit.assert_awaited_once()

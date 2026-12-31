@@ -45,7 +45,7 @@ export function ServiceProgressLink({
     ? remainingHours > 0
       ? `${formatHours(remainingHours)} h to ${nextBadge.name}`
       : `Almost at ${nextBadge.name}`
-    : allEarned
+    : allEarned && data?.can_earn !== false
       ? "All badges earned"
       : undefined
   const trendLine = trending

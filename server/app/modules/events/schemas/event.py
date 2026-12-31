@@ -64,6 +64,8 @@ class EventRead(BaseModel):
     absent_count: int = 0
     attendance_review_count: int = 0
     creator_credit_eligible: bool | None = None
+    # False when the creator is an administrator who does not earn hours.
+    creator_earns_hours: bool | None = None
     female_count: int = 0
     male_count: int = 0
     other_count: int = 0

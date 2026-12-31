@@ -52,9 +52,11 @@ GUIDES = (
         "time awaiting review, and recognition milestones. Only confirmed present days "
         "contribute the credit configured for those days. Scan timestamps record attendance "
         "activity. For missing or incorrect credit, ask the organizer to check the "
-        "corresponding attendance decision.",
+        "corresponding attendance decision. Administrators earn hours and badges only "
+        "when this is turned on in Event Settings.",
         "participation.credit",
         permissions=("hours.read",),
+        version=2,
     ),
     Guide(
         "participation.certificate",
@@ -149,12 +151,15 @@ GUIDES = (
     ),
     Guide(
         "events.settings",
-        "Change when event records are finalized",
+        "Change event finalizing and administrator service hours",
         "Open Event Settings to turn automatic finalizing on or off and choose how many "
         "days after an event ends its records are locked, from 1 to 90 days. Events with "
-        "attendance that still needs review are skipped until it is resolved.",
+        "attendance that still needs review are skipped until it is resolved. The same page "
+        "decides whether administrators earn service hours and badges, which is off by "
+        "default. Turning it off hides them without deleting anything.",
         "events.settings",
         permissions=("events.settings.read",),
+        version=2,
     ),
     Guide(
         "events.roster",

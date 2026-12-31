@@ -22,6 +22,7 @@ const user = {
     "portfolio_records.settings.read",
     "portfolio_records.settings.update",
     "profile.read",
+    "portfolio_records.manage_own",
     "profile.update",
     "files.upload",
   ],

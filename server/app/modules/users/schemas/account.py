@@ -34,3 +34,5 @@ class AccountSettingsRead(BaseModel):
     last_login_at: datetime | None
     password_changed_at: datetime | None
     created_at: datetime
+    # The account cannot be deleted while nobody else can administer VMIS.
+    is_only_administrator: bool = False

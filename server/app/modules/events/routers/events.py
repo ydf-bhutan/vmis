@@ -36,7 +36,10 @@ from app.modules.files.schemas.file import DownloadResponse
 from app.modules.files.services.files import FileService
 from app.modules.permissions.services import require_permission
 from app.modules.permissions.services.authorization import get_current_user
-from app.modules.service_hours.services.creator_credit import creator_credit_eligible
+from app.modules.service_hours.services.creator_credit import (
+    creator_credit_eligible,
+    creator_earns_hours,
+)
 from app.modules.users.models import User
 from app.shared import (
     ApiResponse,
@@ -288,6 +291,7 @@ async def get_event(
             attendance_review_count=attendance_review_count,
             creator_credit_eligible=participated_count > 0
             and await creator_credit_eligible(session, event.id),
+            creator_earns_hours=await creator_earns_hours(session, event.id),
             gender_counts=gender_counts,
             present_gender_counts=present_gender_counts,
             feedback_questions_locked=await event_feedback_rules_service.feedback_questions_locked(

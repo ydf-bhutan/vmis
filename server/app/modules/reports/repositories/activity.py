@@ -16,6 +16,7 @@ from app.modules.reports.repositories.queries import (
     fetch_one,
 )
 from app.modules.reports.schemas.report import ReportFilters
+from app.modules.service_hours.services.admin_credit import COUNTED_HOURS_SQL
 
 
 async def activity_summary(
@@ -50,7 +51,7 @@ async def activity_summary(
             JOIN scoped_events e ON e.id=eo.event_id) participating_organizations,
           (SELECT coalesce(sum(sh.hours),0)::float FROM service_hour_records sh
             JOIN events e ON e.id=sh.event_id
-            WHERE sh.status='VERIFIED' AND {EVENT_SCOPE}
+            WHERE sh.status='VERIFIED' AND {EVENT_SCOPE} AND {COUNTED_HOURS_SQL}
               AND (:gender IS NULL OR EXISTS (
                 SELECT 1 FROM user_profiles hp WHERE hp.user_id=sh.volunteer_user_id
                   AND hp.gender::text=:gender

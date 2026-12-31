@@ -41,13 +41,16 @@ from app.modules.volunteers.schemas.consent import (
     ConsentSummary,
     ConsentUpdate,
 )
+from app.modules.volunteers.services.eligibility import holds_staff_participation
 from app.shared.review_text import review_plain_text, review_reason
 
 
 async def require_consent_submission_access(
     db: AsyncSession, actor: WorkflowActor
 ) -> None:
-    if not actor.volunteer_enrolled:
+    if not actor.volunteer_enrolled and not await holds_staff_participation(
+        db, actor.user_id
+    ):
         application = await latest_application(db, actor.user_id)
         if application is None or application.status != "PENDING":
             raise HTTPException(

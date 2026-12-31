@@ -13,7 +13,11 @@ from app.modules.coordinators.services.scope import (
 )
 from app.modules.locations.models import Location
 from app.modules.onboarding.services.common import WorkflowActor
-from app.modules.organizations.models import Organization, OrganizationMembership
+from app.modules.organizations.models import (
+    Organization,
+    OrganizationMembership,
+    OrganizationRegistrationRequest,
+)
 from app.modules.organizations.models import OrganizationMembership as Membership
 from app.modules.users.models import User, UserProfile
 from app.shared import PaginationParams, paginate_statement
@@ -37,6 +41,31 @@ async def coordinator_areas(
     return rows, meta
 
 
+# Memberships a person still sees on their own page.
+CURRENT_STATUSES = ("PENDING", "REVISION_REQUIRED", "REJECTED", "ACTIVE")
+
+
+async def has_own_organizations(db: AsyncSession, user_id: uuid.UUID) -> bool:
+    """Whether My Organizations / Institutions has a membership or request to show."""
+    return bool(
+        await db.scalar(
+            select(
+                or_(
+                    select(Membership.id)
+                    .where(
+                        Membership.user_id == user_id,
+                        Membership.status.in_(CURRENT_STATUSES),
+                    )
+                    .exists(),
+                    select(OrganizationRegistrationRequest.id)
+                    .where(OrganizationRegistrationRequest.applicant_user_id == user_id)
+                    .exists(),
+                )
+            )
+        )
+    )
+
+
 async def find_own_organizations(
     search: str | None,
     status: str | None,
@@ -44,13 +73,12 @@ async def find_own_organizations(
     db: AsyncSession,
     pagination: PaginationParams,
 ) -> tuple[list[Organization], dict[uuid.UUID, Membership], set[Any], PaginationMeta]:
-    current = ["PENDING", "REVISION_REQUIRED", "REJECTED", "ACTIVE"]
     membership_id = (
         select(Membership.id)
         .where(
             Membership.user_id == actor.user_id,
             Membership.organization_id == Organization.id,
-            Membership.status.in_(current),
+            Membership.status.in_(CURRENT_STATUSES),
         )
         .order_by(
             (Membership.status == "ACTIVE").desc(),
@@ -95,7 +123,7 @@ async def find_own_organizations(
                 .where(
                     Membership.user_id == actor.user_id,
                     Membership.organization_id.in_(ids),
-                    Membership.status.in_(current),
+                    Membership.status.in_(CURRENT_STATUSES),
                 )
                 .order_by(
                     (Membership.status == "ACTIVE").desc(),

@@ -12,6 +12,7 @@ from app.modules.service_hours.models import (
     CoordinatorServiceContribution,
     ServiceHourRecord,
 )
+from app.modules.service_hours.services.admin_credit import counts_toward_hours
 from app.modules.service_hours.services.coordinator_credit import verified_contributions
 from app.modules.service_hours.services.creator_credit import (
     creator_credit_requirements,
@@ -31,9 +32,11 @@ async def directory_hours(
         return {}
     rows = await db.execute(
         select(ServiceHourRecord.volunteer_user_id, func.sum(ServiceHourRecord.hours))
+        .join(Event, Event.id == ServiceHourRecord.event_id)
         .where(
             ServiceHourRecord.volunteer_user_id.in_(user_ids),
             ServiceHourRecord.status == "VERIFIED",
+            counts_toward_hours(ServiceHourRecord.volunteer_user_id, Event.start_at),
         )
         .group_by(ServiceHourRecord.volunteer_user_id)
     )

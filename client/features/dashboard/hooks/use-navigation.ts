@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query"
 import { publicCoordinatorEligibility } from "@/features/public-coordinators/api/directory-api"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { useRegistrationOptions } from "@/features/registration/hooks/use-registration-options"
+import { useShowsServiceProgress } from "@/features/service-hours/hooks"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import {
   canReviewOrganizationRequests,
@@ -11,6 +12,7 @@ import {
   catalogHub,
   dashboardItem,
   navigationGroups,
+  myOrganizationsItem,
   navigationItemVisible,
   personalItems,
   primaryItems,
@@ -25,6 +27,7 @@ export function useNavigation() {
   const membershipReview =
     options.data?.membership_requires_verification === true
   const roleCodes = new Set(access.isError ? [] : (user.data?.role_codes ?? []))
+  const showsServiceProgress = useShowsServiceProgress()
   const eligibility = useQuery({
     queryKey: ["public-coordinators", "eligibility", user.data?.id],
     queryFn: ({ signal }) => publicCoordinatorEligibility(signal),
@@ -38,6 +41,12 @@ export function useNavigation() {
   const visible = (item: Parameters<typeof navigationItemVisible>[0]) =>
     (!item.publicCoordinatorOwner ||
       (eligibility.isEnabled && eligibility.data === true)) &&
+    (item.href !== "/dashboard/volunteer-progress" || showsServiceProgress) &&
+    // Administrators manage every Organization / Institution from the directory,
+    // so their own page appears only when it has something in it.
+    (item !== myOrganizationsItem ||
+      !roleCodes.has("ADMIN") ||
+      user.data?.has_own_organizations !== false) &&
     (!item.organizationReview ||
       canReviewOrganizationRequests(
         permissions,

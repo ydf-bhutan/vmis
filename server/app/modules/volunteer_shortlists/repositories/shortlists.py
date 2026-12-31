@@ -20,13 +20,14 @@ from app.modules.coordinators.services.scope import (
     live_assignment,
     role_exists,
 )
-from app.modules.events.models import EventRegistration
+from app.modules.events.models import Event, EventRegistration
 from app.modules.locations.models import Location
 from app.modules.organizations.models import OrganizationMembership
 from app.modules.service_hours.models import (
     CoordinatorServiceContribution,
     ServiceHourRecord,
 )
+from app.modules.service_hours.services.admin_credit import counts_toward_hours
 from app.modules.users.models import User, UserProfile
 from app.modules.users.models.enums import UserStatus
 from app.modules.volunteer_shortlists.models import ShortlistSelectionRun
@@ -76,8 +77,13 @@ def coordinator_hours():
     merged = (
         select(func.range_agg(func.tstzrange(start, end)))
         .select_from(contribution)
+        .join(Event, Event.id == contribution.event_id)
         .join(intervals, true())
-        .where(contribution.user_id == User.id, contribution.status == "VERIFIED")
+        .where(
+            contribution.user_id == User.id,
+            contribution.status == "VERIFIED",
+            counts_toward_hours(contribution.user_id, Event.start_at),
+        )
         .correlate(User)
         .scalar_subquery()
     )
@@ -344,9 +350,13 @@ async def list_candidates(
                         ServiceHourRecord.volunteer_user_id,
                         func.sum(ServiceHourRecord.hours),
                     )
+                    .join(Event, Event.id == ServiceHourRecord.event_id)
                     .where(
                         ServiceHourRecord.volunteer_user_id.in_(ids),
                         ServiceHourRecord.status == "VERIFIED",
+                        counts_toward_hours(
+                            ServiceHourRecord.volunteer_user_id, Event.start_at
+                        ),
                     )
                     .group_by(ServiceHourRecord.volunteer_user_id)
                 )

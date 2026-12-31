@@ -15,6 +15,7 @@ from app.modules.service_hours.models import (
     CoordinatorServiceContribution,
     ServiceHourRecord,
 )
+from app.modules.service_hours.services.admin_credit import counts_toward_hours
 from app.modules.service_hours.services.creator_credit import (
     completed_creator_events,
     creator_credit_requirements,
@@ -37,6 +38,7 @@ def verified_contributions():
         .join(Event, Event.id == Contribution.event_id)
         .where(
             Contribution.status == "VERIFIED",
+            counts_toward_hours(Contribution.user_id, Event.start_at),
             or_(
                 Contribution.user_id != Event.created_by_user_id,
                 and_(*creator_credit_requirements()),
@@ -51,7 +53,11 @@ async def has_coordinator_contributions(db: AsyncSession, user_id: uuid.UUID) ->
             select(
                 or_(
                     select(Contribution.id)
-                    .where(Contribution.user_id == user_id)
+                    .join(Event, Event.id == Contribution.event_id)
+                    .where(
+                        Contribution.user_id == user_id,
+                        counts_toward_hours(user_id, Event.start_at),
+                    )
                     .exists(),
                     select(Event.id).where(*completed_creator_events(user_id)).exists(),
                 )
@@ -93,6 +99,7 @@ async def coordinator_totals(
             .where(
                 ServiceHourRecord.volunteer_user_id == user_id,
                 ServiceHourRecord.status == "VERIFIED",
+                counts_toward_hours(user_id, Event.start_at),
             )
         )
     ).all()

@@ -65,6 +65,8 @@ const NO_ROLE = "__unassigned__"
 
 export function UsersPage() {
   const access = usePermissions()
+  // Nobody can deactivate their own account, so their row has no switch.
+  const signedInUser = useCurrentUser()
   const queryClient = useQueryClient()
   const apiUsers = useManagedUsers()
   const usableUsers = !apiUsers.error || isTransientApiError(apiUsers.error)
@@ -357,19 +359,22 @@ export function UsersPage() {
                     </TableCell>
                     <TableCell mobile="status" className="px-3 py-2.5">
                       <div className="flex items-center gap-2">
-                        {access.can(
-                          user.status === "ACTIVE"
-                            ? "users.deactivate"
-                            : "users.activate"
-                        ) && (
-                          <Switch
-                            checked={user.status === "ACTIVE"}
-                            onCheckedChange={(checked) => toggle(user, checked)}
-                            disabled={statusMutation.isPending}
-                            aria-label={`${user.status === "ACTIVE" ? "Deactivate" : "Activate"} ${user.fullName}`}
-                            className="shrink-0"
-                          />
-                        )}
+                        {user.id !== signedInUser.data?.id &&
+                          access.can(
+                            user.status === "ACTIVE"
+                              ? "users.deactivate"
+                              : "users.activate"
+                          ) && (
+                            <Switch
+                              checked={user.status === "ACTIVE"}
+                              onCheckedChange={(checked) =>
+                                toggle(user, checked)
+                              }
+                              disabled={statusMutation.isPending}
+                              aria-label={`${user.status === "ACTIVE" ? "Deactivate" : "Activate"} ${user.fullName}`}
+                              className="shrink-0"
+                            />
+                          )}
                         <UserStatusBadge status={user.status} />
                       </div>
                     </TableCell>

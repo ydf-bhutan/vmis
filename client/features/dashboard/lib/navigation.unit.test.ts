@@ -120,7 +120,27 @@ describe("workspace navigation", () => {
     )
     expect(
       navigationItemVisible(personal.items[2], new Set(["profile.read"]), false)
+    ).toBe(false)
+    expect(
+      navigationItemVisible(
+        personal.items[2],
+        new Set(["portfolio_records.manage_own"]),
+        false
+      )
     ).toBe(true)
+    // An administrator can never be appointed as a coordinator.
+    for (const [role, shown] of [
+      ["ADMIN", false],
+      ["VOLUNTEER", true],
+    ] as const)
+      expect(
+        navigationItemVisible(
+          personal.items[1],
+          new Set(["profile.read"]),
+          false,
+          new Set([role])
+        )
+      ).toBe(shown)
     expect(navigationItemVisible(personal.items[3], new Set(), false)).toBe(
       false
     )

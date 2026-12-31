@@ -16,7 +16,7 @@ SYSTEM_ROLES = {
     "VOLUNTEER": ("Volunteer", "Participates in VMIS as an approved volunteer."),
 }
 
-USER_PERMISSIONS = {"personal.use", "vimo.use"}
+USER_PERMISSIONS = {"personal.use", "portfolio.add_own", "vimo.use"}
 VOLUNTEER_PERMISSIONS = USER_PERMISSIONS | {"events.take_part"}
 COORDINATOR_PERMISSIONS = VOLUNTEER_PERMISSIONS | {
     "vimo.staff",
@@ -32,7 +32,8 @@ COORDINATOR_PERMISSIONS = VOLUNTEER_PERMISSIONS | {
 }
 DEFAULT_GRANTS = {
     # Coordinator reports follow a live assignment, which administrators do not have.
-    "ADMIN": set(PERMISSION_GROUPS) - {"reports.prepare"},
+    # Skills and achievements build a volunteer's record; administrators review them.
+    "ADMIN": set(PERMISSION_GROUPS) - {"reports.prepare", "portfolio.add_own"},
     "CLUSTER_COORDINATOR": COORDINATOR_PERMISSIONS,
     "DZONGKHAG_COORDINATOR": COORDINATOR_PERMISSIONS
     | {
@@ -45,5 +46,17 @@ DEFAULT_GRANTS = {
     "USER": USER_PERMISSIONS,
     "VOLUNTEER": VOLUNTEER_PERMISSIONS,
 }
+
+# The Administrator role never loses these: its own account, people, roles and
+# settings, which put everything else back, and the record of who changed what.
+ADMIN_REQUIRED_PERMISSIONS = frozenset(
+    {
+        "personal.use",
+        "accounts.administer",
+        "access.administer",
+        "system.configure",
+        "audit.review",
+    }
+)
 
 LEGACY_ROLE_CODES = frozenset({"APPLICANT", "COORDINATOR"})

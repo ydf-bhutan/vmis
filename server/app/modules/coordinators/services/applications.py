@@ -201,6 +201,7 @@ async def submit(
     data: CoordinatorApplicationCreate,
     files: FileService,
 ) -> Application:
+    drafts.require_applicant(actor)
     if (
         settings.onboarding_require_verified_email_for_applications
         and not actor.email_verified
@@ -249,6 +250,7 @@ async def edit(
     data: CoordinatorApplicationUpdate,
     files: FileService,
 ) -> Application:
+    drafts.require_applicant(actor)
     async with mutation(db):
         await lock_users(db, actor.user_id)
         row = await owned(db, actor, identifier, lock=True)
@@ -386,6 +388,9 @@ async def review_psea(
 async def owner_action(
     db: AsyncSession, actor: WorkflowActor, identifier: uuid.UUID, action: str
 ) -> Application:
+    # Someone who became an administrator can still cancel what they sent before.
+    if action == "RESUBMITTED":
+        drafts.require_applicant(actor)
     async with mutation(db):
         await lock_users(db, actor.user_id)
         row = await owned(db, actor, identifier, lock=True)

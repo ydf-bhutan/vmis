@@ -4,18 +4,19 @@ How access is divided, checked and changed. The [review plan](PERMISSIONS_REVIEW
 
 ## Permissions an administrator assigns
 
-The role editor lists **45 permissions** in 11 sections. [groups.py](../server/app/modules/permissions/groups.py) owns their names, descriptions, order, *Sensitive* labels and the detailed actions each one allows.
+The role editor lists **46 permissions** in 11 sections. [groups.py](../server/app/modules/permissions/groups.py) owns their names, descriptions, order, *Sensitive* labels and the detailed actions each one allows.
 
 - One permission is one job. It includes everything the job needs, so no permission depends on another box. Three have a stated limit: direct certificate issue also needs *Create and run events*, *View reports* needs all-area access for custom roles, and *Work with events from all areas* extends other event permissions.
 - *All* means every area. *Assigned* means only the Organizations / Institutions or Dzongkhags a coordinator is appointed to.
 - *Sensitive* marks access to private details, or control over other people's access or work.
 - *Submit coordinator reports* works only for the two coordinator roles, and *Manage submitted reports* only for Administrators, because those steps follow a live appointment or role.
-- The Administrator role always keeps *Manage roles and permissions*.
-- A person can create or assign only roles within their own access.
+- The Administrator role never loses *Use personal features*, *Manage user accounts*, *Manage roles and permissions*, *Change programme settings* or *View audit logs* (`ADMIN_REQUIRED_PERMISSIONS` in [role defaults](../server/app/modules/roles/defaults.py)). With these, administrators can put everything else back. The role API lists them as `required_permissions`, and the role editor shows them as **Always on**. One that is already missing does not block saving; once ticked, it stays.
+- A person can create or assign only roles within their own access. *Add their own skills and achievements* is ignored in that comparison, because it gives no power over anyone else. Without this, staff who lack it could not manage the volunteers who have it.
+- *Add their own skills and achievements* covers a person's own entries and their profile section. Administrators do not have it by default. Without it the server refuses the requests, and stored entries stay as they are.
 - Nobody decides on their own record, whichever permissions they hold. See [business rules](BUSINESS_RULES.md#scope-differences-agents-must-preserve).
 - Viewing volunteers or coordinators includes their service hours (`hours.read_others`). `hours.read` covers only a person's own hours.
 
-Behind them are **205 detailed actions** in [catalog.json](../server/app/modules/permissions/catalog.json), such as `events.update`. Routes and services check these actions, never the assigned permission's code. They also check current role expiry, ownership, live assignments and record status.
+Behind them are **206 detailed actions** in [catalog.json](../server/app/modules/permissions/catalog.json), such as `events.update`. Routes and services check these actions, never the assigned permission's code. They also check current role expiry, ownership, live assignments and record status.
 
 [defaults.py](../server/app/modules/roles/defaults.py) sets the permissions of the five built-in roles on a new installation. Seeding never overwrites an existing role.
 
@@ -42,7 +43,7 @@ Permission revalidation errors fail closed even when old grants are cached. Role
 ## Changing permissions
 
 1. Add a detailed action to `catalog.json` and to at least one permission in `groups.py`. A test fails for an action that no permission includes.
-2. Never add actions to an existing permission silently, because every role that has it gains access. Use a new code and a migration, as revision `20261230_0178` does. Renaming a permission or rewording its description needs no migration.
+2. Never add actions to an existing permission silently, because every role that has it gains access. Use a new code and a migration, as revisions `20261230_0178` and `20261231_0180` do. Renaming a permission or rewording its description needs no migration.
 3. Protect the API with `require_permission`, `require_actor_permission` or `require_file_permission`, or their any-of versions. Enforce ownership, live area and allowed status in the service too.
 4. Add the page to the dashboard route policy and gate its actions with the same detailed actions. Do not mount queries the person cannot use.
 5. Update the snapshots from `server/` with `python -m tests.support.permission_inventory --write-client-fixture`, and review the route policy.

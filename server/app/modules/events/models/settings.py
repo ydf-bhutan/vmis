@@ -1,7 +1,15 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Integer, func
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Integer,
+    false,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -17,6 +25,9 @@ class EventSettings(Base):
     auto_finalize_enabled: Mapped[bool] = mapped_column(Boolean)
     auto_finalize_after_days: Mapped[int] = mapped_column(Integer)
     minimum_gap_minutes: Mapped[int] = mapped_column(Integer, server_default="60")
+    admins_earn_service_hours: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false()
+    )
     updated_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL")
     )

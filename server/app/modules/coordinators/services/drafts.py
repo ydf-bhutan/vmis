@@ -30,6 +30,14 @@ FILE_PURPOSES = {
 }
 
 
+def require_applicant(actor: WorkflowActor) -> None:
+    """Appointing an administrator is always refused, so refuse the application too."""
+    if "ADMIN" in actor.roles:
+        raise HTTPException(
+            403, "Administrator accounts cannot apply for coordinator appointments"
+        )
+
+
 async def detail(db: AsyncSession, row: Draft) -> CoordinatorDraftRead:
     names = {}
     purposes = {}
@@ -57,6 +65,7 @@ async def own(db: AsyncSession, actor: WorkflowActor, identifier: uuid.UUID) -> 
 
 
 async def start(db: AsyncSession, actor: WorkflowActor, kind: CoordinatorKind) -> Draft:
+    require_applicant(actor)
     async with mutation(db):
         await lock_users(db, actor.user_id)
         row = await db.scalar(
@@ -86,6 +95,7 @@ async def save(
     data: CoordinatorDraftSave,
     files: FileService,
 ) -> Draft:
+    require_applicant(actor)
     async with mutation(db):
         await lock_users(db, actor.user_id)
         row = await own(db, actor, identifier)

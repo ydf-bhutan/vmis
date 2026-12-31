@@ -34,6 +34,7 @@ from app.modules.portfolios.schemas.portfolio import (
 )
 from app.modules.roles.models import Role
 from app.modules.service_hours.models import ServiceHourRecord
+from app.modules.service_hours.services.admin_credit import counts_toward_hours
 from app.modules.service_hours.services.coordinator_credit import (
     coordinator_totals,
     has_coordinator_contributions,
@@ -129,7 +130,12 @@ async def load_volunteer_hours(
                         ),
                         0,
                     ),
-                ).where(ServiceHourRecord.volunteer_user_id == user.id)
+                )
+                .join(Event, Event.id == ServiceHourRecord.event_id)
+                .where(
+                    ServiceHourRecord.volunteer_user_id == user.id,
+                    counts_toward_hours(user.id, Event.start_at),
+                )
             )
         ).one()
         pending_attendance = await db.scalar(
@@ -150,6 +156,7 @@ async def load_volunteer_hours(
                 Event.end_at <= now(),
                 Event.service_hours.is_not(None),
                 ServiceHourRecord.id.is_(None),
+                counts_toward_hours(user.id, Event.start_at),
             )
         )
         coordinator_hours, combined_hours = await coordinator_totals(
@@ -344,7 +351,13 @@ async def portfolio_view(
             }
         )
 
-    visible_records = await load_approved_records(db, user)
+    # Your own entries are part of your profile only while your role may keep them.
+    visible_records = (
+        []
+        if actor.user_id == user.id
+        and "portfolio_records.manage_own" not in actor.permissions
+        else await load_approved_records(db, user)
+    )
     return PortfolioRead(
         volunteer_hours=volunteer_hours,
         has_coordinator_contributions=(

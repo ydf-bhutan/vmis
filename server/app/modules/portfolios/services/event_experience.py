@@ -13,6 +13,7 @@ from app.modules.service_hours.models import (
     CoordinatorServiceContribution,
     ServiceHourRecord,
 )
+from app.modules.service_hours.services.admin_credit import counts_toward_hours
 from app.modules.service_hours.services.creator_credit import creator_credit_windows
 from app.modules.service_hours.services.credit_windows import (
     contribution_windows,
@@ -33,7 +34,7 @@ async def list_experience(
     actor.require("hours.read_others")
     statement: (
         Select[tuple[EventRegistration, Event, ServiceHourRecord]]
-        | Select[tuple[CoordinatorServiceContribution, Event]]
+        | Select[tuple[CoordinatorServiceContribution, Event, bool]]
     )
     if kind == "participated":
         statement = (
@@ -41,13 +42,20 @@ async def list_experience(
             .join(Event, Event.id == EventRegistration.event_id)
             .outerjoin(
                 ServiceHourRecord,
-                ServiceHourRecord.registration_id == EventRegistration.id,
+                and_(
+                    ServiceHourRecord.registration_id == EventRegistration.id,
+                    counts_toward_hours(user_id, Event.start_at),
+                ),
             )
             .where(EventRegistration.volunteer_user_id == user_id)
         )
     else:
         statement = (
-            select(CoordinatorServiceContribution, Event)
+            select(
+                CoordinatorServiceContribution,
+                Event,
+                counts_toward_hours(user_id, Event.start_at).label("counted"),
+            )
             .select_from(Event)
             .outerjoin(
                 CoordinatorServiceContribution,
@@ -111,6 +119,7 @@ async def list_experience(
             if (
                 record
                 and record.status == "VERIFIED"
+                and row[2]
                 and (event.created_by_user_id != user_id or credited_windows)
             ):
                 credited_windows = credited_windows + contribution_windows(record)

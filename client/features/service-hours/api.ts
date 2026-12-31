@@ -16,6 +16,8 @@ export type ServiceHourEntry = {
   submitted_at: string
 }
 export type ServiceHoursOverview = {
+  /** False for administrators while Event settings keeps them from earning. */
+  can_earn?: boolean
   verified_hours: number
   pending_hours: number
   coordinator_hours?: number
@@ -61,6 +63,8 @@ export type ServiceHourRecord = {
   source: "EVENT_CREDIT" | "CHECK_IN_OUT" | "MANUAL"
   status: "PENDING" | "VERIFIED" | "REJECTED"
   review_note: string | null
+  /** False when the credit is on record but left out of the person's total. */
+  counts_toward_total?: boolean
 }
 export const serviceHourKeys = {
   my: (userId: string) => ["service-hours", "my", userId] as const,

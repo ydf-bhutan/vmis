@@ -41,6 +41,8 @@ def build_progress(context: AgentContext):
             (step for step in overview.journey if not step.is_earned), None
         )
         return {
+            # False for administrators while Event Settings keeps them from earning.
+            "can_earn_hours_and_badges": overview.can_earn,
             "verified_volunteer_hours": overview.verified_hours,
             "coordinator_hours": overview.coordinator_hours,
             "total_hours": overview.combined_hours,

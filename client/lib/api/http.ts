@@ -7,9 +7,8 @@ const blockingReasonMessages: Record<string, string> = {
   ACCOUNT_NOT_ACTIVE: "Your account must be active before you can register.",
   EMAIL_NOT_VERIFIED: "Verify your email address before you can register.",
   VOLUNTEER_ROLE_NOT_ASSIGNED:
-    "Your account needs an active volunteer role before you can register.",
-  PROFILE_INCOMPLETE:
-    "Complete your volunteer profile before you can register.",
+    "You need an approved volunteer application or a staff role that can take part in events.",
+  PROFILE_INCOMPLETE: "Complete your personal details before you can register.",
   ORGANIZATION_MEMBERSHIP_NOT_ACTIVE:
     "Your organization / institution membership must be active before you can register.",
   PARENT_GUARDIAN_CONSENT_NOT_VERIFIED:

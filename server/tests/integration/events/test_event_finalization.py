@@ -62,6 +62,7 @@ async def test_admins_manage_event_settings_with_versions(events):
         "auto_finalize_enabled": True,
         "auto_finalize_after_days": 14,
         "minimum_gap_minutes": 60,
+        "admins_earn_service_hours": False,
         "version": 0,
         "updated_at": None,
     }

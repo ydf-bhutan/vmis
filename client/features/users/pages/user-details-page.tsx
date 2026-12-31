@@ -40,6 +40,7 @@ import {
 } from "@/features/portfolios/components/managed-profile-details"
 import { useManagedPortfolio } from "@/features/portfolios/hooks"
 import { UserStatusBadge } from "@/features/users/components/user-status-badge"
+import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import { useManagedUser } from "@/features/users/hooks/use-managed-users"
 import { useAccessLinkAction } from "@/features/users/hooks/use-access-link-action"
 import { updateManagedUserStatus } from "@/features/users/api/users-api"
@@ -62,6 +63,7 @@ export function UserDetailsPage({
   const user = apiUserQuery.data
   const [deleting, setDeleting] = useState(false)
   const deletion = useUserDeletion(user)
+  const signedInUser = useCurrentUser()
   const profileQuery = useManagedPortfolio(
     params.userId,
     Boolean(user?.canManageProfile)
@@ -162,6 +164,7 @@ export function UserDetailsPage({
   }
 
   const currentUser = user
+  const ownAccount = signedInUser.data?.id === user.id
   function changeStatus(active: boolean) {
     statusMutation.mutate(active)
   }
@@ -193,23 +196,26 @@ export function UserDetailsPage({
     <ProfileSection title="Account status" icon={ShieldCheck}>
       <div className="space-y-4">
         <p className="text-sm leading-relaxed text-muted-foreground">
-          Disabling the account immediately prevents the user from logging in.
+          {ownAccount
+            ? "You cannot deactivate your own account. Another administrator can do it for you."
+            : "Disabling the account immediately prevents the user from logging in."}
         </p>
         <div className="flex items-center justify-between gap-4">
           <UserStatusBadge status={currentUser.status} />
-          {access.can(
-            currentUser.status === "ACTIVE"
-              ? "users.deactivate"
-              : "users.activate"
-          ) && (
-            <Switch
-              checked={currentUser.status === "ACTIVE"}
-              onCheckedChange={changeStatus}
-              disabled={statusMutation.isPending}
-              aria-label="User account active status"
-              className="shrink-0"
-            />
-          )}
+          {!ownAccount &&
+            access.can(
+              currentUser.status === "ACTIVE"
+                ? "users.deactivate"
+                : "users.activate"
+            ) && (
+              <Switch
+                checked={currentUser.status === "ACTIVE"}
+                onCheckedChange={changeStatus}
+                disabled={statusMutation.isPending}
+                aria-label="User account active status"
+                className="shrink-0"
+              />
+            )}
         </div>
       </div>
     </ProfileSection>

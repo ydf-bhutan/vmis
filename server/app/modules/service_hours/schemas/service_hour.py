@@ -45,6 +45,8 @@ class ServiceHourRecordRead(BaseModel):
     submitted_at: AwareDatetime
     reviewed_at: AwareDatetime | None
     review_note: str | None
+    # False when the credit is recorded but left out of the person's total.
+    counts_toward_total: bool = True
 
 
 class ServiceHourEntryRead(BaseModel):
@@ -94,6 +96,8 @@ class ServiceHourJourneyStepRead(ServiceHourMilestoneRead):
 
 
 class MyServiceHoursRead(BaseModel):
+    # False for administrators while Event Settings keeps them from earning.
+    can_earn: bool
     verified_hours: Decimal
     coordinator_hours: Decimal
     combined_hours: Decimal

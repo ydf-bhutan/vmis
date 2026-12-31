@@ -46,7 +46,7 @@ export function PortfolioRecordsPage({ staff = false }: { staff?: boolean }) {
       permissions={
         staff
           ? ["portfolio_records.read_all", "portfolio_records.read_scoped"]
-          : ["profile.read"]
+          : ["portfolio_records.manage_own"]
       }
       mode="any"
     >
@@ -81,7 +81,7 @@ function RecordsList({ staff }: { staff: boolean }) {
   const filtered = Boolean(search.trim() || status || page > 1)
   const empty = query.isSuccess && !query.data.data.length
   const canCreate =
-    !staff && access.can("profile.update") && access.can("files.upload")
+    !staff && access.can(["portfolio_records.manage_own", "files.upload"])
   const add = canCreate ? (
     <Button
       nativeButton={false}
@@ -97,7 +97,7 @@ function RecordsList({ staff }: { staff: boolean }) {
   }
   const rows = query.data?.data ?? []
   const byId = new Map(rows.map((row) => [row.id, row]))
-  const canWithdraw = !staff && access.can("profile.update")
+  const canWithdraw = !staff && access.can("portfolio_records.manage_own")
   const operations: BulkAction[] = canWithdraw
     ? [
         {

@@ -41,6 +41,7 @@ from app.modules.files.services.files import FileService
 from app.modules.notifications.schemas.notification import NotificationSend
 from app.modules.notifications.services.notifications import NotificationService
 from app.modules.service_hours.models import VolunteerAward
+from app.modules.service_hours.services.admin_credit import counts_toward_hours
 from app.modules.users.models import User
 
 logger = logging.getLogger(__name__)
@@ -176,7 +177,13 @@ async def generate_next_badge_certificate(db: AsyncSession) -> bool:
     """Sign one due badge certificate. Returns False when idle."""
     award = await db.scalar(
         select(VolunteerAward)
-        .where(VolunteerAward.certificate_retry_at <= datetime.now(UTC))
+        .where(
+            VolunteerAward.certificate_retry_at <= datetime.now(UTC),
+            # A hidden badge waits; it is issued if the setting is turned on.
+            counts_toward_hours(
+                VolunteerAward.volunteer_user_id, VolunteerAward.awarded_at
+            ),
+        )
         .order_by(VolunteerAward.certificate_retry_at, VolunteerAward.id)
         .with_for_update(skip_locked=True)
         .limit(1)

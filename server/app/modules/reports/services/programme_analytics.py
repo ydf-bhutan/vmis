@@ -38,6 +38,7 @@ from app.modules.reports.services import programme
 from app.modules.reports.services.scope import programme_view_role
 from app.modules.reports.services.yvia_evidence import programme_organizations
 from app.modules.service_hours.models import ServiceHourRecord
+from app.modules.service_hours.services.admin_credit import counts_toward_hours
 from app.modules.users.models import User, UserStatus
 
 REPORTING_AREAS = table(
@@ -438,9 +439,14 @@ async def overview(db, actor, filters, pagination) -> ProgrammeAnalytics:
             )
         ),
         verified_hours=await db.scalar(
-            select(func.coalesce(func.sum(ServiceHourRecord.hours), 0)).where(
+            select(func.coalesce(func.sum(ServiceHourRecord.hours), 0))
+            .join(Event, Event.id == ServiceHourRecord.event_id)
+            .where(
                 ServiceHourRecord.status == "VERIFIED",
                 ServiceHourRecord.event_id.in_(completed),
+                counts_toward_hours(
+                    ServiceHourRecord.volunteer_user_id, Event.start_at
+                ),
             )
         ),
         present=totals["present"],

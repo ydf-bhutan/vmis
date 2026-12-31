@@ -16,6 +16,7 @@ from app.modules.service_hours.schemas.service_hour import (
     ServiceHourRecordRead,
     ServiceHourReviewInput,
 )
+from app.modules.service_hours.services.admin_credit import counts_toward_hours
 from app.modules.service_hours.services.badge_awards import (
     award_automatic_hour_badges,
     lock_volunteer_credit,
@@ -277,12 +278,24 @@ async def reconcile_attendance_change(
 async def read_registration_hours(
     db: AsyncSession, registration_id: uuid.UUID
 ) -> ServiceHourRecordRead | None:
-    record = await db.scalar(
-        select(ServiceHourRecord).where(
-            ServiceHourRecord.registration_id == registration_id
+    row = (
+        await db.execute(
+            select(
+                ServiceHourRecord,
+                counts_toward_hours(
+                    ServiceHourRecord.volunteer_user_id, Event.start_at
+                ),
+            )
+            .join(Event, Event.id == ServiceHourRecord.event_id)
+            .where(ServiceHourRecord.registration_id == registration_id)
         )
+    ).one_or_none()
+    if row is None:
+        return None
+    record, counted = row
+    return ServiceHourRecordRead.model_validate(record).model_copy(
+        update={"counts_toward_total": counted}
     )
-    return record_read(record)
 
 
 async def review_service_hours(

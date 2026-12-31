@@ -159,6 +159,22 @@ async def call(w, method, path, body=None, *, as_user="admin", expected=200):
     return response.json()["data"]
 
 
+async def set_permission(w, role_code, code, allowed):
+    """Tick or untick one permission for a role, as the role editor would."""
+    from app.modules.permissions.models import Permission
+    from app.modules.roles.models import RolePermission
+
+    db = w["db"]
+    role = await db.scalar(select(Role.id).where(Role.code == role_code))
+    permission = await db.scalar(select(Permission.id).where(Permission.code == code))
+    grant = await db.get(RolePermission, (role, permission))
+    if allowed and grant is None:
+        db.add(RolePermission(role_id=role, permission_id=permission))
+    elif grant is not None and not allowed:
+        await db.delete(grant)
+    await db.commit()
+
+
 async def use_verification_session(w, as_user="applicant"):
     from app.modules.auth.services.verification_session import (
         create_verification_session,

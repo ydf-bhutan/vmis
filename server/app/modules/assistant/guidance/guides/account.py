@@ -132,7 +132,7 @@ GUIDES = (
         "requested. Submit it for review and check the status on the record. If changes are "
         "requested, read the reviewer comments, update the record and resubmit.",
         "portfolio.submit",
-        permissions=("profile.read",),
+        permissions=("portfolio_records.manage_own",),
     ),
     Guide(
         "portfolio.review",

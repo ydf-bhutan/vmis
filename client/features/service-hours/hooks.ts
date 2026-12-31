@@ -26,6 +26,29 @@ export function useMyServiceHours(enabled = true) {
   })
 }
 
+/**
+ * Whether to show service hours and badges at all. Administrators who cannot
+ * earn them still see what they earned before taking the role.
+ */
+export function useShowsServiceProgress() {
+  const user = useCurrentUser().data
+  const { data } = useMyServiceHours()
+  if (!user?.permissions.includes("hours.read")) return false
+  // The signed-in user carries the answer, so the link appears with the rest of
+  // the menu instead of after the much larger hours request.
+  const earns =
+    user.earns_service_hours ??
+    data?.can_earn ??
+    !user.role_codes?.includes("ADMIN")
+  if (earns) return true
+  if (!data) return false
+  return (
+    Number(data.combined_hours ?? data.verified_hours) > 0 ||
+    Number(data.pending_hours) > 0 ||
+    data.badges.length > 0
+  )
+}
+
 export function useAcknowledgeBadgeCelebration() {
   const user = useCurrentUser()
   const queryClient = useQueryClient()

@@ -12,6 +12,7 @@ from app.modules.notifications.schemas.notification import NotificationSend
 from app.modules.notifications.services.notifications import NotificationService
 from app.modules.onboarding.services.common import now
 from app.modules.service_hours.models import ServiceHourAction, ServiceHourRecord
+from app.modules.service_hours.services.admin_credit import counts_toward_hours
 
 KEY = "hours-removed:"
 # Attendance is often corrected again within minutes, which gives the hours back.
@@ -35,6 +36,7 @@ async def tell_removed_hours(db: AsyncSession) -> int:
             removal.created_at <= current - SETTLE_AFTER,
             removal.created_at > current - TELL_WITHIN,
             ServiceHourRecord.status == "REJECTED",
+            counts_toward_hours(ServiceHourRecord.volunteer_user_id, Event.start_at),
             exists().where(
                 same_record,
                 other.action == "VERIFIED",

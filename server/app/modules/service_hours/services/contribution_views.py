@@ -10,6 +10,7 @@ from app.modules.service_hours.models import (
     CoordinatorServiceAction,
     CoordinatorServiceContribution,
 )
+from app.modules.service_hours.services.admin_credit import counts_toward_hours
 from app.modules.service_hours.services.creator_credit import (
     CONTRIBUTION_EVENT_STATUSES,
     completed_creator_events,
@@ -71,7 +72,8 @@ async def contribution_view(
                 or_(
                     Contribution.id.is_not(None),
                     and_(*completed_creator_events(user_id)),
-                )
+                ),
+                counts_toward_hours(user_id, Event.start_at),
             )
         )
     else:

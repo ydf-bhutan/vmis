@@ -13,12 +13,18 @@ import {
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { BannerPattern } from "@/components/banner-pattern"
 import { Button } from "@/components/ui/button"
+import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import { useMyOnboarding } from "../hooks/use-my-onboarding"
+import {
+  canApplyAsVolunteer,
+  participationStep,
+} from "../lib/participation-step"
 
 function requirementLabels(
   volunteer: NonNullable<
     ReturnType<typeof useMyOnboarding>["data"]
-  >["volunteer"]
+  >["volunteer"],
+  roleCodes: readonly string[]
 ) {
   const labels: Record<string, string> = {
     ACCOUNT_NOT_ACTIVE: "Your account needs to be active",
@@ -26,7 +32,11 @@ function requirementLabels(
     VOLUNTEER_ROLE_NOT_ASSIGNED:
       volunteer.application_status === "PENDING"
         ? "Volunteer application awaiting approval"
-        : "Receive approval for your volunteer application",
+        : !canApplyAsVolunteer(roleCodes)
+          ? "Have a role that includes taking part in events"
+          : volunteer.application_status === "REJECTED"
+            ? "Review your rejected volunteer application"
+            : "Apply as a volunteer and receive approval",
     PROFILE_INCOMPLETE: "Complete your personal details",
     ORGANIZATION_MEMBERSHIP_NOT_ACTIVE:
       volunteer.organization_membership_status === "PENDING"
@@ -44,7 +54,12 @@ function requirementLabels(
 
 export function ParticipationNotice() {
   const volunteer = useMyOnboarding().data?.volunteer
-  if (!volunteer || volunteer.eligible_for_participation) return null
+  const { data: user } = useCurrentUser()
+  if (!volunteer || !user || volunteer.eligible_for_participation) return null
+  const { message, action } = participationStep(
+    volunteer,
+    user.role_codes ?? []
+  )
 
   return (
     <Alert className="mb-5 border-primary/20 bg-primary/5 px-4 py-3 dark:bg-card">
@@ -58,22 +73,18 @@ export function ParticipationNotice() {
             <AlertTitle className="text-base font-semibold">
               Get ready to join events
             </AlertTitle>
-            <AlertDescription>
-              {volunteer.volunteer_role
-                ? "Complete your participation requirements before registering for an event."
-                : volunteer.application_status === "PENDING"
-                  ? "Your volunteer application is awaiting review."
-                  : "Apply as a volunteer from your profile to register for events."}
-            </AlertDescription>
+            <AlertDescription>{message}</AlertDescription>
           </div>
         </div>
-        <Button
-          className="shrink-0 self-start sm:self-center"
-          nativeButton={false}
-          render={<Link href="/dashboard/profile" />}
-        >
-          Review my profile <ArrowRight aria-hidden="true" />
-        </Button>
+        {action && (
+          <Button
+            className="shrink-0 self-start sm:self-center"
+            nativeButton={false}
+            render={<Link href={action.href} />}
+          >
+            {action.label} <ArrowRight aria-hidden="true" />
+          </Button>
+        )}
       </div>
     </Alert>
   )
@@ -87,10 +98,12 @@ export function ParticipationRequirementsDialog({
   onOpenChange: (open: boolean) => void
 }) {
   const volunteer = useMyOnboarding().data?.volunteer
+  const roleCodes = useCurrentUser().data?.role_codes ?? []
+  const action = volunteer && participationStep(volunteer, roleCodes).action
   const awaitingVolunteerApproval =
     volunteer?.application_status === "PENDING" &&
     volunteer.blocking_reasons.includes("VOLUNTEER_ROLE_NOT_ASSIGNED")
-  const requirements = volunteer ? requirementLabels(volunteer) : []
+  const requirements = volunteer ? requirementLabels(volunteer, roleCodes) : []
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
@@ -123,17 +136,14 @@ export function ParticipationRequirementsDialog({
         )}
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Maybe later
+            {action ? "Maybe later" : "Close"}
           </Button>
-          <Button
-            nativeButton={false}
-            render={<Link href="/dashboard/profile" />}
-          >
-            {awaitingVolunteerApproval
-              ? "View application status"
-              : "Review my profile"}
-            <ArrowRight aria-hidden="true" />
-          </Button>
+          {action && (
+            <Button nativeButton={false} render={<Link href={action.href} />}>
+              {action.label}
+              <ArrowRight aria-hidden="true" />
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

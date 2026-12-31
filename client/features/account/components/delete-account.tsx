@@ -1,6 +1,7 @@
 "use client"
 
 import { useId, useRef, useState, type FormEvent } from "react"
+import Link from "next/link"
 import { useQueryClient } from "@tanstack/react-query"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
@@ -26,7 +27,11 @@ import { clearAccessToken } from "@/features/auth/lib/access-token"
 import { managementError } from "@/features/management/lib/workflow"
 import { deleteMyAccount } from "../api/account-api"
 
-export function DeleteAccount() {
+export function DeleteAccount({
+  onlyAdministrator = false,
+}: {
+  onlyAdministrator?: boolean
+}) {
   const [open, setOpen] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState("")
@@ -65,10 +70,25 @@ export function DeleteAccount() {
             Permanently close your account and revoke access.
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-4">
+          {onlyAdministrator && (
+            <p id={`${id}-blocked`} className="text-sm">
+              You are the only active administrator, so this account cannot be
+              deleted.{" "}
+              <Link
+                href="/dashboard/users/new"
+                className="font-medium underline underline-offset-4"
+              >
+                Invite another administrator
+              </Link>{" "}
+              first. You can delete this account once they have accepted.
+            </p>
+          )}
           <Button
             type="button"
             variant="destructive"
+            disabled={onlyAdministrator}
+            aria-describedby={onlyAdministrator ? `${id}-blocked` : undefined}
             onClick={() => {
               setError("")
               setOpen(true)

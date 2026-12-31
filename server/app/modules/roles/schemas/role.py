@@ -69,6 +69,8 @@ class RoleRead(BaseModel):
     is_active: bool
     assigned_user_count: int
     permissions: list[str]
+    # Granted permissions that this role cannot lose.
+    required_permissions: list[str] = Field(default_factory=list)
 
 
 class RoleStatusUpdate(BaseModel):

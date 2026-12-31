@@ -81,8 +81,10 @@ GUIDES = (
         "Open My coordinator applications to start a Cluster Coordinator or Dzongkhag "
         "Coordinator application. Select the relevant Organization / Institution or "
         "Dzongkhag, complete the requirements and submit. Reopen your application to track "
-        "its status or respond to a revision request.",
+        "its status or respond to a revision request. Administrator accounts cannot hold "
+        "a coordinator appointment, so they cannot apply.",
         "people.applicant",
+        version=2,
     ),
     Guide(
         "people.application_review",

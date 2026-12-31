@@ -1,19 +1,23 @@
 "use client"
 
 import { useState, type FormEvent } from "react"
-import { useRouter } from "next/navigation"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Lock, Settings2 } from "lucide-react"
+import { Award, CalendarClock, CalendarCog, Lock } from "lucide-react"
 import { toast } from "sonner"
 import { z } from "zod"
 
-import { Button } from "@/components/ui/button"
 import { FormActions } from "@/components/form-actions"
 import { useFormChanges } from "@/hooks/use-form-changes"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Switch } from "@/components/ui/switch"
-import { CatalogEditorSection } from "@/features/catalog-management/components/catalog-editor-section"
+import {
+  settingHelpId,
+  SettingRow,
+  SettingSwitch,
+  SettingsError,
+  SettingsNote,
+  SettingsPage,
+  SettingsSection,
+  UnitInput,
+} from "@/components/settings"
 import {
   eventKeys,
   getEventSettings,
@@ -24,9 +28,10 @@ import {
   QueryState,
   ReviewConfirmation,
 } from "@/features/management/components/workflow-ui"
-import { formatDate, managementError } from "@/features/management/lib/workflow"
+import { managementError } from "@/features/management/lib/workflow"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
+import { userQueryKeys } from "@/features/users/api/query-keys"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import { ApiError } from "@/lib/api/http"
 
@@ -36,6 +41,7 @@ const MAX_FINALIZE_DAYS = 90
 const schema = z.object({
   minimum_gap_minutes: z.number().int().min(0).max(1440),
   auto_finalize_enabled: z.boolean(),
+  admins_earn_service_hours: z.boolean(),
   auto_finalize_after_days: z
     .number()
     .int()
@@ -47,6 +53,7 @@ const schema = z.object({
 type FormValues = {
   minimum_gap_minutes: string
   auto_finalize_enabled: boolean
+  admins_earn_service_hours: boolean
   // Kept as text so a half-typed number is not replaced while editing.
   auto_finalize_after_days: string
   version: number
@@ -55,6 +62,7 @@ type FormValues = {
 function toForm(settings: EventSettings): FormValues {
   return {
     auto_finalize_enabled: settings.auto_finalize_enabled,
+    admins_earn_service_hours: settings.admins_earn_service_hours ?? false,
     auto_finalize_after_days: String(settings.auto_finalize_after_days),
     minimum_gap_minutes: String(settings.minimum_gap_minutes ?? 60),
     version: settings.version,
@@ -78,8 +86,14 @@ function SettingsContent() {
     enabled: Boolean(userId),
   })
   const [generation, setGeneration] = useState(0)
+  const canEdit = usePermissions().can("events.settings.update")
   return (
-    <main className="mx-auto w-full max-w-[900px] min-w-0 p-5 sm:p-7 lg:p-8">
+    <SettingsPage
+      title="Event settings"
+      icon={CalendarCog}
+      description="Set how far apart events must be, whether administrators earn service hours, and when the records of a completed event are locked."
+      viewOnly={Boolean(query.data) && !canEdit}
+    >
       <QueryState
         loading={query.isPending}
         error={query.data ? undefined : query.error}
@@ -90,6 +104,7 @@ function SettingsContent() {
             key={generation}
             initial={query.data}
             userId={userId}
+            canEdit={canEdit}
             onReload={async () => {
               const result = await query.refetch()
               if (result.error) throw result.error
@@ -98,27 +113,28 @@ function SettingsContent() {
           />
         )}
       </QueryState>
-    </main>
+    </SettingsPage>
   )
 }
 
 function SettingsEditor({
   initial,
   userId,
+  canEdit,
   onReload,
 }: {
   initial: EventSettings
   userId: string
+  canEdit: boolean
   onReload: () => Promise<void>
 }) {
-  const router = useRouter()
-  const access = usePermissions()
   const queryClient = useQueryClient()
   const [values, setValues] = useState(() => toForm(initial))
-  const [updatedAt, setUpdatedAt] = useState(initial.updated_at)
   const [reloading, setReloading] = useState(false)
-  const [validation, setValidation] = useState("")
-  const canEdit = access.can("events.settings.update")
+  const [validation, setValidation] = useState<{
+    field: "minimum_gap_minutes" | "auto_finalize_after_days"
+    message: string
+  } | null>(null)
 
   const mutation = useMutation({
     mutationFn: (settings: z.infer<typeof schema>) =>
@@ -127,16 +143,18 @@ function SettingsEditor({
       const next = toForm(saved)
       setValues(next)
       changes.markSaved(next)
-      setUpdatedAt(saved.updated_at)
       queryClient.setQueryData(eventKeys.settings(userId), saved)
       toast.success("Event settings saved.")
+      // Hours, badges and the Service Progress link depend on these settings.
+      void queryClient.invalidateQueries({ queryKey: userQueryKeys.current() })
+      void queryClient.invalidateQueries({ queryKey: ["service-hours"] })
     },
   })
 
   const changes = useFormChanges(values, (next) => {
     setValues(next)
     mutation.reset()
-    setValidation("")
+    setValidation(null)
   })
 
   function submit(event: FormEvent) {
@@ -150,108 +168,144 @@ function SettingsEditor({
       auto_finalize_after_days: /^\d+$/.test(days) ? Number(days) : Number.NaN,
     })
     if (!result.success) {
-      setValidation(
+      const gapInvalid =
         result.error.issues[0]?.path[0] === "minimum_gap_minutes"
-          ? "Enter a whole number of minutes from 0 to 1,440."
-          : `Enter a whole number of days from ${MIN_FINALIZE_DAYS} to ${MAX_FINALIZE_DAYS}.`
+      setValidation(
+        gapInvalid
+          ? {
+              field: "minimum_gap_minutes",
+              message: "Enter a whole number of minutes from 0 to 1,440.",
+            }
+          : {
+              field: "auto_finalize_after_days",
+              message: `Enter a whole number of days from ${MIN_FINALIZE_DAYS} to ${MAX_FINALIZE_DAYS}.`,
+            }
       )
       return
     }
-    setValidation("")
+    setValidation(null)
     mutation.mutate(result.data)
   }
 
   const conflict =
     mutation.error instanceof ApiError && mutation.error.status === 409
   const disabled = !canEdit || mutation.isPending
-  const errorMessage =
-    validation || (mutation.error ? managementError(mutation.error) : "")
+  const gapError =
+    validation?.field === "minimum_gap_minutes" ? validation.message : undefined
+  const daysError =
+    validation?.field === "auto_finalize_after_days"
+      ? validation.message
+      : undefined
 
   return (
-    <CatalogEditorSection
-      title="Event settings"
-      icon={Settings2}
-      description="Set scheduling rules and choose when to finalize completed events."
-      onClose={() => router.push("/dashboard")}
-      pending={mutation.isPending}
-    >
+    <>
       <form noValidate className="space-y-6" onSubmit={submit}>
-        <section className="space-y-2 border-b pb-6">
-          <Label htmlFor="minimum-gap">
-            Minimum time between events (minutes)
-          </Label>
-          <Input
+        <SettingsSection
+          title="Scheduling"
+          icon={CalendarClock}
+          description="Give people enough time to get from one event to the next."
+        >
+          <SettingRow
             id="minimum-gap"
-            className="max-w-40"
-            type="number"
-            min={0}
-            max={1440}
-            step={1}
-            value={values.minimum_gap_minutes}
+            label="Minimum time between events"
+            description="The shortest break a volunteer or coordinator must have between two events on the same day in Bhutan. Enter 0 to allow back-to-back events."
+            error={gapError}
+          >
+            <UnitInput
+              id="minimum-gap"
+              type="number"
+              inputMode="numeric"
+              unit="minutes"
+              min={0}
+              max={1440}
+              step={1}
+              value={values.minimum_gap_minutes}
+              disabled={disabled}
+              aria-describedby={settingHelpId("minimum-gap")}
+              aria-invalid={Boolean(gapError) || undefined}
+              onChange={(event) =>
+                setValues((current) => ({
+                  ...current,
+                  minimum_gap_minutes: event.target.value,
+                }))
+              }
+            />
+          </SettingRow>
+          <SettingsNote>
+            <p>Events that overlap are always blocked.</p>
+          </SettingsNote>
+        </SettingsSection>
+        <SettingsSection
+          title="Service hours and badges"
+          icon={Award}
+          description="Volunteers and coordinators always earn these. Choose whether administrators do too."
+        >
+          <SettingSwitch
+            id="admins-earn-hours"
+            label="Administrators earn service hours and badges"
+            description={
+              values.admins_earn_service_hours
+                ? "Administrators earn hours and badges for events they join or create, like everyone else."
+                : "Administrators can still join events and receive event certificates, but earn no hours or badges."
+            }
+            checked={values.admins_earn_service_hours}
             disabled={disabled}
-            aria-describedby="minimum-gap-help"
-            onChange={(event) =>
+            onCheckedChange={(admins_earn_service_hours) =>
               setValues((current) => ({
                 ...current,
-                minimum_gap_minutes: event.target.value,
+                admins_earn_service_hours,
               }))
             }
           />
-          <p id="minimum-gap-help" className="text-sm text-muted-foreground">
-            Applies to volunteers and coordinators on the same day in Bhutan.
-            Enter 0 to allow back-to-back events. Overlapping events are always
-            blocked.
-          </p>
-        </section>
-        <section
-          className="space-y-4 border-b pb-7"
-          aria-labelledby="finalize-heading"
+          <SettingsNote>
+            <p>
+              Nothing is deleted. Turning this off hides hours and badges earned
+              as an administrator and leaves them out of reports. Turning it on
+              brings them back.
+            </p>
+            <p>
+              Hours earned before someone became an administrator always count.
+            </p>
+          </SettingsNote>
+        </SettingsSection>
+        <SettingsSection
+          title="Finalizing records"
+          icon={Lock}
+          description="Finalizing locks an event's attendance and service hours so they can no longer be changed."
         >
-          <div className="flex items-center gap-2">
-            <Lock className="size-4 text-muted-foreground" aria-hidden="true" />
-            <h2 id="finalize-heading" className="text-base font-semibold">
-              Finalizing records
-            </h2>
-          </div>
-          <div className="flex items-start justify-between gap-5 rounded-xl border bg-card p-4 sm:p-5">
-            <div className="space-y-1">
-              <Label htmlFor="auto-finalize">Finalize automatically</Label>
-              <p
-                id="auto-finalize-help"
-                className="text-sm leading-6 text-muted-foreground"
-              >
-                {values.auto_finalize_enabled
-                  ? "Completed events are finalized after the waiting period below."
-                  : "Records stay open until an organiser finalizes them."}
-              </p>
-            </div>
-            <Switch
-              id="auto-finalize"
-              aria-describedby="auto-finalize-help"
-              checked={values.auto_finalize_enabled}
-              disabled={disabled}
-              onCheckedChange={(auto_finalize_enabled) =>
-                setValues((current) => ({ ...current, auto_finalize_enabled }))
-              }
-            />
-          </div>
+          <SettingSwitch
+            id="auto-finalize"
+            label="Finalize automatically"
+            description={
+              values.auto_finalize_enabled
+                ? "Completed events are finalized after the waiting period below."
+                : "Records stay open until an organiser finalizes them."
+            }
+            checked={values.auto_finalize_enabled}
+            disabled={disabled}
+            onCheckedChange={(auto_finalize_enabled) =>
+              setValues((current) => ({ ...current, auto_finalize_enabled }))
+            }
+          />
           {values.auto_finalize_enabled && (
-            <div className="space-y-2 rounded-xl border bg-card p-4 sm:p-5">
-              <Label htmlFor="auto-finalize-days">
-                Days after the event ends
-              </Label>
-              <Input
+            <SettingRow
+              id="auto-finalize-days"
+              label="Days after the event ends"
+              description={`How long coordinators have to correct attendance before it is locked. Choose from ${MIN_FINALIZE_DAYS} to ${MAX_FINALIZE_DAYS} days.`}
+              error={daysError}
+            >
+              <UnitInput
                 id="auto-finalize-days"
                 type="number"
                 inputMode="numeric"
+                unit="days"
                 min={MIN_FINALIZE_DAYS}
                 max={MAX_FINALIZE_DAYS}
                 step={1}
-                className="w-32"
                 value={values.auto_finalize_after_days}
                 disabled={disabled}
-                aria-describedby="auto-finalize-days-help"
-                aria-invalid={Boolean(validation) || undefined}
+                aria-describedby={settingHelpId("auto-finalize-days")}
+                aria-invalid={Boolean(daysError) || undefined}
                 onChange={(event) =>
                   setValues((current) => ({
                     ...current,
@@ -259,52 +313,25 @@ function SettingsEditor({
                   }))
                 }
               />
-              <p
-                id="auto-finalize-days-help"
-                className="text-sm leading-6 text-muted-foreground"
-              >
-                From {MIN_FINALIZE_DAYS} to {MAX_FINALIZE_DAYS} days. This gives
-                coordinators time to correct attendance before it is locked.
-              </p>
-            </div>
+            </SettingRow>
           )}
-        </section>
-        <section className="space-y-2 text-sm leading-6">
-          <h2 className="font-semibold">What finalizing does</h2>
-          <p className="text-muted-foreground">
-            Finalizing locks an event&apos;s attendance and service hours so
-            they can no longer be changed. The event report can still be
-            submitted, and certificates can still be requested and issued.
-          </p>
-          <p className="text-muted-foreground">
-            Events with attendance that still needs review are never finalized
-            automatically; resolve those records first. Organisers can also
-            finalize a completed event earlier from the events list.
-          </p>
-        </section>
-        {!canEdit && (
-          <p className="text-sm text-muted-foreground">
-            You have view-only access to these settings.
-          </p>
-        )}
-        {errorMessage && (
-          <div role="alert" className="space-y-2 text-sm text-destructive">
-            <p>{errorMessage}</p>
-            {conflict && (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setReloading(true)}
-              >
-                Reload latest settings
-              </Button>
-            )}
-          </div>
-        )}
-        {updatedAt && (
-          <p className="text-xs text-muted-foreground">
-            Last updated {formatDate(updatedAt)}
-          </p>
+          <SettingsNote>
+            <p>
+              After finalizing, the event report can still be submitted, and
+              certificates can still be requested and issued.
+            </p>
+            <p>
+              Events with attendance that still needs review are never finalized
+              automatically. Organisers can also finalize a completed event
+              earlier from the events list.
+            </p>
+          </SettingsNote>
+        </SettingsSection>
+        {mutation.error && (
+          <SettingsError
+            message={managementError(mutation.error)}
+            onReload={conflict ? () => setReloading(true) : undefined}
+          />
         )}
         {canEdit && (
           <FormActions
@@ -325,6 +352,6 @@ function SettingsEditor({
           onConfirm={onReload}
         />
       )}
-    </CatalogEditorSection>
+    </>
   )
 }

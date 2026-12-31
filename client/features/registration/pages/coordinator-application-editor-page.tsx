@@ -2,6 +2,7 @@ import Link from "next/link"
 import { ArrowLeft, ClipboardList } from "lucide-react"
 import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
+import { CoordinatorApplicantGate } from "../components/coordinator-applicant-gate"
 import { CoordinatorApplicationForm } from "../components/coordinator-application-form"
 import type { CoordinatorKind } from "../types/coordinator-application"
 
@@ -29,7 +30,9 @@ export function CoordinatorApplicationEditorPage({
           appointment begins only after approval.
         </p>
       </header>
-      <CoordinatorApplicationForm key={kind} kind={kind} />
+      <CoordinatorApplicantGate>
+        <CoordinatorApplicationForm key={kind} kind={kind} />
+      </CoordinatorApplicantGate>
     </main>
   )
 }

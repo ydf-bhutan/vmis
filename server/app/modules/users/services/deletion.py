@@ -34,10 +34,11 @@ from app.modules.onboarding.services.common import (
     now,
 )
 from app.modules.permissions.repositories.permissions import get_user_permission_codes
-from app.modules.roles.models import Role, UserRole
 from app.modules.users.models import User, UserProfile, UserStatus
+from app.modules.users.repositories.administrators import has_administrator_role
 from app.modules.users.repositories.users import get_managed_user
 from app.modules.users.schemas.deletion import UserDelete
+from app.modules.users.services.administrators import require_another_administrator
 from app.modules.users.services.management_scope import require_target
 
 ASSIGNMENT_TYPES = ((OCA, "ORGANIZATION"), (ACA, "ADMINISTRATIVE_AREA"))
@@ -169,12 +170,9 @@ async def _delete_locked(
     allow_administrator: bool = False,
 ) -> None:
     identifier = user.id
-    administrator = await db.scalar(
-        select(UserRole.user_id)
-        .join(Role, Role.id == UserRole.role_id)
-        .where(UserRole.user_id == identifier, Role.code == "ADMIN")
-    )
-    if administrator and not allow_administrator:
+    if allow_administrator:
+        await require_another_administrator(db, identifier, "deleting this account")
+    elif await has_administrator_role(db, identifier):
         raise HTTPException(
             409,
             "Administrator accounts cannot be deleted. Remove the administrator role first.",

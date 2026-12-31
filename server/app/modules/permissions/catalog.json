@@ -1842,6 +1842,16 @@
       "risk": "sensitive"
     },
     {
+      "code": "portfolio_records.manage_own",
+      "name": "Manage own skills and achievements",
+      "description": "View, submit, revise and withdraw one's own skill and achievement entries.",
+      "module": "portfolio_records",
+      "module_name": "Skills and achievements",
+      "category": "People & access",
+      "active": true,
+      "risk": "standard"
+    },
+    {
       "code": "portfolio_records.read_all",
       "name": "View all skills and achievements",
       "description": "Read private skill and achievement submissions.",

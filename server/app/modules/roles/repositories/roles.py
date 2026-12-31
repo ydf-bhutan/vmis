@@ -48,10 +48,16 @@ async def assign_account_role(
     if assignment is None:
         assignment = UserRole(user_id=user_id)
         session.add(assignment)
+    current = datetime.now(UTC)
+    # Reassigning the role someone already holds keeps the date they received it,
+    # which decides what counts as an administrator's own service.
+    if assignment.role_id != role.id or (
+        assignment.expires_at is not None and assignment.expires_at <= current
+    ):
+        assignment.assigned_at = current
     assignment.role_id = role.id
     assignment.role = role
     assignment.assigned_by_user_id = assigned_by
-    assignment.assigned_at = datetime.now(UTC)
     assignment.expires_at = None
     assignment.granted_by_assignment = coordinator_assignment
     return assignment

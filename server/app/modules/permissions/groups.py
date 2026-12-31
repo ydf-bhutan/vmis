@@ -19,6 +19,11 @@ GROUPS: dict[str, dict[str, tuple[str, str, str] | tuple[str, str, str, bool]]] 
             "Manage their own profile and files, browse events and send feedback. Most roles need this.",
             f"profile.read profile.update activities.read feedback.submit feedback.delete_own {OWN_FILES}",
         ),
+        "portfolio.add_own": (
+            "Add their own skills and achievements",
+            "List their skills and achievements on their profile, and send them for review.",
+            f"portfolio_records.manage_own {OWN_FILES}",
+        ),
         "events.take_part": (
             "Take part in events",
             "Register for events, see their own service hours and write testimonials.",

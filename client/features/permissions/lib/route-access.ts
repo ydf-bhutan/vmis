@@ -202,8 +202,8 @@ export function dashboardRouteAccess(pathname: string): RouteAccess | null {
       return {
         all:
           create || edit
-            ? ["profile.read", "profile.update", "files.upload"]
-            : ["profile.read"],
+            ? ["portfolio_records.manage_own", "files.upload"]
+            : ["portfolio_records.manage_own"],
       }
     case "skills-achievements-review":
       return {
