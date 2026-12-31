@@ -147,9 +147,10 @@ async def put_user(
     current_user: User = Depends(require_permission("users.update")),
     _: User = Depends(require_permission("roles.assign")),
     session: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
 ) -> ApiResponse[ManagedUserRead]:
     await require_target(session, current_user, user_id)
-    user = await update_user(session, user_id, data, current_user)
+    user = await update_user(session, user_id, data, current_user, settings)
     return ApiResponse[ManagedUserRead](message="User updated successfully", data=user)
 
 

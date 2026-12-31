@@ -13,6 +13,10 @@ from app.modules.auth.models import AuthSession
 from app.modules.auth.repositories.account_actions import (
     invalidate_account_action_tokens,
 )
+from app.modules.auth.services.account_notices import (
+    has_joined,
+    queue_account_notice,
+)
 from app.modules.auth.services.password_attempts import check_locked_password
 from app.modules.coordinators.models import (
     AdministrativeAreaCoordinatorAssignment as ACA,
@@ -231,6 +235,13 @@ async def _delete_locked(
             last_error_code="ACCOUNT_DELETED",
         )
     )
+    # After the line above, which cancels everything still waiting for them.
+    if has_joined(user):
+        await queue_account_notice(
+            db,
+            user,
+            "DELETED_BY_OWNER" if actor.user_id == identifier else "DELETED_BY_ADMIN",
+        )
     await emit(
         db,
         actor,

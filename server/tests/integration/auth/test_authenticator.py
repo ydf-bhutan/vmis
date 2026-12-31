@@ -75,5 +75,6 @@ async def test_enroll_and_sign_in_with_one_time_recovery(
     )
     assert [(job.recipient_email, job.context["notice"]) for job in notices] == [
         (auth_user.email, "TWO_FACTOR_ON"),
+        *[(auth_user.email, "RECOVERY_CODE_USED")] * 2,
         (auth_user.email, "TWO_FACTOR_OFF"),
     ]

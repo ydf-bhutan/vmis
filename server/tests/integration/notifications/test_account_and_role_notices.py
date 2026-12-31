@@ -7,13 +7,16 @@ from app.core.config import get_settings
 from app.main import app
 from app.modules.emails.models import EmailJob
 from app.modules.emails.services.templates import SuppressedEmail, render
+from app.modules.emails.services.worker import EmailWorker
 from app.modules.notifications.models import (
     NotificationMessage,
     NotificationPreference,
     NotificationReceipt,
 )
-from app.modules.users.models import User
+from app.modules.roles.models import Role
+from app.modules.users.models import User, UserStatus
 from tests.support import onboarding as flows
+from tests.support.email import FakeMail
 
 pytestmark = flows.pytestmark
 
@@ -96,6 +99,139 @@ async def test_deactivated_and_reactivated_accounts_are_told(mail):
         await render(w["db"], off, w["settings"])
 
 
+async def delete_account(w, user):
+    response = await w["client"].request(
+        "DELETE",
+        f"/api/v1/users/{user.id}",
+        headers=w["headers"]["admin"],
+        json={
+            "confirmation_email": user.email,
+            "reason": "Synthetic private reason",
+        },
+    )
+    assert response.status_code == 204, response.text
+
+
+async def test_a_deleted_person_gets_one_email_and_nothing_else(mail):
+    w = mail
+    user = await w["db"].get(User, w["users"]["volunteer"])
+    await flows.call(w, "POST", f"/users/{user.id}/deactivate")
+    await delete_account(w, user)
+    await delete_account(w, user)  # A repeated request changes nothing.
+    waiting, job = sorted(
+        await account_jobs(w), key=lambda job: job.context["occurred_at"]
+    )
+    # The older email is cancelled, so they hear only the latest news.
+    assert (waiting.context["notice"], waiting.status) == ("DEACTIVATED", "CANCELLED")
+    assert job.context["notice"] == "DELETED_BY_ADMIN" and job.priority == 2
+
+    transport = FakeMail()
+    await EmailWorker(w["sessions"], w["settings"], transport).tick()
+    (message,) = [m for m in transport.messages if m["To"] == user.email]
+    assert message["Subject"] == "Your VMIS account was deleted"
+    text = message.get_body(preferencelist=("plain",)).get_content()
+    assert "An administrator deleted" in text
+    assert "Synthetic private reason" not in message.as_string()
+
+
+async def test_people_who_delete_their_own_account_get_a_confirmation(mail):
+    w = mail
+    await flows.call(
+        w,
+        "POST",
+        "/me/account/delete",
+        {"current_password": "location-test-password-123"},
+        as_user="applicant",
+    )
+    (job,) = await account_jobs(w)
+    assert job.context["notice"] == "DELETED_BY_OWNER"
+    message = await render(w["db"], job, w["settings"])
+    text = message.get_body(preferencelist=("plain",)).get_content()
+    assert "If this was not you" in text and "administrator" not in text
+
+
+async def update_account(w, user, **changes):
+    return await flows.call(
+        w,
+        "PUT",
+        f"/users/{user.id}",
+        {"email": user.email, "first_name": "Volunteer", "last_name": "T", **changes},
+    )
+
+
+async def test_a_new_role_or_username_is_announced_once(mail):
+    w = mail
+    user = await w["db"].get(User, w["users"]["applicant"])
+    role = Role(code="NOTICE_TEST", name="Records helper", is_active=True)
+    w["db"].add(role)
+    await w["db"].commit()
+    changes = {"role_id": str(role.id), "username": "renamed-person"}
+    await update_account(w, user, **changes)
+    await update_account(w, user, **changes)
+
+    ((person, body, emailed),) = await notices(w, "ROLE_CHANGED")
+    assert person == user.id and emailed and "Records helper" in body
+    (job,) = await account_jobs(w)
+    assert job.context["notice"] == "USERNAME_CHANGED"
+    message = await render(w["db"], job, w["settings"])
+    assert "renamed-person" not in message.as_string()
+
+
+async def test_an_unconfirmed_new_address_is_not_told_about_the_role(mail):
+    w = mail
+    user = await w["db"].get(User, w["users"]["applicant"])
+    role = Role(code="NOTICE_TEST", name="Records helper", is_active=True)
+    w["db"].add(role)
+    await w["db"].commit()
+    await update_account(
+        w, user, role_id=str(role.id), email="new-address@example.com", username="other"
+    )
+    ((_, _, emailed),) = await notices(w, "ROLE_CHANGED")
+    assert not emailed
+    assert [job.context["notice"] for job in await account_jobs(w)] == [
+        "EMAIL_REPLACED"
+    ]
+
+
+async def test_correcting_an_invited_address_sends_a_new_invitation(mail):
+    w = mail
+    role = await w["db"].scalar(select(Role).where(Role.code == "USER"))
+    invited = await flows.call(
+        w,
+        "POST",
+        "/users",
+        {
+            "email": "mistyped@example.com",
+            "first_name": "New",
+            "last_name": "Person",
+            "role_id": str(role.id),
+        },
+        expected=201,
+    )
+    user = await w["db"].get(User, invited["id"])
+    assert user.status == UserStatus.PENDING
+    await update_account(w, user)
+    await update_account(w, user, email="correct@example.com")
+
+    jobs = {
+        job.recipient_email: job
+        for job in await w["db"].scalars(
+            select(EmailJob).where(
+                EmailJob.recipient_user_id == user.id,
+                EmailJob.template_name == "ACCOUNT_ACTION",
+            )
+        )
+    }
+    assert set(jobs) == {"mistyped@example.com", "correct@example.com"}
+    message = await render(w["db"], jobs["correct@example.com"], w["settings"])
+    assert "/set-password?token=" in message.as_string().replace("=\n", "").replace(
+        "=3D", "="
+    )
+    with pytest.raises(SuppressedEmail):
+        await render(w["db"], jobs["mistyped@example.com"], w["settings"])
+    assert not await notices(w, "ROLE_CHANGED")
+
+
 async def test_people_who_never_joined_are_not_told_about_their_account(mail):
     w = mail
     user = await w["db"].get(User, w["users"]["volunteer"])
@@ -103,6 +239,7 @@ async def test_people_who_never_joined_are_not_told_about_their_account(mail):
     await w["db"].commit()
     await flows.call(w, "POST", f"/users/{user.id}/deactivate")
     await flows.call(w, "POST", f"/users/{user.id}/activate")
+    await delete_account(w, user)
     assert not await account_jobs(w)
 
 

@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.audit.capture import capture, target_snapshot
+from app.modules.coordinators.models import OrganizationCoordinatorAssignment as OCA
 from app.modules.coordinators.services.scope import (
     area_descendants,
     organization_scope,
@@ -17,6 +18,8 @@ from app.modules.locations.models import Country, Location
 from app.modules.locations.repositories.location_repository import (
     get_by_id as get_location,
 )
+from app.modules.notifications.schemas import NotificationSend
+from app.modules.notifications.services.notifications import NotificationService
 from app.modules.onboarding.services.common import (
     WorkflowActor,
     changes,
@@ -29,6 +32,7 @@ from app.modules.onboarding.services.common import (
 from app.modules.organizations import repositories as repo
 from app.modules.organizations.models import (
     Organization,
+    OrganizationMembership,
     OrganizationRegistrationRequest,
     OrganizationType,
 )
@@ -214,6 +218,65 @@ async def update(
     return row
 
 
+async def _tell_people(
+    db: AsyncSession, actor: WorkflowActor, row: Organization
+) -> None:
+    """Coordinators lose or regain access, so they also get an email."""
+    suspended = row.status == "SUSPENDED"
+    title = "Organization / Institution " + (
+        "suspended" if suspended else "active again"
+    )
+    coordinators = {
+        user_id
+        for user_id in await db.scalars(
+            select(OCA.user_id).where(
+                OCA.organization_id == row.id, OCA.is_active.is_(True)
+            )
+        )
+        if user_id is not None and user_id != actor.user_id
+    }
+    key = f"organization-status:{row.id}:{uuid.uuid4()}"
+    if coordinators:
+        await NotificationService(db).send(
+            NotificationSend(
+                type="ORGANIZATION_STATUS_COORDINATOR",
+                category="WORKFLOW",
+                title=title,
+                body=f"{row.name} was suspended. You cannot manage it in VMIS until it is active again."
+                if suspended
+                else f"{row.name} is active again, so you can manage it in VMIS.",
+                recipient_ids=sorted(coordinators),
+                action_path="/dashboard",
+                idempotency_key=f"{key}:coordinators",
+            )
+        )
+
+    member_ids = await db.scalars(
+        select(OrganizationMembership.user_id).where(
+            OrganizationMembership.organization_id == row.id,
+            OrganizationMembership.status == "ACTIVE",
+            OrganizationMembership.user_id.is_not(None),
+        )
+    )
+    members = sorted({*member_ids} - coordinators - {actor.user_id})
+
+    for start in range(0, len(members), 500):
+        await NotificationService(db).send(
+            NotificationSend(
+                type="ORGANIZATION_STATUS",
+                category="WORKFLOW",
+                title=title,
+                body=f"{row.name} was suspended. Your affiliation and records are kept."
+                if suspended
+                else f"{row.name} is active again. Your affiliation is unchanged.",
+                recipient_ids=members[start : start + 500],
+                channels=["IN_APP"],
+                action_path="/dashboard/my-organizations",
+                idempotency_key=f"{key}:members",
+            )
+        )
+
+
 async def set_status(
     db: AsyncSession,
     actor: WorkflowActor,
@@ -251,6 +314,7 @@ async def set_status(
             data={"from": previous, "to": target},
             recorder=capture,
         )
+        await _tell_people(db, actor, row)
     return row
 
 

@@ -161,6 +161,12 @@ def test_account_notices_never_offer_a_way_to_sign_in(notice):
         ("DEACTIVATED", UserStatus.ACTIVE, False, False),
         ("REACTIVATED", UserStatus.ACTIVE, False, True),
         ("REACTIVATED", UserStatus.DEACTIVATED, False, False),
+        ("DELETED_BY_ADMIN", UserStatus.DEACTIVATED, False, True),
+        ("DELETED_BY_ADMIN", UserStatus.DEACTIVATED, True, False),
+        ("DELETED_BY_OWNER", UserStatus.DEACTIVATED, False, True),
+        ("USERNAME_CHANGED", UserStatus.ACTIVE, False, True),
+        ("USERNAME_CHANGED", UserStatus.ACTIVE, True, False),
+        ("RECOVERY_CODE_USED", UserStatus.DEACTIVATED, False, False),
     ],
 )
 @pytest.mark.parametrize("deleted", [False, True])
@@ -177,7 +183,7 @@ async def test_account_notices_reach_only_the_intended_mailbox(
         context={"notice": notice, "occurred_at": EXPIRY.isoformat()},
     )
     db = database(lambda model, key: user)
-    if sent and not deleted:
+    if sent and deleted == notice.startswith("DELETED_"):
         message = await render(db, job, settings)
         assert message["To"] == job.recipient_email
         if replaced:

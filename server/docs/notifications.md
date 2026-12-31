@@ -113,6 +113,11 @@ Event notices sent by the events service:
 | Registered for an event | The volunteer | In-app |
 | Joined the waitlist | The volunteer | In-app |
 | Removed from the waitlist because of a schedule conflict, or no longer eligible | The volunteer | In-app |
+| Event cancelled | The organizer and co-managers, except whoever cancelled it. Volunteers get their own notice | Both |
+| No longer a manager of an event | The person removed, unless they removed themselves | In-app |
+| Coordinator hours submitted | The organizer and co-managers who can verify hours. If there are none, people who manage all events | In-app |
+| Coordinator hours verified, returned or not accepted | The coordinator | In-app; also email when changes are needed or they were not accepted |
+| Verified service hours removed after an attendance correction | The volunteer, once the correction has stood for an hour | In-app |
 | Added to an event team as a contributor or manager | The person added, unless they added themselves | In-app |
 | Feedback is open | Volunteers marked present who have not answered, once per event. Sent when attendance is confirmed, up to 14 days after the event | In-app |
 | Badge earned | The person who earned it, once per badge | In-app |
@@ -123,9 +128,16 @@ Account, role and affiliation notices:
 
 | When | Who | Channels |
 | --- | --- | --- |
-| Password, two-factor authentication, email address or account status changed | The account owner | Email only; see [email delivery](email.md#dashboard-invitations-and-recovery) |
+| Password, two-factor authentication, email address, username or account status changed, account deleted, or a recovery code used | The account owner | Email only; see [email delivery](email.md#dashboard-invitations-and-recovery) |
+| Role changed by an administrator | The account owner | Both, cannot be turned off. In-app only until a new email address is confirmed |
 | Coordinator assigned, replaced or ended directly by an administrator | Each person affected | Both, cannot be turned off. Approved applications send only the decision |
 | Removed from an Organization / Institution | The member | Both, without the reviewer's reason |
+| Organization / Institution suspended or active again | Its coordinator, and every active member | Coordinator: both. Members: in-app |
+| Testimonial submitted | People who can publish testimonials | Both, in the shared reviewer email |
+| Testimonial published, not published or taken down | The person who wrote it | Both |
+| Cluster programme report submitted | The Dzongkhag coordinator who can forward it. If there is none, admins, in-app only | Both, in the shared reviewer email |
+| Programme report forwarded | The person who submitted it | In-app |
+| Programme report reaches administrators | Admins who can open the administrator inbox. Reports sent with a summary share its notice | In-app |
 | Reviews waiting about three days | Each reviewer who can still decide them | Both, one combined reminder |
 
 Announcements do not create inbox notifications. The dashboard already shows unread ones in a banner with a count and read tracking.

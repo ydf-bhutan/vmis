@@ -327,6 +327,7 @@ def maintenance_steps(monkeypatch):
         "events.services.settings.finalize_due_events",
         "events.services.reminders.send_upcoming_attendance_scan_reminders",
         "events.services.reminders.invite_event_feedback",
+        "service_hours.removed_hours.tell_removed_hours",
         "notifications.services.review_reminders.send_review_reminders",
         "events.services.certificate_generation.reconcile_certificates",
         "files.services.image_variants.publish_image_variant_jobs",
@@ -347,7 +348,7 @@ async def test_one_broken_maintenance_step_does_not_stop_the_others(
     errors["send_upcoming_attendance_scan_reminders"] = ValueError("private title")
     with pytest.raises(RuntimeError):
         await tasks.maintenance()
-    assert len(ran) == 9 and ran[-1] == "cleanup"
+    assert len(ran) == 10 and ran[-1] == "cleanup"
     assert "step=event_reminders error=ValueError" in caplog.text
     assert "private title" not in caplog.text
 

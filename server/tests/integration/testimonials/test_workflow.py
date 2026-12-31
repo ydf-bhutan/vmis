@@ -49,7 +49,7 @@ async def actors(db_session):
                 db_session.add(
                     RolePermission(role_id=role.id, permission_id=permission.id)
                 )
-        user = make_user(email=f"{label}@example.test", username=label)
+        user = make_user(email=f"{label}@example.com", username=label)
         db_session.add(user)
         await db_session.flush()
         db_session.add_all(
@@ -633,7 +633,7 @@ async def group_member(db_session, label, groups):
         )
         assert permission is not None, code
         db_session.add(RolePermission(role_id=role.id, permission_id=permission.id))
-    user = make_user(email=f"{label}@example.test", username=label)
+    user = make_user(email=f"{label}@example.com", username=label)
     db_session.add(user)
     await db_session.flush()
     db_session.add_all(

@@ -1,14 +1,18 @@
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import literal, select
+from sqlalchemy import literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.coordinators.eligibility import (
     effective_account_roles,
     effective_role_code,
 )
-from app.modules.permissions.catalog import PERMISSION_GROUPS, effective_permissions
+from app.modules.permissions.catalog import (
+    PERMISSION_GROUPS,
+    effective_permissions,
+    permission_groups_for,
+)
 from app.modules.permissions.models import Permission
 from app.modules.roles.models import Role, RolePermission, UserRole
 
@@ -84,4 +88,21 @@ async def user_has_active_role(
             .where(Role.code == role_code)
             .limit(1)
         )
+    )
+
+
+def permission_users(code: str):
+    """IDs of everyone whose current role grants the permission, as a subquery."""
+    return (
+        select(UserRole.user_id)
+        .join(Role)
+        .join(RolePermission, RolePermission.role_id == Role.id)
+        .join(Permission, Permission.id == RolePermission.permission_id)
+        .where(
+            Role.is_active.is_(True),
+            Permission.code.in_(permission_groups_for(code)),
+            Permission.is_active.is_(True),
+            or_(UserRole.expires_at.is_(None), UserRole.expires_at > datetime.now(UTC)),
+        )
+        .correlate(None)
     )

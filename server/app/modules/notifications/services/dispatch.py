@@ -64,6 +64,7 @@ async def submission_details(
                 "created_by_user_id",
                 "requested_by_user_id",
                 "submitted_by_user_id",
+                "submitter_user_id",
             )
             if (value := getattr(entity, field, None))
         ),
@@ -125,6 +126,11 @@ def workflow_content(
         return (
             f"{sentence_case(label)} awaiting your review",
             f"{submitter} {submitted} Open it to review the details.",
+        )
+    if domain == "programme_report" and event.payload.get("unassigned"):
+        return (
+            "Cluster programme report has nobody to forward it",
+            f"{submitter} submitted a report, but its Dzongkhag has no active coordinator. Assign one to continue.",
         )
     if action == "REVIEW_REQUIRED":
         article = "an" if label[0] in "AEIOaeio" else "a"
@@ -219,7 +225,9 @@ async def dispatch_event(
                 category="WORKFLOW",
                 title=title,
                 body=body,
-                action_path=review_path(
+                action_path="/dashboard/coordinators"
+                if domain == "programme_report" and event.payload.get("unassigned")
+                else review_path(
                     domain,
                     review_reference(event),
                     psea=event.payload.get("psea_version") is not None,

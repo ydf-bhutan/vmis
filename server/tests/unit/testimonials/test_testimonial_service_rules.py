@@ -129,7 +129,8 @@ async def test_submit_creates_pending_testimonial_and_history(monkeypatch):
     db = database()
 
     async def assign_id():
-        db.add.call_args_list[0].args[0].id = uuid.uuid4()
+        row = db.add.call_args_list[0].args[0]
+        row.id = row.id or uuid.uuid4()
 
     db.flush.side_effect = assign_id
     lookup = AsyncMock(
@@ -143,12 +144,14 @@ async def test_submit_creates_pending_testimonial_and_history(monkeypatch):
     await service.create(db, submitter, data)
 
     rows = [call.args[0] for call in db.add.call_args_list]
-    assert len(rows) == 3
+    assert len(rows) == 4
     assert rows[0].status == "PENDING"
     assert rows[0].submitter_user_id == submitter.user_id
     assert rows[1].to_status == "PENDING"
     assert rows[1].actor_user_id == submitter.user_id
     assert rows[2].payload["action"] == "testimonial_submitted"
+    assert rows[3].topic == "testimonial.REVIEW_REQUIRED"
+    assert rows[3].payload == {"entity_id": str(rows[0].id)}
     db.commit.assert_awaited_once()
 
 
@@ -188,7 +191,10 @@ async def test_status_transition_records_reviewer_and_history(
     monkeypatch.setattr(service, "retrieve", AsyncMock(return_value=row))
     db = database()
 
+    tell = AsyncMock()
+    monkeypatch.setattr(service, "tell_author", tell)
     assert await service.change_status(db, reviewer, row.id, target) is row
+    tell.assert_awaited_once()
 
     assert row.status == target.value
     assert row.status_changed_by_user_id == reviewer.user_id

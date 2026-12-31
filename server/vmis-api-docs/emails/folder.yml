@@ -265,13 +265,15 @@ docs:
     links remain valid until they expire, are consumed or are replaced.
 
     Security changes send an `ACCOUNT_NOTICE` through `queue_account_notice`: password
-    changed or reset, two-factor authentication turned on or off, email address changed by
-    an administrator, and account deactivated or reactivated. It uses the account queue and
+    changed or reset, two-factor authentication turned on or off, a recovery code used to log
+    in, email address or username changed by an administrator, and account deactivated,
+    reactivated or deleted (by an administrator or its owner). It uses the account queue and
     reserved quota, ignores notification preferences, and contains no password, code or
     sign-in link. Email normally goes only to an active account at its current address.
-    There are two exceptions: a deactivated account is told that it was deactivated, and
+    There are three exceptions: a deactivated account is told that it was deactivated, a
+    deleted account is told that it was deleted (its other waiting email is cancelled), and
     the previous address is told that it was replaced, if its owner had verified it. The new
-    address is never shown there. Accounts that were deleted or never joined are not told.
+    address is never shown there. People who never joined are not told.
 
     Create User commits the pending account, token hash and email job together. A
     successful API response means **queued**, not delivered. With EMAIL_ENABLED=false,

@@ -2,8 +2,8 @@
 
 This file tracks the work that takes VMIS notifications and email to production. Update it in the same change as the code.
 
-**Last updated:** 30 December 2026
-**Now:** steps 1 to 8 are built and tested. Nothing is deployed.
+**Last updated:** 31 December 2026
+**Now:** steps 1 to 8 and 10 are built and tested. Nothing is deployed.
 **Next:** step 9. The checks that can run on a local computer are finished. The rest needs a test server, real data or a person.
 
 | Step | Work | Items | Status |
@@ -18,6 +18,7 @@ This file tracks the work that takes VMIS notifications and email to production.
 | 7 | Useful in-app notices | 34–39 | **Done** |
 | 8 | Admin tools | 40–42 | **Done** |
 | 9 | Release checks | R1–R10, 6, 7 | Started |
+| 10 | Changes nobody was told about | 45–56 | **Done** |
 | Later | After launch | 43, 44 | Later |
 
 Step 9 must be finished before launch. The rest improves the service but does not block a launch.
@@ -199,6 +200,30 @@ VMIS is ready for production when every line here is ticked, with the date and r
 
 **When deploying:** apply migrations through `20261230_0177` first, then stop the old email workers and update Redis, Beat, the API and all workers together. An older worker ignores the new review notices for events, event changes, reports, certificates and public profiles, cancels the new account and reminder emails, and the new health checks need the new Redis permissions. A saved Email Settings value or an existing `EMAIL_MAX_ATTEMPTS` overrides the new limit of 10.
 
+## Step 10: changes nobody was told about
+
+**Done.** Every change that affects a person's account, role, records or work was compared with the notices they get. These had none. All use the existing queue, and reviewers get them in their shared email.
+
+Accounts:
+
+- [x] **45.** Account deleted by an admin → email to the person. The admin's reason stays out, and older waiting emails are cancelled, so they get one email.
+- [x] **46.** Account deleted by its owner → email, in case it was not them.
+- [x] **47.** Role changed by an admin → in-app and email. Cannot be turned off.
+- [x] **48.** Username changed by an admin → email. The new username is not shown.
+- [x] **49.** An invited person's address is corrected → a new invitation goes to the new address. Before, the old link stopped working and nothing was sent.
+- [x] **50.** A recovery code is used to log in, or an administrator account is recovered with the server command → email.
+
+Stories, events and reports:
+
+- [x] **51.** Testimonial submitted → moderators, in-app and the shared reviewer email. The decision → its author, in-app and email.
+- [x] **52.** Coordinator hours submitted → the event's organizer and co-managers, in-app. The decision → the coordinator, in-app, plus email when they need to act or the hours were not accepted.
+- [x] **53.** Event cancelled → its organizer and co-managers, in-app and email. Removed as an event manager → in-app.
+- [x] **54.** Programme report waiting to be forwarded → the Dzongkhag coordinator, in-app and the shared reviewer email. Received → admins, in-app. Forwarded → its author, in-app.
+- [x] **55.** Organization / Institution suspended or active again → its coordinator, in-app and email; members, in-app.
+- [x] **56.** Verified service hours removed → the volunteer, in-app. Checked in the background after an hour, so a corrected mistake sends nothing.
+
+No migration is needed. Update the API and all workers together: an older worker cancels the new account emails and ignores the new review requests.
+
 ## After launch
 
 - [ ] **43.** Provider with bounce tracking, or Google's SMTP relay for a higher limit. Needed if VMIS gets close to 1,600 routine emails a day.
@@ -206,12 +231,13 @@ VMIS is ready for production when every line here is ticked, with the date and r
 
 ## Staying silent on purpose
 
-These send nothing, by choice: registration closing or reopening, leaving an Organization / Institution yourself, changing your primary one, each attendance scan, and event edits that only change capacity, deadline, skills or banner.
+These send nothing, by choice: registration closing or reopening, leaving an Organization / Institution yourself, changing your primary one, each attendance scan, event edits that only change capacity, deadline, skills or banner, changes to what a role allows, and a login lock after wrong passwords, because anyone could trigger that email.
 
 ## Change log
 
 | Date | Change | Checks |
 | --- | --- | --- |
+| 31 December 2026 | Step 10 built: people are told about deleted accounts and other changes that were silent (items 45–56). No migration. | 1,567 unit tests, the contract, database and Redis tests and the client tests pass, with lint and types. Not run locally: browser tests, containers and the Redis access-rule tests. |
 | 30 December 2026 | Live update limit raised from 250 to 1,000 tabs. Live updates no longer reload every profile, and refreshes and reconnects are spread out. | Load test on a local computer with one API process and 1,000 tabs: a notice to everyone took 20 seconds with no errors; before the change, 164 of 715 requests failed. After a forced restart, about 900 tabs were live again within a minute and pages kept working. To repeat on the test server as part of R6. |
 | 30 December 2026 | In-app notifications reviewed and five problems fixed: the API now stops on time while bells are connected, new connections no longer miss a notice, silent connections are replaced, "Mark all read" leaves later arrivals unread, and polling also refreshes the open list. | 1,540 unit tests, 971 contract tests, 50 related database and Redis tests and 723 client tests pass, with lint and types. Not run: browser tests, containers. |
 | 30 December 2026 | R2 finished. Two fixes were needed: a browser test that left a page too early, and people being signed out when they reload during session renewal (migration `20261230_0177`). | All CI jobs pass on GitHub for `68a5b16b`: client, seven server jobs and 33 Chromium browser tests. |

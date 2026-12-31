@@ -582,6 +582,13 @@ async def test_admin_recovery_is_recorded_and_ends_sessions(workflow, monkeypatc
         if item["action"] == "ROLE_PERMISSIONS_UPDATED"
     ]
     assert role["changes"] == {"added": ["access.administer"]}
+    notices = await db.scalars(
+        select(EmailJob).where(
+            EmailJob.recipient_user_id == admin_id,
+            EmailJob.template_name == "ACCOUNT_NOTICE",
+        )
+    )
+    assert [job.context["notice"] for job in notices] == ["PASSWORD_CHANGED"]
 
 
 @pytest.mark.parametrize("path", ["/admin/notifications/stats", "/admin/emails"])

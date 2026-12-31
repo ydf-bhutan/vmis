@@ -99,6 +99,7 @@ async def maintenance():
     from app.modules.notifications.services.review_reminders import (
         send_review_reminders,
     )
+    from app.modules.service_hours.removed_hours import tell_removed_hours
 
     settings = get_settings()
     sessions = get_session_factory()
@@ -129,6 +130,7 @@ async def maintenance():
         ("event_finalization", with_session(finalize_due_events)),
         ("event_reminders", with_session(send_upcoming_attendance_scan_reminders)),
         ("event_feedback", with_session(invite_event_feedback)),
+        ("removed_hours", with_session(tell_removed_hours)),
         ("review_reminders", with_session(send_review_reminders)),
         ("certificates", with_session(reconcile_certificates)),
         ("image_variants", image_variants),

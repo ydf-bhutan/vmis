@@ -201,8 +201,11 @@ async def verify_challenge(
         request.state.audit_actor_id = user.id
     await admit_identity(request, "mfa_actor", str(user.id))
     check_lock(state, now)
+    codes_left = len(state.get("recovery", []))
     if not consume_factor(state, code, settings, now):
         await reject_code(db, user, state, now, totp=is_totp(code))
+    if len(state.get("recovery", [])) < codes_left:
+        await queue_account_notice(db, user, "RECOVERY_CODE_USED")
     for key in (
         "challenge",
         "challenge_until",

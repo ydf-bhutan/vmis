@@ -17,8 +17,13 @@ from app.modules.auth.repositories.account_actions import (
     invalidate_account_action_tokens,
 )
 from app.modules.auth.services.account_links import queue_account_link
-from app.modules.auth.services.account_notices import queue_account_notice
+from app.modules.auth.services.account_notices import (
+    has_joined,
+    queue_account_notice,
+)
 from app.modules.auth.services.security import hash_password
+from app.modules.notifications.schemas import NotificationSend
+from app.modules.notifications.services.notifications import NotificationService
 from app.modules.permissions.catalog import exceeds
 from app.modules.permissions.repositories.permissions import (
     get_user_permission_codes,
@@ -250,11 +255,28 @@ async def create_user(
     return managed_user_read(user)
 
 
+async def _tell_role_changed(session: AsyncSession, user: User, role: Role) -> None:
+    """Access changed, so this cannot be turned off. Skips people yet to join."""
+    await NotificationService(session).send(
+        NotificationSend(
+            type="ROLE_CHANGED",
+            title="Your VMIS role has changed",
+            body=f"An administrator changed your VMIS role to {role.name}.",
+            recipient_ids=[user.id],
+            # A new address may belong to someone else until it is confirmed.
+            channels=["IN_APP", "EMAIL"] if user.email_verified_at else ["IN_APP"],
+            action_path="/dashboard",
+            idempotency_key=f"role-changed:{user.id}:{uuid.uuid4()}",
+        )
+    )
+
+
 async def update_user(
     session: AsyncSession,
     user_id: uuid.UUID,
     data: ManagedUserUpdate,
     assigned_by: User,
+    settings: Settings,
 ) -> ManagedUserRead:
     from app.modules.users.services.management_scope import require_write
 
@@ -293,7 +315,8 @@ async def update_user(
         if user.email != str(data.email) and user.email_verified_at is not None
         else None
     )
-    if user.email != str(data.email):
+    email_changed = user.email != str(data.email)
+    if email_changed:
         user.email_verified_at = None
         user.auth_version = (user.auth_version or 0) + 1
         await session.execute(
@@ -310,6 +333,7 @@ async def update_user(
         data.last_name,
     )
     profile.full_name = None
+    new_role = None
     if role and all(assignment.role_id != role.id for assignment in user.roles):
         if any(assignment.role.code == "VOLUNTEER" for assignment in user.roles):
             raise HTTPException(
@@ -321,6 +345,7 @@ async def update_user(
             )
         await require_assignable_role(session, assigned_by, role)
         await assign_account_role(session, user.id, role, assigned_by=assigned_by.id)
+        new_role = role
     user.updated_at = datetime.now(UTC)
     after = {
         "email": user.email,
@@ -345,6 +370,17 @@ async def update_user(
             )
         if replaced:
             await queue_account_notice(session, user, "EMAIL_REPLACED", email=replaced)
+        if email_changed and user.status == UserStatus.PENDING:
+            # The link sent to the old address no longer works.
+            await _issue_account_link(session, user, "INVITATION", settings)
+        if (
+            user.username != previous_username
+            and user.id != assigned_by.id
+            and user.email_verified_at is not None
+        ):
+            await queue_account_notice(session, user, "USERNAME_CHANGED")
+        if new_role is not None and user.id != assigned_by.id:
+            await _tell_role_changed(session, user, new_role)
         await session.commit()
     except IntegrityError as error:
         await session.rollback()
@@ -386,8 +422,7 @@ async def set_user_status(
                 "after": {"status": new_status.value},
             },
         )
-        # People who never finished joining have no account to be told about.
-        if user.email_verified_at is not None or user.last_login_at is not None:
+        if has_joined(user):
             if new_status == UserStatus.DEACTIVATED:
                 await queue_account_notice(session, user, "DEACTIVATED")
             elif previous == UserStatus.DEACTIVATED:

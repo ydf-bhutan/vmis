@@ -6187,6 +6187,19 @@ async def review_event(
     return event_read(saved)
 
 
+async def _other_team_members(
+    db: AsyncSession, event: Event, actor_id: uuid.UUID
+) -> list[uuid.UUID]:
+    """The organizer and co-managers, who can all open the event."""
+    managers = await db.scalars(
+        select(CoordinatorServiceContribution.user_id).where(
+            CoordinatorServiceContribution.event_id == event.id,
+            CoordinatorServiceContribution.manages_event.is_(True),
+        )
+    )
+    return sorted({event.created_by_user_id, *managers} - {actor_id})
+
+
 async def cancel_event(
     db: AsyncSession,
     event_id: uuid.UUID,
@@ -6210,11 +6223,11 @@ async def cancel_event(
             )
         )
     )
+    reason = data.reason.strip()
+    if len(reason) > 9000:
+        reason = reason[:8999].rstrip() + "…"
+    notification_body = f'The event "{event.title}" was cancelled. Reason: {reason}'
     if recipient_ids:
-        reason = data.reason.strip()
-        if len(reason) > 9000:
-            reason = reason[:8999].rstrip() + "…"
-        notification_body = f'The event "{event.title}" was cancelled. Reason: {reason}'
         await _notify_recipients(
             db,
             NotificationSend(
@@ -6230,6 +6243,24 @@ async def cancel_event(
                 idempotency_key=f"event-cancelled:{event.id}",
             ),
             recipient_ids,
+            urgent=True,
+        )
+    team_ids = await _other_team_members(db, event, actor_id)
+    if team_ids:
+        await _notify_recipients(
+            db,
+            NotificationSend(
+                type="EVENT_TEAM_CANCELLED",
+                category="EVENT",
+                title="An event you help run was cancelled",
+                body=notification_body,
+                recipient_ids=[team_ids[0]],
+                channels=["IN_APP", "EMAIL"],
+                email_subject=subject_line(f"Event cancelled: {event.title}"),
+                action_path=f"/dashboard/events/{event.id}",
+                idempotency_key=f"event-team-cancelled:{event.id}",
+            ),
+            team_ids,
             urgent=True,
         )
     await mark_review_handled(db, "event_submission", event.id)

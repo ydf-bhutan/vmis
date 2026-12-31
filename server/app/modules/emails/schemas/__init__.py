@@ -34,6 +34,10 @@ AccountNotice = Literal[
     "EMAIL_REPLACED",
     "DEACTIVATED",
     "REACTIVATED",
+    "DELETED_BY_ADMIN",
+    "DELETED_BY_OWNER",
+    "USERNAME_CHANGED",
+    "RECOVERY_CODE_USED",
 ]
 
 

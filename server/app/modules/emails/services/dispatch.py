@@ -34,8 +34,9 @@ from app.modules.organizations.models import (
     OrganizationRegistrationRequest,
 )
 from app.modules.organizations.services.registration import review_scope
-from app.modules.permissions.catalog import effective_permissions, permission_groups_for
+from app.modules.permissions.catalog import effective_permissions
 from app.modules.permissions.models import Permission
+from app.modules.permissions.repositories import permission_users
 from app.modules.portfolio_records.models import PortfolioRecord
 from app.modules.portfolio_records.repositories import access_scope as record_scope
 from app.modules.portfolio_records.repositories import coordinator_subject
@@ -43,7 +44,9 @@ from app.modules.public_coordinators.models import (
     PublicCoordinatorProfile,
     PublicCoordinatorRevision,
 )
+from app.modules.reports.models import ProgrammeReport
 from app.modules.roles.models import Role, RolePermission, UserRole
+from app.modules.testimonials.models import Testimonial
 from app.modules.users.models import User, UserProfile, UserStatus
 from app.modules.users.repositories.users import undeleted_user_exists
 from app.modules.volunteers.models import VolunteerApplication, VolunteerConsent
@@ -60,6 +63,8 @@ ENTITIES = {
     "event_change": EventApprovalRequest,
     "event_report": EventReport,
     "public_profile": PublicCoordinatorProfile,
+    "testimonial": Testimonial,
+    "programme_report": ProgrammeReport,
 }
 # One organisation-wide permission decides who reviews these.
 REVIEW_PERMISSIONS = {
@@ -68,6 +73,7 @@ REVIEW_PERMISSIONS = {
     "certificate_request": "certificates.review_events",
     "event_change": "events.approve",
     "public_profile": "coordinators.assignments.manage",
+    "testimonial": "testimonials.publish",
 }
 NOTIFY_ACTIONS = {
     "SUBMITTED",
@@ -87,22 +93,6 @@ NOTIFY_ACTIONS = {
 def review_reference(event: WorkflowEvent) -> str:
     """The record its review page opens, when that is not the reviewed record."""
     return str(event.payload.get("reference") or event.payload["entity_id"])
-
-
-def permission_users(code: str):
-    return (
-        select(UserRole.user_id)
-        .join(Role)
-        .join(RolePermission, RolePermission.role_id == Role.id)
-        .join(Permission, Permission.id == RolePermission.permission_id)
-        .where(
-            Role.is_active.is_(True),
-            Permission.code.in_(permission_groups_for(code)),
-            Permission.is_active.is_(True),
-            or_(UserRole.expires_at.is_(None), UserRole.expires_at > now()),
-        )
-        .correlate(None)
-    )
 
 
 async def reviewer_page(
@@ -132,6 +122,8 @@ async def reviewer_page(
         | EventApprovalRequest
         | EventReport
         | PublicCoordinatorProfile
+        | Testimonial
+        | ProgrammeReport
         | None,
         await db.get(ENTITIES[entity_type], identifier),
     )
@@ -170,6 +162,12 @@ async def reviewer_page(
             )
         ):
             return [], None, False
+    elif isinstance(entity, Testimonial):
+        if entity.status != "PENDING" or entity.deleted_at is not None:
+            return [], None, False
+    elif isinstance(entity, ProgrammeReport):
+        if entity.status != "WITH_DZONGKHAG":
+            return [], None, False
     elif entity is None or entity.status != "PENDING":
         return [], None, False
     if isinstance(entity, (OrganizationRegistrationRequest, CoordinatorApplication)):
@@ -180,8 +178,11 @@ async def reviewer_page(
         owner = entity.created_by_user_id
     elif isinstance(entity, EventCertificateRequest):
         owner = entity.requested_by_user_id
-    elif isinstance(entity, (EventApprovalRequest, EventReport)):
+    elif isinstance(entity, (EventApprovalRequest, EventReport, ProgrammeReport)):
         owner = entity.submitted_by_user_id
+    elif isinstance(entity, Testimonial):
+        # Staff add stories for people without an account.
+        owner = entity.submitter_user_id or entity.created_by_user_id
     else:
         owner = entity.user_id
     if not await db.scalar(select(undeleted_user_exists(owner))):
@@ -334,6 +335,11 @@ async def reviewer_page(
 
         reviewer_ids, _ = await report_reviewers(db, cast(EventReport, entity))
         candidates = User.id.in_(reviewer_ids)
+    elif entity_type == "programme_report":
+        from app.modules.reports.programme_recipients import forwarders
+
+        reviewer_ids, _ = await forwarders(db, cast(ProgrammeReport, entity))
+        candidates = User.id.in_(reviewer_ids)
     elif entity_type in REVIEW_PERMISSIONS:
         candidates = User.id.in_(permission_users(REVIEW_PERMISSIONS[entity_type])) & (
             User.id != owner
@@ -392,7 +398,7 @@ async def reviewer_page(
         roles[user.id].add(role)
     result = []
     for uid, user in users.items():
-        if entity_type == "event_report":
+        if entity_type in {"event_report", "programme_report"}:
             result.append(user)
             continue
         if entity_type in REVIEW_PERMISSIONS:

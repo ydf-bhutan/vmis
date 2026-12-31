@@ -8,6 +8,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.audit.capture import capture
+from app.modules.notifications.schemas import NotificationSend
+from app.modules.notifications.services.notifications import NotificationService
+from app.modules.notifications.services.reviews import mark_review_handled
+from app.modules.onboarding.models import WorkflowEvent
 from app.modules.onboarding.services.common import WorkflowActor, lock_users
 from app.modules.testimonials import repositories as repo
 from app.modules.testimonials.models import Testimonial, TestimonialStatusEvent
@@ -65,6 +69,53 @@ async def audit(
         entity_type="testimonial",
         entity_id=row.id,
         changes=changes,
+    )
+
+
+async def request_review(db: AsyncSession, row: Testimonial) -> None:
+    """Moderators hear about it with their other review requests."""
+    db.add(
+        WorkflowEvent(
+            topic="testimonial.REVIEW_REQUIRED", payload={"entity_id": str(row.id)}
+        )
+    )
+    await db.flush()
+
+
+DECISIONS = {
+    TestimonialStatus.PUBLISHED: (
+        "Your testimonial was published",
+        "Thank you for sharing your story. It can now appear on the YDF website.",
+    ),
+    TestimonialStatus.REJECTED: (
+        "Your testimonial was not published",
+        "Thank you for sharing your story. After review, it will not appear on the YDF website.",
+    ),
+    TestimonialStatus.UNPUBLISHED: (
+        "Your testimonial was taken down",
+        "Your story no longer appears on the YDF website.",
+    ),
+}
+
+
+async def tell_author(
+    db: AsyncSession, actor: WorkflowActor, row: Testimonial, event_id: uuid.UUID
+) -> None:
+    # Stories added by staff have no account to tell.
+    if row.submitter_user_id is None or row.submitter_user_id == actor.user_id:
+        return
+    status = TestimonialStatus(row.status)
+    title, body = DECISIONS[status]
+    await NotificationService(db).send(
+        NotificationSend(
+            type=f"TESTIMONIAL_{status.value}",
+            category="WORKFLOW",
+            title=title,
+            body=body,
+            recipient_ids=[row.submitter_user_id],
+            action_path=f"/dashboard/testimonials/mine/{row.id}",
+            idempotency_key=f"testimonial:{event_id}",
+        )
     )
 
 
@@ -158,6 +209,7 @@ async def create(db: AsyncSession, actor: WorkflowActor, data: TestimonialCreate
             )
         )
         await audit(db, actor, row, "testimonial_submitted", {"status": row.status})
+        await request_review(db, row)
         identifier = row.id
     return await retrieve(db, identifier)
 
@@ -209,6 +261,8 @@ async def create_on_behalf(
             "testimonial_added",
             {"status": status, "consent_confirmed": True},
         )
+        if not data.publish:
+            await request_review(db, row)
         identifier = row.id
     return await retrieve(db, identifier)
 
@@ -224,6 +278,7 @@ async def remove(db: AsyncSession, actor: WorkflowActor, identifier: uuid.UUID) 
         row.deleted_at = datetime.now(UTC)
         row.deleted_by_user_id = actor.user_id
         await audit(db, actor, row, "testimonial_deleted", {"status": row.status})
+        await mark_review_handled(db, "testimonial", row.id)
 
 
 async def withdraw(db: AsyncSession, actor: WorkflowActor, identifier: uuid.UUID):
@@ -253,6 +308,7 @@ async def withdraw(db: AsyncSession, actor: WorkflowActor, identifier: uuid.UUID
             "testimonial_withdrawn",
             {"from": previous, "to": row.status},
         )
+        await mark_review_handled(db, "testimonial", row.id)
     return await retrieve(db, identifier)
 
 
@@ -289,14 +345,14 @@ async def change_status(
         row.status_changed_at = stamp
         if target is TestimonialStatus.PUBLISHED and row.published_at is None:
             row.published_at = stamp
-        db.add(
-            TestimonialStatusEvent(
-                testimonial_id=row.id,
-                actor_user_id=actor.user_id,
-                from_status=previous,
-                to_status=target.value,
-            )
+        change = TestimonialStatusEvent(
+            id=uuid.uuid4(),
+            testimonial_id=row.id,
+            actor_user_id=actor.user_id,
+            from_status=previous,
+            to_status=target.value,
         )
+        db.add(change)
         await audit(
             db,
             actor,
@@ -304,6 +360,8 @@ async def change_status(
             f"testimonial_{target.value.lower()}",
             {"from": previous, "to": row.status},
         )
+        await mark_review_handled(db, "testimonial", row.id)
+        await tell_author(db, actor, row, change.id)
     return await retrieve(db, identifier)
 
 

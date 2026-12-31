@@ -192,23 +192,55 @@ ACCOUNT_NOTICES = {
             'If you have forgotten your password, choose "Forgot password" on the VMIS login page.',
         ),
     ),
+    "DELETED_BY_ADMIN": (
+        "Your VMIS account was deleted",
+        "An administrator deleted your VMIS account, so you can no longer log in. YDF keeps some records of your past activities.",
+        (f"If you think this is a mistake, {ACCOUNT_CONTACT}.",),
+    ),
+    "DELETED_BY_OWNER": (
+        "Your VMIS account was deleted",
+        "Your VMIS account was deleted from its security settings, so you can no longer log in. YDF keeps some records of your past activities.",
+        (f"{ACCOUNT_CONTACT[:1].upper()}{ACCOUNT_CONTACT[1:]}.",),
+    ),
+    "USERNAME_CHANGED": (
+        "Your VMIS username was changed",
+        "An administrator changed the username of your VMIS account. The old username no longer works. You can still log in with this email address.",
+        (
+            "Your new username is shown in your account settings.",
+            f"If you did not expect this change, {ACCOUNT_CONTACT}.",
+        ),
+    ),
+    "RECOVERY_CODE_USED": (
+        "A recovery code was used to log in",
+        "Someone logged in to your VMIS account with one of your recovery codes instead of your authenticator app. That code cannot be used again.",
+        (
+            RESET_PASSWORD,
+            "Turn two-factor authentication off and on again in your settings, so that you get new recovery codes.",
+            f"Then {ACCOUNT_CONTACT}.",
+        ),
+    ),
+}
+# The person normally did these, so the email is a check that it really was them.
+OWN_ACCOUNT_CHANGES = {
+    "PASSWORD_CHANGED",
+    "TWO_FACTOR_ON",
+    "TWO_FACTOR_OFF",
+    "DELETED_BY_OWNER",
+    "RECOVERY_CODE_USED",
 }
 
 
 def account_notice_email(notice: str, occurred_at: datetime) -> EmailTemplate:
     """No button, code or link: people should never sign in from a security email."""
     title, summary, steps = ACCOUNT_NOTICES[notice]
-    own_change = notice in {"PASSWORD_CHANGED", "TWO_FACTOR_ON", "TWO_FACTOR_OFF"}
+    own_change = notice in OWN_ACCOUNT_CHANGES
     return EmailTemplate(
         subject=title,
         title=title,
         preheader=summary,
         paragraphs=(
             summary,
-            *(
-                ("If you made this change, you do not need to do anything.",)
-                * own_change
-            ),
+            *(("If this was you, you do not need to do anything.",) * own_change),
         ),
         facts=(("When", readable_expiry(occurred_at)),),
         steps=steps,
@@ -230,6 +262,8 @@ WORKFLOW_LABELS = {
     "event_change": "event change request",
     "event_report": "event report",
     "public_profile": "public coordinator profile",
+    "testimonial": "testimonial",
+    "programme_report": "cluster programme report",
 }
 REVIEW_PATHS = {
     "portfolio_record": "/dashboard/skills-achievements-review",
@@ -243,6 +277,8 @@ REVIEW_PATHS = {
     "event_change": "/dashboard/events",
     "event_report": "/dashboard/events",
     "public_profile": "/dashboard/coordinators/public-profiles",
+    "testimonial": "/dashboard/testimonials",
+    "programme_report": "/dashboard/reports/documents?view=district",
 }
 REVIEW_QUERIES = {"event_report": "?tab=report", "public_profile": "?preview=1"}
 REVIEW_LISTS = {"event_report": "/dashboard/events/reports"}
@@ -255,6 +291,7 @@ RECORD_REVIEW_DOMAINS = {
     "event_change",
     "event_report",
     "public_profile",
+    "testimonial",
 }
 OWNER_PATHS = {
     "portfolio_record": "/dashboard/my-skills-achievements",
@@ -680,6 +717,16 @@ NOTIFICATION_COPY = {
         ),
         "Open my dashboard",
         ("If you think this is a mistake, contact YDF.",),
+        note=ROLE_NOTE,
+    ),
+    "ROLE_CHANGED": Copy(
+        "Your VMIS role has changed",
+        ("What you can see and do in VMIS may be different now.",),
+        "Open my dashboard",
+        (
+            "If you do not see the change, log out and log in again.",
+            "If you were not expecting this, contact YDF.",
+        ),
         note=ROLE_NOTE,
     ),
     "MEMBERSHIP_REMOVED": Copy(

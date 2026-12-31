@@ -318,21 +318,24 @@ async def _review_digest(
 
 
 def _require_current_account(user: User | None, job: EmailJob) -> None:
-    """Only the account's present owner is emailed, with two narrow exceptions.
+    """Only the account's present owner is emailed, with three narrow exceptions.
 
-    A deactivated account is told so, and a replaced address is told once. Neither
-    email has a link, code or private details.
+    A deactivated or deleted account is told so, and a replaced address is told
+    once. None of these emails has a link, code or private details.
     """
-    if user is None or user.deleted_at is not None:
-        raise SuppressedEmail("RECIPIENT_CHANGED")
     notice = (
         AccountNoticeContext.model_validate(job.context).notice
         if job.template_name == "ACCOUNT_NOTICE"
         else None
     )
+    about_deletion = notice in {"DELETED_BY_ADMIN", "DELETED_BY_OWNER"}
+    if user is None or (user.deleted_at is not None) != about_deletion:
+        raise SuppressedEmail("RECIPIENT_CHANGED")
     same_address = user.email == job.recipient_email
     if notice == "EMAIL_REPLACED":
         current = not same_address  # Nothing to tell if it was changed back.
+    elif about_deletion:
+        current = same_address
     elif notice == "DEACTIVATED":
         current = same_address and user.status == UserStatus.DEACTIVATED
     elif job.template_name == "ACCOUNT_ACTION":

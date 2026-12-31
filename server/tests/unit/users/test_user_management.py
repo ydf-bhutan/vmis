@@ -333,6 +333,11 @@ async def test_update_user_updates_profile_and_role(
         AsyncMock(return_value=replacement_role),
     )
 
+    tell = AsyncMock()
+    monkeypatch.setattr(
+        "app.modules.users.services.management._tell_role_changed", tell
+    )
+
     result = await update_user(
         session,
         target.id,
@@ -346,8 +351,10 @@ async def test_update_user_updates_profile_and_role(
             },
         ),
         current,
+        Settings(_env_file=None),
     )
 
+    tell.assert_awaited_once_with(session, target, replacement_role)
     assert result.email == "updated@example.com"
     assert capture.await_args.kwargs["changes"]["after"]["email"] == result.email
     assert result.full_name == "Updated Person"
@@ -395,6 +402,7 @@ async def test_admin_cannot_replace_own_admin_role(
                 },
             ),
             admin,
+            Settings(_env_file=None),
         )
 
     assert error.value.status_code == 409

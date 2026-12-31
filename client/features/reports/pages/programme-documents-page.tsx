@@ -2,7 +2,7 @@
 
 import { SearchField } from "@/components/search-field"
 import Link from "next/link"
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import { useDeferredValue, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { FileText, Plus, RotateCcw } from "lucide-react"
@@ -184,7 +184,11 @@ function Documents({
       ? [{ value: "admin" as const, label: "Administrator inbox" }]
       : []),
   ]
-  const [view, setView] = useState<ProgrammeView>(views[0].value)
+  // Notifications link straight to the inbox that holds the report.
+  const linked = useSearchParams().get("view")
+  const [view, setView] = useState<ProgrammeView>(
+    (views.find((item) => item.value === linked) ?? views[0]).value
+  )
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState("")
   const [kind, setKind] = useState("")

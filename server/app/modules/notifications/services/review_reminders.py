@@ -23,6 +23,8 @@ from app.modules.notifications.schemas import NotificationSend
 from app.modules.notifications.services.notifications import NotificationService
 from app.modules.onboarding.models import WorkflowEvent
 from app.modules.onboarding.services.common import now
+from app.modules.reports.models import ProgrammeReport
+from app.modules.reports.programme_recipients import forwarders
 from app.modules.users.models import User
 
 REMIND_AFTER = timedelta(days=3)
@@ -47,6 +49,11 @@ def _cutoff(current: datetime) -> datetime:
 
 async def _has_no_reviewer(db: AsyncSession, event: WorkflowEvent) -> bool:
     """A report waiting for a coordinator to be assigned; admins cannot review it."""
+    if event.topic.startswith("programme_report."):
+        programme = await db.get(ProgrammeReport, uuid.UUID(event.payload["entity_id"]))
+        if programme is None or programme.status != "WITH_DZONGKHAG":
+            return False
+        return (await forwarders(db, programme))[1]
     if not event.topic.startswith("event_report."):
         return False
     report = await db.get(EventReport, uuid.UUID(event.payload["entity_id"]))

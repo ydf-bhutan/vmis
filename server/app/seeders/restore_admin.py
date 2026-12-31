@@ -13,6 +13,7 @@ from app.core.config import get_settings
 from app.db.session import get_session_factory
 from app.modules.audit.capture import capture
 from app.modules.auth.models import AuthSession
+from app.modules.auth.services.account_notices import queue_account_notice
 from app.modules.auth.services.password_attempts import reset_password_attempts
 from app.modules.auth.services.security import hash_password
 from app.modules.permissions import models as permission_models  # noqa: F401
@@ -77,6 +78,11 @@ async def restore_admin(
             raise SystemExit("ADMIN role does not exist; no changes made")
 
         previous_status = user.status.value
+        replaced = (
+            user.email
+            if user.email != email and user.email_verified_at is not None
+            else None
+        )
         user.email = email
         user.username = username
         user.password_hash = await run_in_threadpool(hash_password, password)
@@ -143,6 +149,10 @@ async def restore_admin(
                 entity_id=admin_role.id,
                 changes={"added": sorted(granted)},
             )
+        # Recovery changes who can log in, so the account's owner should hear of it.
+        await queue_account_notice(session, user, "PASSWORD_CHANGED")
+        if replaced:
+            await queue_account_notice(session, user, "EMAIL_REPLACED", email=replaced)
         await session.commit()
 
     print(f"Administrator {user_id} restored successfully")

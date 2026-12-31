@@ -10,6 +10,11 @@ from app.modules.onboarding.services.common import now
 from app.modules.users.models import User
 
 
+def has_joined(user: User) -> bool:
+    """People who never finished joining have no account to be told about."""
+    return user.email_verified_at is not None or user.last_login_at is not None
+
+
 async def queue_account_notice(
     db: AsyncSession, user: User, notice: AccountNotice, *, email: str | None = None
 ) -> None:

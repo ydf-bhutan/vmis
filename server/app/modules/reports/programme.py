@@ -10,11 +10,16 @@ from app.modules.coordinators.services.scope import area_scope, organization_sco
 from app.modules.files.services import FileService
 from app.modules.locations.models import Location, LocationType
 from app.modules.locations.repositories.location_repository import ancestors
+from app.modules.notifications.schemas import NotificationSend
+from app.modules.notifications.services.notifications import NotificationService
+from app.modules.notifications.services.reviews import mark_review_handled
+from app.modules.onboarding.models import WorkflowEvent
 from app.modules.onboarding.services.common import WorkflowActor, found, mutation, now
 from app.modules.organizations.models import Organization
 from app.shared import PaginationParams, paginate_statement
 
 from .models import ProgrammeReport, ProgrammeReportRouting
+from .programme_recipients import administrators, forwarders
 from .programme_schemas import (
     CLUSTER_KINDS,
     ProgrammeReportCreate,
@@ -218,6 +223,39 @@ async def waiting_report(db: AsyncSession, actor: WorkflowActor, report_id: UUID
     )
 
 
+DOCUMENTS = "/dashboard/reports/documents"
+
+
+async def _tell_administrators(
+    db: AsyncSession, actor: WorkflowActor, row: ProgrammeReport
+) -> None:
+    people = await administrators(db, exclude=actor.user_id)
+    for start in range(0, len(people), 500):
+        await NotificationService(db).send(
+            NotificationSend(
+                type="PROGRAMME_REPORT_RECEIVED",
+                category="WORKFLOW",
+                title="Programme report received",
+                body=f'"{row.title}" is in the administrator inbox.',
+                recipient_ids=people[start : start + 500],
+                channels=["IN_APP"],
+                action_path=f"{DOCUMENTS}?view=admin",
+                idempotency_key=f"programme-report:{row.id}:received",
+            )
+        )
+
+
+async def _request_forwarding(db: AsyncSession, row: ProgrammeReport) -> None:
+    _, unassigned = await forwarders(db, row)
+    db.add(
+        WorkflowEvent(
+            topic="programme_report.REVIEW_REQUIRED",
+            payload={"entity_id": str(row.id), "unassigned": unassigned},
+        )
+    )
+    await db.flush()
+
+
 async def forward_report(
     db: AsyncSession,
     actor: WorkflowActor,
@@ -235,6 +273,23 @@ async def forward_report(
         action="FORWARDED",
         changes={},
     )
+    await mark_review_handled(db, "programme_report", row.id)
+    if row.submitted_by_user_id != actor.user_id:
+        await NotificationService(db).send(
+            NotificationSend(
+                type="PROGRAMME_REPORT_FORWARDED",
+                category="WORKFLOW",
+                title="Your programme report was forwarded",
+                body=f'"{row.title}" was sent on to administrators.',
+                recipient_ids=[row.submitted_by_user_id],
+                channels=["IN_APP"],
+                action_path=DOCUMENTS,
+                idempotency_key=f"programme-report:{row.id}:forwarded",
+            )
+        )
+    # A summary brings its reports with it, and has its own notice.
+    if summary_id is None:
+        await _tell_administrators(db, actor, row)
 
 
 async def submit(
@@ -331,6 +386,10 @@ async def submit(
             action="SUBMITTED",
             changes={"status": status},
         )
+        if status == "WITH_DZONGKHAG":
+            await _request_forwarding(db, row)
+        else:
+            await _tell_administrators(db, actor, row)
         return (await serialize(db, [row]))[0]
 
 
