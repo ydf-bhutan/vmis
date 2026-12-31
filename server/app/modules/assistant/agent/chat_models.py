@@ -99,6 +99,13 @@ def build_model(config: ProviderConfig, client: httpx.AsyncClient) -> BaseChatMo
     )
 
 
+def without_reasoning(model: BaseChatModel) -> BaseChatModel:
+    """Spend a short background call's output limit on the answer, not on thinking."""
+    if isinstance(model, ChatOllama) and model.reasoning:
+        model.reasoning = False
+    return model
+
+
 async def close_model(model: BaseChatModel) -> None:
     # These integrations construct per-request SDK clients; their asynchronous
     # HTTP transports must be closed after completion or cancellation.

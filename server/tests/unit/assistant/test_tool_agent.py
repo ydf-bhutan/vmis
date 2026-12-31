@@ -82,7 +82,7 @@ def names(context):
 
 def test_tools_follow_capabilities_permissions_and_turn():
     guidance_only = make_context(capabilities={Capability.GUIDANCE})
-    assert names(guidance_only) == {"search_platform_guides"}
+    assert names(guidance_only) == {"search_knowledge_base"}
 
     volunteer = make_context(
         permissions=VOLUNTEER,
@@ -304,16 +304,20 @@ async def test_model_maps_reporting_question_to_scoped_tool(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_slow_tool_times_out_without_leaking_details(monkeypatch):
+async def test_slow_tool_times_out_without_leaking_details():
     class Empty(BaseModel):
         pass
 
     async def slow():
         await asyncio.sleep(1)
 
-    monkeypatch.setattr(common, "TOOL_TIMEOUT_SECONDS", 0.01)
     tool = common.vimo_tool(
-        make_context(), name="slow", description="Slow", args_schema=Empty, run=slow
+        make_context(),
+        name="slow",
+        description="Slow",
+        args_schema=Empty,
+        run=slow,
+        seconds=0.01,
     )
     assert "temporarily unavailable" in await tool.ainvoke({})
 

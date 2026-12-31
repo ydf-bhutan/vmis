@@ -51,9 +51,13 @@ async def search(
     question: str,
     *,
     role_ids: Collection[uuid.UUID] | None,
+    vector: list[float] | None = None,
     limit: int = MAX_SECTIONS,
 ) -> SearchResult:
-    """Whole sections, best first, from documents a person with these roles may use."""
+    """Whole sections, best first, from documents a person with these roles may use.
+
+    Without the question's vector, only words are compared.
+    """
     async with sessions() as db:
         version_ids = await repo.published_versions(db, role_ids)
         by_words = await repo.chunks_by_words(
@@ -61,7 +65,9 @@ async def search(
         )
     if not version_ids:
         return SearchResult()
-    by_meaning = await _by_meaning(settings, client, question, version_ids)
+    by_meaning = (
+        await _by_meaning(settings, client, vector, version_ids) if vector else None
+    )
     ranked = fuse(by_words, by_meaning or [])
     async with sessions() as db:
         section_of = await repo.sections_of_chunks(db, ranked, version_ids)
@@ -75,14 +81,23 @@ async def search(
 async def _by_meaning(
     settings: Settings,
     client: httpx.AsyncClient,
-    question: str,
+    vector: list[float],
     version_ids: list[uuid.UUID],
 ) -> list[uuid.UUID] | None:
     try:
-        vector = (await embed(client, settings, [question], query=True))[0]
         return await vector_index.search(
             client, settings, vector, version_ids, limit=CANDIDATES
         )
-    except (EmbeddingUnavailable, QdrantUnavailable) as exc:
-        logger.warning("knowledge_search_words_only reason=%s", type(exc).__name__)
+    except QdrantUnavailable:
+        logger.warning("knowledge_search_words_only reason=index")
+        return None
+
+
+async def question_vector(
+    settings: Settings, client: httpx.AsyncClient, question: str
+) -> list[float] | None:
+    try:
+        return (await embed(client, settings, [question], query=True))[0]
+    except EmbeddingUnavailable:
+        logger.warning("knowledge_search_words_only reason=embedding")
         return None

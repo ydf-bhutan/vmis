@@ -18,7 +18,8 @@ from app.modules.assistant.providers import ProviderConfig, ThinkingDelta
 from app.modules.assistant.schemas.assistant import ChatMessage
 from app.modules.assistant.services import observability, streaming
 from app.modules.assistant.services.capability_access import Capability
-from app.modules.assistant.tools import guidance as guidance_tool
+from app.modules.assistant.tools import knowledge as knowledge_tool
+from app.modules.knowledge.services.search import SearchResult
 from tests.support.vimo import fake_live_actor, make_context
 
 
@@ -147,7 +148,16 @@ async def test_guide_retrieval_is_nested_under_actual_agent_tool(monkeypatch):
     )
 
     monkeypatch.setattr(
-        guidance_tool.embeddings, "embed", AsyncMock(return_value=[[1.0] * 768])
+        knowledge_tool, "question_vector", AsyncMock(return_value=[1.0] * 768)
+    )
+    monkeypatch.setattr(
+        knowledge_tool, "search_documents", AsyncMock(return_value=SearchResult())
+    )
+    monkeypatch.setattr(
+        knowledge_tool, "audience_role_ids", AsyncMock(return_value=set())
+    )
+    monkeypatch.setattr(
+        knowledge_tool.knowledge_evidence, "_ask", AsyncMock(return_value="1.1")
     )
     calls = 0
 
@@ -170,8 +180,8 @@ async def test_guide_retrieval_is_nested_under_actual_agent_tool(monkeypatch):
                                         "id": "call_1",
                                         "type": "function",
                                         "function": {
-                                            "name": "search_platform_guides",
-                                            "arguments": '{"query":"change password"}',
+                                            "name": "search_knowledge_base",
+                                            "arguments": '{"question":"change password"}',
                                         },
                                     }
                                 ],
@@ -228,7 +238,7 @@ async def test_guide_retrieval_is_nested_under_actual_agent_tool(monkeypatch):
     retrieval_span = next(
         span for span in spans if span.name == "platform-guide-retrieval"
     )
-    assert by_id[retrieval_span.parent.span_id].name == "search_platform_guides"
+    assert by_id[retrieval_span.parent.span_id].name == "search_knowledge_base"
     tracer.close()
 
 

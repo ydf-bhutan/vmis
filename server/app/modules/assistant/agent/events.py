@@ -24,7 +24,7 @@ class ToolProgress:
 
 # Written here rather than by the model, so a label can never carry record text.
 PROGRESS_LABELS = {
-    "search_platform_guides": "Searching the VMIS guides",
+    "search_knowledge_base": "Searching the Knowledge Base",
     "get_my_daily_brief": "Checking what needs your attention",
     "find_volunteer_opportunities": "Looking for events you can join",
     "get_event_details": "Reading the event details",

@@ -3,7 +3,7 @@
 import base64
 import uuid
 from collections.abc import Iterable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from typing import cast
 
@@ -12,7 +12,6 @@ from sqlalchemy import func, select, tuple_
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.assistant.guidance import search
 from app.modules.assistant.models import (
     AssistantConversation as Conversation,
 )
@@ -220,7 +219,10 @@ class ReplayAccess:
 
     may_read_users: bool
     users: set[str]
+    # Guides that are switched on for this person, with their current version.
     guides: dict[str, int]
+    # Published documents this person may use, with their current version.
+    documents: dict[str, str] = field(default_factory=dict)
     report_scope: str | None = None
     report_events: frozenset[str] = frozenset()
     managed_events: frozenset[str] = frozenset()
@@ -248,10 +250,8 @@ class ReplayAccess:
         return (
             (not requires_users or self.may_read_users)
             and self.users.issuperset(evidence.get("users", []))
-            and all(
-                self.guides.get(key) == version
-                for key, version in evidence.get("guides", {}).items()
-            )
+            and self.documents.keys() >= evidence.get("documents", {}).keys()
+            and self.guides.keys() >= evidence.get("guides", {}).keys()
         )
 
 
@@ -273,6 +273,30 @@ async def _visible_managed_events(
         db, actor.id, event_ids, is_admin=is_admin, can_review=can_review
     )
     return frozenset(str(event_id) for event_id in visible)
+
+
+async def _usable_documents(
+    db: AsyncSession, actor: User, document_ids: set[uuid.UUID]
+) -> dict[str, str]:
+    from app.modules.knowledge.repositories.search import usable_documents
+    from app.modules.roles.repositories.roles import audience_role_ids
+
+    if not document_ids:
+        return {}
+    role_ids = await audience_role_ids(db, actor.id)
+    usable = await usable_documents(db, document_ids, role_ids)
+    return {str(key): str(version) for key, version in usable.items()}
+
+
+async def _usable_guides(
+    db: AsyncSession, guide_ids: set[str], granted: set[str]
+) -> dict[str, int]:
+    from app.modules.knowledge.services.guides import usable_guides
+
+    if not guide_ids:
+        return {}
+    usable = await usable_guides(db, granted)
+    return {key: guide.version for key, guide in usable.items() if key in guide_ids}
 
 
 async def replay_access(
@@ -299,6 +323,11 @@ async def replay_access(
     referenced_guides = {
         guide_id for recorded in evidence for guide_id in recorded.get("guides", {})
     }
+    referenced_documents = {
+        uuid.UUID(document_id)
+        for recorded in evidence
+        for document_id in recorded.get("documents", {})
+    }
     referenced = {
         uuid.UUID(user_id)
         for recorded in evidence
@@ -309,10 +338,10 @@ async def replay_access(
     granted: set[str] = set()
     if report_access:
         granted = set(report_access.actor.permissions)
-    elif referenced_guides or uses_users or uses_managed_events:
+    elif referenced_guides or referenced_documents or uses_users or uses_managed_events:
         granted = await get_user_permission_codes(db, actor.id)
     requested = set()
-    if referenced_guides:
+    if referenced_guides or referenced_documents:
         requested.add(Capability.GUIDANCE)
     if report_access:
         requested.add(Capability.REPORTING)
@@ -324,15 +353,11 @@ async def replay_access(
         if Capability.COORDINATION in capabilities and "events.read" in granted
         else frozenset()
     )
-    guides = {
-        guide.id: guide.version
-        for guide in search.GUIDES
-        if guide.id in referenced_guides and search.allowed(guide, granted)
-    }
     access = ReplayAccess(
         may_read_users=False,
         users=set(),
-        guides=guides,
+        guides=await _usable_guides(db, referenced_guides, granted),
+        documents=await _usable_documents(db, actor, referenced_documents),
         report_scope=report_scope,
         report_events=frozenset(report_events),
         managed_events=managed_events,

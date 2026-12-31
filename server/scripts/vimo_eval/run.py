@@ -30,6 +30,7 @@ from app.db.models import register_models
 from app.modules.assistant.agent import runner
 from app.modules.assistant.schemas.assistant import PersistentChatRequest
 from app.modules.assistant.services import admission, streaming
+from app.modules.assistant.services.knowledge_answer import NOT_FOUND
 from app.modules.assistant.services.provider_access import active_provider
 from app.modules.assistant.services.runtime import AssistantRuntime
 from app.modules.auth.services.security import create_access_token
@@ -52,6 +53,7 @@ from tests.support.environment import (
 DATA = Path(__file__).with_name("cases.v5.json")
 OLLAMA = "http://127.0.0.1:11434"
 MOCK_ORIGIN = "https://provider.example.test/v1"
+KNOWLEDGE_TOOL = "search_knowledge_base"
 LINK = re.compile(r"\]\(([^)\s]+)\)")
 
 
@@ -76,8 +78,30 @@ class Capture(BaseCallbackHandler):
         self.tool_statuses[output.tool_call_id] = tool_status(output)
 
 
+def current_tools(case):
+    """Read archived cases with the tool that replaced the guide-only search."""
+    text = json.dumps(case).replace("search_platform_guides", KNOWLEDGE_TOOL)
+    case = json.loads(text)
+    arguments = case.get("script", {}).get("arguments", {})
+    if "query" in arguments and case["script"].get("tool") == KNOWLEDGE_TOOL:
+        arguments["question"] = arguments.pop("query")
+    return case
+
+
+def scripted_evidence(case, prompt):
+    """Choose the first line of every source, or none when nothing should be found."""
+    if not case["expect"].get("guide"):
+        return "NONE"
+    return ", ".join(
+        f"{number}.1" for number in re.findall(r"^Source (\d+):", prompt, re.MULTILINE)
+    )
+
+
 def scripted_chat(case, body):
     script = case.get("script", {})
+    prompt = str(body["messages"][-1]["content"])
+    if prompt.endswith("Lines that state the answer, or NONE:"):
+        script = {"answer": scripted_evidence(case, prompt)}
     tools = [message for message in body["messages"] if message["role"] == "tool"]
     if script.get("tool") and not tools:
         delta = {
@@ -207,9 +231,11 @@ async def chat(case, factory, settings, runtime, fixtures, capture):
             bool(capture.generations) and names == tools_expected
         )
     grounded = matches(answer, expect.get("answer", []))
+    if "guide" in expect and expect["guide"] is None:
+        grounded = grounded or answer.strip() == NOT_FOUND
     links = LINK.findall(answer)
     if "guide" in expect:
-        docs = tool_json(capture, "search_platform_guides").get("guides", [])
+        docs = tool_json(capture, KNOWLEDGE_TOOL).get("guides", [])
         ids = [item["id"] for item in docs]
         expected_guide = expect["guide"]
         metrics["guidance_retrieval"] = (
@@ -320,6 +346,7 @@ async def overview(case, factory, settings, runtime, fixtures, capture):
             db,
             actor,
             key,
+            None,
             settings,
             runtime,
             bearer(fixtures.coordinator, settings),
@@ -410,6 +437,10 @@ async def evaluate_case(case, attempt, factory, settings, runtime, fixtures, mod
                 lambda: factory,
             ),
             patch(
+                "app.modules.assistant.tools.knowledge.get_session_factory",
+                lambda: factory,
+            ),
+            patch(
                 "app.modules.assistant.tools.reporting.get_session_factory",
                 lambda: factory,
             ),
@@ -453,7 +484,7 @@ async def evaluate_case(case, attempt, factory, settings, runtime, fixtures, mod
         evidence = [
             {"tool": name, "output": content}
             for name, content in capture.tools
-            if name in {"search_platform_guides", "read_vmis_reports"}
+            if name in {KNOWLEDGE_TOOL, "read_vmis_reports"}
         ]
         if case["workflow"] == "overview" and result.get("facts"):
             evidence.append({"overview_facts": result["facts"]})
@@ -825,7 +856,7 @@ def main():
             output[k] for k in ("split", "mode", "model")
         )
     cases = [
-        {**case, "evaluation_v2": args.suite != "v1"}
+        {**current_tools(case), "evaluation_v2": args.suite != "v1"}
         for case in json.loads(data_path.read_text(encoding="utf-8"))
         if args.split in ("all", case["split"])
         and (not args.case or case["id"] in args.case)

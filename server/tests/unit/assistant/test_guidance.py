@@ -10,8 +10,6 @@ from pydantic import SecretStr
 from app.core.config import get_settings
 from app.modules.assistant.guidance import embeddings, index, qdrant, search
 from app.modules.assistant.guidance.catalog import GUIDES, ROUTES
-from app.modules.assistant.tools import guidance as guidance_tool
-from tests.support.vimo import fake_live_actor, make_context
 
 
 def test_guide_links_point_to_existing_pages():
@@ -204,30 +202,6 @@ def test_private_guidance_does_not_enable_arbitrary_plain_http_or_change_chat():
 
 
 @pytest.mark.asyncio
-async def test_guide_tool_rechecks_auth_and_falls_back_to_keyword_search(monkeypatch):
-    retrieve = AsyncMock(
-        return_value=[
-            {"id": "account.change_password", "title": "Change your password"}
-        ]
-    )
-    monkeypatch.setattr(
-        guidance_tool.embeddings,
-        "embed",
-        AsyncMock(side_effect=embeddings.EmbeddingUnavailable()),
-    )
-    monkeypatch.setattr(guidance_tool.search, "search_guides", retrieve)
-    async with httpx.AsyncClient() as client:
-        context = make_context(http=client)
-        authenticate = fake_live_actor(monkeypatch, context)
-        tool = guidance_tool.build(context)
-        output = json.loads(await tool.ainvoke({"query": "change password"}))
-    assert output["guides"][0]["title"] == "Change your password"
-    assert authenticate.await_count == 2
-    assert retrieve.await_args.args[3:] == (frozenset(), None)
-    assert context.evidence.guides
-
-
-@pytest.mark.asyncio
 async def test_failed_embedding_does_not_write_qdrant(monkeypatch):
     monkeypatch.setattr(
         index, "embed", AsyncMock(side_effect=embeddings.EmbeddingUnavailable())
@@ -258,28 +232,3 @@ async def test_index_publishes_all_guides_in_catalog_order(monkeypatch):
     assert await index.publish() == len(GUIDES)
     assert seen == documents
     assert upsert.await_args.args[2] == vectors
-
-
-@pytest.mark.asyncio
-async def test_revoked_permissions_are_rechecked_after_search(monkeypatch):
-    context = make_context()
-    authenticate = fake_live_actor(
-        monkeypatch,
-        context,
-        lambda count: (
-            {"profile.read", "profile.update", "files.upload"} if count == 1 else set()
-        ),
-    )
-    monkeypatch.setattr(
-        guidance_tool.embeddings,
-        "embed",
-        AsyncMock(side_effect=embeddings.EmbeddingUnavailable()),
-    )
-    monkeypatch.setattr(
-        guidance_tool.search,
-        "search_guides",
-        AsyncMock(return_value=[{"id": "profile.edit_photo"}]),
-    )
-    output = await guidance_tool.build(context).ainvoke({"query": "change photo"})
-    assert "No reviewed guide" in output
-    assert authenticate.await_count == 2

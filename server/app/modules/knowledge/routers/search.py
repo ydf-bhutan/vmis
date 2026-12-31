@@ -16,7 +16,7 @@ from app.modules.knowledge.schemas.search import (
     QuestionResult,
     SectionFound,
 )
-from app.modules.knowledge.services.search import search
+from app.modules.knowledge.services.search import question_vector, search
 from app.shared import ApiResponse
 
 router = APIRouter()
@@ -36,6 +36,7 @@ async def try_question(
             data.question,
             # Everyone who may read the Knowledge Base sees every published document.
             role_ids=None,
+            vector=await question_vector(files.settings, client, data.question),
         )
     return ApiResponse(
         data=QuestionResult(

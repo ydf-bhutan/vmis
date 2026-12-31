@@ -308,8 +308,11 @@ async def test_invalid_documents_are_refused_without_echoing_the_text(workflow, 
 
 
 async def test_a_question_shows_what_vimo_would_find(workflow, monkeypatch):
-    async def found(_sessions, _settings, _client, question, *, role_ids):
-        assert (question, role_ids) == ("When are reports due?", None)
+    async def no_vector(*_args):
+        return None
+
+    async def found(_sessions, _settings, _client, question, *, role_ids, vector):
+        assert (question, role_ids, vector) == ("When are reports due?", None, None)
         return SearchResult(
             [
                 FoundSection(
@@ -327,6 +330,9 @@ async def test_a_question_shows_what_vimo_would_find(workflow, monkeypatch):
         )
 
     monkeypatch.setattr("app.modules.knowledge.routers.search.search", found)
+    monkeypatch.setattr(
+        "app.modules.knowledge.routers.search.question_vector", no_vector
+    )
     w = workflow
     path = "/api/v1/knowledge/search"
     question = {"question": "  When are reports due?  "}

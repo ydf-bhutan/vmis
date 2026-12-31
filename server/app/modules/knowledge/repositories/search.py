@@ -91,6 +91,23 @@ async def published_versions(
     return [item for item in await db.scalars(statement) if item is not None]
 
 
+async def usable_documents(
+    db: AsyncSession,
+    document_ids: Collection[uuid.UUID],
+    role_ids: Collection[uuid.UUID],
+) -> dict[uuid.UUID, uuid.UUID]:
+    """Which of these documents the person may use now, with the published version."""
+    rows = await db.execute(
+        select(KnowledgeDocument.id, KnowledgeDocument.published_version_id).where(
+            KnowledgeDocument.id.in_(list(document_ids)),
+            KnowledgeDocument.published_version_id.in_(
+                await published_versions(db, role_ids)
+            ),
+        )
+    )
+    return {document_id: version_id for document_id, version_id in rows}
+
+
 async def chunks_by_words(
     db: AsyncSession, question: str, version_ids: Sequence[uuid.UUID], *, limit: int
 ) -> list[uuid.UUID]:

@@ -63,13 +63,14 @@ def vimo_tool(
     description: str,
     args_schema: type[BaseModel],
     run: Callable[..., Awaitable[Any]],
+    seconds: float = TOOL_TIMEOUT_SECONDS,
 ) -> BaseTool:
     """Wrap a coroutine with the call budget, a timeout and sanitized failures."""
 
     async def guarded(**arguments: Any) -> str:
         try:
             context.count_tool_call()
-            async with asyncio.timeout(TOOL_TIMEOUT_SECONDS):
+            async with asyncio.timeout(seconds):
                 result = await run(**arguments)
         except ToolError as exc:
             return str(exc)
@@ -83,7 +84,9 @@ def vimo_tool(
                 "vimo_tool_unavailable tool=%s error=%s", name, type(exc).__name__
             )
             return "This VMIS information is temporarily unavailable. Do not guess."
-        return result if isinstance(result, str) else to_json(result)
+        text = result if isinstance(result, str) else to_json(result)
+        context.returned.append(text)
+        return text
 
     return StructuredTool.from_function(
         coroutine=guarded,

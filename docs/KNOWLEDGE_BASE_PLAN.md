@@ -3,22 +3,22 @@
 A page where authorised staff upload documents, and Vimo answers from them, names its source, or says it does not know. The built-in platform guidance is managed from the same page.
 
 **Last updated:** 1 January 2027
-**Now:** steps 0 to 2 are done. The measurements in step 0 changed three choices; see [what step 0 found](#what-step-0-found).
-**Next:** step 3.
+**Now:** steps 0 to 4 are done. The measurements in step 0 changed three choices; see [what step 0 found](#what-step-0-found).
+**Next:** step 5.
 
 | Step | Work | Status |
 | --- | --- | --- |
 | 0 | Decisions, test questions and a tool comparison | **Done** |
 | 1 | Permission, database tables and upload API | **Done** |
 | 2 | Background processing for Markdown and Word | **Done** |
-| 3 | Knowledge Base page | Done |
-| 4 | Vimo answers from the knowledge, or says it does not know | To do |
+| 3 | Knowledge Base page | **Done** |
+| 4 | Vimo answers from the knowledge, or says it does not know | **Done** |
 | 5 | PDF files, including tables and scans | To do |
 | 6 | Platform guidance managed from the page | To do |
 | 7 | Measure and tune | To do |
 | 8 | Production release | To do |
 
-Vimo can answer from uploaded Markdown and Word files after step 4. PDF follows in step 5, once the rest is proven on the simpler format.
+Vimo answers from uploaded Markdown and Word files. PDF follows in step 5, once the rest is proven on the simpler format.
 
 ## The recommendation
 
@@ -138,9 +138,7 @@ flowchart LR
   P --> E{Is the answer in them?}
   E -- Yes --> A[Answer with sources]
   E -- Partly --> B[Answer that part and say what is missing]
-  E -- No --> R[Search once more in other words]
-  R -- Found --> A
-  R -- Still no --> N[Say it is not in the knowledge base]
+  E -- No --> N[Say it is not in the knowledge base]
 ```
 
 ### Processing a document
@@ -158,7 +156,7 @@ A replacement file becomes a new version. The old one keeps answering until the 
 
 - Small chunks are used for searching, but Vimo reads the **whole section** around each match, so it does not miss the sentence before or after.
 - Meaning search finds "money for travel" when the document says "transport allowance". Keyword search finds exact names, codes and dates.
-- A question with several parts is searched part by part, within a fixed limit.
+- Vimo is told to search separately for each part of a question.
 - Each document also stores its outline, for questions like "What does the handbook cover?"
 
 ### Refusing to guess
@@ -166,11 +164,13 @@ A replacement file becomes a new version. The old one keeps answering until the 
 Four layers, and only the first depends on the model following instructions:
 
 1. **Instructions.** Vimo must search before answering about YDF, Y-VIA or VMIS, and may not use what the model remembers about them.
-2. **Evidence step.** The model must select exact quotes from the retrieved sections that answer the question, or report that there are none.
-3. **Check in code.** The server confirms that each quote really appears in the source. Unmatched quotes are discarded. If none remain, Vimo receives no passages at all, only "not found".
-4. **Figures check.** Numbers, dates and amounts in the final answer must appear in the evidence.
+2. **Evidence step.** The server numbers every line it found. The model may only name the numbers of the lines that answer the question, or say NONE.
+3. **Quotes come from the server.** It copies the chosen lines itself, so a quote cannot be invented or changed. If no line was chosen, Vimo receives no text at all and the server writes the "not found" reply.
+4. **Details check.** Numbers, dates, amounts, web addresses and email addresses in the final answer must appear in what VMIS returned. Otherwise the reply shows the source's own words instead. Links that VMIS did not return become plain text.
 
-When nothing is found, the reply is plain: *"I couldn't find that in the knowledge base."* If part is covered, Vimo answers that part and says what is missing.
+The server also adds the source under the answer, so the model cannot name a wrong one.
+
+When nothing is found, the reply is plain: *"I couldn't find that in the Knowledge Base, so I don't want to guess."* If part is covered, Vimo answers that part and says what is missing.
 
 **No system can promise zero mistakes.** This design makes them rare, and step 7 measures how rare. The evidence step adds one short model call per knowledge question.
 
@@ -194,7 +194,7 @@ When nothing is found, the reply is plain: *"I couldn't find that in the knowled
 - **Documents:** title, category, who can use it, status, last updated and review date, with search and filters.
 - **Add:** upload a file or write an article directly on the page.
 - **Document page:** the text Vimo will read, including tables, with warnings, versions and **Publish**.
-- **Try a question:** shows the sections found and whether Vimo would answer, before publishing.
+- **Try a question:** shows the sections Vimo would find.
 - **Platform guides:** the built-in guides, which can be edited, turned off or restored.
 
 Statuses: *Processing*, *Ready to review*, *Published*, *Needs attention* and *Archived*.
@@ -303,14 +303,25 @@ All three are proven by tests with separate database sessions, and by a run with
 
 ### Step 4. Vimo answers, or says it does not know
 
-- [ ] Replace the guide-only tool with one knowledge search covering guides and documents.
-- [ ] Add combined search, whole-section reading, the evidence step and both code checks.
-- [ ] Show the source title and page under the answer. Do not link files the person cannot open.
-- [ ] Update Vimo's instructions so YDF questions count as in scope. Today it treats them as unrelated general knowledge.
-- [ ] Extend saved-answer access checks and conversation summaries.
-- [ ] Check that Vimo searches when it should. If a small model skips the search, have the server run it first.
+- [x] Replace the guide-only tool with one knowledge search covering guides and documents.
+- [x] Add combined search, whole-section reading, the evidence step and the checks in code.
+- [x] Show the source title, section and page under the answer. Files are not linked.
+- [x] Update Vimo's instructions so YDF questions count as in scope.
+- [x] Extend saved-answer access checks and conversation summaries.
+- [x] Check that Vimo searches when it should. It skips the search for a few questions, so step 7 makes the server check.
 
 **Done when** the Markdown and Word test questions meet the [targets](#targets) and the existing Vimo evaluation has not become worse.
+
+**Result**, with the small local model `qwen3.5:4b` on questions it may be tuned on:
+
+| Test | Result |
+| --- | --- |
+| Questions with an answer in the Word and Markdown files | 23 of 23 answered in the first full run |
+| Questions without an answer | 11 of 12 refused correctly. The other said it did not know, but added invented web addresses. These are now removed. |
+| Existing questions about using VMIS | 29 of 34, against 26 of 34 before this step |
+| Time for a knowledge answer | Usually 5 to 20 seconds on this computer |
+
+In a later run, two questions were answered without a search first. One got a wrong "not in VMIS" reply. That is the main thing left to improve.
 
 ### Step 5. PDF files, including tables and scans
 

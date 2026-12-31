@@ -7,7 +7,6 @@ import pytest
 from sqlalchemy import select
 
 from app.core.config import get_settings
-from app.modules.assistant.guidance.embeddings import EmbeddingUnavailable
 from app.modules.knowledge.models import KnowledgeChunk, KnowledgeDocument
 from app.modules.knowledge.services import documents
 from app.modules.knowledge.services import search as service
@@ -41,24 +40,14 @@ async def publish(sessions, actor, document_id):
         await documents.publish(db, actor, document_id, version.id)
 
 
-async def find(sessions, question, *, role_ids=None, **options):
+async def find(sessions, question, *, role_ids=None, vector=None):
     async with httpx.AsyncClient() as client:
         return await service.search(
-            sessions, get_settings(), client, question, role_ids=role_ids, **options
+            sessions, get_settings(), client, question, role_ids=role_ids, vector=vector
         )
 
 
-@pytest.fixture
-def words_only(monkeypatch):
-    async def unavailable(*_args, **_options):
-        raise EmbeddingUnavailable
-
-    monkeypatch.setattr(service, "embed", unavailable)
-
-
-async def test_words_find_whole_sections_when_meaning_search_is_down(
-    worker, words_only
-):
+async def test_words_find_whole_sections_when_meaning_search_is_down(worker):
     sessions, actor = worker
     loans = await add(sessions, actor, LOANS, title="Equipment guide")
     food = await add(sessions, actor, FOOD, title="Meals guide")
@@ -81,7 +70,7 @@ async def test_words_find_whole_sections_when_meaning_search_is_down(
     assert (await find(sessions, "projector' & !loan | (")).sections
 
 
-async def test_a_document_for_one_role_is_hidden_from_others(worker, words_only):
+async def test_a_document_for_one_role_is_hidden_from_others(worker):
     sessions, actor = worker
     async with sessions() as db:
         roles = list(
@@ -129,15 +118,11 @@ async def test_an_outdated_meaning_index_reveals_nothing(worker, monkeypatch):
         )
     assert hidden not in chunks and unpublished
 
-    async def embed(*_args, **_options):
-        return [[1.0]]
-
     async def stale(*_args, **_options):
         return [uuid.uuid4(), unpublished, chunks[shown]]
 
-    monkeypatch.setattr(service, "embed", embed)
     monkeypatch.setattr(service.vector_index, "search", stale)
-    result = await find(sessions, "unrelated words")
+    result = await find(sessions, "unrelated words", vector=[1.0])
     assert result.by_meaning is True
     assert {item.title for item in result.sections} == {"Equipment guide"}
 

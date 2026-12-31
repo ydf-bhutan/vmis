@@ -26,7 +26,7 @@ def test_tool_scores_keep_selection_arguments_and_call_outcome_independent():
             "name": "read_vmis_reports",
             "args": {"dataset": "activity", "organization": "Outside"},
         },
-        {"id": "c", "name": "search_platform_guides", "args": {"query": "guide"}},
+        {"id": "c", "name": "search_knowledge_base", "args": {"question": "guide"}},
         {"id": "d", "name": "read_vmis_reports", "args": '{"dataset":'},
     ]
     capture = SimpleNamespace(
@@ -86,7 +86,7 @@ def test_groundedness_binds_to_the_reviewed_answer_and_counts_extra_claims():
 @pytest.mark.parametrize(
     ("content", "expected"),
     [
-        ("No reviewed guide is available for this question.", "empty"),
+        ("Nothing in the Knowledge Base answers this. Say so.", "empty"),
         ("Report access is unavailable for this account.", "denied"),
         ("Reports are temporarily unavailable.", "error"),
     ],

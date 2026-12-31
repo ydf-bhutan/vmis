@@ -218,6 +218,7 @@ async def stream_events(
                         config, data.messages, runtime.http, context
                     )
                 report_answer: list[str] = []
+                shown: list[str] = []
                 report_chars = 0
                 try:
                     async for chunk in provider_stream:
@@ -230,6 +231,7 @@ async def stream_events(
                             report_context
                             or evidence.reporting_attempted
                             or evidence.report_scope
+                            or evidence.holds_reply
                         ) and isinstance(chunk, str):
                             if not isinstance(chunk, ThinkingDelta):
                                 report_chars += len(chunk)
@@ -239,6 +241,10 @@ async def stream_events(
                                     )
                                 report_answer.append(chunk)
                             continue
+                        if isinstance(chunk, str) and not isinstance(
+                            chunk, ThinkingDelta
+                        ):
+                            shown.append(chunk)
                         await queue.put(chunk)
                 finally:
                     await provider_stream.aclose()
@@ -252,7 +258,7 @@ async def stream_events(
                                 403,
                                 "Report access changed. Try again with your current scope.",
                             )
-                if report_answer:
+                if report_answer or evidence.holds_reply:
                     reply = "".join(report_answer)
                     if evidence.reporting_attempted:
                         sources = {
@@ -266,7 +272,13 @@ async def stream_events(
                         reply = report_reply(
                             reply, sources, evidence.required_report_sources
                         )
+                    if evidence.holds_reply and context is not None:
+                        reply = context.checked_knowledge_reply(reply)
                     await queue.put(reply)
+                elif context is not None and (
+                    links := context.missing_guide_links("".join(shown))
+                ):
+                    await queue.put(links)
                 status = "complete"
             except Exception as exc:  # noqa: BLE001 - Propagate sanitized errors to the consumer.
                 status = "error"
@@ -315,6 +327,9 @@ async def stream_events(
                 capabilities=capabilities,
                 evidence=evidence,
                 report_context=persistent.report_context if persistent else None,
+                question=data.messages[-1].content
+                if isinstance(data, ChatRequest)
+                else data.content,
                 turn=TurnRef(persistent.conversation_id, persistent.turn_id)
                 if persistent
                 else None,
