@@ -14,6 +14,7 @@ import { server } from "@/tests/mocks/server"
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
 }))
 const origin = "https://api.vmis.test/api/v1"
 function options(open: boolean) {
@@ -112,4 +113,43 @@ it("saves the switch from onboarding settings", async () => {
   await waitFor(() =>
     expect(bodies).toEqual([{ ...policy, allow_public_registration: false }])
   )
+})
+
+it("does not let view-only staff change onboarding settings", async () => {
+  setAccessToken("synthetic-access")
+  server.use(
+    http.get(`${origin}/auth/me`, () =>
+      HttpResponse.json({
+        data: { id: "viewer", permissions: ["onboarding.settings.read"] },
+      })
+    ),
+    http.get(`${origin}/admin/onboarding-settings`, () =>
+      HttpResponse.json({
+        data: {
+          version: 3,
+          review_destination: "ADMIN",
+          membership_requires_verification: true,
+          consent_policy: "ALL",
+          consent_age_threshold: 18,
+          allow_manual_coordinator_assignment: false,
+          allow_public_registration: true,
+          allow_independent_volunteers: false,
+          require_verified_email_for_applications: true,
+          area_can_review_organizations: false,
+          consent_fallback: "ADMIN",
+        },
+      })
+    )
+  )
+  const user = userEvent.setup()
+  renderWithProviders(<OnboardingSettingsPage />)
+  const signUps = await screen.findByRole("switch", {
+    name: "Allow new sign-ups",
+  })
+  expect(screen.getByText(/view-only access/)).toBeVisible()
+  await user.click(signUps)
+  expect(signUps).toBeChecked()
+  await user.click(screen.getByRole("radio", { name: "Not required" }))
+  expect(screen.getByRole("radio", { name: "Everyone" })).toBeChecked()
+  expect(screen.queryByRole("button", { name: "Save settings" })).toBeNull()
 })

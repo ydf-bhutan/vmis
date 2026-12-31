@@ -2,10 +2,11 @@
 
 import { useRef, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { MailCheck, RotateCcw } from "lucide-react"
+import { MailCheck, MailX, RotateCcw } from "lucide-react"
 import { toast } from "sonner"
 
 import { EmptyState } from "@/components/empty-state"
+import { SettingsSection } from "@/components/settings"
 import { Button } from "@/components/ui/button"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
 import {
@@ -27,7 +28,6 @@ import {
   retryEmail,
   type EmailJob,
 } from "../api/email-settings-api"
-import { SettingsSection } from "./settings-section"
 
 const pageSize = 10
 
@@ -64,6 +64,7 @@ export function FailedEmails() {
   return (
     <SettingsSection
       title="Failed emails"
+      icon={MailX}
       description="VMIS has stopped trying to send these. Fix the problem, then retry. Emails that are no longer needed, such as expired codes, are not sent again."
     >
       <div
@@ -71,7 +72,7 @@ export function FailedEmails() {
         tabIndex={-1}
         role="group"
         aria-label="Failed emails list"
-        className="outline-none"
+        className="p-4 outline-none @lg:p-5"
       >
         <QueryState
           loading={query.isPending}

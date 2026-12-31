@@ -864,22 +864,22 @@ async function main() {
       await page.goto(`${web}/dashboard/onboarding-settings`, {
         waitUntil: "domcontentloaded",
       })
-      const destination = page.getByRole("combobox", {
-        name: "Send membership and consent reviews to",
-        exact: true,
-      })
+      await page.getByRole("tab", { name: "Reviews" }).click()
+      const destination = page
+        .getByRole("radiogroup", {
+          name: "Send membership and consent reviews to",
+          exact: true,
+        })
+        .getByRole("radio", { name: "Administrators", exact: true })
       await expect(destination).toBeVisible()
       await destination.click()
-      await page
-        .getByRole("option", { name: "Administrators", exact: true })
-        .click()
       await page
         .getByRole("button", { name: "Save settings", exact: true })
         .click()
       await expect(
         page.getByRole("alert").filter({ hasText: "Settings changed" })
       ).toBeVisible()
-      await expect(destination).toContainText("Administrators")
+      await expect(destination).toBeChecked()
       await snapshot("settings-retained-conflict")
       await page
         .getByRole("button", { name: "Save settings", exact: true })

@@ -1,23 +1,39 @@
 "use client"
 
-import { useId, useState, type FormEvent } from "react"
+import { useState, type FormEvent } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Mail, RefreshCw } from "lucide-react"
+import {
+  Activity,
+  AtSign,
+  Gauge,
+  KeyRound,
+  Mail,
+  RefreshCw,
+  RotateCcw,
+  Server,
+  Timer,
+} from "lucide-react"
 import { toast } from "sonner"
 
-import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
 import { FormActions } from "@/components/form-actions"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
+import { Progress } from "@/components/ui/progress"
+import { StatusBadge } from "@/components/ui/status-badge"
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
-import { Switch } from "@/components/ui/switch"
+  settingHelpId,
+  SettingRow,
+  SettingSelect,
+  SettingSwitch,
+  SettingsError,
+  SettingsFacts,
+  SettingsNote,
+  SettingsPage,
+  SettingsSection,
+  SettingsTab,
+  SettingsTabs,
+  UnitInput,
+} from "@/components/settings"
 import {
   QueryState,
   ReviewConfirmation,
@@ -39,49 +55,141 @@ import {
   type EmailSettings,
 } from "../api/email-settings-api"
 import { FailedEmails } from "../components/failed-emails"
-import { SettingsSection } from "../components/settings-section"
 import { TestEmail } from "../components/test-email"
 
-const quotaFields = [
-  ["email_rate_per_minute", "Send attempts per minute", 1, 1000],
-  ["email_daily_limit", "Send attempts per 24 hours", 1, 100000],
-  [
-    "email_critical_rate_reserve",
-    "Reserved for account emails per minute",
-    0,
-    999,
-  ],
-  [
-    "email_critical_daily_reserve",
-    "Reserved for account emails per 24 hours",
-    0,
-    99999,
-  ],
-] as const
+type NumberField = {
+  key: keyof {
+    [
+      Key in keyof EmailOptions as EmailOptions[Key] extends number
+        ? Key
+        : never
+    ]: true
+  }
+  label: string
+  description: string
+  unit: string
+  min: number
+  max: number
+}
 
-const deliveryFields = [
-  ["notification_max_inflight", "Email broker slots", 1, 1000],
-  [
-    "email_critical_inflight_reserve",
-    "Broker slots reserved for account email",
-    0,
-    999,
-  ],
-  ["email_smtp_timeout_seconds", "SMTP timeout (seconds)", 5, 120],
-  ["email_job_lease_seconds", "Job lease (seconds)", 30, 900],
-  ["email_max_attempts", "Maximum attempts per email", 1, 10],
-  ["email_retry_base_seconds", "Initial retry delay (seconds)", 1, 3600],
-  ["email_retry_max_seconds", "Maximum retry delay (seconds)", 30, 86400],
-  [
-    "email_verification_ttl_seconds",
-    "Verification code lifetime (seconds)",
-    60,
-    600,
-  ],
-] as const
+const quotaFields: NumberField[] = [
+  {
+    key: "email_rate_per_minute",
+    label: "Send attempts per minute",
+    description:
+      "The most emails VMIS tries to send in one minute. Stay within what your mail provider allows.",
+    unit: "emails",
+    min: 1,
+    max: 1000,
+  },
+  {
+    key: "email_daily_limit",
+    label: "Send attempts per 24 hours",
+    description: "The most emails VMIS tries to send in any 24 hours.",
+    unit: "emails",
+    min: 1,
+    max: 100000,
+  },
+  {
+    key: "notification_max_inflight",
+    label: "Emails handled at once",
+    description: "How many emails can be in progress at the same time.",
+    unit: "emails",
+    min: 1,
+    max: 1000,
+  },
+]
+
+const accountFields: NumberField[] = [
+  {
+    key: "email_verification_ttl_seconds",
+    label: "Verification code lifetime",
+    description:
+      "How long an emailed code works, from 60 to 600 seconds (10 minutes).",
+    unit: "seconds",
+    min: 60,
+    max: 600,
+  },
+  {
+    key: "email_critical_rate_reserve",
+    label: "Reserved for account emails per minute",
+    description: "Part of the minute limit that other emails cannot use.",
+    unit: "emails",
+    min: 0,
+    max: 999,
+  },
+  {
+    key: "email_critical_daily_reserve",
+    label: "Reserved for account emails per 24 hours",
+    description: "Part of the 24-hour limit that other emails cannot use.",
+    unit: "emails",
+    min: 0,
+    max: 99999,
+  },
+  {
+    key: "email_critical_inflight_reserve",
+    label: "Reserved for account emails at once",
+    description:
+      "How many of the emails handled at once are kept for account emails. Must be lower than that limit.",
+    unit: "emails",
+    min: 0,
+    max: 999,
+  },
+]
+
+const deliveryFields: NumberField[] = [
+  {
+    key: "email_max_attempts",
+    label: "Maximum attempts per email",
+    description:
+      "How many times VMIS tries one email before listing it under Failed emails.",
+    unit: "attempts",
+    min: 1,
+    max: 10,
+  },
+  {
+    key: "email_retry_base_seconds",
+    label: "Initial retry delay",
+    description: "How long to wait before the first retry.",
+    unit: "seconds",
+    min: 1,
+    max: 3600,
+  },
+  {
+    key: "email_retry_max_seconds",
+    label: "Maximum retry delay",
+    description: "The longest wait between two retries.",
+    unit: "seconds",
+    min: 30,
+    max: 86400,
+  },
+  {
+    key: "email_smtp_timeout_seconds",
+    label: "Mail server timeout",
+    description: "How long to wait for the mail server to respond.",
+    unit: "seconds",
+    min: 5,
+    max: 120,
+  },
+  {
+    key: "email_job_lease_seconds",
+    label: "Time allowed per email",
+    description:
+      "If sending takes longer than this, VMIS assumes it stopped and picks the email up again. Keep it more than twice the mail server timeout.",
+    unit: "seconds",
+    min: 30,
+    max: 900,
+  },
+]
+
+const tabs = [
+  { value: "delivery", label: "Delivery" },
+  { value: "sender", label: "Sender" },
+  { value: "limits", label: "Limits" },
+]
 
 function time(value: string | null) {
-  return value ? formatDate(value) : "None"
+  return value ? formatDate(value) : "None yet"
 }
 
 export function EmailSettingsPage() {
@@ -121,45 +229,53 @@ function EmailSettingsContent() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-[900px] min-w-0 space-y-7 p-5 pb-24 sm:p-7 sm:pb-24 lg:p-8 lg:pb-24">
-      <header className="space-y-1">
-        <PageTitle icon={Mail}>Email Settings</PageTitle>
-        <p className="text-sm text-muted-foreground">
-          {canManageSettings
-            ? "Manage the sender, reserve capacity for account emails, and monitor delivery."
-            : "See the emails that could not be sent."}
-        </p>
-      </header>
-      {canManageSettings && (
-        <>
-          <SettingsSection title="Quota and queue">
-            <QueryState
-              loading={quota.isPending}
-              error={quota.error}
-              retry={() => void quota.refetch()}
+    <SettingsPage
+      title="Email settings"
+      icon={Mail}
+      description={
+        canManageSettings
+          ? "Set up the address and mail server VMIS sends from, control how much it sends, and check that emails are getting through."
+          : "See the emails that could not be sent."
+      }
+    >
+      {canManageSettings ? (
+        <SettingsTabs label="Email settings" tabs={tabs}>
+          <SettingsTab value="delivery">
+            <SettingsSection
+              title="Delivery status"
+              icon={Activity}
+              description="How sending is going now. This updates every 30 seconds."
+              action={
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void quota.refetch()}
+                  disabled={quota.isFetching}
+                >
+                  <RefreshCw />
+                  Refresh
+                </Button>
+              }
             >
-              {quota.data && (
-                <QuotaSummary
-                  quota={quota.data}
-                  refresh={() => void quota.refetch()}
-                  refreshing={quota.isFetching}
-                />
+              {quota.data ? (
+                <QuotaSummary quota={quota.data} />
+              ) : (
+                <div className="p-4 @lg:p-5">
+                  <QueryState
+                    loading={quota.isPending}
+                    error={quota.error}
+                    retry={() => void quota.refetch()}
+                  />
+                </div>
               )}
-            </QueryState>
-          </SettingsSection>
-          <TestEmail />
-        </>
-      )}
-      <Can permission="emails.read">
-        <FailedEmails />
-      </Can>
-      {canManageSettings && (
-        <QueryState
-          loading={settings.isPending}
-          error={settings.data ? undefined : settings.error}
-          retry={() => void settings.refetch()}
-        >
-          {settings.data && (
+            </SettingsSection>
+            <TestEmail />
+            <Can permission="emails.read">
+              <FailedEmails />
+            </Can>
+          </SettingsTab>
+          {settings.data ? (
             <SettingsEditor
               key={`${userId}:${settings.data.version}:${reload}`}
               initial={settings.data}
@@ -171,128 +287,106 @@ function EmailSettingsContent() {
                 setReload((value) => value + 1)
               }}
             />
+          ) : (
+            ["sender", "limits"].map((value) => (
+              <SettingsTab key={value} value={value}>
+                <QueryState
+                  loading={settings.isPending}
+                  error={settings.error}
+                  retry={() => void settings.refetch()}
+                />
+              </SettingsTab>
+            ))
           )}
-        </QueryState>
+        </SettingsTabs>
+      ) : (
+        <FailedEmails />
       )}
-    </main>
+    </SettingsPage>
   )
 }
 
-function QuotaSummary({
-  quota,
-  refresh,
-  refreshing,
-}: {
-  quota: EmailQuota
-  refresh: () => void
-  refreshing: boolean
-}) {
+function QuotaSummary({ quota }: { quota: EmailQuota }) {
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm">
-          {quota.enabled ? "Delivery enabled" : "Delivery paused"}
-        </p>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={refresh}
-          disabled={refreshing}
-        >
-          <RefreshCw />
-          Refresh
-        </Button>
+    <>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-4 text-sm @lg:px-5">
+        <StatusBadge>
+          {!quota.enabled
+            ? "Delivery turned off"
+            : quota.pause
+              ? "Delivery paused"
+              : "Delivery enabled"}
+        </StatusBadge>
+        {quota.pause && (
+          <p role="status" className="min-w-0">
+            {quota.pause.problem} VMIS will try again at{" "}
+            {time(quota.pause.retry_at)}.
+          </p>
+        )}
       </div>
-      {quota.pause && (
-        <p className="text-sm" role="status">
-          Sending is paused. {quota.pause.problem} VMIS will try again at{" "}
-          {time(quota.pause.retry_at)}.
-        </p>
-      )}
-      <dl className="grid gap-4 text-sm sm:grid-cols-2">
-        {quota.windows.map((window) => (
-          <div key={window.window}>
-            <dt className="text-muted-foreground">
-              {window.window === "minute"
-                ? "Rolling minute"
-                : "Rolling 24 hours"}
-            </dt>
-            <dd className="font-medium">
-              {window.used.toLocaleString()} of {window.limit.toLocaleString()}{" "}
-              attempts used
-            </dd>
-            <dd className="text-muted-foreground">
-              {window.critical_used.toLocaleString()} account email attempts ·{" "}
-              {window.reserved.toLocaleString()} slots reserved
-            </dd>
-          </div>
-        ))}
-        <div>
-          <dt className="text-muted-foreground">Oldest ready account email</dt>
-          <dd>{time(quota.oldest_ready_critical_at)}</dd>
-        </div>
-        <div>
-          <dt className="text-muted-foreground">Last accepted by SMTP</dt>
-          <dd>{time(quota.last_accepted_at)}</dd>
-        </div>
+      <dl className="grid gap-x-8 gap-y-5 px-4 py-4 text-sm @lg:grid-cols-2 @lg:px-5">
+        {quota.windows.map((window) => {
+          const name =
+            window.window === "minute" ? "Last minute" : "Last 24 hours"
+          return (
+            <div key={window.window} className="space-y-1.5">
+              <dt className="text-muted-foreground">{name}</dt>
+              <dd className="font-medium tabular-nums">
+                {window.used.toLocaleString()} of{" "}
+                {window.limit.toLocaleString()} attempts used
+              </dd>
+              <dd>
+                <Progress
+                  aria-label={`${name} limit used`}
+                  value={
+                    window.limit
+                      ? Math.min(100, (window.used / window.limit) * 100)
+                      : 0
+                  }
+                />
+              </dd>
+              <dd className="text-muted-foreground">
+                {window.critical_used.toLocaleString()} for account emails ·{" "}
+                {window.reserved.toLocaleString()} kept free for them
+              </dd>
+            </div>
+          )
+        })}
       </dl>
-      <dl className="grid grid-cols-2 gap-4 border-t pt-4 text-sm sm:grid-cols-5">
+      <dl className="grid grid-cols-2 gap-3 px-4 py-4 text-sm @lg:grid-cols-5 @lg:px-5">
         {Object.entries({
-          PENDING: "Pending",
-          PROCESSING: "Processing",
-          SENT: "Accepted",
+          PENDING: "Waiting",
+          PROCESSING: "Sending",
+          SENT: "Sent",
           FAILED: "Failed",
           CANCELLED: "Cancelled",
         }).map(([status, label]) => (
-          <div key={status}>
+          <div key={status} className="rounded-lg bg-muted/50 px-3 py-2.5">
             <dt className="text-muted-foreground">{label}</dt>
-            <dd className="font-medium tabular-nums">
+            <dd className="text-lg font-semibold tabular-nums">
               {(quota.counts[status] ?? 0).toLocaleString()}
             </dd>
           </div>
         ))}
       </dl>
-      <p className="text-sm text-muted-foreground">
-        Quota usage covers attempts made by VMIS for this sender. Google
-        Workspace tracks its own account limits.
-      </p>
-    </div>
-  )
-}
-
-function EmailSelect<T extends string>({
-  label,
-  value,
-  choices,
-  onChange,
-}: {
-  label: string
-  value: T
-  choices: Record<T, string>
-  onChange: (value: T) => void
-}) {
-  const id = useId()
-  return (
-    <div className="space-y-2">
-      <Label htmlFor={id}>{label}</Label>
-      <Select
-        items={choices}
-        value={value}
-        onValueChange={(next) => next && onChange(next)}
-      >
-        <SelectTrigger id={id} className="w-full">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {(Object.keys(choices) as T[]).map((choice) => (
-            <SelectItem value={choice} key={choice}>
-              {choices[choice]}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
+      <SettingsFacts
+        items={[
+          { label: "Last email sent", value: time(quota.last_accepted_at) },
+          {
+            label: "Oldest account email waiting",
+            value: quota.oldest_ready_critical_at
+              ? time(quota.oldest_ready_critical_at)
+              : "None waiting",
+          },
+        ]}
+      />
+      <SettingsNote>
+        <p>
+          These numbers count only what VMIS sends. Your mail provider, such as
+          Google Workspace, also has its own limits.
+        </p>
+      </SettingsNote>
+    </>
   )
 }
 
@@ -311,7 +405,6 @@ function SettingsEditor({
   const {
     version,
     source,
-    updated_at,
     password_source,
     can_store_password,
     allowed_smtp_hosts,
@@ -337,19 +430,19 @@ function SettingsEditor({
     mutationFn: resetEmailSettings,
     onSuccess(data) {
       onSave(data)
-      toast.success("Environment defaults restored")
+      toast.success("Default email settings restored")
     },
   })
   const busy = saving || reset.isPending || reloading
-  const fields = [...quotaFields, ...deliveryFields]
+  const fields = [...quotaFields, ...accountFields, ...deliveryFields]
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (busy) return
     const form = new FormData(event.currentTarget)
     const values = Object.fromEntries(
-      fields.map(([key]) => [key, Number(form.get(key))])
-    ) as Pick<EmailOptions, (typeof fields)[number][0]>
+      fields.map(({ key }) => [key, Number(form.get(key))])
+    ) as Pick<EmailOptions, NumberField["key"]>
     setSaving(true)
     setSaveError(null)
     try {
@@ -386,26 +479,25 @@ function SettingsEditor({
     }
   }
 
-  function numberFields(list: typeof quotaFields | typeof deliveryFields) {
-    return (
-      <div className="grid gap-4 sm:grid-cols-2">
-        {list.map(([key, label, min, max]) => (
-          <div className="space-y-2" key={key}>
-            <Label htmlFor={key}>{label}</Label>
-            <Input
-              id={key}
-              name={key}
-              type="number"
-              step={1}
-              min={min}
-              max={max}
-              defaultValue={defaults[key]}
-              required
-            />
-          </div>
-        ))}
-      </div>
-    )
+  function numberRows(list: NumberField[]) {
+    return list.map(({ key, label, description, unit, min, max }) => (
+      <SettingRow key={key} id={key} label={label} description={description}>
+        <UnitInput
+          id={key}
+          name={key}
+          type="number"
+          inputMode="numeric"
+          unit={unit}
+          step={1}
+          min={min}
+          max={max}
+          defaultValue={defaults[key]}
+          disabled={busy}
+          aria-describedby={settingHelpId(key)}
+          required
+        />
+      </SettingRow>
+    ))
   }
 
   return (
@@ -418,204 +510,275 @@ function SettingsEditor({
       autoComplete="off"
       className="space-y-6"
     >
-      <fieldset disabled={busy} className="min-w-0 space-y-6">
+      <SettingsTab value="sender">
         <SettingsSection
-          title="Sender and SMTP"
-          description={
-            source === "saved"
-              ? `Saved settings override environment defaults. Updated ${time(updated_at)}.`
-              : "Using deployment environment defaults."
-          }
+          title="Sender"
+          icon={AtSign}
+          description="What people see when they receive an email from VMIS."
         >
-          <div className="flex items-center gap-3">
-            <Switch
-              id="email-enabled"
-              checked={enabled}
-              onCheckedChange={setEnabled}
-            />
-            <Label htmlFor="email-enabled">Enable outbound email</Label>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <EmailSelect
-              label="SMTP server"
-              value={host}
-              choices={Object.fromEntries(
-                [...new Set([...allowed_smtp_hosts, host])].map((value) => [
-                  value,
-                  value,
-                ])
-              )}
-              onChange={(value) => {
-                setHost(value)
-                if (value !== "smtp-relay.gmail.com") setAuth("PASSWORD")
-              }}
-            />
-            <EmailSelect
-              label="Authentication"
-              value={auth}
-              choices={{
-                PASSWORD: "SMTP password",
-                IP_RELAY: "Google Workspace IP relay",
-              }}
-              onChange={(value) => {
-                setAuth(value)
-                if (value === "IP_RELAY") {
-                  setHost("smtp-relay.gmail.com")
-                  setSecurity("STARTTLS")
-                }
-              }}
-            />
-            <EmailSelect
-              label="Encryption"
-              value={security}
-              choices={{ STARTTLS: "STARTTLS", TLS: "Implicit TLS" }}
-              onChange={setSecurity}
-            />
-            <div className="space-y-2">
-              <Label htmlFor="email_smtp_port">SMTP port</Label>
-              <Input
-                key={`${host}:${security}`}
-                id="email_smtp_port"
-                name="email_smtp_port"
-                type="number"
-                min={1}
-                max={65535}
-                defaultValue={
-                  host === defaults.email_smtp_host &&
-                  security === defaults.email_smtp_security
-                    ? defaults.email_smtp_port
-                    : security === "TLS"
-                      ? 465
-                      : 587
-                }
-                required
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="email_from_name">Sender name</Label>
-              <Input
-                id="email_from_name"
-                name="email_from_name"
-                defaultValue={defaults.email_from_name}
-                maxLength={100}
-                required
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="email_from_address">From address</Label>
-              <Input
-                id="email_from_address"
-                name="email_from_address"
-                type="email"
-                defaultValue={defaults.email_from_address ?? ""}
-                required={enabled}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="email_reply_to_address">Reply-to address</Label>
-              <Input
-                id="email_reply_to_address"
-                name="email_reply_to_address"
-                type="email"
-                defaultValue={defaults.email_reply_to_address ?? ""}
-                aria-describedby="email_reply_to_help"
-              />
-              <p
-                id="email_reply_to_help"
-                className="text-sm text-muted-foreground"
-              >
-                Replies to VMIS emails go here. Leave blank to use the From
-                address.
-              </p>
-            </div>
-            {auth === "PASSWORD" && (
-              <>
-                <div className="space-y-2">
-                  <Label htmlFor="email_smtp_username">SMTP username</Label>
-                  <Input
-                    id="email_smtp_username"
-                    name="email_smtp_username"
-                    type="email"
-                    defaultValue={defaults.email_smtp_username ?? ""}
-                    required={enabled}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="smtp_password">New SMTP password</Label>
-                  <Input
-                    id="smtp_password"
-                    name="smtp_password"
-                    type="password"
-                    autoComplete="new-password"
-                    maxLength={512}
-                    disabled={!can_store_password}
-                  />
-                  <p className="text-sm text-muted-foreground">
-                    {!can_store_password
-                      ? "A deployment encryption key is required to save a password here."
-                      : password_source === "saved"
-                        ? "An encrypted password is saved. Leave blank to keep it."
-                        : password_source === "environment"
-                          ? "Using the environment password. Enter a new password to replace it."
-                          : "Enter the SMTP password for this sender."}
-                  </p>
-                </div>
-                {password_source === "saved" && (
-                  <label className="flex items-center gap-3 text-sm">
-                    <Switch name="use_environment_password" />
-                    Use the environment password for this sender
-                  </label>
-                )}
-              </>
-            )}
-          </div>
-        </SettingsSection>
-        <SettingsSection
-          title="Sending limits"
-          description="Regular mail must leave the reserved capacity available for verification, invitations, and recovery."
-        >
-          {numberFields(quotaFields)}
-        </SettingsSection>
-        <SettingsSection title="Retries and expiry">
-          {numberFields(deliveryFields)}
-        </SettingsSection>
-      </fieldset>
-      {saveError != null && (
-        <p role="alert" className="text-sm text-destructive">
-          {managementError(saveError)}
-        </p>
-      )}
-      <div className="flex flex-wrap gap-3">
-        {source === "saved" && (
-          <Button
-            type="button"
-            variant="outline"
+          <SettingSwitch
+            id="email-enabled"
+            label="Enable outbound email"
+            description={
+              enabled
+                ? "VMIS sends verification codes, invitations, reminders and other emails."
+                : "VMIS sends no email. New users cannot receive verification codes or invitations."
+            }
+            checked={enabled}
             disabled={busy}
-            onClick={() => setIsResetting(true)}
+            onCheckedChange={setEnabled}
+          />
+          <SettingRow
+            id="email_from_name"
+            label="Sender name"
+            description="The name shown in the inbox."
           >
-            Restore environment defaults
-          </Button>
-        )}
-        {saveError instanceof ApiError && saveError.status === 409 && (
-          <Button
-            type="button"
-            variant="outline"
+            <Input
+              id="email_from_name"
+              name="email_from_name"
+              defaultValue={defaults.email_from_name}
+              maxLength={100}
+              disabled={busy}
+              aria-describedby={settingHelpId("email_from_name")}
+              required
+            />
+          </SettingRow>
+          <SettingRow
+            id="email_from_address"
+            label="From address"
+            description="The address emails are sent from. Your mail server must allow it."
+          >
+            <Input
+              id="email_from_address"
+              name="email_from_address"
+              type="email"
+              defaultValue={defaults.email_from_address ?? ""}
+              disabled={busy}
+              aria-describedby={settingHelpId("email_from_address")}
+              required={enabled}
+            />
+          </SettingRow>
+          <SettingRow
+            id="email_reply_to_address"
+            label="Reply-to address"
+            description="Where replies go. Leave blank to use the From address."
+          >
+            <Input
+              id="email_reply_to_address"
+              name="email_reply_to_address"
+              type="email"
+              defaultValue={defaults.email_reply_to_address ?? ""}
+              disabled={busy}
+              aria-describedby={settingHelpId("email_reply_to_address")}
+            />
+          </SettingRow>
+        </SettingsSection>
+
+        <SettingsSection
+          title="Mail server"
+          icon={Server}
+          description="The SMTP server that delivers the emails. Your email provider can give you these details."
+        >
+          <SettingSelect
+            id="email_smtp_host"
+            label="SMTP server"
+            description="Only servers approved for this VMIS installation are listed."
+            value={host}
+            options={[...new Set([...allowed_smtp_hosts, host])].map(
+              (value) => ({
+                value,
+                label: value,
+              })
+            )}
             disabled={busy}
-            onClick={async () => {
-              setReloading(true)
-              try {
-                await onReload()
-              } catch (error) {
-                toast.error(managementError(error))
-              } finally {
-                setReloading(false)
+            onChange={(value) => {
+              setHost(value)
+              if (value !== "smtp-relay.gmail.com") setAuth("PASSWORD")
+            }}
+          />
+          <SettingSelect
+            id="email_smtp_security"
+            label="Encryption"
+            description="How the connection is protected. The usual port is filled in when you change this."
+            value={security}
+            options={[
+              { value: "STARTTLS", label: "STARTTLS" },
+              { value: "TLS", label: "Implicit TLS" },
+            ]}
+            disabled={busy}
+            onChange={setSecurity}
+          />
+          <SettingRow
+            id="email_smtp_port"
+            label="SMTP port"
+            description="Usually 587 for STARTTLS or 465 for Implicit TLS."
+          >
+            <Input
+              key={`${host}:${security}`}
+              id="email_smtp_port"
+              name="email_smtp_port"
+              type="number"
+              min={1}
+              max={65535}
+              defaultValue={
+                host === defaults.email_smtp_host &&
+                security === defaults.email_smtp_security
+                  ? defaults.email_smtp_port
+                  : security === "TLS"
+                    ? 465
+                    : 587
+              }
+              disabled={busy}
+              aria-describedby={settingHelpId("email_smtp_port")}
+              required
+            />
+          </SettingRow>
+          <SettingSelect
+            id="email_smtp_auth"
+            label="Authentication"
+            description={
+              auth === "PASSWORD"
+                ? "VMIS signs in to the mail server with a username and password."
+                : "Google Workspace recognizes the VMIS server by its IP address, so no password is needed."
+            }
+            value={auth}
+            options={[
+              { value: "PASSWORD", label: "SMTP password" },
+              { value: "IP_RELAY", label: "Google Workspace IP relay" },
+            ]}
+            disabled={busy}
+            onChange={(value) => {
+              setAuth(value)
+              if (value === "IP_RELAY") {
+                setHost("smtp-relay.gmail.com")
+                setSecurity("STARTTLS")
               }
             }}
+          />
+          {auth === "PASSWORD" && (
+            <>
+              <SettingRow
+                id="email_smtp_username"
+                label="SMTP username"
+                description="Usually the full email address of the sending account."
+              >
+                <Input
+                  id="email_smtp_username"
+                  name="email_smtp_username"
+                  type="email"
+                  defaultValue={defaults.email_smtp_username ?? ""}
+                  disabled={busy}
+                  aria-describedby={settingHelpId("email_smtp_username")}
+                  required={enabled}
+                />
+              </SettingRow>
+              <SettingRow
+                id="smtp_password"
+                label="New SMTP password"
+                description={
+                  !can_store_password
+                    ? "A password cannot be saved here until the server has an encryption key. Ask whoever runs the VMIS server."
+                    : password_source === "saved"
+                      ? "A password is saved and encrypted. Leave this blank to keep it."
+                      : password_source === "environment"
+                        ? "Using the password set on the server. Enter a new one to replace it."
+                        : "The password for the SMTP username."
+                }
+              >
+                <Input
+                  id="smtp_password"
+                  name="smtp_password"
+                  type="password"
+                  autoComplete="new-password"
+                  maxLength={512}
+                  disabled={busy || !can_store_password}
+                  aria-describedby={settingHelpId("smtp_password")}
+                />
+              </SettingRow>
+              {password_source === "saved" && (
+                <SettingSwitch
+                  id="use_environment_password"
+                  name="use_environment_password"
+                  label="Use the server's password instead"
+                  description="Removes the password saved here and uses the one set on the VMIS server."
+                  disabled={busy}
+                />
+              )}
+            </>
+          )}
+        </SettingsSection>
+
+        {source === "saved" && (
+          <SettingsSection
+            title="Default settings"
+            icon={RotateCcw}
+            description="Go back to the email settings that came with this VMIS installation."
           >
-            Reload settings
-          </Button>
+            <div className="flex flex-col items-start gap-3 px-4 py-4 @lg:flex-row @lg:items-center @lg:justify-between @lg:gap-8 @lg:px-5">
+              <p className="max-w-[62ch] text-sm text-muted-foreground">
+                This removes everything saved under Sender and Limits, including
+                the SMTP password.
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                className="shrink-0"
+                disabled={busy}
+                onClick={() => setIsResetting(true)}
+              >
+                Restore default settings
+              </Button>
+            </div>
+          </SettingsSection>
         )}
-      </div>
+      </SettingsTab>
+
+      <SettingsTab value="limits">
+        <SettingsSection
+          title="Sending limits"
+          icon={Gauge}
+          description="Stops VMIS from sending more than your mail provider allows."
+        >
+          {numberRows(quotaFields)}
+        </SettingsSection>
+
+        <SettingsSection
+          title="Account emails"
+          icon={KeyRound}
+          description="Verification codes, invitations and password recovery. Keep room for these so that a busy day never holds them up."
+        >
+          {numberRows(accountFields)}
+        </SettingsSection>
+
+        <SettingsSection
+          title="Retries and timing"
+          icon={Timer}
+          description="Advanced settings. The defaults suit most installations."
+        >
+          {numberRows(deliveryFields)}
+        </SettingsSection>
+      </SettingsTab>
+
+      {saveError != null && (
+        <SettingsError
+          message={managementError(saveError)}
+          disabled={busy}
+          onReload={
+            saveError instanceof ApiError && saveError.status === 409
+              ? async () => {
+                  setReloading(true)
+                  try {
+                    await onReload()
+                  } catch (error) {
+                    toast.error(managementError(error))
+                  } finally {
+                    setReloading(false)
+                  }
+                }
+              : undefined
+          }
+        />
+      )}
       <FormActions
         changes={{ dirty, discard: onDiscard }}
         pending={saving}
@@ -624,8 +787,8 @@ function SettingsEditor({
       />
       {isResetting && (
         <ReviewConfirmation
-          title="Restore environment defaults?"
-          description="This removes saved email overrides and the encrypted SMTP password. Delivery will use the deployment settings."
+          title="Restore default settings?"
+          description="Everything saved under Sender and Limits is removed, including the SMTP password. VMIS will use the settings that came with this installation."
           confirmLabel="Restore defaults"
           pending={reset.isPending}
           withComment={false}

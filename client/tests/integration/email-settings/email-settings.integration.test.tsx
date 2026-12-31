@@ -9,7 +9,10 @@ import { EmailSettingsPage } from "@/features/email-settings/pages/email-setting
 import { server } from "@/tests/mocks/server"
 import { renderWithProviders } from "@/tests/render"
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }))
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+}))
 
 const origin = "https://api.vmis.test/api/v1"
 const endpoint = `${origin}/admin/email-settings`
@@ -112,6 +115,10 @@ beforeEach(() => {
   )
 })
 
+async function openTab(name: string) {
+  await userEvent.click(await screen.findByRole("tab", { name }))
+}
+
 it("shows quota usage and saves sender changes with the reviewed version", async () => {
   let payload: unknown
   server.use(
@@ -129,13 +136,16 @@ it("shows quota usage and saves sender changes with the reviewed version", async
   )
   renderWithProviders(<EmailSettingsPage />)
   expect(await screen.findByText("27 of 400 attempts used")).toBeVisible()
+  await openTab("Limits")
   const limit = await screen.findByRole("spinbutton", {
     name: "Send attempts per 24 hours",
   })
-  const password = screen.getByLabelText("New SMTP password")
-  expect(password).toHaveValue("")
   await userEvent.clear(limit)
   await userEvent.type(limit, "500")
+  // The edit above must survive the change of tab.
+  await openTab("Sender")
+  const password = screen.getByLabelText("New SMTP password")
+  expect(password).toHaveValue("")
   await userEvent.type(password, "synthetic-smtp-password")
   const replyTo = screen.getByRole("textbox", { name: "Reply-to address" })
   expect(replyTo).toHaveValue("info@bhutanyouth.org")
@@ -152,9 +162,29 @@ it("shows quota usage and saves sender changes with the reviewed version", async
     })
   )
   expect(
-    await screen.findByRole("button", { name: "Restore environment defaults" })
+    await screen.findByRole("button", { name: "Restore default settings" })
   ).toBeVisible()
   expect(screen.getByLabelText("New SMTP password")).toHaveValue("")
+})
+
+it("opens the tab with the mistake when a field cannot be saved", async () => {
+  renderWithProviders(<EmailSettingsPage />)
+  await openTab("Limits")
+  const limit = await screen.findByRole("spinbutton", {
+    name: "Send attempts per 24 hours",
+  })
+  await userEvent.clear(limit)
+  await openTab("Sender")
+  expect(limit).not.toBeVisible()
+  await userEvent.click(
+    screen.getByRole("button", { name: "Save email settings" })
+  )
+  expect(screen.getByRole("tab", { name: "Limits" })).toHaveAttribute(
+    "aria-selected",
+    "true"
+  )
+  expect(limit).toBeVisible()
+  expect(window.location.search).toBe("?tab=limits")
 })
 
 it("sends a test to the signed-in admin and announces the result", async () => {

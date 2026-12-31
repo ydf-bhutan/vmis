@@ -1,22 +1,33 @@
 "use client"
 
 import { useState, useRef } from "react"
-import { useRouter } from "next/navigation"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
-import { Settings2 } from "lucide-react"
+import {
+  Building2,
+  ClipboardCheck,
+  HeartHandshake,
+  ShieldCheck,
+  UserRoundCog,
+  UserRoundPlus,
+} from "lucide-react"
 import { toast } from "sonner"
 import { z } from "zod"
-import { Button } from "@/components/ui/button"
 import { FormActions } from "@/components/form-actions"
 import { useFormChanges } from "@/hooks/use-form-changes"
-import { Switch } from "@/components/ui/switch"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { CatalogEditorSection } from "@/features/catalog-management/components/catalog-editor-section"
 import {
-  Choice,
-  QueryState,
-} from "@/features/locations/components/management-controls"
+  settingHelpId,
+  SettingOptions,
+  SettingRow,
+  SettingSwitch,
+  SettingsError,
+  SettingsNote,
+  SettingsPage,
+  SettingsSection,
+  SettingsTab,
+  SettingsTabs,
+  UnitInput,
+} from "@/components/settings"
+import { QueryState } from "@/features/management/components/workflow-ui"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { managementError } from "@/features/management/lib/workflow"
@@ -39,9 +50,15 @@ const schema = z.object({
 type Policy = z.infer<typeof schema> & { updated_at?: string | null }
 const endpoint = "/api/v1/admin/onboarding-settings"
 
+const tabs = [
+  { value: "joining", label: "Joining" },
+  { value: "reviews", label: "Reviews" },
+  { value: "coordinators", label: "Coordinators" },
+]
+
 export function OnboardingSettingsPage() {
   const user = useCurrentUser()
-  const router = useRouter()
+  const canEdit = usePermissions().can("onboarding.settings.update")
   const query = useQuery({
     queryKey: ["onboarding-settings", user.data?.id],
     enabled: Boolean(user.data?.id),
@@ -51,27 +68,34 @@ export function OnboardingSettingsPage() {
     refetchOnWindowFocus: false,
   })
   return (
-    <main className="mx-auto w-full max-w-[900px] min-w-0 p-5 sm:p-7 lg:p-8">
-      <CatalogEditorSection
-        title="Onboarding settings"
-        icon={Settings2}
-        description="Manage sign-ups, volunteer requirements, coordinator applications and review routing."
-        onClose={() => router.push("/dashboard")}
-      >
+    <SettingsPage
+      title="Onboarding settings"
+      icon={UserRoundPlus}
+      description="Decide who can join VMIS, what volunteers need before they take part, and who reviews their requests."
+      viewOnly={Boolean(query.data) && !canEdit}
+    >
+      <SettingsTabs label="Onboarding settings" tabs={tabs}>
         <QueryState
           loading={query.isPending}
-          error={query.error}
+          error={query.data ? undefined : query.error}
           retry={() => void query.refetch()}
         >
-          {query.data && <PolicyEditor initial={query.data} />}
+          {query.data && (
+            <PolicyEditor initial={query.data} canEdit={canEdit} />
+          )}
         </QueryState>
-      </CatalogEditorSection>
-    </main>
+      </SettingsTabs>
+    </SettingsPage>
   )
 }
 
-function PolicyEditor({ initial }: { initial: Policy }) {
-  const access = usePermissions()
+function PolicyEditor({
+  initial,
+  canEdit,
+}: {
+  initial: Policy
+  canEdit: boolean
+}) {
   const client = useQueryClient()
   const [values, setValues] = useState(initial)
   const [error, setError] = useState("")
@@ -101,10 +125,13 @@ function PolicyEditor({ initial }: { initial: Policy }) {
     setValues(next)
     setError("")
   })
-  const canEdit = access.can("onboarding.settings.update")
+  const disabled = !canEdit || mutation.isPending
+  function update(next: Partial<Policy>) {
+    setValues((current) => ({ ...current, ...next }))
+  }
   return (
     <form
-      className="space-y-7"
+      className="space-y-6"
       onSubmit={async (event) => {
         event.preventDefault()
         if (!canEdit || lock.current) return
@@ -124,280 +151,248 @@ function PolicyEditor({ initial }: { initial: Policy }) {
         }
       }}
     >
-      <fieldset
-        disabled={!canEdit || mutation.isPending}
-        className="min-w-0 space-y-8 disabled:opacity-60"
-      >
-        <section className="space-y-5">
-          <h2 className="text-base font-semibold">Sign-ups</h2>
-          <PolicySwitch
+      <SettingsTab value="joining">
+        <SettingsSection
+          title="Sign-ups"
+          icon={UserRoundPlus}
+          description="Control whether visitors can create their own accounts."
+        >
+          <SettingSwitch
             id="public-registration"
             label="Allow new sign-ups"
-            description="Visitors can create their own accounts. When turned off, only invited people can join. Existing users can still log in."
+            description={
+              values.allow_public_registration
+                ? "Anyone can create an account from the sign-up page."
+                : "Only people you invite can join. Existing users can still log in."
+            }
             checked={values.allow_public_registration}
-            onChange={(checked) =>
-              setValues({ ...values, allow_public_registration: checked })
+            disabled={disabled}
+            onCheckedChange={(allow_public_registration) =>
+              update({ allow_public_registration })
             }
           />
-        </section>
-        <section className="space-y-5 border-t pt-7">
-          <h2 className="text-base font-semibold">
-            Coordinator applications and assignments
-          </h2>
-          <PolicySwitch
-            id="verified-application-email"
-            label="Require verified email"
-            description="Applicants must verify their email address before submitting a coordinator application."
-            checked={values.require_verified_email_for_applications}
-            onChange={(checked) =>
-              setValues({
-                ...values,
-                require_verified_email_for_applications: checked,
-              })
-            }
-          />
-          <div className="flex items-start justify-between gap-5 rounded-xl border bg-card p-4 sm:p-5">
-            <div className="max-w-[65ch] min-w-0 space-y-1">
-              <Label htmlFor="manual-coordinators">
-                Allow manual coordinator assignments
-              </Label>
-              <p
-                id="manual-coordinators-help"
-                className="text-sm text-muted-foreground"
-              >
-                Authorized administrators can assign or replace coordinators
-                directly.
-              </p>
-            </div>
-            <Switch
-              id="manual-coordinators"
-              aria-describedby="manual-coordinators-help"
-              checked={values.allow_manual_coordinator_assignment}
-              onCheckedChange={(checked) =>
-                setValues({
-                  ...values,
-                  allow_manual_coordinator_assignment: checked,
-                })
-              }
-            />
-          </div>
-        </section>
-        <section className="space-y-5 border-t pt-7">
-          <h2 className="text-base font-semibold">Volunteer eligibility</h2>
-          <p className="text-sm text-muted-foreground">
-            Choose whether volunteers need an Organization / Institution
-            affiliation to participate.
-          </p>
-          <PolicySwitch
+        </SettingsSection>
+
+        <SettingsSection
+          title="Volunteer requirements"
+          icon={HeartHandshake}
+          description="What a volunteer needs before they can take part in events."
+        >
+          <SettingSwitch
             id="independent-volunteers"
             label="Allow independent volunteers"
-            description="Volunteers can participate without an Organization / Institution affiliation when they meet the other eligibility requirements."
+            description={
+              values.allow_independent_volunteers
+                ? "Volunteers can take part without belonging to an Organization / Institution. All other requirements still apply."
+                : "Volunteers need an active Organization / Institution membership to take part."
+            }
             checked={values.allow_independent_volunteers}
-            onChange={(checked) =>
-              setValues({ ...values, allow_independent_volunteers: checked })
+            disabled={disabled}
+            onCheckedChange={(allow_independent_volunteers) =>
+              update({ allow_independent_volunteers })
             }
           />
-        </section>
-        <section className="space-y-5 border-t pt-7">
-          <h2 className="text-base font-semibold">Review and approval</h2>
-          <p className="text-sm text-muted-foreground">
-            Choose who reviews requests and when approval is required.
-          </p>
-          <div className="space-y-3 rounded-xl border bg-card p-4 sm:p-5">
-            <Choice
-              label="Send membership and consent reviews to"
-              value={values.review_destination}
-              onChange={(value) =>
-                setValues({
-                  ...values,
-                  review_destination: value as Policy["review_destination"],
-                })
-              }
+        </SettingsSection>
+
+        <SettingsSection
+          title="Guardian consent"
+          icon={ShieldCheck}
+          description="Who must submit a signed form from a parent or guardian before taking part."
+        >
+          <SettingOptions
+            id="consent-policy"
+            label="Consent requirement"
+            value={values.consent_policy}
+            disabled={disabled}
+            onChange={(consent_policy) => update({ consent_policy })}
+            options={[
+              {
+                value: "ALL",
+                label: "Everyone",
+                description:
+                  "All participants need consent, whatever their age.",
+              },
+              {
+                value: "UNDER_AGE",
+                label: "Below a set age",
+                description:
+                  "Only participants younger than the age you choose.",
+              },
+              {
+                value: "NONE",
+                label: "Not required",
+                description: "Nobody needs to submit a consent form.",
+              },
+            ]}
+          />
+          {values.consent_policy === "UNDER_AGE" && (
+            <SettingRow
+              id="consent-age"
+              label="Consent required below age"
+              description="Participants need consent until they reach this age."
+            >
+              <UnitInput
+                id="consent-age"
+                type="number"
+                inputMode="numeric"
+                unit="years"
+                min={1}
+                max={100}
+                step={1}
+                required
+                disabled={disabled}
+                aria-describedby={settingHelpId("consent-age")}
+                value={
+                  Number.isNaN(values.consent_age_threshold)
+                    ? ""
+                    : values.consent_age_threshold
+                }
+                onChange={(event) =>
+                  update({ consent_age_threshold: event.target.valueAsNumber })
+                }
+              />
+            </SettingRow>
+          )}
+          <SettingsNote>
+            <p>
+              A change applies to everyone straight away, including people who
+              already joined. Approving a membership does not approve consent.
+            </p>
+          </SettingsNote>
+        </SettingsSection>
+      </SettingsTab>
+
+      <SettingsTab value="reviews">
+        <SettingsSection
+          title="Membership and consent reviews"
+          icon={ClipboardCheck}
+          description="Requests to join an Organization / Institution, and guardian consent forms."
+        >
+          <SettingSwitch
+            id="membership-verification"
+            label="Require membership approval"
+            description={
+              values.membership_requires_verification
+                ? "A reviewer must approve each request to join an Organization / Institution."
+                : "New memberships become active immediately. Existing requests and decisions are kept."
+            }
+            checked={values.membership_requires_verification}
+            disabled={disabled}
+            onCheckedChange={(membership_requires_verification) =>
+              update({ membership_requires_verification })
+            }
+          />
+          <SettingOptions
+            id="review-destination"
+            label="Send membership and consent reviews to"
+            value={values.review_destination}
+            disabled={disabled}
+            onChange={(review_destination) => update({ review_destination })}
+            options={[
+              {
+                value: "COORDINATOR",
+                label: "Cluster coordinators",
+                description:
+                  "The coordinator currently assigned to the Organization / Institution. Administrators can still see and review everything.",
+              },
+              {
+                value: "ADMIN",
+                label: "Administrators",
+                description: "Only administrators review these requests.",
+              },
+            ]}
+          />
+          {values.review_destination === "COORDINATOR" && (
+            <SettingOptions
+              id="consent-fallback"
+              label="Guardian consent fallback reviewer"
+              description="Who reviews consent when the volunteer has no available cluster coordinator."
+              value={values.consent_fallback}
+              disabled={disabled}
+              onChange={(consent_fallback) => update({ consent_fallback })}
               options={[
                 {
-                  value: "COORDINATOR",
-                  label: "Organization / Institution's cluster coordinator",
+                  value: "ADMIN",
+                  label: "Administrators",
+                  description: "Only administrators step in.",
                 },
-                { value: "ADMIN", label: "Administrators" },
+                {
+                  value: "ADMIN_AND_AREA",
+                  label: "Administrators and Dzongkhag coordinators",
+                  description:
+                    "The Dzongkhag coordinator for that area can review it too.",
+                },
               ]}
             />
-            <p className="text-sm text-muted-foreground">
-              Coordinator routing uses a current assignment to the requested
-              Organization / Institution. Administrators retain oversight in
-              either mode.
-            </p>
-          </div>
-          {values.review_destination === "COORDINATOR" && (
-            <div className="space-y-3 rounded-xl border bg-card p-4 sm:p-5">
-              <Choice
-                label="Guardian consent fallback reviewer"
-                value={values.consent_fallback}
-                onChange={(value) =>
-                  setValues({
-                    ...values,
-                    consent_fallback: value as Policy["consent_fallback"],
-                  })
-                }
-                options={[
-                  { value: "ADMIN", label: "Administrators" },
-                  {
-                    value: "ADMIN_AND_AREA",
-                    label: "Administrators and Dzongkhag coordinators",
-                  },
-                ]}
-              />
-              <p className="text-sm text-muted-foreground">
-                Applies when no eligible cluster coordinator is available for
-                the volunteer.
-              </p>
-            </div>
           )}
-          <PolicySwitch
+          <SettingsNote>
+            <p>
+              Changing the reviewer also moves requests that are already
+              waiting.
+            </p>
+          </SettingsNote>
+        </SettingsSection>
+
+        <SettingsSection
+          title="Organization / Institution requests"
+          icon={Building2}
+          description="Requests to add a new Organization / Institution to VMIS."
+        >
+          <SettingSwitch
             id="area-organization-reviews"
             label="Allow Dzongkhag coordinators to review Organization / Institution requests"
-            description="Coordinators can review requests within their assigned Dzongkhags when they have review permission."
+            description="They can review requests from their assigned Dzongkhags if their role includes that permission."
             checked={values.area_can_review_organizations}
-            onChange={(checked) =>
-              setValues({ ...values, area_can_review_organizations: checked })
+            disabled={disabled}
+            onCheckedChange={(area_can_review_organizations) =>
+              update({ area_can_review_organizations })
             }
           />
-          <div className="flex items-start justify-between gap-5 rounded-xl border bg-card p-4 sm:p-5">
-            <div className="max-w-[65ch] min-w-0 space-y-1">
-              <Label htmlFor="membership-verification">
-                Require membership approval
-              </Label>
-              <p
-                id="membership-verification-help"
-                className="text-sm text-muted-foreground"
-              >
-                When disabled, new affiliations become active immediately.
-                Existing requests and decisions are retained.
-              </p>
-            </div>
-            <Switch
-              id="membership-verification"
-              aria-describedby="membership-verification-help"
-              checked={values.membership_requires_verification}
-              onCheckedChange={(checked) =>
-                setValues({
-                  ...values,
-                  membership_requires_verification: checked,
-                })
-              }
-            />
-          </div>
-        </section>
-        <section className="space-y-5 border-t pt-7">
-          <h2 className="text-base font-semibold">Guardian consent</h2>
-          <p className="text-sm text-muted-foreground">
-            Choose which volunteers must provide guardian consent before
-            participating.
-          </p>
-          <div className="space-y-4 rounded-xl border bg-card p-4 sm:p-5">
-            <Choice
-              label="Consent requirement"
-              value={values.consent_policy}
-              onChange={(value) =>
-                setValues({
-                  ...values,
-                  consent_policy: value as Policy["consent_policy"],
-                })
-              }
-              options={[
-                { value: "ALL", label: "Required for all volunteers" },
-                {
-                  value: "UNDER_AGE",
-                  label: "Required below the configured age",
-                },
-                { value: "NONE", label: "Not required" },
-              ]}
-            />
-            {values.consent_policy === "UNDER_AGE" && (
-              <div className="max-w-xs space-y-2">
-                <Label htmlFor="consent-age">Consent required below age</Label>
-                <Input
-                  id="consent-age"
-                  type="number"
-                  min={1}
-                  max={100}
-                  step={1}
-                  required
-                  value={
-                    Number.isNaN(values.consent_age_threshold)
-                      ? ""
-                      : values.consent_age_threshold
-                  }
-                  onChange={(event) =>
-                    setValues({
-                      ...values,
-                      consent_age_threshold: event.target.valueAsNumber,
-                    })
-                  }
-                />
-              </div>
-            )}
-            <p className="text-sm text-muted-foreground">
-              Consent follows the same review destination as memberships.
-              Membership acceptance does not automatically verify consent.
-              Eligibility always checks the current requirement.
-            </p>
-          </div>
-        </section>
-      </fieldset>
-      <p className="text-sm text-muted-foreground">
-        Changes to review routing apply to existing requests and new
-        submissions.
-      </p>
-      {error && (
-        <div role="alert" className="space-y-2 text-sm text-destructive">
-          <p>{error}</p>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => window.location.reload()}
-          >
-            Reload current settings
-          </Button>
-        </div>
-      )}
-      <FormActions
-        changes={changes}
-        pending={mutation.isPending}
-        submitLabel="Save settings"
-      />
-    </form>
-  )
-}
+        </SettingsSection>
+      </SettingsTab>
 
-function PolicySwitch({
-  id,
-  label,
-  description,
-  checked,
-  onChange,
-}: {
-  id: string
-  label: string
-  description?: string
-  checked: boolean
-  onChange: (checked: boolean) => void
-}) {
-  return (
-    <div className="flex items-start justify-between gap-5 rounded-xl border bg-card p-4 sm:p-5">
-      <div className="max-w-[65ch] min-w-0 space-y-1">
-        <Label htmlFor={id}>{label}</Label>
-        {description && (
-          <p id={`${id}-help`} className="text-sm text-muted-foreground">
-            {description}
-          </p>
-        )}
-      </div>
-      <Switch
-        id={id}
-        aria-describedby={description ? `${id}-help` : undefined}
-        checked={checked}
-        onCheckedChange={onChange}
-      />
-    </div>
+      <SettingsTab value="coordinators">
+        <SettingsSection
+          title="Coordinators"
+          icon={UserRoundCog}
+          description="How people become cluster and Dzongkhag coordinators."
+        >
+          <SettingSwitch
+            id="verified-application-email"
+            label="Require verified email"
+            description="People must verify their email address before they can apply to be a coordinator."
+            checked={values.require_verified_email_for_applications}
+            disabled={disabled}
+            onCheckedChange={(require_verified_email_for_applications) =>
+              update({ require_verified_email_for_applications })
+            }
+          />
+          <SettingSwitch
+            id="manual-coordinators"
+            label="Allow manual coordinator assignments"
+            description="Authorized administrators can assign or replace a coordinator directly, without an application."
+            checked={values.allow_manual_coordinator_assignment}
+            disabled={disabled}
+            onCheckedChange={(allow_manual_coordinator_assignment) =>
+              update({ allow_manual_coordinator_assignment })
+            }
+          />
+        </SettingsSection>
+      </SettingsTab>
+
+      {error && (
+        <SettingsError
+          message={error}
+          onReload={() => window.location.reload()}
+        />
+      )}
+      {canEdit && (
+        <FormActions
+          changes={changes}
+          pending={mutation.isPending}
+          submitLabel="Save settings"
+        />
+      )}
+    </form>
   )
 }
