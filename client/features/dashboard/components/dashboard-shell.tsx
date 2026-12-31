@@ -152,6 +152,13 @@ const dashboardPages: DashboardPage[] = [
     edit: "Edit Resource",
   },
   {
+    route: "/dashboard/knowledge-base",
+    title: "Knowledge Base",
+    add: "Add document",
+    edit: "Edit document",
+    details: "Document",
+  },
+  {
     route: "/dashboard/announcements",
     title: "Announcements",
     add: "Create Announcement",
@@ -406,6 +413,9 @@ function DashboardHeader({
       : undefined) ??
     (pathname.startsWith("/dashboard/my-organizations/memberships/")
       ? "Membership details"
+      : undefined) ??
+    (pathname === "/dashboard/knowledge-base/try"
+      ? "Try a question"
       : undefined) ??
     profileEditorTitle ??
     (eventSubpage?.[2] === "participants"

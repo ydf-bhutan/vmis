@@ -11,6 +11,8 @@ from app.modules.knowledge.models import (
     KnowledgeSection,
     KnowledgeVersion,
 )
+from app.modules.knowledge.repositories.search import FoundSection
+from app.modules.knowledge.services.search import SearchResult
 from app.modules.roles.models import Role
 from tests.support import onboarding as flows
 from tests.support.knowledge import TEXT, body, call, mark_ready, upload
@@ -303,3 +305,41 @@ async def test_invalid_documents_are_refused_without_echoing_the_text(workflow, 
     )
     assert response.status_code == 422
     assert "5th of every month" not in response.text
+
+
+async def test_a_question_shows_what_vimo_would_find(workflow, monkeypatch):
+    async def found(_sessions, _settings, _client, question, *, role_ids):
+        assert (question, role_ids) == ("When are reports due?", None)
+        return SearchResult(
+            [
+                FoundSection(
+                    id=uuid.uuid4(),
+                    document_id=uuid.uuid4(),
+                    version_id=uuid.uuid4(),
+                    title="Volunteer handbook",
+                    headings=["Reports"],
+                    content="Reports are due on the 5th.",
+                    page_start=None,
+                    page_end=None,
+                )
+            ],
+            by_meaning=False,
+        )
+
+    monkeypatch.setattr("app.modules.knowledge.routers.search.search", found)
+    w = workflow
+    path = "/api/v1/knowledge/search"
+    question = {"question": "  When are reports due?  "}
+    response = await w["client"].post(
+        path, json=question, headers=w["headers"]["admin"]
+    )
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    assert data["by_meaning"] is False
+    assert data["sections"][0]["title"] == "Volunteer handbook"
+    assert response.headers["cache-control"] == "no-store"
+    for question in ("", "x" * 501):
+        response = await w["client"].post(
+            path, json={"question": question}, headers=w["headers"]["admin"]
+        )
+        assert response.status_code == 422

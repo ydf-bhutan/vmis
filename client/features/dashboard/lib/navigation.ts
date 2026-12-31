@@ -1,6 +1,7 @@
 import {
   BadgeCheck,
   Bell,
+  BookOpenText,
   BriefcaseBusiness,
   CalendarCog,
   CalendarDays,
@@ -504,6 +505,14 @@ export const navigationGroups: NavigationGroup[] = [
         href: "/dashboard/roles-permissions",
         icon: ShieldCheck,
         permissions: ["roles.read"],
+      },
+      {
+        label: "Knowledge Base",
+        href: "/dashboard/knowledge-base",
+        icon: BookOpenText,
+        permissions: ["knowledge.read"],
+        description: "Documents and articles Vimo uses to answer questions.",
+        aliases: ["Vimo documents", "Vimo knowledge", "Policies"],
       },
       {
         label: "Audit Logs",

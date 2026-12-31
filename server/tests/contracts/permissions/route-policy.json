@@ -4301,6 +4301,17 @@
     "policy": "permission-and-domain-scope"
   },
   {
+    "method": "POST",
+    "path": "/api/v1/knowledge/search",
+    "authenticated": true,
+    "all": [
+      "knowledge.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.knowledge.routers.search.try_question",
+    "policy": "permission-and-domain-scope"
+  },
+  {
     "method": "GET",
     "path": "/api/v1/locations/areas",
     "authenticated": false,

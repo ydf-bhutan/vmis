@@ -1,4 +1,5 @@
 import { authenticatedApiRequest as request } from "@/lib/api/authenticated-request"
+import { openDownload, uploadFile } from "@/lib/api/file-upload"
 import type { ApiResponse, PaginatedApiResponse } from "@/lib/api/types"
 import type {
   ManagedResource,
@@ -154,80 +155,16 @@ export async function resourcePrimaryDownload(id: string) {
   ).data
 }
 
-type UploadSession = {
-  file_id: string
-  upload_session_id: string
-  upload_type: "SINGLE" | "MULTIPART"
-  upload_url: string | null
-  required_headers: Record<string, string>
-}
-
-export async function uploadResourceFile(
+export function uploadResourceFile(
   file: File,
   onProgress?: (percent: number) => void,
   signal?: AbortSignal
 ) {
-  const created = (
-    await request<ApiResponse<UploadSession>>("/api/v1/files/uploads", {
-      method: "POST",
-      signal,
-      body: JSON.stringify({
-        filename: file.name,
-        content_type: file.type,
-        size_bytes: file.size,
-        purpose: "RESOURCE_ATTACHMENT",
-      }),
-    })
-  ).data
-  if (created.upload_type !== "SINGLE" || !created.upload_url) {
-    throw new Error("Files up to 10 MB must use a single upload session.")
-  }
-  await new Promise<void>((resolve, reject) => {
-    signal?.throwIfAborted()
-    const xhr = new XMLHttpRequest()
-    const abort = () => xhr.abort()
-    const cleanup = () => signal?.removeEventListener("abort", abort)
-    xhr.open("PUT", created.upload_url!)
-    Object.entries(created.required_headers).forEach(([key, value]) =>
-      xhr.setRequestHeader(key, value)
-    )
-    xhr.upload.onprogress = (event) =>
-      event.lengthComputable &&
-      onProgress?.(Math.round((event.loaded / event.total) * 100))
-    xhr.onload = () => {
-      cleanup()
-      if (xhr.status >= 200 && xhr.status < 300) resolve()
-      else reject(new Error("Attachment upload failed."))
-    }
-    xhr.onerror = () => {
-      cleanup()
-      reject(new Error("Attachment upload failed."))
-    }
-    xhr.onabort = () => {
-      cleanup()
-      reject(new DOMException("Attachment upload cancelled.", "AbortError"))
-    }
-    signal?.addEventListener("abort", abort, { once: true })
-    xhr.send(file)
+  return uploadFile(file, {
+    purpose: "RESOURCE_ATTACHMENT",
+    onProgress,
+    signal,
   })
-  await request(
-    `/api/v1/files/uploads/${encodeURIComponent(created.upload_session_id)}/complete`,
-    { method: "POST", signal }
-  )
-  onProgress?.(100)
-  return created.file_id
 }
 
-export function openResourceDownload(url: string) {
-  const parsed = new URL(url)
-  if (
-    parsed.protocol !== "https:" &&
-    !(
-      process.env.NODE_ENV === "development" &&
-      ["localhost", "127.0.0.1"].includes(parsed.hostname)
-    )
-  ) {
-    throw new Error("The download destination is not trusted.")
-  }
-  window.location.assign(parsed.toString())
-}
+export { openDownload as openResourceDownload }

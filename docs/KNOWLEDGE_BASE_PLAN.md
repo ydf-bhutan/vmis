@@ -11,7 +11,7 @@ A page where authorised staff upload documents, and Vimo answers from them, name
 | 0 | Decisions, test questions and a tool comparison | **Done** |
 | 1 | Permission, database tables and upload API | **Done** |
 | 2 | Background processing for Markdown and Word | **Done** |
-| 3 | Knowledge Base page | To do |
+| 3 | Knowledge Base page | Done |
 | 4 | Vimo answers from the knowledge, or says it does not know | To do |
 | 5 | PDF files, including tables and scans | To do |
 | 6 | Platform guidance managed from the page | To do |
@@ -293,11 +293,13 @@ All three are proven by tests with separate database sessions, and by a run with
 
 ### Step 3. Knowledge Base page
 
-- [ ] Build the list, add, document and article pages with shared VMIS components.
-- [ ] Show live status, warnings, retry and versions.
-- [ ] Add **Try a question**, showing search results.
+- [x] Build the list, add, document and article pages with shared VMIS components.
+- [x] Show live status, warnings, retry and versions.
+- [x] Add **Try a question**, showing search results.
 
 **Done when** a non-technical person can add and publish a document without help, on desktop and phone.
+
+**Result.** The page has the list, add and edit form, document page and **Try a question**. It was checked at desktop and phone width with sample data. The combined search used by **Try a question** finds the right section in its first five results for all 35 questions about the Word and Markdown documents, and for 33 of 35 when only words are compared because Qdrant is down.
 
 ### Step 4. Vimo answers, or says it does not know
 

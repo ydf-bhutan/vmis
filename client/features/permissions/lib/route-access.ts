@@ -100,6 +100,7 @@ export const dashboardPageShapes: Record<string, readonly string[]> = {
   "volunteer-progress": [""],
   announcements: ["", "new", ":id", ":id/edit"],
   resources: ["", "new", ":id", ":id/edit"],
+  "knowledge-base": ["", "new", "try", ":id", ":id/edit"],
   testimonials: ["", "new", ":id", "mine", "mine/:id"],
   "audit-logs": ["", ":id"],
   "certificate-templates": [""],
@@ -315,6 +316,13 @@ export function dashboardRouteAccess(pathname: string): RouteAccess | null {
         : edit
           ? { all: ["resources.read", "resources.update"] }
           : { self: true }
+    case "knowledge-base":
+      return {
+        all:
+          create || edit
+            ? ["knowledge.read", "knowledge.manage", "files.upload"]
+            : ["knowledge.read"],
+      }
     case "testimonials":
       return parts[0] === "mine"
         ? { all: ["testimonials.read_own"] }
