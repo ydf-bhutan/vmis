@@ -13,6 +13,13 @@ const NETS = {
   banner: {
     look: "mask-[linear-gradient(to_left,black,transparent_60%)] opacity-35 max-sm:opacity-20",
     scale: 1,
+    cut: 0.38,
+    knot: 0.91,
+  },
+  // The same field with its knots touching, as one weave.
+  joined: {
+    look: "mask-[linear-gradient(to_left,black,transparent_60%)] opacity-35 max-sm:opacity-20",
+    scale: 1,
     cut: 0.39,
   },
   // Separate knots across a whole card, faint enough to sit behind its text.
@@ -92,12 +99,12 @@ const ARRANGEMENTS = {
 } satisfies Record<string, { fade: string; knots: Knot[] }>
 
 /**
- * Pelyab knots for decorated surfaces. In use: `banner`, a woven net that fits any
- * length and height and fades out towards the text, and `corner`, one large
- * knot cropped by the right edge of a card. `spaced` covers a
- * whole card with separate, fainter knots that fade from right to left, and `bar` is
- * a finer net for the dashboard top bar. Ready for other places: `giant`,
- * `descending` (big to small), `scattered` (mixed sizes), `chain` and `row`.
+ * Pelyab knots for decorated surfaces. In use: `banner`, evenly spaced knots
+ * that fit any length and height and fade out towards the text; `spaced`, a
+ * fainter field that covers a whole card; `bar`, a finer one for the dashboard
+ * top bar; and `corner`, one large knot cropped by the right edge of a card.
+ * Ready for other places: `joined` (one weave), `giant`, `descending` (big to
+ * small), `scattered` (mixed sizes), `chain` and `row`.
  * `solid` fills the ribbons of any arrangement except the nets.
  *
  * Keep it off list and form cards, where it would compete with the content. The
@@ -117,7 +124,10 @@ export function BannerPattern({
       data-slot="banner-pattern"
       className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit] text-pattern"
     >
-      {variant === "banner" || variant === "spaced" || variant === "bar" ? (
+      {variant === "banner" ||
+      variant === "joined" ||
+      variant === "spaced" ||
+      variant === "bar" ? (
         <Net id={id} {...NETS[variant]} />
       ) : (
         <Knots id={id} solid={solid} {...ARRANGEMENTS[variant]} />
