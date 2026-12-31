@@ -10,8 +10,8 @@ from starlette.concurrency import run_in_threadpool
 
 from app.core.config import get_settings
 from app.db.session import get_session_factory
-from app.modules.audit.capture import capture
 from app.modules.audit.seeds import record_seed
+from app.modules.audit.services.capture import capture
 from app.modules.auth.models import AuthSession
 from app.modules.auth.services.security import hash_password
 from app.modules.permissions.catalog import PERMISSION_GROUPS

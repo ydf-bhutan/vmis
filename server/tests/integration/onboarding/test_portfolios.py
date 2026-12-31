@@ -6,8 +6,8 @@ import pytest
 from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.exc import IntegrityError
 
-from app.modules.audit.ingestion import drain_batch
 from app.modules.audit.models import AuditLog, AuditOutbox
+from app.modules.audit.services.ingestion import drain_batch
 from app.modules.locations.models import Country, Location
 from app.modules.onboarding.models import WorkflowEvent
 from app.modules.organizations.models import OrganizationMembership

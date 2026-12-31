@@ -4,7 +4,7 @@ from fastapi import HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.audit.capture import capture
+from app.modules.audit.services.capture import capture
 from app.modules.permissions.catalog import PERMISSION_GROUPS, exceeds
 from app.modules.permissions.models import Permission
 from app.modules.permissions.repositories.permissions import (

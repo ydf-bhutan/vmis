@@ -10,7 +10,7 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 
 from app.modules.onboarding.services.common import WorkflowActor
-from app.modules.volunteers.schemas import (
+from app.modules.volunteers.schemas.profile import (
     OwnPersonalProfileResponse,
     PersonalProfileResponse,
     PersonalProfileUpdate,

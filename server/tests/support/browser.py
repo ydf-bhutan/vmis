@@ -323,7 +323,7 @@ async def serve_browser_api(port: int) -> None:
     import uvicorn
 
     from app.db.session import get_session_factory
-    from app.modules.audit.ingestion import drain_batch
+    from app.modules.audit.services.ingestion import drain_batch
     from app.modules.events.services.certificate_generation import (
         reconcile_certificates,
     )

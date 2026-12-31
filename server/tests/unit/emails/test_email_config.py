@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from app.modules.emails.schemas import TransactionalContent
+from app.modules.emails.schemas.context import TransactionalContent
 from tests.support.email import config
 
 

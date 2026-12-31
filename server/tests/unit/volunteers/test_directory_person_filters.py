@@ -7,7 +7,8 @@ from fastapi import HTTPException
 from sqlalchemy.dialects import postgresql
 
 from app.modules.onboarding.services.common import WorkflowActor
-from app.modules.volunteers.routers import directory as router
+from app.modules.volunteers.repositories import directory as directory_repo
+from app.modules.volunteers.routers import directory as directory_router
 from app.shared import PaginationParams
 
 
@@ -21,7 +22,7 @@ async def test_directory_rejects_filters_without_permission(criteria):
     )
     db = AsyncMock()
     with pytest.raises(HTTPException) as error:
-        await router.directory(
+        await directory_router.directory(
             search=None, actor=actor, db=db, pagination=PaginationParams(), **criteria
         )
     assert error.value.status_code == 403
@@ -38,7 +39,7 @@ async def test_directory_applies_person_filters_to_scoped_query_before_paginatio
         captured["statement"] = statement
         return [], {}
 
-    monkeypatch.setattr(router, "paginate_statement", paginate)
+    monkeypatch.setattr(directory_repo, "paginate_statement", paginate)
     actor = WorkflowActor(
         uuid.uuid4(),
         frozenset({"volunteers.read_scoped", "hours.read_others"}),
@@ -48,7 +49,7 @@ async def test_directory_applies_person_filters_to_scoped_query_before_paginatio
     db = AsyncMock()
     db.scalars.return_value = []
     skill, qualification = uuid.uuid4(), uuid.uuid4()
-    await router.directory(
+    await directory_router.directory(
         search=None,
         actor=actor,
         db=db,
@@ -96,7 +97,7 @@ async def test_directory_rejects_reversed_ranges():
         {"min_hours": Decimal(5), "max_hours": Decimal(2)},
     ):
         with pytest.raises(HTTPException) as error:
-            await router.directory(
+            await directory_router.directory(
                 search=None,
                 actor=actor,
                 db=AsyncMock(),

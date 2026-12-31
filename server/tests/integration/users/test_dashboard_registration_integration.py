@@ -10,7 +10,8 @@ from app.modules.auth.models import AccountActionToken
 from app.modules.auth.services.account_link_tokens import token_for
 from app.modules.coordinators.models import AdministrativeAreaCoordinatorAssignment
 from app.modules.emails.models import EmailJob
-from app.modules.emails.services.templates import SuppressedEmail, render
+from app.modules.emails.services.template_accounts import SuppressedEmail
+from app.modules.emails.services.templates import render
 from app.modules.locations.models import Location
 from app.modules.onboarding.services.common import now
 from app.modules.organizations.models import OrganizationMembership

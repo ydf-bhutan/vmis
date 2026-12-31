@@ -3,7 +3,7 @@ import uuid
 import pytest
 from sqlalchemy import func, select
 
-from app.modules.emails.services.dispatch import reviewers
+from app.modules.emails.services.reviewers import reviewers
 from app.modules.onboarding.models import WorkflowEvent
 from app.modules.roles.models import Role, UserRole
 from app.modules.users.models import User, UserProfile, UserStatus

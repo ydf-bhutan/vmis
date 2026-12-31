@@ -9,22 +9,19 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.modules.emails.services.dispatch import (
-    ENTITIES,
-    review_reference,
-    reviewers,
-)
+from app.modules.emails.services.dispatch import review_reference
 from app.modules.emails.services.grouping import queue_review_reminder_emails
-from app.modules.emails.templates.content import review_groups, waiting_title
+from app.modules.emails.services.reviewers import ENTITIES, reviewers
+from app.modules.emails.templates.digests import review_groups, waiting_title
 from app.modules.events.models import EventReport
 from app.modules.events.services.report_reviewers import report_reviewers
 from app.modules.notifications.models import NotificationPreference
-from app.modules.notifications.schemas import NotificationSend
+from app.modules.notifications.schemas.notification import NotificationSend
 from app.modules.notifications.services.notifications import NotificationService
 from app.modules.onboarding.models import WorkflowEvent
 from app.modules.onboarding.services.common import now
 from app.modules.reports.models import ProgrammeReport
-from app.modules.reports.programme_recipients import forwarders
+from app.modules.reports.services.programme_recipients import forwarders
 from app.modules.users.models import User
 
 REMIND_AFTER = timedelta(days=3)

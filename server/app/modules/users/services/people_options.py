@@ -23,7 +23,7 @@ from app.modules.coordinators.services.scope import (
     role_exists,
 )
 from app.modules.events.models import Event
-from app.modules.events.services.events import event_visibility_context
+from app.modules.events.services.event_access import event_visibility_context
 from app.modules.onboarding.services.common import WorkflowActor
 from app.modules.users.models import User, UserProfile, UserStatus
 from app.modules.users.repositories.users import display_name

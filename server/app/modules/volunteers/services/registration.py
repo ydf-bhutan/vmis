@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.modules.audit.capture import capture
+from app.modules.audit.services.capture import capture
 from app.modules.onboarding.models import WorkflowEvent
 from app.modules.onboarding.services.common import (
     WorkflowActor,

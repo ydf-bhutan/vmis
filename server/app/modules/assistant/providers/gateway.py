@@ -9,7 +9,7 @@ from urllib.parse import quote, urlsplit
 import httpx
 
 from app.core.config import Settings
-from app.modules.assistant.schemas import ChatMessage, Provider
+from app.modules.assistant.schemas.assistant import ChatMessage, Provider
 from app.modules.assistant.services.spending import KnownUnsent, budgeted
 
 SYSTEM = (

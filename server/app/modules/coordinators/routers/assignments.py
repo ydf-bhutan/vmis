@@ -1,34 +1,37 @@
 import uuid
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from sqlalchemy import exists, func, or_, select
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.db.session import get_db
-from app.modules.coordinators.models import (
-    AdministrativeAreaCoordinatorAssignment as ACA,
-)
-from app.modules.coordinators.models import OrganizationCoordinatorAssignment as OCA
-from app.modules.coordinators.repositories import (
+from app.modules.coordinators.repositories.assignments import (
+    area_assignments,
+    assignment_history,
+    coordinator_name,
+    coordinator_profiles,
     directory_assignments,
+    find_coordinators,
+    organization_assignments,
+    require_coordinator,
     scoped_cluster_coordinators,
 )
-from app.modules.coordinators.schemas import (
+from app.modules.coordinators.schemas.assignment import (
     AssignmentResponse,
+    ReplacementAssignment,
+)
+from app.modules.coordinators.schemas.directory import (
     CoordinatorDetail,
     CoordinatorDirectoryAssignment,
     CoordinatorDirectoryEntry,
     CoordinatorSummary,
-    ReplacementAssignment,
     ScopedClusterCoordinator,
 )
 from app.modules.coordinators.services import assignments as service
 from app.modules.files.routers.dependencies import get_file_service
-from app.modules.files.schemas import DownloadResponse
+from app.modules.files.schemas.file import DownloadResponse
 from app.modules.files.services.files import FileService
-from app.modules.onboarding.documentation import operation_description
 from app.modules.onboarding.services.common import (
     WorkflowActor,
     active_roles,
@@ -38,31 +41,19 @@ from app.modules.onboarding.services.common import (
 from app.modules.onboarding.services.review_policy import (
     get_programme_settings as get_settings,
 )
-from app.modules.service_hours.directory import directory_hours
+from app.modules.service_hours.services.directory import directory_hours
 from app.modules.users.models import User, UserProfile, UserStatus
-from app.modules.users.repositories.users import display_name
 from app.modules.users.services.avatars import avatar_download
 from app.modules.users.services.related import with_related
 from app.shared import (
     ApiResponse,
     PaginatedApiResponse,
     PaginationParams,
-    paginate_statement,
     pagination_params,
 )
+from app.shared.api_documentation import operation_description
 
 router = APIRouter(prefix="/api/v1/admin", tags=["coordinator assignments"])
-
-
-def coordinator_name(profile: UserProfile | None) -> str | None:
-    if profile is None:
-        return None
-    parts = [
-        part.strip()
-        for part in (profile.first_name, profile.last_name)
-        if part and part.strip()
-    ]
-    return " ".join(parts) or (profile.full_name or "").strip() or None
 
 
 @router.get(
@@ -85,55 +76,22 @@ async def list_coordinators(
     pagination: PaginationParams = Depends(pagination_params),
 ):
     actor.require("coordinators.assignments.read")
-    org = select(OCA.id).where(OCA.user_id == User.id, OCA.is_active == active)
-    area = select(ACA.id).where(ACA.user_id == User.id, ACA.is_active == active)
-    if organization_id:
-        org = org.where(OCA.organization_id == organization_id)
-    if administrative_area_id:
-        area = area.where(ACA.administrative_area_id == administrative_area_id)
-    condition = (
-        exists(org)
-        if assignment_type == "ORGANIZATION" or organization_id
-        else (
-            exists(area)
-            if assignment_type == "ADMINISTRATIVE_AREA" or administrative_area_id
-            else or_(exists(org), exists(area))
-        )
-    )
-    stmt = (
-        select(User)
-        .outerjoin(UserProfile, UserProfile.user_id == User.id)
-        .where(User.deleted_at.is_(None), condition)
-    )
-    if account_status:
-        stmt = stmt.where(User.status == account_status)
-    if search:
-        stmt = stmt.where(
-            or_(
-                User.username.icontains(search, autoescape=True),
-                User.email.icontains(search, autoescape=True),
-                UserProfile.full_name.icontains(search, autoescape=True),
-                func.concat_ws(
-                    " ",
-                    UserProfile.first_name,
-                    UserProfile.last_name,
-                ).icontains(search, autoescape=True),
-            )
-        )
-    rows, meta = await paginate_statement(
-        db, stmt.order_by(func.lower(display_name()), User.id), pagination
+    rows, meta = await find_coordinators(
+        assignment_type,
+        organization_id,
+        administrative_area_id,
+        active,
+        search,
+        account_status,
+        db,
+        pagination,
     )
     hours = (
         await directory_hours(db, [user.id for user in rows])
         if "hours.read_others" in actor.permissions
         else {}
     )
-    profiles = {
-        p.user_id: p
-        for p in await db.scalars(
-            select(UserProfile).where(UserProfile.user_id.in_([u.id for u in rows]))
-        )
-    }
+    profiles = await coordinator_profiles(db, rows)
     assignments = await directory_assignments(
         db,
         [user.id for user in rows],
@@ -224,16 +182,7 @@ async def coordinator(
 ):
     actor.require("coordinators.assignments.read")
     user = found(await db.get(User, user_id), "User")
-    orgs = await db.scalars(
-        select(OCA)
-        .where(OCA.user_id == user_id)
-        .order_by(OCA.started_at.desc(), OCA.id)
-    )
-    areas = await db.scalars(
-        select(ACA)
-        .where(ACA.user_id == user_id)
-        .order_by(ACA.started_at.desc(), ACA.id)
-    )
+    orgs, areas = await assignment_history(user_id, db)
     profile = await db.get(UserProfile, user_id)
     return {
         "data": CoordinatorDetail(
@@ -274,13 +223,7 @@ async def organization_coordinators(
     pagination: PaginationParams = Depends(pagination_params),
 ):
     actor.require("coordinators.assignments.read")
-    rows, meta = await paginate_statement(
-        db,
-        select(OCA)
-        .where(OCA.organization_id == organization_id)
-        .order_by(OCA.started_at.desc(), OCA.id),
-        pagination,
-    )
+    rows, meta = await organization_assignments(organization_id, db, pagination)
     return {
         "data": await with_related(db, AssignmentResponse, rows),
         "meta": meta,
@@ -304,13 +247,7 @@ async def area_coordinators(
     pagination: PaginationParams = Depends(pagination_params),
 ):
     actor.require("coordinators.assignments.read")
-    rows, meta = await paginate_statement(
-        db,
-        select(ACA)
-        .where(ACA.administrative_area_id == area_id)
-        .order_by(ACA.started_at.desc(), ACA.id),
-        pagination,
-    )
+    rows, meta = await area_assignments(area_id, db, pagination)
     return {
         "data": await with_related(db, AssignmentResponse, rows),
         "meta": meta,
@@ -449,18 +386,6 @@ async def coordinator_avatar(
     db: AsyncSession = Depends(get_db),
     files: FileService = Depends(get_file_service),
 ):
-    assignment = or_(
-        exists(select(OCA.id).where(OCA.user_id == User.id)),
-        exists(select(ACA.id).where(ACA.user_id == User.id)),
-    )
-    if (
-        await db.scalar(
-            select(User.id).where(
-                User.id == user_id, User.deleted_at.is_(None), assignment
-            )
-        )
-        is None
-    ):
-        raise HTTPException(404, "Coordinator not found")
+    await require_coordinator(user_id, db)
     response.headers["Cache-Control"] = "no-store"
     return {"data": await avatar_download(files, actor, user_id=user_id)}

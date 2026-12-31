@@ -4,7 +4,8 @@ import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.emails.schemas import AccountNotice, EmailEnqueue
+from app.modules.emails.schemas.context import AccountNotice
+from app.modules.emails.schemas.job import EmailEnqueue
 from app.modules.emails.services import EmailService
 from app.modules.onboarding.services.common import now
 from app.modules.users.models import User

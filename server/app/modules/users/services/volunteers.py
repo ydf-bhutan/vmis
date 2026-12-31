@@ -3,7 +3,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
-from app.modules.audit.capture import capture
+from app.modules.audit.services.capture import capture
 from app.modules.auth.services.security import hash_password
 from app.modules.roles.models import UserRole
 from app.modules.roles.repositories.roles import get_default_role

@@ -6,7 +6,8 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.audit.capture import capture, changed_values
+from app.modules.audit.services.capture import capture
+from app.modules.audit.services.snapshots import changed_values
 from app.modules.locations.models import Country, Location, LocationType
 
 type GeographyRow = Country | LocationType | Location

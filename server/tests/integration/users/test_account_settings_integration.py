@@ -5,8 +5,8 @@ from unittest.mock import AsyncMock
 
 from sqlalchemy import select
 
-from app.modules.audit.ingestion import drain_batch
 from app.modules.audit.models import AuditLog
+from app.modules.audit.services.ingestion import drain_batch
 from app.modules.auth.models import AccountActionToken, AuthSession
 from app.modules.auth.services.security import (
     create_access_token,

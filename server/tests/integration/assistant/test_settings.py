@@ -11,14 +11,14 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.core.config import get_settings
 from app.main import app
-from app.modules.assistant.credentials import decrypt_key, encrypt_key
 from app.modules.assistant.models import AssistantCredential, AssistantSettings
 from app.modules.assistant.routers import chat as chat_router
 from app.modules.assistant.routers import settings as assistant_router
-from app.modules.assistant.schemas import AssistantSettingsUpdate
+from app.modules.assistant.schemas.assistant import AssistantSettingsUpdate
 from app.modules.assistant.services import streaming
-from app.modules.audit.ingestion import drain_batch
+from app.modules.assistant.services.credentials import decrypt_key, encrypt_key
 from app.modules.audit.models import AuditLog
+from app.modules.audit.services.ingestion import drain_batch
 from app.modules.auth.services.security import create_access_token
 from app.modules.onboarding.services.common import WorkflowActor, get_actor
 from app.modules.users.models import User

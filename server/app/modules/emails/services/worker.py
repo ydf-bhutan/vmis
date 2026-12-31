@@ -12,15 +12,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.integrations.email.base import EmailDeliveryError, EmailTransport
-from app.modules.emails import repositories
 from app.modules.emails.models import EmailJob, EmailSendReservation
+from app.modules.emails.repositories import jobs as repositories
 from app.modules.emails.services.dispatch import dispatch_batch
 from app.modules.emails.services.quota import (
     EmailLeaseLost,
     record_sender_result,
     reserve,
 )
-from app.modules.emails.services.templates import SuppressedEmail, render
+from app.modules.emails.services.template_accounts import SuppressedEmail
+from app.modules.emails.services.templates import render
 from app.modules.onboarding.models import WorkflowEvent
 from app.modules.onboarding.services.common import now
 

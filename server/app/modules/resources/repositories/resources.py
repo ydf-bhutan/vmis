@@ -7,7 +7,37 @@ from sqlalchemy.orm import load_only, raiseload, selectinload, with_expression
 
 from app.modules.resource_categories.models import ResourceCategory
 from app.modules.resources.models import Resource, ResourceAttachment, ResourceRole
+from app.modules.roles.models import Role
+from app.modules.roles.repositories.roles import audience_role_available
 from app.shared import PaginationMeta, PaginationParams, paginate_statement
+
+
+async def resource_choices(
+    db: AsyncSession,
+) -> tuple[list[ResourceCategory], list[Role]]:
+    categories = list(
+        (
+            await db.scalars(
+                select(ResourceCategory)
+                .where(ResourceCategory.is_active.is_(True))
+                .order_by(ResourceCategory.name)
+                .limit(500)
+            )
+        ).all()
+    )
+    roles = list(
+        (
+            await db.scalars(
+                select(Role)
+                .where(
+                    audience_role_available(),
+                )
+                .order_by(Role.name)
+                .limit(20)
+            )
+        ).all()
+    )
+    return categories, roles
 
 
 async def list_visible_categories(

@@ -15,8 +15,8 @@ from redis.asyncio import Redis
 
 from app.core.config import get_settings
 from app.modules.assistant.services import admission
-from app.modules.reports import vimo
-from app.modules.reports.yvia_period import PeriodKey
+from app.modules.reports.schemas.yvia_period import PeriodKey
+from app.modules.reports.services import vimo
 
 
 @pytest.mark.asyncio

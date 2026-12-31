@@ -3,8 +3,8 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.modules.organizations.schemas import OwnMembershipResponse
-from app.modules.volunteers.schemas import ReviewApplicant
+from app.modules.organizations.schemas.membership import OwnMembershipResponse
+from app.modules.volunteers.schemas.consent import ReviewApplicant
 from app.shared.review_text import OptionalRichReview, RichReview
 from app.shared.workflow_schemas import ActionRead, Input
 

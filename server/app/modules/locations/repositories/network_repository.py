@@ -13,7 +13,8 @@ from app.modules.coordinators.models.area_assignment import (
 from app.modules.coordinators.models.organization_assignment import (
     OrganizationCoordinatorAssignment,
 )
-from app.modules.events.models.event import Event, EventDzongkhag
+from app.modules.events.models.audience import EventDzongkhag
+from app.modules.events.models.event import Event
 from app.modules.locations.bhutan import BHUTAN_TYPE_CODES
 from app.modules.locations.models.country import Country
 from app.modules.locations.models.location import Location

@@ -10,7 +10,7 @@ from app.core.config import get_settings
 from app.main import app
 from app.modules.event_types.models import EventType
 from app.modules.events.models import Event, EventRegistration
-from app.modules.events.services import events as event_service
+from app.modules.events.services import registrations as event_service
 from app.modules.notifications.models import NotificationMessage, NotificationReceipt
 from app.modules.users.models import User, UserProfile
 from tests.support import onboarding as flows

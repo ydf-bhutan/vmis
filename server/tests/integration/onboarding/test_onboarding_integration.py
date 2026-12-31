@@ -1396,7 +1396,7 @@ async def test_file_promotion_and_consent_rollback_together(workflow, monkeypatc
 
     monkeypatch.setattr(consents, "emit", fail)
     from app.modules.onboarding.services.common import WorkflowActor
-    from app.modules.volunteers.schemas import ConsentCreate
+    from app.modules.volunteers.schemas.consent import ConsentCreate
 
     actor = WorkflowActor(
         w["users"]["volunteer"],

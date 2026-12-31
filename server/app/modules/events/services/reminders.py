@@ -8,10 +8,11 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.emails.schemas import EmailEnqueue, EventReminderContext
+from app.modules.emails.schemas.context import EventReminderContext
+from app.modules.emails.schemas.job import EmailEnqueue
 from app.modules.emails.services.grouping import attach_email_jobs
 from app.modules.emails.services.queue import EmailService
-from app.modules.emails.templates.content import event_start
+from app.modules.emails.templates.formatting import event_start
 from app.modules.events.models import (
     Event,
     EventFeedback,
@@ -23,7 +24,10 @@ from app.modules.notifications.models import (
     NotificationPreference,
     NotificationReceipt,
 )
-from app.modules.notifications.schemas import NotificationSend, subject_line
+from app.modules.notifications.schemas.notification import (
+    NotificationSend,
+    subject_line,
+)
 from app.modules.notifications.services.notifications import (
     NotificationService,
     fingerprint,

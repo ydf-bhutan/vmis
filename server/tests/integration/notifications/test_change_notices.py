@@ -7,7 +7,8 @@ import pytest_asyncio
 from sqlalchemy import select
 
 from app.modules.emails.models import EmailJob
-from app.modules.emails.services.templates import SuppressedEmail, render
+from app.modules.emails.services.template_accounts import SuppressedEmail
+from app.modules.emails.services.templates import render
 from app.modules.event_types.models import EventType
 from app.modules.events.models import Event, EventRegistration
 from app.modules.notifications.models import NotificationMessage, NotificationReceipt
@@ -21,7 +22,7 @@ from app.modules.service_hours.models import (
     ServiceHourAction,
     ServiceHourRecord,
 )
-from app.modules.service_hours.removed_hours import tell_removed_hours
+from app.modules.service_hours.services.removed_hours import tell_removed_hours
 from app.modules.users.models import User, UserStatus
 from tests.support import onboarding as flows
 

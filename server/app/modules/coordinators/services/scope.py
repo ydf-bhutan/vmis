@@ -6,15 +6,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.core.config import Settings
-from app.modules.coordinators.eligibility import (
-    assignment_has_clearance,
-    assignment_in_term,
-    effective_role_code,
-)
 from app.modules.coordinators.models import (
     AdministrativeAreaCoordinatorAssignment as ACA,
 )
 from app.modules.coordinators.models import OrganizationCoordinatorAssignment as OCA
+from app.modules.coordinators.repositories.eligibility import (
+    assignment_has_clearance,
+    assignment_in_term,
+    effective_role_code,
+)
 from app.modules.locations.models import Country, Location, LocationType
 from app.modules.onboarding.services.common import WorkflowActor, now
 from app.modules.organizations.models import Organization

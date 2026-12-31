@@ -13,7 +13,7 @@ from app.modules.assistant.services.capability_access import Capability
 from app.modules.assistant.tools import projections
 from app.modules.assistant.tools.common import vimo_tool
 from app.modules.assistant.tools.registry import ToolSpec
-from app.modules.events.services import events as event_service
+from app.modules.events.services import participation as event_service
 from app.shared.responses import PaginationParams
 
 BROWSE = "activities.read"

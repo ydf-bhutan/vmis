@@ -9,9 +9,8 @@ from app.core.config import Settings
 from app.db.session import get_db
 from app.modules.coordinators.services.scope import consent_scope
 from app.modules.files.routers.dependencies import get_file_service
-from app.modules.files.schemas import DownloadResponse
+from app.modules.files.schemas.file import DownloadResponse
 from app.modules.files.services import FileService
-from app.modules.onboarding.documentation import operation_description
 from app.modules.onboarding.services.common import (
     WorkflowActor,
     require_actor_permission,
@@ -22,8 +21,8 @@ from app.modules.onboarding.services.review_policy import (
 )
 from app.modules.users.services.avatars import avatar_download
 from app.modules.users.services.related import with_related
-from app.modules.volunteers import repositories as repo
-from app.modules.volunteers.schemas import ConsentResponse, ConsentSummary
+from app.modules.volunteers.repositories import consents as repo
+from app.modules.volunteers.schemas.consent import ConsentResponse, ConsentSummary
 from app.modules.volunteers.services import consents
 from app.shared import (
     ApiResponse,
@@ -31,6 +30,7 @@ from app.shared import (
     PaginationParams,
     pagination_params,
 )
+from app.shared.api_documentation import operation_description
 from app.shared.review_text import ConsentRichReview as RequiredReview
 from app.shared.review_text import OptionalConsentRichReview as Review
 

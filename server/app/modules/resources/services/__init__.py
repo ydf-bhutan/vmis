@@ -1,1 +1,1 @@
-from app.modules.resources.services.resources import *
+"""Resource services."""

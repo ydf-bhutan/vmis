@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.modules.audit.capture import capture
+from app.modules.audit.services.capture import capture
 from app.modules.coordinators.services.scope import area_descendants
 from app.modules.files.services import FileService
 from app.modules.onboarding.services.common import (
@@ -21,17 +21,17 @@ from app.modules.onboarding.services.common import (
     require_submission_owner,
     transition,
 )
-from app.modules.organizations import repositories as repo
 from app.modules.organizations.models import Organization
 from app.modules.organizations.models import OrganizationRegistrationRequest as Request
 from app.modules.organizations.models import OrganizationRequestAction as Action
-from app.modules.organizations.schemas import (
+from app.modules.organizations.repositories import organizations as repo
+from app.modules.organizations.schemas.details import DETAIL_FIELDS
+from app.modules.organizations.schemas.registration import (
     OrganizationRequestApprove,
     OrganizationRequestCreate,
     OrganizationRequestResponse,
     OrganizationRequestUpdate,
 )
-from app.modules.organizations.schemas.details import DETAIL_FIELDS
 from app.modules.organizations.services.details import (
     attach_certificate,
     validate_details,

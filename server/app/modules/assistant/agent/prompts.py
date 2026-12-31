@@ -12,7 +12,7 @@ from datetime import date
 from app.modules.assistant.agent.context import AgentContext
 from app.modules.assistant.agent.page import describe
 from app.modules.assistant.services.capability_access import Capability
-from app.modules.reports.annual_work_plan import business_today
+from app.modules.reports.services.annual_work_plan import business_today
 
 CORE = (
     "You are Vimo, the assistant inside VMIS, the volunteer management system of "

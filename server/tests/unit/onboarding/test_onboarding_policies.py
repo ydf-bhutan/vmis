@@ -4,12 +4,11 @@ import pytest
 from pydantic import ValidationError
 
 from app.core.config import Settings
-from app.modules.coordinators.schemas import CoordinatorApplicationCreate
-from app.modules.organizations.schemas import (
-    OrganizationRequestCreate,
-    OrganizationUpdate,
-)
-from app.modules.volunteers.schemas import ConsentCreate, PersonalProfileUpdate
+from app.modules.coordinators.schemas.application import CoordinatorApplicationCreate
+from app.modules.organizations.schemas.organization import OrganizationUpdate
+from app.modules.organizations.schemas.registration import OrganizationRequestCreate
+from app.modules.volunteers.schemas.consent import ConsentCreate
+from app.modules.volunteers.schemas.profile import PersonalProfileUpdate
 from app.modules.volunteers.services.eligibility import age_on, requires_consent
 
 

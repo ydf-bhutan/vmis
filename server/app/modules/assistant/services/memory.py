@@ -24,7 +24,7 @@ from app.modules.assistant.models import (
     AssistantConversationTurn as Turn,
 )
 from app.modules.assistant.providers import ProviderConfig
-from app.modules.assistant.schemas import ChatMessage
+from app.modules.assistant.schemas.assistant import ChatMessage
 from app.modules.assistant.services.capability_access import Capability
 from app.modules.assistant.services.conversations import (
     Compaction,
@@ -33,7 +33,7 @@ from app.modules.assistant.services.conversations import (
 )
 from app.modules.assistant.services.evidence import REPORT_EVIDENCE_KEYS, Evidence
 from app.modules.assistant.services.spending import budgeted
-from app.modules.reports.assistant_schemas import ReportContext
+from app.modules.reports.schemas.assistant import ReportContext
 from app.modules.users.models import User
 
 RECENT_TURNS = 6

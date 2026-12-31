@@ -31,7 +31,7 @@ from app.modules.auth.models import AccountActionToken
 from app.modules.auth.services.account_link_tokens import token_for as account_token
 from app.modules.auth.services.security import create_access_token, hash_refresh_token
 from app.modules.emails.models import EmailJob, EmailSendReservation
-from app.modules.emails.schemas import EmailEnqueue
+from app.modules.emails.schemas.job import EmailEnqueue
 from app.modules.emails.services.queue import EmailService
 from app.modules.emails.services.quota import sender_scope
 from app.modules.notifications.models import NotificationMessage, NotificationReceipt

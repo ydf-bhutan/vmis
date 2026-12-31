@@ -7,21 +7,23 @@ from fastapi import HTTPException
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.audit.ingestion import drain_batch
 from app.modules.audit.models import AuditLog, AuditOutbox
+from app.modules.audit.services.ingestion import drain_batch
 from app.modules.event_types.models import EventType
 from app.modules.events.models import Event
 from app.modules.roles.models import Role, UserRole
-from app.modules.service_hours.contributions import (
-    ContributionReview,
-    ContributionSubmission,
-    TimeInterval,
-    assign_contributor,
-    change_contribution,
-)
 from app.modules.service_hours.models import (
     CoordinatorServiceAction,
     CoordinatorServiceContribution,
+)
+from app.modules.service_hours.schemas.contribution import (
+    ContributionReview,
+    ContributionSubmission,
+    TimeInterval,
+)
+from app.modules.service_hours.services.contributions import (
+    assign_contributor,
+    change_contribution,
 )
 from app.modules.users.models import User
 

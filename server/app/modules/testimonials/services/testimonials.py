@@ -7,8 +7,8 @@ from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.audit.capture import capture
-from app.modules.notifications.schemas import NotificationSend
+from app.modules.audit.services.capture import capture
+from app.modules.notifications.schemas.notification import NotificationSend
 from app.modules.notifications.services.notifications import NotificationService
 from app.modules.notifications.services.reviews import mark_review_handled
 from app.modules.onboarding.models import WorkflowEvent

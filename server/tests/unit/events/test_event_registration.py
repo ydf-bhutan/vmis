@@ -10,13 +10,39 @@ from unittest.mock import AsyncMock
 import pytest
 from fastapi import HTTPException
 
-from app.modules.events.schemas.event import EventAttendanceScanInput
-from app.modules.events.services import events as service
+from app.modules.events.repositories import access as access_repo
+from app.modules.events.schemas.attendance import EventAttendanceScanInput
+from app.modules.events.services import attendance as attendance_service
+from app.modules.events.services import (
+    attendance_finalization as attendance_finalization_service,
+)
+from app.modules.events.services import attendance_imports as attendance_imports_service
+from app.modules.events.services import attendance_qr as attendance_qr_service
+from app.modules.events.services import attendance_scans as attendance_scans_service
+from app.modules.events.services import (
+    certificate_templates as certificate_templates_service,
+)
+from app.modules.events.services import (
+    event_change_requests as event_change_requests_service,
+)
+from app.modules.events.services import event_drafts as event_drafts_service
+from app.modules.events.services import event_edit_notices as event_edit_notices_service
+from app.modules.events.services import event_edits as event_edits_service
+from app.modules.events.services import event_feedback as event_feedback_service
+from app.modules.events.services import event_lifecycle as event_lifecycle_service
+from app.modules.events.services import event_publishing as event_publishing_service
+from app.modules.events.services import event_report_views as event_report_views_service
+from app.modules.events.services import event_reports as event_reports_service
+from app.modules.events.services import opportunities as opportunities_service
+from app.modules.events.services import participants as participants_service
+from app.modules.events.services import registrations as registrations_service
+from app.modules.events.services import waitlist as waitlist_service
 
 
 @pytest.fixture
 def registration_context(monkeypatch):
-    monkeypatch.setattr(service, "schedule_conflict", AsyncMock(return_value=None))
+    for module in (registrations_service, waitlist_service, event_publishing_service):
+        monkeypatch.setattr(module, "schedule_conflict", AsyncMock(return_value=None))
     now = datetime.now(UTC)
     event_id, user_id = uuid.uuid4(), uuid.uuid4()
     event = SimpleNamespace(
@@ -46,11 +72,34 @@ def registration_context(monkeypatch):
         )
     )
     existing = AsyncMock(return_value=None)
-    monkeypatch.setattr(service.repo, "on_event_team", AsyncMock(return_value=False))
-    monkeypatch.setattr(service, "get_event", get_event)
-    monkeypatch.setattr(service, "_volunteer_audience_matches", audience)
-    monkeypatch.setattr(service.eligibility, "calculate", eligibility)
-    monkeypatch.setattr(service, "user_event_registration", existing)
+    monkeypatch.setattr(access_repo, "on_event_team", AsyncMock(return_value=False))
+    for module in (
+        event_drafts_service,
+        event_reports_service,
+        participants_service,
+        opportunities_service,
+        registrations_service,
+        waitlist_service,
+        attendance_finalization_service,
+        attendance_scans_service,
+        event_report_views_service,
+        event_feedback_service,
+        event_lifecycle_service,
+        event_publishing_service,
+        event_change_requests_service,
+    ):
+        monkeypatch.setattr(module, "get_event", get_event)
+    for module in (opportunities_service, registrations_service, waitlist_service):
+        monkeypatch.setattr(module, "volunteer_audience_matches", audience)
+    monkeypatch.setattr(participants_service.eligibility, "calculate", eligibility)
+    for module in (
+        participants_service,
+        opportunities_service,
+        registrations_service,
+        attendance_scans_service,
+        event_feedback_service,
+    ):
+        monkeypatch.setattr(module, "user_event_registration", existing)
     return db, event, event_id, user_id, audience, eligibility, existing
 
 
@@ -71,7 +120,7 @@ async def test_registration_requires_open_event_and_live_deadline(
     for field, value in change.items():
         setattr(event, field, value)
     with pytest.raises(HTTPException) as error:
-        await service.register_for_event(db, event_id, user_id)
+        await registrations_service.register_for_event(db, event_id, user_id)
     assert error.value.status_code == status
     db.commit.assert_not_awaited()
 
@@ -83,7 +132,7 @@ async def test_registration_hides_events_outside_volunteer_audience(
     db, _, event_id, user_id, audience, eligibility, _ = registration_context
     audience.return_value = False
     with pytest.raises(HTTPException) as error:
-        await service.register_for_event(db, event_id, user_id)
+        await registrations_service.register_for_event(db, event_id, user_id)
     assert error.value.status_code == 404
     eligibility.assert_not_awaited()
 
@@ -97,7 +146,7 @@ async def test_registration_reports_eligibility_blockers(registration_context):
         age=25,
     )
     with pytest.raises(HTTPException) as error:
-        await service.register_for_event(db, event_id, user_id)
+        await registrations_service.register_for_event(db, event_id, user_id)
     assert error.value.status_code == 403
     assert error.value.detail["blocking_reasons"] == ["EMAIL_NOT_VERIFIED"]
     db.commit.assert_not_awaited()
@@ -108,9 +157,9 @@ async def test_event_team_cannot_register_as_participants(
     registration_context, monkeypatch
 ):
     db, _, event_id, user_id, _, eligibility, _ = registration_context
-    monkeypatch.setattr(service.repo, "on_event_team", AsyncMock(return_value=True))
+    monkeypatch.setattr(access_repo, "on_event_team", AsyncMock(return_value=True))
     with pytest.raises(HTTPException) as error:
-        await service.register_for_event(db, event_id, user_id)
+        await registrations_service.register_for_event(db, event_id, user_id)
     assert error.value.status_code == 409
     eligibility.assert_not_awaited()
     db.commit.assert_not_awaited()
@@ -129,7 +178,7 @@ async def test_registration_enforces_personal_limits_and_capacity(
     else:
         db.scalar.return_value = event.capacity
     with pytest.raises(HTTPException) as error:
-        await service.register_for_event(db, event_id, user_id)
+        await registrations_service.register_for_event(db, event_id, user_id)
     assert error.value.status_code == (409 if restriction == "capacity" else 422)
     db.commit.assert_not_awaited()
 
@@ -146,7 +195,7 @@ async def test_repeated_registration_returns_existing_record_without_new_write(
         status="REGISTERED",
         registered_at=datetime.now(UTC),
     )
-    result = await service.register_for_event(db, event_id, user_id)
+    result = await registrations_service.register_for_event(db, event_id, user_id)
     assert result.id == registration_id
     db.commit.assert_not_awaited()
 
@@ -157,9 +206,34 @@ async def test_cancelled_registration_can_be_restored_without_old_attendance(
     monkeypatch,
 ):
     capture = AsyncMock()
-    monkeypatch.setattr(service, "capture", capture)
+    for module in (
+        event_drafts_service,
+        event_reports_service,
+        attendance_service,
+        event_edits_service,
+        registrations_service,
+        waitlist_service,
+        attendance_imports_service,
+        attendance_finalization_service,
+        attendance_scans_service,
+        certificate_templates_service,
+        event_feedback_service,
+        event_lifecycle_service,
+        event_publishing_service,
+        event_change_requests_service,
+    ):
+        monkeypatch.setattr(module, "capture", capture)
     notify = AsyncMock()
-    monkeypatch.setattr(service, "_notify_recipients", notify)
+    for module in (
+        event_reports_service,
+        event_edit_notices_service,
+        registrations_service,
+        waitlist_service,
+        event_lifecycle_service,
+        event_publishing_service,
+        event_change_requests_service,
+    ):
+        monkeypatch.setattr(module, "notify_recipients", notify)
     db, event, event_id, user_id, _, _, existing = registration_context
     registration = SimpleNamespace(
         id=uuid.uuid4(),
@@ -175,7 +249,7 @@ async def test_cancelled_registration_can_be_restored_without_old_attendance(
     existing.return_value = registration
     event.title, event.timezone_name = "Clean-up", "Asia/Thimphu"
 
-    result = await service.register_for_event(db, event_id, user_id)
+    result = await registrations_service.register_for_event(db, event_id, user_id)
 
     assert result.status == "REGISTERED"
     assert capture.await_args.kwargs["action"] == "EVENT_REGISTERED"
@@ -208,7 +282,7 @@ async def test_cancelled_registration_can_be_restored_without_old_attendance(
 async def test_attendance_scan_rejects_invalid_qr_before_database_access(payload):
     db = AsyncMock()
     with pytest.raises(HTTPException) as error:
-        await service.scan_event_attendance(
+        await attendance_scans_service.scan_event_attendance(
             db, EventAttendanceScanInput(qr_payload=payload), uuid.uuid4()
         )
     assert error.value.status_code == 422
@@ -219,21 +293,36 @@ async def test_attendance_scan_rejects_invalid_qr_before_database_access(payload
 async def test_attendance_scan_requires_existing_registration(monkeypatch):
     now = datetime.now(UTC)
     event_id = uuid.uuid4()
-    monkeypatch.setattr(
-        service,
-        "get_event",
-        AsyncMock(
-            return_value=SimpleNamespace(
-                id=event_id,
-                published_at=now,
-                status="OPEN",
-                cancelled_at=None,
-                sessions=[],
-                start_at=now - timedelta(minutes=30),
-                end_at=now + timedelta(minutes=30),
-            )
-        ),
-    )
+    for module in (
+        event_drafts_service,
+        event_reports_service,
+        participants_service,
+        opportunities_service,
+        registrations_service,
+        waitlist_service,
+        attendance_finalization_service,
+        attendance_scans_service,
+        event_report_views_service,
+        event_feedback_service,
+        event_lifecycle_service,
+        event_publishing_service,
+        event_change_requests_service,
+    ):
+        monkeypatch.setattr(
+            module,
+            "get_event",
+            AsyncMock(
+                return_value=SimpleNamespace(
+                    id=event_id,
+                    published_at=now,
+                    status="OPEN",
+                    cancelled_at=None,
+                    sessions=[],
+                    start_at=now - timedelta(minutes=30),
+                    end_at=now + timedelta(minutes=30),
+                )
+            ),
+        )
     db = AsyncMock()
     db.scalar.return_value = None
     payload = json.dumps(
@@ -245,7 +334,7 @@ async def test_attendance_scan_requires_existing_registration(monkeypatch):
         }
     )
     with pytest.raises(HTTPException) as error:
-        await service.scan_event_attendance(
+        await attendance_scans_service.scan_event_attendance(
             db, EventAttendanceScanInput(qr_payload=payload), uuid.uuid4()
         )
     assert error.value.status_code == 403
@@ -257,24 +346,55 @@ async def test_attendance_scan_requires_existing_registration(monkeypatch):
 async def test_registered_volunteer_can_scan_check_in(monkeypatch, payload_format):
     now = datetime.now(UTC)
     event_id, user_id = uuid.uuid4(), uuid.uuid4()
-    monkeypatch.setattr(
-        service,
-        "get_event",
-        AsyncMock(
-            return_value=SimpleNamespace(
-                id=event_id,
-                title="Cleanup",
-                published_at=now,
-                status="OPEN",
-                cancelled_at=None,
-                sessions=[],
-                start_at=now - timedelta(minutes=30),
-                end_at=now + timedelta(minutes=30),
-            )
-        ),
-    )
+    for module in (
+        event_drafts_service,
+        event_reports_service,
+        participants_service,
+        opportunities_service,
+        registrations_service,
+        waitlist_service,
+        attendance_finalization_service,
+        attendance_scans_service,
+        event_report_views_service,
+        event_feedback_service,
+        event_lifecycle_service,
+        event_publishing_service,
+        event_change_requests_service,
+    ):
+        monkeypatch.setattr(
+            module,
+            "get_event",
+            AsyncMock(
+                return_value=SimpleNamespace(
+                    id=event_id,
+                    title="Cleanup",
+                    published_at=now,
+                    status="OPEN",
+                    cancelled_at=None,
+                    sessions=[],
+                    start_at=now - timedelta(minutes=30),
+                    end_at=now + timedelta(minutes=30),
+                )
+            ),
+        )
     capture = AsyncMock()
-    monkeypatch.setattr(service, "capture", capture)
+    for module in (
+        event_drafts_service,
+        event_reports_service,
+        attendance_service,
+        event_edits_service,
+        registrations_service,
+        waitlist_service,
+        attendance_imports_service,
+        attendance_finalization_service,
+        attendance_scans_service,
+        certificate_templates_service,
+        event_feedback_service,
+        event_lifecycle_service,
+        event_publishing_service,
+        event_change_requests_service,
+    ):
+        monkeypatch.setattr(module, "capture", capture)
     registration = SimpleNamespace(
         id=uuid.uuid4(),
         check_in_at=None,
@@ -294,11 +414,18 @@ async def test_registered_volunteer_can_scan_check_in(monkeypatch, payload_forma
         }
     )
     if payload_format != "json":
-        monkeypatch.setattr(
-            service,
-            "get_settings",
-            lambda: SimpleNamespace(frontend_url="https://vmis.example"),
-        )
+        for module in (
+            event_edit_notices_service,
+            registrations_service,
+            waitlist_service,
+            attendance_qr_service,
+            attendance_scans_service,
+        ):
+            monkeypatch.setattr(
+                module,
+                "get_settings",
+                lambda: SimpleNamespace(frontend_url="https://vmis.example"),
+            )
         token = (
             base64.urlsafe_b64encode(
                 bytes([2]) + event_id.bytes
@@ -314,7 +441,7 @@ async def test_registered_volunteer_can_scan_check_in(monkeypatch, payload_forma
             f"?{query}={token}"
         )
 
-    result = await service.scan_event_attendance(
+    result = await attendance_scans_service.scan_event_attendance(
         db, EventAttendanceScanInput(qr_payload=payload), user_id
     )
 

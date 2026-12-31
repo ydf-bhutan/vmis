@@ -4,7 +4,8 @@ from typing import Literal
 
 from pydantic import EmailStr, Field, SecretStr, field_validator
 
-from app.modules.emails.schemas import EmailInput, JobStatus
+from app.modules.emails.schemas.context import EmailInput
+from app.modules.emails.schemas.job import JobStatus
 
 PasswordSource = Literal["environment", "saved", "none", "unavailable"]
 

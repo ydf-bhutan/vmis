@@ -6,7 +6,8 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.audit.capture import capture, target_snapshot
+from app.modules.audit.services.capture import capture
+from app.modules.audit.services.snapshots import target_snapshot
 from app.modules.coordinators.models import OrganizationCoordinatorAssignment as OCA
 from app.modules.coordinators.services.scope import (
     area_descendants,
@@ -18,7 +19,7 @@ from app.modules.locations.models import Country, Location
 from app.modules.locations.repositories.location_repository import (
     get_by_id as get_location,
 )
-from app.modules.notifications.schemas import NotificationSend
+from app.modules.notifications.schemas.notification import NotificationSend
 from app.modules.notifications.services.notifications import NotificationService
 from app.modules.onboarding.services.common import (
     WorkflowActor,
@@ -29,18 +30,20 @@ from app.modules.onboarding.services.common import (
     mutation,
     now,
 )
-from app.modules.organizations import repositories as repo
 from app.modules.organizations.models import (
     Organization,
     OrganizationMembership,
     OrganizationRegistrationRequest,
     OrganizationType,
 )
-from app.modules.organizations.schemas import (
+from app.modules.organizations.repositories import organizations as repo
+from app.modules.organizations.schemas.organization import (
     OrganizationCreate,
+    OrganizationUpdate,
+)
+from app.modules.organizations.schemas.organization_type import (
     OrganizationTypeCreate,
     OrganizationTypeUpdate,
-    OrganizationUpdate,
 )
 from app.modules.organizations.services.details import (
     attach_certificate,

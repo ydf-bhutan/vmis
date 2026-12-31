@@ -10,17 +10,17 @@ from pydantic import ValidationError
 from app.modules.coordinators.schemas.drafts import CoordinatorDraftFields
 from app.modules.onboarding.services.common import WorkflowActor
 from app.modules.organizations.routers import certificates
-from app.modules.organizations.schemas import (
+from app.modules.organizations.schemas.details import DETAIL_FIELDS
+from app.modules.organizations.schemas.organization import (
     OrganizationCreate,
-    OrganizationRequestCreate,
     OrganizationUpdate,
 )
-from app.modules.organizations.schemas.details import DETAIL_FIELDS
+from app.modules.organizations.schemas.registration import OrganizationRequestCreate
 from app.modules.organizations.services.details import (
     attach_certificate,
     validate_details,
 )
-from app.modules.portfolios.draft_schemas import OrganizationDraftFields
+from app.modules.portfolios.schemas.drafts import OrganizationDraftFields
 from app.shared.draft_limits import validate_draft_size
 
 

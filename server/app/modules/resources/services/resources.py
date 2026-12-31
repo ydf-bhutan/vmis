@@ -9,14 +9,14 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.announcements.services.sanitizer import sanitize_html
-from app.modules.audit.capture import capture
+from app.modules.audit.services.capture import capture
 from app.modules.files.models import File
 from app.modules.files.policies.access import FileActor
 from app.modules.files.services.files import FileService
 from app.modules.resource_categories.models import ResourceCategory
-from app.modules.resources import repositories as repo
 from app.modules.resources.models import Resource, ResourceAttachment, ResourceRole
-from app.modules.resources.schemas import (
+from app.modules.resources.repositories import resources as repo
+from app.modules.resources.schemas.resource import (
     PublicResourceAttachment,
     PublicResourceDownload,
     PublicResourceRead,
@@ -29,9 +29,9 @@ from app.modules.resources.schemas import (
     ResourceSummary,
     ResourceUpdate,
 )
-from app.modules.resources.youtube import extract_youtube_video_id
 from app.modules.roles.models import Role
 from app.modules.roles.repositories.roles import audience_role_available
+from app.shared.youtube import extract_youtube_video_id
 
 
 @asynccontextmanager

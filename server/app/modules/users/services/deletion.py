@@ -8,7 +8,8 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.audit.capture import account_snapshot, capture
+from app.modules.audit.services.capture import capture
+from app.modules.audit.services.snapshots import account_snapshot
 from app.modules.auth.models import AuthSession
 from app.modules.auth.repositories.account_actions import (
     invalidate_account_action_tokens,
@@ -81,7 +82,7 @@ async def _delete_unshared_drafts(
     coordinator co-manages is kept for them to continue.
     """
     from app.modules.events.models import Event
-    from app.modules.events.repositories import get_event
+    from app.modules.events.repositories.events import get_event
     from app.modules.service_hours.models import CoordinatorServiceContribution
 
     shared = (

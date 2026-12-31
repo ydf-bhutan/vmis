@@ -25,12 +25,10 @@ from app.modules.emails.templates import (
     with_notification_copy,
     workflow_email,
 )
-from app.modules.emails.templates.content import (
-    ACCOUNT_NOTICES,
-    NOTIFICATION_COPY,
-    WORKFLOW_LABELS,
-    EmailTemplate,
-)
+from app.modules.emails.templates.account import ACCOUNT_NOTICES
+from app.modules.emails.templates.notifications import NOTIFICATION_COPY
+from app.modules.emails.templates.workflow import WORKFLOW_LABELS
+from app.modules.emails.templates.formatting import EmailTemplate
 
 FRONTEND = "https://vmis.example.test"
 EVENT_TEXT = {

@@ -6,7 +6,7 @@ from html import escape
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from app.modules.emails.templates.content import EmailTemplate
+from app.modules.emails.templates.formatting import EmailTemplate
 
 BRAND = "Bhutan Youth Development Fund"
 PROGRAMME = "Young Volunteers In Action"

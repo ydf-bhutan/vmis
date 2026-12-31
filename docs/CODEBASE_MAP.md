@@ -54,7 +54,7 @@ Existing READMEs in account, management, locations, badges, notifications, catal
 
 ## Backend domains
 
-All names refer to directories under [server/app/modules](../server/app/modules). Catalogs intentionally remain split domains; `resources` is the managed Resource Library rather than a consolidated catalog module.
+All names refer to directories under [server/app/modules](../server/app/modules). Catalogs intentionally remain split domains; `resources` is the managed Resource Library rather than a consolidated catalog module. Each module separates its layers into `models/`, `repositories/`, `routers/`, `schemas/` and `services/` subfolders; see [server conventions](../server/AGENTS.md#architecture).
 
 | Domains                                                    | Main responsibility                                                                                     |
 | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |

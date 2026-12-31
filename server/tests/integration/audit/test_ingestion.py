@@ -8,9 +8,9 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from app.modules.audit.capture import capture
-from app.modules.audit.ingestion import drain_batch, status
 from app.modules.audit.models import AuditLog, AuditOutbox
+from app.modules.audit.services.capture import capture
+from app.modules.audit.services.ingestion import drain_batch, status
 
 pytestmark = pytest.mark.asyncio
 

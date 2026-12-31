@@ -13,7 +13,7 @@ from app.modules.coordinators.models import (
 from app.modules.locations.models import Location
 from app.modules.onboarding.services.common import WorkflowActor
 from app.modules.organizations.models import OrganizationMembership
-from app.modules.portfolios.access import can_view_account
+from app.modules.portfolios.services.access import can_view_account
 from app.modules.roles.models import Role
 from app.modules.roles.repositories.roles import assign_account_role
 from app.modules.users.models import User, UserProfile, UserStatus

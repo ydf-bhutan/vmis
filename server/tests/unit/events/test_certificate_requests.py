@@ -6,7 +6,12 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from fastapi import HTTPException
 
-from app.modules.events.services import certificate_requests
+from app.modules.events.services import (
+    certificate_request_views as certificate_request_views_service,
+)
+from app.modules.events.services import (
+    certificate_requests as certificate_requests_service,
+)
 
 
 @pytest.mark.asyncio
@@ -24,19 +29,22 @@ async def test_admin_can_request_certificates_for_an_event_they_created(monkeypa
     db.flush = AsyncMock()
     db.commit = AsyncMock()
     summary = AsyncMock()
-    monkeypatch.setattr(certificate_requests, "_event", AsyncMock(return_value=event))
+    for module in (certificate_request_views_service, certificate_requests_service):
+        monkeypatch.setattr(module, "_event", AsyncMock(return_value=event))
     monkeypatch.setattr(
-        certificate_requests,
+        certificate_request_views_service,
         "get_user_permission_codes",
         AsyncMock(return_value={"events.update", "events.manage_all"}),
     )
+    for module in (certificate_request_views_service, certificate_requests_service):
+        monkeypatch.setattr(module, "_flag_missing_checkouts_for_review", AsyncMock())
+    for module in (certificate_request_views_service, certificate_requests_service):
+        monkeypatch.setattr(module, "request_summary", summary)
     monkeypatch.setattr(
-        certificate_requests, "_flag_missing_checkouts_for_review", AsyncMock()
+        certificate_requests_service, "audit_certificate_request", AsyncMock()
     )
-    monkeypatch.setattr(certificate_requests, "_request_summary", summary)
-    monkeypatch.setattr(certificate_requests, "audit_certificate_request", AsyncMock())
 
-    await certificate_requests.submit_certificate_request(
+    await certificate_requests_service.submit_certificate_request(
         db, event.id, actor_id, "Recognize verified volunteer service."
     )
 
@@ -55,11 +63,13 @@ async def test_requester_cannot_approve_their_own_certificate_request(monkeypatc
     request = SimpleNamespace(decision="PENDING", requested_by_user_id=actor_id)
     db = MagicMock()
     monkeypatch.setattr(
-        certificate_requests, "_lock_review", AsyncMock(return_value=(None, request))
+        certificate_requests_service,
+        "_lock_review",
+        AsyncMock(return_value=(None, request)),
     )
 
     with pytest.raises(HTTPException) as error:
-        await certificate_requests.decide_certificate_request(
+        await certificate_requests_service.decide_certificate_request(
             db, request_id, actor_id, recipient_version="reviewed-version"
         )
 

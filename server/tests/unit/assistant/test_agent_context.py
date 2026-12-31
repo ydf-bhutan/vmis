@@ -14,7 +14,7 @@ from app.modules.assistant.agent.context import (
 from app.modules.assistant.agent.page import parse_page
 from app.modules.assistant.agent.prompts import SECTIONS, system_prompt
 from app.modules.assistant.models import AssistantAction
-from app.modules.assistant.schemas import PersistentChatRequest
+from app.modules.assistant.schemas.assistant import PersistentChatRequest
 from app.modules.assistant.services.capability_access import Capability
 from app.modules.assistant.services.evidence import MANAGED_EVENT_LIMIT
 from tests.support.vimo import fake_live_actor, make_context

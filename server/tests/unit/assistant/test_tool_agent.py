@@ -17,14 +17,14 @@ from app.modules.assistant.agent.context import MAX_TOOL_CALLS
 from app.modules.assistant.agent.events import ActionProposed
 from app.modules.assistant.agent.prompts import report_month_references
 from app.modules.assistant.providers import ProviderConfig
-from app.modules.assistant.schemas import ChatMessage
+from app.modules.assistant.schemas.assistant import ChatMessage
 from app.modules.assistant.services.capability_access import Capability
 from app.modules.assistant.services.streaming import report_reply
 from app.modules.assistant.tools import actions as action_tools
 from app.modules.assistant.tools import common
 from app.modules.assistant.tools import reporting as reporting_tool
 from app.modules.assistant.tools.registry import build_tools
-from app.modules.reports.assistant_schemas import ReportContext, ReportQuestion
+from app.modules.reports.schemas.assistant import ReportContext, ReportQuestion
 from tests.support.vimo import make_context
 
 CONFIG = ProviderConfig(

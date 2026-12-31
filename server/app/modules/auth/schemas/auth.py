@@ -3,7 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel, EmailStr, Field
 
-from app.modules.onboarding.schemas import EmailVerificationResponse
+from app.modules.onboarding.schemas.status import EmailVerificationResponse
 
 
 class VerificationSessionRead(BaseModel):

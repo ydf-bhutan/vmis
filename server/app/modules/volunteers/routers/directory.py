@@ -3,18 +3,14 @@ from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from sqlalchemy import exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.db.session import get_db
 from app.modules.coordinators.services.scope import authorized_volunteers as authorized
-from app.modules.coordinators.services.scope import managed_organization_scope
 from app.modules.files.routers.dependencies import get_file_service
-from app.modules.files.schemas import DownloadResponse
+from app.modules.files.schemas.file import DownloadResponse
 from app.modules.files.services.files import FileService
-from app.modules.locations.models import Location
-from app.modules.onboarding.documentation import operation_description
 from app.modules.onboarding.services.common import (
     WorkflowActor,
     require_any_actor_permission,
@@ -22,24 +18,23 @@ from app.modules.onboarding.services.common import (
 from app.modules.onboarding.services.review_policy import (
     get_programme_settings as get_settings,
 )
-from app.modules.organizations.models import Organization, OrganizationMembership
-from app.modules.service_hours.directory import directory_hours
-from app.modules.users.models import User, UserProfile, UserStatus
-from app.modules.users.repositories.users import display_name
+from app.modules.service_hours.services.directory import directory_hours
+from app.modules.users.models import User, UserStatus
 from app.modules.users.services.avatars import avatar_download
-from app.modules.volunteers.repositories import profile_with_programme
 from app.modules.volunteers.repositories.directory import (
     directory_locations,
     directory_organizations,
+    directory_profiles,
+    search_volunteers,
 )
-from app.modules.volunteers.repositories.person_filters import (
-    apply_person_filters,
-    validate_person_filters,
-)
-from app.modules.volunteers.schemas import (
-    PersonalProfileResponse,
+from app.modules.volunteers.repositories.person_filters import validate_person_filters
+from app.modules.volunteers.repositories.profiles import profile_with_programme
+from app.modules.volunteers.schemas.directory import (
     VolunteerDirectoryDetail,
     VolunteerDirectoryEntry,
+)
+from app.modules.volunteers.schemas.profile import (
+    PersonalProfileResponse,
     VolunteerProfileResponse,
 )
 from app.modules.volunteers.services.eligibility import calculate
@@ -47,10 +42,9 @@ from app.shared import (
     ApiResponse,
     PaginatedApiResponse,
     PaginationParams,
-    paginate_statement,
     pagination_params,
 )
-from app.shared.dates import business_today
+from app.shared.api_documentation import operation_description
 
 router = APIRouter(prefix="/api/v1", tags=["Scoped Volunteer directory"])
 
@@ -96,70 +90,21 @@ async def directory(
         min_hours=min_hours,
         max_hours=max_hours,
     )
-    statement = authorized(actor, read_only=True).outerjoin(
-        UserProfile, UserProfile.user_id == User.id
-    )
-    statement = apply_person_filters(
-        statement,
-        today=business_today(),
-        qualification_id=qualification_id,
-        skill_id=skill_id,
-        min_age=min_age,
-        max_age=max_age,
-        min_hours=min_hours,
-        max_hours=max_hours,
-    )
-    if account_status:
-        statement = statement.where(User.status == account_status)
-    if country_id:
-        statement = statement.where(UserProfile.country_id == country_id)
-    if location_id:
-        descendants = (
-            select(Location.id).where(Location.id == location_id).cte(recursive=True)
-        )
-        descendants = descendants.union(
-            select(Location.id).join(
-                descendants, Location.parent_id == descendants.c.id
-            )
-        )
-        statement = statement.where(
-            UserProfile.location_id.in_(select(descendants.c.id))
-        )
-    if organization_id:
-        if "volunteers.read_all" not in actor.permissions and (
-            await db.scalar(
-                select(Organization.id).where(
-                    Organization.id == organization_id,
-                    managed_organization_scope(actor.user_id, read_only=True),
-                )
-            )
-            is None
-        ):
-            raise HTTPException(404, "Organization / Institution not found")
-        statement = statement.where(
-            exists(
-                select(OrganizationMembership.id).where(
-                    OrganizationMembership.user_id == User.id,
-                    OrganizationMembership.organization_id == organization_id,
-                    OrganizationMembership.status == "ACTIVE",
-                )
-            )
-        )
-    if search:
-        statement = statement.where(
-            or_(
-                User.username.icontains(search, autoescape=True),
-                User.email.icontains(search, autoescape=True),
-                UserProfile.full_name.icontains(search, autoescape=True),
-                func.concat_ws(
-                    " ",
-                    UserProfile.first_name,
-                    UserProfile.last_name,
-                ).icontains(search, autoescape=True),
-            )
-        )
-    rows, meta = await paginate_statement(
-        db, statement.order_by(func.lower(display_name()), User.id), pagination
+    rows, meta = await search_volunteers(
+        search,
+        organization_id,
+        account_status,
+        country_id,
+        location_id,
+        qualification_id,
+        skill_id,
+        min_age,
+        max_age,
+        min_hours,
+        max_hours,
+        actor,
+        db,
+        pagination,
     )
     ids = [u.id for u in rows]
     hours = (
@@ -167,12 +112,7 @@ async def directory(
         if "hours.read_others" in actor.permissions
         else {}
     )
-    profiles = {
-        p.user_id: p
-        for p in await db.scalars(
-            select(UserProfile).where(UserProfile.user_id.in_(ids))
-        )
-    }
+    profiles = await directory_profiles(db, ids)
     organizations = await directory_organizations(db, ids, preferred_id=organization_id)
     locations = await directory_locations(db, list(profiles.values()))
     return {

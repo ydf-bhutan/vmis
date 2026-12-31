@@ -9,14 +9,14 @@ from sqlalchemy import func, select
 from app.core.config import get_settings
 from app.integrations.email.base import EmailDeliveryError
 from app.main import app
-from app.modules.emails import repositories
 from app.modules.emails.models import (
     EmailJob,
     EmailSenderPause,
     EmailSendReservation,
     EmailSettings,
 )
-from app.modules.emails.schemas import EmailEnqueue
+from app.modules.emails.repositories import jobs as repositories
+from app.modules.emails.schemas.job import EmailEnqueue
 from app.modules.emails.services import EmailService
 from app.modules.emails.services.dispatch import dispatch_batch
 from app.modules.emails.services.quota import reserve, sender_scope

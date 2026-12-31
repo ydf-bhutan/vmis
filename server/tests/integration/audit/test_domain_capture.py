@@ -5,8 +5,8 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 
-from app.modules.audit.ingestion import drain_batch
 from app.modules.audit.models import AuditLog, AuditOutbox
+from app.modules.audit.services.ingestion import drain_batch
 from app.modules.event_types.models import EventType
 from tests.support import onboarding as flows
 

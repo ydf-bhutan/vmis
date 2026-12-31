@@ -20,7 +20,7 @@ from app.modules.files.routers.dependencies import (
     require_any_file_permission,
     require_file_permission,
 )
-from app.modules.files.schemas import DownloadResponse
+from app.modules.files.schemas.file import DownloadResponse
 from app.modules.files.services.files import FileService
 from app.shared import (
     ApiResponse,

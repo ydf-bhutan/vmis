@@ -10,7 +10,7 @@ from fastapi import HTTPException
 
 from app.core.config import get_settings
 from app.modules.onboarding.services.common import WorkflowActor
-from app.modules.organizations.schemas import (
+from app.modules.organizations.schemas.registration import (
     OrganizationRequestApprove,
     OrganizationRequestCreate,
     OrganizationRequestUpdate,

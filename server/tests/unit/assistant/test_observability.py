@@ -15,7 +15,7 @@ from pydantic import SecretStr
 from app.core.config import get_settings
 from app.modules.assistant.agent import model, runner
 from app.modules.assistant.providers import ProviderConfig, ThinkingDelta
-from app.modules.assistant.schemas import ChatMessage
+from app.modules.assistant.schemas.assistant import ChatMessage
 from app.modules.assistant.services import observability, streaming
 from app.modules.assistant.services.capability_access import Capability
 from app.modules.assistant.tools import guidance as guidance_tool

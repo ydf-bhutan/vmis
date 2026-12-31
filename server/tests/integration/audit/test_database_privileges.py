@@ -14,10 +14,10 @@ from app.db.audit_privileges import (
     privilege_problems,
     runtime_roles_exist,
 )
-from app.modules.audit.capture import capture
-from app.modules.audit.ingestion import drain_batch
 from app.modules.audit.models import AuditLog, AuditOutbox
-from app.modules.audit.retention import POLICY_ID
+from app.modules.audit.services.capture import capture
+from app.modules.audit.services.ingestion import drain_batch
+from app.modules.audit.services.retention import POLICY_ID
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.database]
 

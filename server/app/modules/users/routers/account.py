@@ -5,7 +5,7 @@ from app.core.config import Settings, get_settings
 from app.db.session import get_db
 from app.modules.auth.services.security import REFRESH_COOKIE_NAME
 from app.modules.files.routers.dependencies import get_file_service
-from app.modules.files.schemas import DownloadResponse
+from app.modules.files.schemas.file import DownloadResponse
 from app.modules.files.services.files import FileService
 from app.modules.onboarding.services.common import WorkflowActor, get_actor
 from app.modules.permissions.services.authorization import (
@@ -26,7 +26,7 @@ from app.modules.users.services.account import save_appearance, settings_view
 from app.modules.users.services.avatars import avatar_download, update_avatar
 from app.modules.users.services.deletion import delete_own_account
 from app.modules.users.services.usernames import availability
-from app.modules.volunteers.schemas import PersonalProfileUpdate
+from app.modules.volunteers.schemas.profile import PersonalProfileUpdate
 from app.modules.volunteers.services.profiles import update_personal
 from app.shared import ApiResponse
 

@@ -5,16 +5,16 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.modules.audit.capture import capture
-from app.modules.coordinators import repositories as repo
-from app.modules.coordinators.eligibility import assignment_in_term
+from app.modules.audit.services.capture import capture
 from app.modules.coordinators.models import (
     AdministrativeAreaCoordinatorAssignment as ACA,
 )
 from app.modules.coordinators.models import CoordinatorApplication as Application
 from app.modules.coordinators.models import CoordinatorApplicationAction as Action
 from app.modules.coordinators.models import OrganizationCoordinatorAssignment as OCA
-from app.modules.coordinators.schemas import (
+from app.modules.coordinators.repositories import assignments as repo
+from app.modules.coordinators.repositories.eligibility import assignment_in_term
+from app.modules.coordinators.schemas.application import (
     CoordinatorApplicationCreate,
     CoordinatorApplicationResponse,
     CoordinatorApplicationUpdate,
@@ -35,8 +35,8 @@ from app.modules.onboarding.services.common import (
     require_submission_owner,
     transition,
 )
-from app.modules.organizations import repositories as org_repo
 from app.modules.organizations.models import OrganizationRegistrationRequest
+from app.modules.organizations.repositories import organizations as org_repo
 from app.modules.organizations.services.organizations import active_organization
 from app.modules.users.models import UserProfile
 from app.shared.workflow_schemas import ActionRead

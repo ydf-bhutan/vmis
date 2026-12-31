@@ -3,8 +3,8 @@
 from sqlalchemy import select
 
 from app.main import app
-from app.modules.audit.ingestion import drain_batch
 from app.modules.audit.models import AuditLog, AuditOutbox
+from app.modules.audit.services.ingestion import drain_batch
 from app.modules.onboarding.services.common import WorkflowActor, get_actor
 from app.modules.organizations.models import (
     Organization,

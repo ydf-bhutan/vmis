@@ -4,7 +4,7 @@ from fastapi import HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.audit.capture import capture
+from app.modules.audit.services.capture import capture
 from app.modules.resource_categories.models.resource_category import ResourceCategory
 from app.modules.resource_categories.repositories import (
     find_resource_category_by_name,

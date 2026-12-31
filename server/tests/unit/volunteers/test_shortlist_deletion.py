@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock
 import pytest
 from fastapi import HTTPException
 
-from app.modules.volunteer_shortlists import services
+from app.modules.volunteer_shortlists.services import shortlists as services
 
 
 @pytest.mark.asyncio

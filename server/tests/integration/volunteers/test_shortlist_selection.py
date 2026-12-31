@@ -11,15 +11,16 @@ from app.modules.organizations.models import Organization, OrganizationType
 from app.modules.qualifications.models import Qualification
 from app.modules.skills.models import Skill
 from app.modules.users.models import User, UserProfile, UserStatus
-from app.modules.volunteer_shortlists import report, selection, services
 from app.modules.volunteer_shortlists.models import ShortlistSelectionResult
-from app.modules.volunteer_shortlists.schemas import (
+from app.modules.volunteer_shortlists.schemas.shortlist import (
     MembershipInput,
     SelectionApply,
     SelectionCriteria,
     SelectionInput,
     ShortlistCreate,
 )
+from app.modules.volunteer_shortlists.services import report, selection
+from app.modules.volunteer_shortlists.services import shortlists as services
 from app.shared import PaginationParams
 
 

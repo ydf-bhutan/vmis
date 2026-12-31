@@ -7,10 +7,10 @@ fields. Record IDs stay available to the model for follow-up tool calls only.
 from typing import Any
 
 from app.modules.assistant.tools.common import clip, link, local_time
-from app.modules.events.schemas.event import (
+from app.modules.events.schemas.event import EventRead
+from app.modules.events.schemas.participation import (
     EventMyParticipationRead,
     EventOpportunityRead,
-    EventRead,
     EventVolunteerDetailRead,
 )
 

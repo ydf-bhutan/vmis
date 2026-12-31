@@ -6,7 +6,7 @@ import pytest
 from fastapi import HTTPException, Response
 
 from app.modules.onboarding.services.common import WorkflowActor
-from app.modules.volunteer_shortlists import routers
+from app.modules.volunteer_shortlists.routers import shortlists as routers
 from app.shared import PaginationParams
 
 
@@ -100,7 +100,7 @@ async def test_organization_filter_is_not_available_for_coordinators(monkeypatch
 async def test_candidate_filters_are_applied_before_pagination(monkeypatch):
     from sqlalchemy.dialects import postgresql
 
-    from app.modules.volunteer_shortlists import repositories
+    from app.modules.volunteer_shortlists.repositories import shortlists as repositories
 
     seen = {}
 

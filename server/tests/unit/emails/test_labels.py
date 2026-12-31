@@ -3,7 +3,7 @@ from pathlib import Path
 from typing import get_args
 
 from app.integrations.email import smtp
-from app.modules.emails.schemas import TemplateName
+from app.modules.emails.schemas.job import TemplateName
 from app.modules.emails.services import worker
 from app.modules.emails.services.labels import DESCRIPTIONS, PROBLEMS, problem
 from app.modules.emails.services.quota import SENDER_FAILURES

@@ -5,7 +5,7 @@ import uuid
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.coordinators.eligibility import effective_account_roles
+from app.modules.coordinators.repositories.eligibility import effective_account_roles
 from app.modules.onboarding.services.common import WorkflowActor, mutation, now
 from app.modules.roles.models import Role
 from app.modules.users.models import User, UserProfile

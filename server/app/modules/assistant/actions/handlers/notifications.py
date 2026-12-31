@@ -9,7 +9,7 @@ from app.modules.assistant.actions.base import (
     ActionPreview,
     ActionRejected,
 )
-from app.modules.notifications import repositories as notification_repo
+from app.modules.notifications.repositories import inbox as notification_repo
 from app.modules.onboarding.services.common import mutation
 
 

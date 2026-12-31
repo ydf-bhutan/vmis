@@ -1,12 +1,4 @@
-from app.modules.events.schemas.event import (
-    EVENT_FEEDBACK_PARAGRAPH_CHARACTER_LIMIT,
-    EVENT_FEEDBACK_PARAGRAPH_WORD_LIMIT,
-    EVENT_FEEDBACK_SHORT_ANSWER_CHARACTER_LIMIT,
-    EVENT_FEEDBACK_SHORT_ANSWER_WORD_LIMIT,
-    CertificateCidCheckInput,
-    CertificateCidCheckRead,
-    CertificatePreviewRead,
-    CertificateRevocationInput,
+from app.modules.events.schemas.attendance import (
     EventAttendanceQrCode,
     EventAttendanceQrs,
     EventAttendanceScanInput,
@@ -15,54 +7,78 @@ from app.modules.events.schemas.event import (
     EventAttendanceUpdateInput,
     EventBulkAttendanceInput,
     EventBulkAttendanceRead,
-    EventCancelInput,
-    EventCatalogItem,
+    EventSessionAttendanceRead,
+    EventSessionAttendanceSummaryRead,
+    EventSessionQrCodes,
+)
+from app.modules.events.schemas.certificate import (
+    CertificateCidCheckInput,
+    CertificateCidCheckRead,
+    CertificatePreviewRead,
+    CertificateRevocationInput,
     EventCertificateRead,
     EventCertificateTemplateInput,
     EventCertificateTemplateRead,
-    EventChangeFieldRead,
-    EventChangeRequestRead,
-    EventChangeReviewInput,
+    IssuedCertificateRead,
+    MyCertificateRead,
+    OwnedCertificateRead,
+    PublicCertificateVerificationRead,
+)
+from app.modules.events.schemas.draft import (
+    EventCatalogItem,
     EventDraftCreateInput,
     EventDraftInput,
+    EventServiceHoursInput,
+    EventSubmissionPolicy,
+)
+from app.modules.events.schemas.event import EventFileRead, EventRead, EventSummary
+from app.modules.events.schemas.feedback import (
     EventFeedbackInput,
     EventFeedbackQuestion,
     EventFeedbackQuestionsInput,
     EventFeedbackRatingSummary,
     EventFeedbackRead,
     EventFeedbackSummary,
-    EventFileRead,
     EventMyFeedbackRead,
+)
+from app.modules.events.schemas.limits import (
+    EVENT_FEEDBACK_PARAGRAPH_CHARACTER_LIMIT,
+    EVENT_FEEDBACK_PARAGRAPH_WORD_LIMIT,
+    EVENT_FEEDBACK_SHORT_ANSWER_CHARACTER_LIMIT,
+    EVENT_FEEDBACK_SHORT_ANSWER_WORD_LIMIT,
+)
+from app.modules.events.schemas.participation import (
     EventMyParticipationRead,
     EventMyParticipationSummaryRead,
     EventOpportunityRead,
-    EventRead,
+    EventVolunteerDetailRead,
+)
+from app.modules.events.schemas.registration import (
     EventRegistrationRead,
     EventRegistrationResult,
+    EventWaitlistPromotionInput,
+    EventWaitlistPromotionRead,
+)
+from app.modules.events.schemas.report import (
     EventReportAttachmentRead,
     EventReportInput,
     EventReportListRead,
     EventReportRead,
     EventReportSummary,
+)
+from app.modules.events.schemas.review import (
+    EventCancelInput,
+    EventChangeFieldRead,
+    EventChangeRequestRead,
+    EventChangeReviewInput,
     EventReviewInput,
-    EventServiceHoursInput,
+    EventWithdrawalInput,
+)
+from app.modules.events.schemas.session import (
     EventSessionAttachmentInput,
     EventSessionAttachmentRead,
-    EventSessionAttendanceRead,
-    EventSessionAttendanceSummaryRead,
     EventSessionInput,
-    EventSessionQrCodes,
     EventSessionRead,
-    EventSubmissionPolicy,
-    EventSummary,
-    EventVolunteerDetailRead,
-    EventWaitlistPromotionInput,
-    EventWaitlistPromotionRead,
-    EventWithdrawalInput,
-    IssuedCertificateRead,
-    MyCertificateRead,
-    OwnedCertificateRead,
-    PublicCertificateVerificationRead,
 )
 
 __all__ = [

@@ -8,12 +8,12 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.modules.audit.capture import capture
+from app.modules.audit.services.capture import capture
 from app.modules.auth.models import AuthSession
 from app.modules.auth.services.auth import create_login_session
 from app.modules.auth.services.mfa import enabled
 from app.modules.onboarding.models import EmailVerification, WorkflowEvent
-from app.modules.onboarding.schemas import (
+from app.modules.onboarding.schemas.status import (
     EmailVerificationConfirm,
     EmailVerificationResponse,
 )

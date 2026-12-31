@@ -12,9 +12,9 @@ from app.modules.permissions.catalog import permission_groups_for
 from app.modules.permissions.models import Permission
 from app.modules.roles.models import Role, RolePermission
 from app.modules.users.models import User, UserProfile, UserStatus
-from app.modules.volunteers.repositories import current_consent
 from app.modules.volunteers.repositories.applications import latest_application
-from app.modules.volunteers.schemas import VolunteerEligibility
+from app.modules.volunteers.repositories.consents import current_consent
+from app.modules.volunteers.schemas.directory import VolunteerEligibility
 from app.shared.dates import business_today
 
 
@@ -45,7 +45,9 @@ async def holds_staff_participation(db: AsyncSession, user_id: uuid.UUID) -> boo
     Uses effective roles, so coordinators still awaiting PSEA clearance count
     as basic users and stay excluded until a reviewer clears them.
     """
-    from app.modules.coordinators.eligibility import effective_account_roles
+    from app.modules.coordinators.repositories.eligibility import (
+        effective_account_roles,
+    )
 
     staff_role = (
         effective_account_roles(user_id, datetime.now(UTC), Role.id)

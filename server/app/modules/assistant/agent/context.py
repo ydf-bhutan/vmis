@@ -20,7 +20,7 @@ from app.modules.assistant.services.capability_access import (
 from app.modules.assistant.services.evidence import MANAGED_EVENT_LIMIT, Evidence
 from app.modules.permissions.repositories import get_user_permission_codes
 from app.modules.permissions.services.authorization import get_current_user
-from app.modules.reports.assistant_schemas import ReportContext
+from app.modules.reports.schemas.assistant import ReportContext
 from app.modules.users.models import User
 
 MAX_TOOL_CALLS = 10

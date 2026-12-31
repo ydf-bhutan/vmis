@@ -5,7 +5,12 @@ Follow [root instructions](../AGENTS.md). Inspect the relevant domain before edi
 ## Architecture
 
 - Entry point `app/main.py`; settings `app/core/config.py`; sessions `app/db/session.py`.
-- Routers validate HTTP/inject dependencies; services enforce rules/atomic writes; repositories query. Preserve existing small-module and catalog-factory patterns. Keep storage/SMTP out of repositories.
+- Routers validate HTTP/inject dependencies; services enforce rules/atomic writes; repositories query. Preserve existing catalog-factory patterns. Keep storage/SMTP out of repositories.
+- Every module in `app/modules/` keeps its layers in subfolders: `models/`, `repositories/`, `routers/`, `schemas/` and `services/`, however small the module is. Create only the layers it needs. Never add `models.py`, `repositories.py`, `routers.py`, `schemas.py`, `services.py` or prefixed variants such as `programme_schemas.py` at the module root; use `schemas/programme.py`.
+- Name files inside a layer after their subject (`reports/services/consolidation.py`). `models/__init__.py` re-exports the models and `routers/__init__.py` exports the main `router`; import other layers from the file that defines them. Only `__init__.py`, Celery `tasks.py`, seed helpers and constants or static data belong at the module root.
+- Keep concerns apart: no `select()` queries or business rules in new router code, request/response schemas in `schemas/` rather than in services, and no code in a layer's `__init__.py` beyond a docstring, exports or router aggregation. File building (Excel, Word, CSV) belongs in services.
+- Split a file by subject as it nears 500 lines, and a function once it does several separate jobs. Keep one transaction or lock sequence together even when it is long.
+- When a module has several routers, `routers/__init__.py` includes them in order: fixed paths must come before `/{id}` paths.
 - `get_db()` does not auto-commit. Use domain transaction helpers, rollback on failure and preserve lock ordering. Onboarding uses `app/modules/onboarding/services/common.py` for transactional history/audit/workflow writes.
 - Use shared success/pagination envelopes in `app/shared/responses.py`, FastAPI `detail` errors, intentional 204 deletes and cursor-based inbox lists. Bound pages, escape search, allowlist sorts and use deterministic ties. Never execute model-generated SQL.
 

@@ -28,15 +28,15 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.core.config import get_settings
 from app.db.models import register_models
 from app.modules.assistant.agent import runner
-from app.modules.assistant.schemas import PersistentChatRequest
+from app.modules.assistant.schemas.assistant import PersistentChatRequest
 from app.modules.assistant.services import admission, streaming
 from app.modules.assistant.services.provider_access import active_provider
 from app.modules.assistant.services.runtime import AssistantRuntime
 from app.modules.auth.services.security import create_access_token
 from app.modules.onboarding.services.common import get_actor
-from app.modules.reports import vimo
 from app.modules.reports.models import YviaPeriodReport
-from app.modules.reports.yvia_period import PeriodKey
+from app.modules.reports.schemas.yvia_period import PeriodKey
+from app.modules.reports.services import vimo
 from scripts.vimo_eval.fixtures import JANUARY, seed
 from scripts.vimo_eval.metrics import (
     apply_groundedness_reviews,

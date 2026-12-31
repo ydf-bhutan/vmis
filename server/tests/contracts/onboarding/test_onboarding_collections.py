@@ -8,7 +8,7 @@ import pytest
 import yaml
 
 from app.main import app
-from app.modules.onboarding.documentation import TAGS
+from app.shared.api_documentation import TAGS
 
 
 def test_onboarding_clients_cover_contract_and_use_empty_secrets():

@@ -17,7 +17,7 @@ from app.modules.assistant.models import (
     AssistantSpendReservation,
 )
 from app.modules.assistant.providers import ProviderConfig, stream_text
-from app.modules.assistant.schemas import ChatMessage
+from app.modules.assistant.schemas.assistant import ChatMessage
 from app.modules.assistant.services import memory, spending, usage
 from app.modules.users.models import User
 from tests.support.factories import make_user

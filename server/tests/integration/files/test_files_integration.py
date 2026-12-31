@@ -11,8 +11,8 @@ from fastapi import HTTPException
 from sqlalchemy import select
 
 from app.core.config import get_settings
-from app.modules.audit.ingestion import drain_batch
 from app.modules.audit.models import AuditLog, AuditOutbox
+from app.modules.audit.services.ingestion import drain_batch
 from app.modules.files.constants import (
     GENERAL_PRIVATE_DOCUMENT,
     FileStatus,

@@ -6,7 +6,8 @@ from sqlalchemy import select
 from app.core.config import get_settings
 from app.main import app
 from app.modules.emails.models import EmailJob
-from app.modules.emails.services.templates import SuppressedEmail, render
+from app.modules.emails.services.template_accounts import SuppressedEmail
+from app.modules.emails.services.templates import render
 from app.modules.emails.services.worker import EmailWorker
 from app.modules.notifications.models import (
     NotificationMessage,

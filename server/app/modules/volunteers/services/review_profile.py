@@ -8,10 +8,10 @@ from app.core.config import Settings
 from app.modules.locations.models import Country
 from app.modules.locations.repositories.location_repository import ancestors
 from app.modules.users.models import User
-from app.modules.volunteers.repositories import profile_with_programme
-from app.modules.volunteers.schemas import (
+from app.modules.volunteers.repositories.profiles import profile_with_programme
+from app.modules.volunteers.schemas.consent import ReviewApplicant
+from app.modules.volunteers.schemas.profile import (
     PersonalProfileResponse,
-    ReviewApplicant,
     VolunteerProfileResponse,
 )
 from app.modules.volunteers.services.eligibility import calculate

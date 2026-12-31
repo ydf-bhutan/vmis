@@ -1,20 +1,20 @@
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 
 from app.db.session import get_db
 from app.modules.onboarding.services.common import found
-from app.modules.organizations import repositories as repo
 from app.modules.organizations.models import Organization, OrganizationType
-from app.modules.organizations.schemas import (
+from app.modules.organizations.repositories import organizations as repo
+from app.modules.organizations.repositories.organizations import active_types
+from app.modules.organizations.schemas.organization import (
     OrganizationOption,
     OrganizationPublicDetails,
     OrganizationSummary,
-    OrganizationTypeResponse,
 )
+from app.modules.organizations.schemas.organization_type import OrganizationTypeResponse
 from app.shared import (
     ApiResponse,
     PaginatedApiResponse,
@@ -33,17 +33,8 @@ router = APIRouter(prefix="/api/v1", tags=["organizations (public)"])
     summary="Active organization types",
 )
 async def types(db: AsyncSession = Depends(get_db)):
-    return {
-        "data": list(
-            (
-                await db.scalars(
-                    select(OrganizationType)
-                    .where(OrganizationType.is_active.is_(True))
-                    .order_by(OrganizationType.name, OrganizationType.id)
-                )
-            ).all()
-        )
-    }
+    rows = await active_types(db)
+    return {"data": rows}
 
 
 @router.get(

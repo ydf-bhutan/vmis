@@ -8,7 +8,7 @@ from app.core.config import Settings
 from app.modules.auth.models import AccountActionToken
 from app.modules.auth.services.account_link_tokens import token_for
 from app.modules.auth.services.security import hash_refresh_token
-from app.modules.emails.schemas import EmailEnqueue
+from app.modules.emails.schemas.job import EmailEnqueue
 from app.modules.emails.services import EmailService
 from app.modules.users.models import User
 

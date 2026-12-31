@@ -13,7 +13,7 @@ from pydantic import (
     model_validator,
 )
 
-from app.modules.resources.youtube import normalize_youtube_url
+from app.shared.youtube import normalize_youtube_url
 
 
 class ResourceStatus(StrEnum):

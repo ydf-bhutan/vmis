@@ -9,14 +9,14 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.emails.schemas import EmailEnqueue
+from app.modules.emails.schemas.job import EmailEnqueue
 from app.modules.emails.services.queue import EmailService
 from app.modules.notifications.models import (
     NotificationMessage,
     NotificationPreference,
     NotificationReceipt,
 )
-from app.modules.notifications.schemas import NotificationSend
+from app.modules.notifications.schemas.notification import NotificationSend
 from app.modules.users.models import User, UserStatus
 
 

@@ -9,9 +9,8 @@ from app.core.config import Settings
 from app.db.session import get_db
 from app.modules.coordinators.services.scope import area_descendants
 from app.modules.files.routers.dependencies import get_file_service
-from app.modules.files.schemas import DownloadResponse
+from app.modules.files.schemas.file import DownloadResponse
 from app.modules.files.services import FileService
-from app.modules.onboarding.documentation import operation_description
 from app.modules.onboarding.services.common import (
     WorkflowActor,
     found,
@@ -20,9 +19,9 @@ from app.modules.onboarding.services.common import (
     require_any_actor_permission,
 )
 from app.modules.onboarding.services.review_policy import get_programme_settings
-from app.modules.organizations import repositories as repo
 from app.modules.organizations.models import OrganizationRegistrationRequest
-from app.modules.organizations.schemas import (
+from app.modules.organizations.repositories import organizations as repo
+from app.modules.organizations.schemas.registration import (
     OrganizationRequestApprove,
     OrganizationRequestCreate,
     OrganizationRequestResponse,
@@ -36,6 +35,7 @@ from app.shared import (
     PaginationParams,
     pagination_params,
 )
+from app.shared.api_documentation import operation_description
 from app.shared.workflow_schemas import RequiredReview
 
 router = APIRouter(prefix="/api/v1", tags=["organization registration requests"])

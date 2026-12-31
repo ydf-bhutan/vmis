@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy import select
 
 from app.modules.coordinators.models import OrganizationCoordinatorAssignment as OCA
-from app.modules.emails.services.dispatch import reviewers
+from app.modules.emails.services.reviewers import reviewers
 from app.modules.onboarding.models import WorkflowEvent
 from app.modules.onboarding.services.common import now
 from app.modules.users.models import UserProfile
@@ -507,8 +507,8 @@ async def test_consent_decisions_check_the_document_snapshot(workflow):
 
 
 async def test_decision_history_and_outbox_roll_back_together(workflow, monkeypatch):
-    from app.modules.audit.ingestion import drain_batch
     from app.modules.audit.models import AuditLog, AuditOutbox
+    from app.modules.audit.services.ingestion import drain_batch
     from app.modules.organizations.services import memberships as service
 
     w = workflow

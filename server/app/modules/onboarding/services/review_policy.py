@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
 from app.db.session import get_db
-from app.modules.audit.capture import capture
+from app.modules.audit.services.capture import capture
 from app.modules.onboarding.models.review_policy import ReviewPolicy
 from app.modules.onboarding.schemas.review_policy import (
     ReviewPolicyRead,

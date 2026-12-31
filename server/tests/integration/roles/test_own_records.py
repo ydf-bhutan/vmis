@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy import select, update
 
 from app.modules.coordinators.models import CoordinatorApplication
-from app.modules.emails.services.dispatch import reviewers
+from app.modules.emails.services.reviewers import reviewers
 from app.modules.events.models import EventApprovalRequest
 from app.modules.onboarding.models import WorkflowEvent
 from app.modules.organizations.models import OrganizationRegistrationRequest

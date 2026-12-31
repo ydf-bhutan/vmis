@@ -5,7 +5,8 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.audit.capture import capture, changed_values
+from app.modules.audit.services.capture import capture
+from app.modules.audit.services.snapshots import changed_values
 
 ENTITY_TYPES = {
     "skills": "skill",

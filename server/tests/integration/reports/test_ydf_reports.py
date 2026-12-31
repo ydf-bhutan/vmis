@@ -20,12 +20,8 @@ from app.modules.coordinators.models import (
 )
 from app.modules.event_types.models import EventType
 from app.modules.events.models import Event, EventRegistration, EventReport
-from app.modules.events.models.event import (
-    EventDzongkhag,
-    EventOrganization,
-    EventSession,
-    EventSessionAttendance,
-)
+from app.modules.events.models.audience import EventDzongkhag, EventOrganization
+from app.modules.events.models.session import EventSession, EventSessionAttendance
 from app.modules.files.constants import FileStatus, FileVisibility, ScanStatus
 from app.modules.files.models import File
 from app.modules.files.routers.dependencies import get_file_service
@@ -36,10 +32,11 @@ from app.modules.organizations.models import (
     OrganizationMembership,
     OrganizationType,
 )
-from app.modules.reports import vimo
-from app.modules.reports.assistant import ReportAccess, read_reporting_evidence
-from app.modules.reports.assistant_schemas import ReportContext, ReportQuestion
-from app.modules.reports.scope import report_scope
+from app.modules.reports.schemas.assistant import ReportContext, ReportQuestion
+from app.modules.reports.services import vimo
+from app.modules.reports.services.assistant import read_reporting_evidence
+from app.modules.reports.services.assistant_access import ReportAccess
+from app.modules.reports.services.scope import report_scope
 from app.modules.roles.models import Role, UserRole
 from app.modules.users.models import User, UserStatus
 

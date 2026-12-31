@@ -2,7 +2,6 @@ import uuid
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from sqlalchemy import select
 
 from app.modules.files.models import File
 from app.modules.files.policies.access import FileActor
@@ -12,11 +11,11 @@ from app.modules.files.routers.dependencies import (
     require_any_file_permission,
     require_file_permission,
 )
-from app.modules.files.schemas import DownloadResponse
+from app.modules.files.schemas.file import DownloadResponse
 from app.modules.files.services.files import FileService
-from app.modules.resource_categories.models import ResourceCategory
-from app.modules.resources import repositories as repo
-from app.modules.resources.schemas import (
+from app.modules.resources.repositories import resources as repo
+from app.modules.resources.repositories.resources import resource_choices
+from app.modules.resources.schemas.resource import (
     AttachmentInput,
     ReferenceRead,
     ResourceCreate,
@@ -27,11 +26,7 @@ from app.modules.resources.schemas import (
     ResourceUpdate,
 )
 from app.modules.resources.services import resources as service
-from app.modules.roles.models import Role
-from app.modules.roles.repositories.roles import (
-    audience_role_available,
-    audience_role_ids,
-)
+from app.modules.roles.repositories.roles import audience_role_ids
 from app.shared import (
     ApiResponse,
     PaginatedApiResponse,
@@ -75,28 +70,8 @@ async def options(
     }:
         raise HTTPException(403, "Resource management permission is required")
     private(response)
-    categories = list(
-        (
-            await files.db.scalars(
-                select(ResourceCategory)
-                .where(ResourceCategory.is_active.is_(True))
-                .order_by(ResourceCategory.name)
-                .limit(500)
-            )
-        ).all()
-    )
-    roles = list(
-        (
-            await files.db.scalars(
-                select(Role)
-                .where(
-                    audience_role_available(),
-                )
-                .order_by(Role.name)
-                .limit(20)
-            )
-        ).all()
-    )
+    db = files.db
+    categories, roles = await resource_choices(db)
     role_labels = {"CLUSTER_COORDINATOR": "School Coordinator"}
     policy = files.policies.get("RESOURCE_ATTACHMENT")
     return ApiResponse(

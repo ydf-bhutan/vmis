@@ -4,7 +4,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.audit.capture import capture
+from app.modules.audit.services.capture import capture
 from app.modules.coordinators.models import CoordinatorApplicationDraft as Draft
 from app.modules.coordinators.schemas.drafts import (
     CoordinatorDraftRead,

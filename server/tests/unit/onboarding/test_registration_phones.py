@@ -3,17 +3,14 @@ import uuid
 import pytest
 from pydantic import TypeAdapter, ValidationError
 
-from app.modules.organizations.schemas import (
+from app.modules.organizations.schemas.registration import (
     OrganizationRequestCreate,
     OrganizationRequestUpdate,
 )
-from app.modules.portfolios.schemas import PortfolioPersonalUpdate
+from app.modules.portfolios.schemas.portfolio import PortfolioPersonalUpdate
 from app.modules.users.schemas import VolunteerRegister
-from app.modules.volunteers.schemas import (
-    ConsentCreate,
-    ConsentUpdate,
-    PersonalProfileUpdate,
-)
+from app.modules.volunteers.schemas.consent import ConsentCreate, ConsentUpdate
+from app.modules.volunteers.schemas.profile import PersonalProfileUpdate
 from app.shared.phone import RegistrationPhone
 
 

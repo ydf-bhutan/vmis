@@ -10,9 +10,32 @@ from fastapi import HTTPException
 from sqlalchemy.dialects import postgresql
 
 from app.modules.audit.models import AuditOutbox
-from app.modules.audit.schemas import AuditEvent
-from app.modules.events.schemas.event import EventCancelInput, EventReviewInput
-from app.modules.events.services import events as service
+from app.modules.audit.schemas.audit_log import AuditEvent
+from app.modules.events.schemas.review import EventCancelInput, EventReviewInput
+from app.modules.events.services import attendance as attendance_service
+from app.modules.events.services import (
+    attendance_finalization as attendance_finalization_service,
+)
+from app.modules.events.services import attendance_imports as attendance_imports_service
+from app.modules.events.services import attendance_scans as attendance_scans_service
+from app.modules.events.services import event_access as event_access_service
+from app.modules.events.services import (
+    event_change_requests as event_change_requests_service,
+)
+from app.modules.events.services import event_drafts as event_drafts_service
+from app.modules.events.services import event_edit_notices as event_edit_notices_service
+from app.modules.events.services import event_edits as event_edits_service
+from app.modules.events.services import event_feedback as event_feedback_service
+from app.modules.events.services import event_lifecycle as event_lifecycle_service
+from app.modules.events.services import event_policies as event_policies_service
+from app.modules.events.services import event_publishing as event_publishing_service
+from app.modules.events.services import event_report_views as event_report_views_service
+from app.modules.events.services import event_reports as event_reports_service
+from app.modules.events.services import event_views as event_views_service
+from app.modules.events.services import opportunities as opportunities_service
+from app.modules.events.services import participants as participants_service
+from app.modules.events.services import registrations as registrations_service
+from app.modules.events.services import waitlist as waitlist_service
 
 
 @pytest.mark.asyncio
@@ -21,7 +44,7 @@ async def test_protected_history_query_constructs_for_event_list():
     db.scalars.return_value = []
     event_id = uuid.uuid4()
 
-    assert await service.protected_event_ids(db, [event_id]) == set()
+    assert await event_lifecycle_service.protected_event_ids(db, [event_id]) == set()
     query = db.scalars.await_args.args[0]
     sql = str(query.compile(dialect=postgresql.dialect()))
     assert "event_session_files" in sql
@@ -30,7 +53,8 @@ async def test_protected_history_query_constructs_for_event_list():
 
 @pytest.fixture
 def context(monkeypatch):
-    monkeypatch.setattr(service, "check_coordinators", AsyncMock())
+    for module in (event_edits_service, event_publishing_service):
+        monkeypatch.setattr(module, "check_coordinators", AsyncMock())
     event_id, actor_id = uuid.uuid4(), uuid.uuid4()
     now = datetime.now(UTC)
     event = SimpleNamespace(
@@ -69,10 +93,51 @@ def context(monkeypatch):
     db.scalar.return_value = 0
     lookup = AsyncMock(return_value=event)
     owner = AsyncMock()
-    monkeypatch.setattr(service, "get_event", lookup)
-    monkeypatch.setattr(service, "_require_owner_or_admin", owner)
-    monkeypatch.setattr(service, "event_read", lambda row, **_: row)
-    monkeypatch.setattr(service, "_notify_recipients", AsyncMock())
+    for module in (
+        event_drafts_service,
+        event_reports_service,
+        participants_service,
+        opportunities_service,
+        registrations_service,
+        waitlist_service,
+        attendance_finalization_service,
+        attendance_scans_service,
+        event_report_views_service,
+        event_feedback_service,
+        event_lifecycle_service,
+        event_publishing_service,
+        event_change_requests_service,
+    ):
+        monkeypatch.setattr(module, "get_event", lookup)
+    for module in (
+        event_feedback_service,
+        event_lifecycle_service,
+        event_access_service,
+        event_publishing_service,
+    ):
+        monkeypatch.setattr(module, "require_owner_or_admin", owner)
+    for module in (
+        event_drafts_service,
+        attendance_service,
+        event_views_service,
+        opportunities_service,
+        attendance_imports_service,
+        event_feedback_service,
+        event_lifecycle_service,
+        event_publishing_service,
+        event_change_requests_service,
+    ):
+        monkeypatch.setattr(module, "event_read", lambda row, **_: row)
+    for module in (
+        event_reports_service,
+        event_edit_notices_service,
+        registrations_service,
+        waitlist_service,
+        event_lifecycle_service,
+        event_publishing_service,
+        event_change_requests_service,
+    ):
+        monkeypatch.setattr(module, "notify_recipients", AsyncMock())
     return db, event, event_id, actor_id, lookup, owner
 
 
@@ -85,13 +150,23 @@ async def test_submit_draft_respects_publication_policy(
     context, monkeypatch, mode, status
 ):
     db, event, event_id, actor_id, _, owner = context
-    monkeypatch.setattr(
-        service,
-        "get_submission_policy",
-        AsyncMock(return_value=service.EventSubmissionPolicy(submission_mode=mode)),
-    )
+    for module in (
+        event_drafts_service,
+        event_policies_service,
+        event_publishing_service,
+        event_change_requests_service,
+    ):
+        monkeypatch.setattr(
+            module,
+            "get_submission_policy",
+            AsyncMock(
+                return_value=event_policies_service.EventSubmissionPolicy(
+                    submission_mode=mode
+                )
+            ),
+        )
 
-    assert await service.publish_event(db, event_id, actor_id) is event
+    assert await event_publishing_service.publish_event(db, event_id, actor_id) is event
 
     assert event.status == status
     assert (event.published_at is not None) is (mode == "DIRECT_PUBLISH")
@@ -105,7 +180,7 @@ async def test_rejected_event_is_hidden_from_nonowner_before_permission_check(co
     db, event, event_id, _, _, owner = context
     event.status = "REJECTED"
     with pytest.raises(HTTPException) as error:
-        await service.publish_event(db, event_id, uuid.uuid4())
+        await event_publishing_service.publish_event(db, event_id, uuid.uuid4())
     assert error.value.status_code == 404
     owner.assert_not_awaited()
     db.commit.assert_not_awaited()
@@ -121,13 +196,21 @@ async def test_review_records_decision_and_resolves_latest_request(
 ):
     db, event, event_id, actor_id, _, _ = context
     event.created_by_user_id = submitter = uuid.uuid4()
-    monkeypatch.setattr(
-        service,
-        "get_submission_policy",
-        AsyncMock(
-            return_value=service.EventSubmissionPolicy(submission_mode="DIRECT_PUBLISH")
-        ),
-    )
+    for module in (
+        event_drafts_service,
+        event_policies_service,
+        event_publishing_service,
+        event_change_requests_service,
+    ):
+        monkeypatch.setattr(
+            module,
+            "get_submission_policy",
+            AsyncMock(
+                return_value=event_policies_service.EventSubmissionPolicy(
+                    submission_mode="DIRECT_PUBLISH"
+                )
+            ),
+        )
     older = SimpleNamespace(
         request_type="PUBLICATION",
         status="PENDING",
@@ -146,7 +229,7 @@ async def test_review_records_decision_and_resolves_latest_request(
     event.approval_requests = [older, latest]
 
     assert (
-        await service.review_event(
+        await event_publishing_service.review_event(
             db,
             event_id,
             EventReviewInput(decision=decision, comment="Reviewed"),
@@ -173,7 +256,7 @@ async def test_review_records_decision_and_resolves_latest_request(
 async def test_nonpending_event_cannot_be_reviewed(context):
     db, _, event_id, actor_id, _, _ = context
     with pytest.raises(HTTPException) as error:
-        await service.review_event(
+        await event_publishing_service.review_event(
             db, event_id, EventReviewInput(decision="APPROVE"), actor_id
         )
     assert error.value.status_code == 409
@@ -185,7 +268,7 @@ async def test_nonpending_event_cannot_be_reviewed(context):
 async def test_owner_can_cancel_published_or_pending_event(context, initial):
     db, event, event_id, actor_id, _, _ = context
     event.status = initial
-    await service.cancel_event(
+    await event_lifecycle_service.cancel_event(
         db, event_id, EventCancelInput(reason="Weather"), actor_id
     )
     assert event.status == "CANCELLED"
@@ -198,7 +281,7 @@ async def test_owner_can_cancel_published_or_pending_event(context, initial):
 async def test_draft_cannot_be_cancelled(context):
     db, _, event_id, actor_id, _, _ = context
     with pytest.raises(HTTPException) as error:
-        await service.cancel_event(
+        await event_lifecycle_service.cancel_event(
             db, event_id, EventCancelInput(reason="Weather"), actor_id
         )
     assert error.value.status_code == 409
@@ -210,7 +293,7 @@ async def test_completed_event_records_can_be_finalized(context):
     db, event, event_id, actor_id, _, _ = context
     event.status = "COMPLETED"
     db.scalar.return_value = False
-    await service.archive_event(db, event_id, actor_id)
+    await event_lifecycle_service.archive_event(db, event_id, actor_id)
     assert event.status == "ARCHIVED"
     assert event.archived_at is not None
     audit = db.add.call_args.args[0]
@@ -231,7 +314,7 @@ async def test_only_completed_events_can_be_finalized(context, initial):
     db, event, event_id, actor_id, _, _ = context
     event.status = initial
     with pytest.raises(HTTPException, match="Only completed events") as error:
-        await service.archive_event(db, event_id, actor_id)
+        await event_lifecycle_service.archive_event(db, event_id, actor_id)
     assert error.value.status_code == 409
     assert event.status == initial
     db.commit.assert_not_awaited()
@@ -243,7 +326,7 @@ async def test_unresolved_attendance_blocks_finalizing(context):
     event.status = "COMPLETED"
     db.scalar.return_value = True
     with pytest.raises(HTTPException, match="before finalizing") as error:
-        await service.archive_event(db, event_id, actor_id)
+        await event_lifecycle_service.archive_event(db, event_id, actor_id)
     assert error.value.status_code == 409
     assert event.status == "COMPLETED"
     db.commit.assert_not_awaited()
@@ -254,8 +337,11 @@ async def test_unresolved_attendance_blocks_finalizing(context):
 async def test_manager_can_delete_event_without_history(context, monkeypatch, status):
     db, event, event_id, actor_id, lookup, owner = context
     event.status = status
-    monkeypatch.setattr(service, "protected_event_ids", AsyncMock(return_value=set()))
-    await service.delete_event(db, event_id, actor_id)
+    for module in (event_lifecycle_service, event_publishing_service):
+        monkeypatch.setattr(
+            module, "protected_event_ids", AsyncMock(return_value=set())
+        )
+    await event_lifecycle_service.delete_event(db, event_id, actor_id)
     lookup.assert_awaited_once_with(db, event_id, lock=True)
     owner.assert_awaited_once_with(db, event, actor_id)
     db.delete.assert_awaited_once_with(event)
@@ -267,7 +353,9 @@ async def test_draft_only_delete_rechecks_current_state_after_locking(context):
     db, event, event_id, actor_id, lookup, _ = context
     event.status = "OPEN"
     with pytest.raises(HTTPException, match="Only draft or rejected events") as error:
-        await service.delete_event(db, event_id, actor_id, drafts_only=True)
+        await event_lifecycle_service.delete_event(
+            db, event_id, actor_id, drafts_only=True
+        )
     assert error.value.status_code == 409
     lookup.assert_awaited_once_with(db, event_id, lock=True)
     db.delete.assert_not_awaited()
@@ -275,16 +363,20 @@ async def test_draft_only_delete_rechecks_current_state_after_locking(context):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("action", [service.delete_event, service.unpublish_event])
+@pytest.mark.parametrize(
+    "action",
+    [event_lifecycle_service.delete_event, event_publishing_service.unpublish_event],
+)
 async def test_event_history_blocks_destructive_transitions(
     context, monkeypatch, action
 ):
     db, event, event_id, actor_id, lookup, _ = context
     event.status = "OPEN"
     event.published_at = datetime.now(UTC)
-    monkeypatch.setattr(
-        service, "protected_event_ids", AsyncMock(return_value={event_id})
-    )
+    for module in (event_lifecycle_service, event_publishing_service):
+        monkeypatch.setattr(
+            module, "protected_event_ids", AsyncMock(return_value={event_id})
+        )
     with pytest.raises(HTTPException, match="registration history") as error:
         await action(db, event_id, actor_id)
     assert error.value.status_code == 409
@@ -304,8 +396,13 @@ async def test_unpublish_returns_event_to_draft_and_retains_review_history(
     event.published_at = datetime.now(UTC)
     approval = SimpleNamespace(status="APPROVED")
     event.approval_requests = [approval]
-    monkeypatch.setattr(service, "protected_event_ids", AsyncMock(return_value=set()))
-    assert await service.unpublish_event(db, event_id, actor_id) is event
+    for module in (event_lifecycle_service, event_publishing_service):
+        monkeypatch.setattr(
+            module, "protected_event_ids", AsyncMock(return_value=set())
+        )
+    assert (
+        await event_publishing_service.unpublish_event(db, event_id, actor_id) is event
+    )
     assert event.status == "DRAFT"
     assert event.approval_status == "NOT_SUBMITTED"
     assert event.published_at is None
@@ -317,15 +414,23 @@ async def test_unpublish_returns_event_to_draft_and_retains_review_history(
 async def test_publish_rejects_elapsed_registration_deadline(context, monkeypatch):
     db, event, event_id, actor_id, _, _ = context
     event.registration_closes_at = datetime.now(UTC) - timedelta(minutes=1)
-    monkeypatch.setattr(
-        service,
-        "get_submission_policy",
-        AsyncMock(
-            return_value=service.EventSubmissionPolicy(submission_mode="DIRECT_PUBLISH")
-        ),
-    )
+    for module in (
+        event_drafts_service,
+        event_policies_service,
+        event_publishing_service,
+        event_change_requests_service,
+    ):
+        monkeypatch.setattr(
+            module,
+            "get_submission_policy",
+            AsyncMock(
+                return_value=event_policies_service.EventSubmissionPolicy(
+                    submission_mode="DIRECT_PUBLISH"
+                )
+            ),
+        )
     with pytest.raises(HTTPException, match="future registration deadline"):
-        await service.publish_event(db, event_id, actor_id)
+        await event_publishing_service.publish_event(db, event_id, actor_id)
     assert event.status == "DRAFT"
     db.commit.assert_not_awaited()
 
@@ -337,7 +442,7 @@ async def test_live_edit_and_change_review_preserve_reserved_capacity(
     db, event, _, _, _, _ = context
     db.scalar.return_value = 10
     now = datetime.now(UTC)
-    current = {key: None for key in service.EVENT_CHANGE_FIELD_LABELS}
+    current = {key: None for key in event_edits_service.EVENT_CHANGE_FIELD_LABELS}
     current.update(
         start_at=event.start_at,
         sessions=[],
@@ -345,23 +450,28 @@ async def test_live_edit_and_change_review_preserve_reserved_capacity(
         organization_ids=[],
         dzongkhag_ids=[],
     )
-    monkeypatch.setattr(service, "_event_change_current_values", lambda _: current)
+    for module in (
+        event_drafts_service,
+        event_edits_service,
+        event_change_requests_service,
+    ):
+        monkeypatch.setattr(module, "event_change_current_values", lambda _: current)
     proposed = SimpleNamespace(**{**current, "capacity": 9})
     with pytest.raises(HTTPException, match="cover all 10"):
-        await service._validate_published_edit(
+        await event_edits_service.validate_published_edit(
             db, event, proposed, now, event.created_by_user_id
         )
     proposed.capacity = 10
-    await service._validate_published_edit(
+    await event_edits_service.validate_published_edit(
         db, event, proposed, now, event.created_by_user_id
     )
     proposed.capacity = None
-    await service._validate_published_edit(
+    await event_edits_service.validate_published_edit(
         db, event, proposed, now, event.created_by_user_id
     )
     proposed.start_at = event.start_at + timedelta(hours=1)
     with pytest.raises(HTTPException, match="Start date and time"):
-        await service._validate_published_edit(
+        await event_edits_service.validate_published_edit(
             db, event, proposed, now, event.created_by_user_id
         )
 
@@ -369,7 +479,7 @@ async def test_live_edit_and_change_review_preserve_reserved_capacity(
 def test_unlimited_event_is_ready_for_publication(context):
     _, event, _, _, _, _ = context
     event.capacity = None
-    service._validate_publish_ready(event)
+    event_publishing_service.validate_publish_ready(event)
 
 
 def test_publishing_needs_the_start_at_least_thirty_minutes_ahead():
@@ -378,7 +488,7 @@ def test_publishing_needs_the_start_at_least_thirty_minutes_ahead():
 
     from fastapi import HTTPException
 
-    from app.modules.events.services.events import (
+    from app.modules.events.services.event_publishing import (
         MINIMUM_START_LEAD,
         _validate_publication_window,
     )

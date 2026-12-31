@@ -1,14 +1,122 @@
 """Batched affiliation and place labels for already authorized directory rows."""
 
 import uuid
+from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import ColumnElement, literal, select
+from fastapi import HTTPException
+from sqlalchemy import ColumnElement, exists, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.coordinators.services.scope import authorized_volunteers as authorized
+from app.modules.coordinators.services.scope import managed_organization_scope
 from app.modules.locations.models import Country, Location, LocationType
+from app.modules.onboarding.services.common import WorkflowActor
 from app.modules.organizations.models import Organization, OrganizationMembership
-from app.modules.users.models import UserProfile
+from app.modules.users.models import User, UserProfile, UserStatus
+from app.modules.users.repositories.users import display_name
+from app.modules.volunteers.repositories.person_filters import apply_person_filters
+from app.shared import PaginationParams, paginate_statement
+from app.shared.dates import business_today
+from app.shared.responses import PaginationMeta
+
+
+async def search_volunteers(
+    search: str | None,
+    organization_id: uuid.UUID | None,
+    account_status: UserStatus | None,
+    country_id: uuid.UUID | None,
+    location_id: uuid.UUID | None,
+    qualification_id: uuid.UUID | None,
+    skill_id: uuid.UUID | None,
+    min_age: int | None,
+    max_age: int | None,
+    min_hours: Decimal | None,
+    max_hours: Decimal | None,
+    actor: WorkflowActor,
+    db: AsyncSession,
+    pagination: PaginationParams,
+) -> tuple[list[User], PaginationMeta]:
+    statement = authorized(actor, read_only=True).outerjoin(
+        UserProfile, UserProfile.user_id == User.id
+    )
+    statement = apply_person_filters(
+        statement,
+        today=business_today(),
+        qualification_id=qualification_id,
+        skill_id=skill_id,
+        min_age=min_age,
+        max_age=max_age,
+        min_hours=min_hours,
+        max_hours=max_hours,
+    )
+    if account_status:
+        statement = statement.where(User.status == account_status)
+    if country_id:
+        statement = statement.where(UserProfile.country_id == country_id)
+    if location_id:
+        descendants = (
+            select(Location.id).where(Location.id == location_id).cte(recursive=True)
+        )
+        descendants = descendants.union(
+            select(Location.id).join(
+                descendants, Location.parent_id == descendants.c.id
+            )
+        )
+        statement = statement.where(
+            UserProfile.location_id.in_(select(descendants.c.id))
+        )
+    if organization_id:
+        if "volunteers.read_all" not in actor.permissions and (
+            await db.scalar(
+                select(Organization.id).where(
+                    Organization.id == organization_id,
+                    managed_organization_scope(actor.user_id, read_only=True),
+                )
+            )
+            is None
+        ):
+            raise HTTPException(404, "Organization / Institution not found")
+        statement = statement.where(
+            exists(
+                select(OrganizationMembership.id).where(
+                    OrganizationMembership.user_id == User.id,
+                    OrganizationMembership.organization_id == organization_id,
+                    OrganizationMembership.status == "ACTIVE",
+                )
+            )
+        )
+    if search:
+        statement = statement.where(
+            or_(
+                User.username.icontains(search, autoescape=True),
+                User.email.icontains(search, autoescape=True),
+                UserProfile.full_name.icontains(search, autoescape=True),
+                func.concat_ws(
+                    " ",
+                    UserProfile.first_name,
+                    UserProfile.last_name,
+                ).icontains(search, autoescape=True),
+            )
+        )
+    rows, meta = await paginate_statement(
+        db, statement.order_by(func.lower(display_name()), User.id), pagination
+    )
+    return rows, meta
+
+
+async def directory_profiles(
+    db: AsyncSession,
+    ids: list[uuid.UUID],
+) -> dict[uuid.UUID, UserProfile]:
+    profiles = {
+        p.user_id: p
+        for p in await db.scalars(
+            select(UserProfile).where(UserProfile.user_id.in_(ids))
+        )
+    }
+    return profiles
+
 
 MAX_LOCATION_DEPTH = 63
 

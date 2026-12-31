@@ -14,8 +14,8 @@ from app.core.config import get_settings
 from app.db.session import close_database_connection, get_session_factory
 from app.integrations.celery import celery_app
 from app.integrations.email import SMTPTransport
-from app.modules.audit.capture import correlation
-from app.modules.emails import repositories
+from app.modules.audit.services.snapshots import correlation
+from app.modules.emails.repositories import jobs as repositories
 from app.modules.emails.services.logging import configure_email_logging
 from app.modules.emails.services.monitoring import (
     OUTAGES,
@@ -85,11 +85,13 @@ async def tick():
 
 async def maintenance():
     """Run each step on its own, so one broken record cannot stop the others."""
-    from app.modules.announcements.services.announcements import publish_due
+    from app.modules.announcements.services.publishing import publish_due
+    from app.modules.events.services.attendance_finalization import (
+        finalize_due_event_attendance,
+    )
     from app.modules.events.services.certificate_generation import (
         reconcile_certificates,
     )
-    from app.modules.events.services.events import finalize_due_event_attendance
     from app.modules.events.services.reminders import (
         invite_event_feedback,
         send_upcoming_attendance_scan_reminders,
@@ -99,7 +101,7 @@ async def maintenance():
     from app.modules.notifications.services.review_reminders import (
         send_review_reminders,
     )
-    from app.modules.service_hours.removed_hours import tell_removed_hours
+    from app.modules.service_hours.services.removed_hours import tell_removed_hours
 
     settings = get_settings()
     sessions = get_session_factory()

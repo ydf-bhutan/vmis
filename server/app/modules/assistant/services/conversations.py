@@ -19,7 +19,7 @@ from app.modules.assistant.models import (
 from app.modules.assistant.models import (
     AssistantConversationTurn as Turn,
 )
-from app.modules.assistant.schemas import (
+from app.modules.assistant.schemas.assistant import (
     ConversationPage,
     ConversationRead,
     PersistentChatRequest,
@@ -258,8 +258,8 @@ class ReplayAccess:
 async def _visible_managed_events(
     db: AsyncSession, actor: User, recorded: list[dict]
 ) -> frozenset[str]:
-    from app.modules.events.repositories import visible_event_ids
-    from app.modules.events.services.events import event_visibility_context
+    from app.modules.events.repositories.access import visible_event_ids
+    from app.modules.events.services.event_access import event_visibility_context
 
     event_ids = {
         uuid.UUID(event_id)
@@ -283,8 +283,8 @@ async def replay_access(
     report_scope = None
     report_events: set[str] = set()
     if any(recorded.get("report_scope") for recorded in evidence):
-        from app.modules.reports.assistant import get_report_access
-        from app.modules.reports.programme_analytics import visible_event_ids
+        from app.modules.reports.services.assistant_access import get_report_access
+        from app.modules.reports.services.programme_analytics import visible_event_ids
 
         report_access = await get_report_access(db, actor)
         if report_access:

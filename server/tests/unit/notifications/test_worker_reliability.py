@@ -322,12 +322,12 @@ def maintenance_steps(monkeypatch):
         return run
 
     for path in (
-        "announcements.services.announcements.publish_due",
-        "events.services.events.finalize_due_event_attendance",
+        "announcements.services.publishing.publish_due",
+        "events.services.attendance_finalization.finalize_due_event_attendance",
         "events.services.settings.finalize_due_events",
         "events.services.reminders.send_upcoming_attendance_scan_reminders",
         "events.services.reminders.invite_event_feedback",
-        "service_hours.removed_hours.tell_removed_hours",
+        "service_hours.services.removed_hours.tell_removed_hours",
         "notifications.services.review_reminders.send_review_reminders",
         "events.services.certificate_generation.reconcile_certificates",
         "files.services.image_variants.publish_image_variant_jobs",

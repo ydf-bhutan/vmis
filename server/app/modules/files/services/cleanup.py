@@ -13,9 +13,10 @@ from app.integrations.object_storage.exceptions import (
     ObjectNotFound,
     ObjectStorageError,
 )
-from app.modules.files import repositories as repo
 from app.modules.files.constants import FileStatus, UploadStatus
 from app.modules.files.models import File
+from app.modules.files.repositories import files as files_repo
+from app.modules.files.repositories import image_variants as image_variants_repo
 from app.modules.files.services.common import audit, capture_file, mutation
 from app.modules.files.services.validation import utcnow
 
@@ -52,7 +53,7 @@ class FileCleanupService:
             )
             if file is None:
                 return False, False
-            upload = await repo.get_file_upload(self.db, file_id)
+            upload = await files_repo.get_file_upload(self.db, file_id)
             now = utcnow()
             expired_file = (
                 file.is_temporary
@@ -85,7 +86,9 @@ class FileCleanupService:
                         upload.upload_object_key,
                         upload.multipart_upload_id,
                     )
-                variant = await repo.get_image_variant(self.db, file.id, lock=True)
+                variant = await image_variants_repo.get_image_variant(
+                    self.db, file.id, lock=True
+                )
                 if variant is not None and variant.object_key:
                     await self.storage.delete_object(
                         file.bucket, variant.object_key, version_id=variant.version_id
@@ -143,7 +146,7 @@ class FileCleanupService:
 
     async def run(self, *, limit: int = 100) -> CleanupSummary:
         now = utcnow() - timedelta(seconds=self.settings.file_cleanup_grace_seconds)
-        candidates = await repo.cleanup_candidates(self.db, now, limit=limit)
+        candidates = await files_repo.cleanup_candidates(self.db, now, limit=limit)
         await self.db.commit()
         summary = CleanupSummary()
         for file_id in candidates:

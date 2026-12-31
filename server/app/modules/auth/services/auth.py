@@ -8,7 +8,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.core.config import Settings
 from app.core.rate_limit import admit_identity, canonical_client_ip
-from app.modules.audit.capture import capture
+from app.modules.audit.services.capture import capture
 from app.modules.auth.models import AccountActionToken, AuthSession
 from app.modules.auth.repositories.account_actions import (
     get_account_action_token_for_update,

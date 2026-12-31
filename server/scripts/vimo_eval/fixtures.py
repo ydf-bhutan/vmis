@@ -10,7 +10,7 @@ from app.modules.assistant.models import AssistantSettings
 from app.modules.coordinators.models import OrganizationCoordinatorAssignment
 from app.modules.event_types.models import EventType
 from app.modules.events.models import Event, EventRegistration, EventReport
-from app.modules.events.models.event import EventOrganization
+from app.modules.events.models.audience import EventOrganization
 from app.modules.organizations.models import Organization, OrganizationType
 from app.modules.roles.models import Role, UserRole
 from app.modules.skills.models import Skill

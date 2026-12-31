@@ -10,7 +10,7 @@ from app.modules.coordinators.models import (
     AdministrativeAreaCoordinatorAssignment,
     OrganizationCoordinatorAssignment,
 )
-from app.modules.emails.services.dispatch import reviewers
+from app.modules.emails.services.reviewers import reviewers
 from app.modules.notifications.services.dispatch import dispatch_event
 from app.modules.onboarding.models import WorkflowEvent
 from app.modules.onboarding.services.common import now

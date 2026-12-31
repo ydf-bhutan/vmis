@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from starlette.requests import Request
 
-from app.modules.audit import request as audit_request
+from app.modules.audit.services import request as audit_request
 
 
 @pytest.mark.asyncio

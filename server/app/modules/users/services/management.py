@@ -11,7 +11,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.core.config import Settings
 from app.core.rate_limit import admit_identity
-from app.modules.audit.capture import capture
+from app.modules.audit.services.capture import capture
 from app.modules.auth.models import AuthSession
 from app.modules.auth.repositories.account_actions import (
     invalidate_account_action_tokens,
@@ -22,7 +22,7 @@ from app.modules.auth.services.account_notices import (
     queue_account_notice,
 )
 from app.modules.auth.services.security import hash_password
-from app.modules.notifications.schemas import NotificationSend
+from app.modules.notifications.schemas.notification import NotificationSend
 from app.modules.notifications.services.notifications import NotificationService
 from app.modules.permissions.catalog import exceeds
 from app.modules.permissions.repositories.permissions import (

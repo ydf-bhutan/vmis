@@ -1,29 +1,35 @@
+from app.modules.events.models.approval import EventApprovalAction, EventApprovalRequest
+from app.modules.events.models.audience import (
+    EventAudienceUser,
+    EventDzongkhag,
+    EventOrganization,
+)
 from app.modules.events.models.certificate import (
     EventCertificate,
     EventCertificateDocument,
     EventCertificateRecipient,
     EventCertificateRequest,
 )
-from app.modules.events.models.event import (
-    Event,
-    EventApprovalAction,
-    EventApprovalRequest,
-    EventAudienceUser,
+from app.modules.events.models.certificate_template import (
     EventCertificateTemplateAsset,
     EventCertificateTemplateVersion,
-    EventDzongkhag,
-    EventFeedback,
-    EventFile,
+)
+from app.modules.events.models.classification import (
     EventFocusArea,
     EventGnhPillar,
-    EventOrganization,
-    EventRegistration,
+    EventRequiredSkill,
+    EventSdg,
+)
+from app.modules.events.models.event import Event
+from app.modules.events.models.feedback import EventFeedback
+from app.modules.events.models.file import EventFile
+from app.modules.events.models.registration import EventRegistration, EventSaved
+from app.modules.events.models.report import (
     EventReport,
     EventReportAction,
     EventReportFile,
-    EventRequiredSkill,
-    EventSaved,
-    EventSdg,
+)
+from app.modules.events.models.session import (
     EventSession,
     EventSessionAttendance,
     EventSessionFile,

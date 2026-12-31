@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
 
-from app.modules.reports.assistant_schemas import ReportContext
+from app.modules.reports.schemas.assistant import ReportContext
 
 REPORT_EVIDENCE_KEYS = frozenset({"report_scope", "report_context", "report_events"})
 MANAGED_EVENT_LIMIT = 25

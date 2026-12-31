@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db
 from app.main import app
-from app.modules.audit import request as audit_request
+from app.modules.audit.services import request as audit_request
 from app.modules.coordinators.models import AdministrativeAreaCoordinatorAssignment
 from app.modules.locations.models import Location, LocationType
 from app.modules.permissions.catalog import GROUP_OPERATIONS

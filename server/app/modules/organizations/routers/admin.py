@@ -12,23 +12,24 @@ from app.modules.coordinators.services.scope import (
 )
 from app.modules.files.routers.dependencies import get_file_service
 from app.modules.files.services import FileService
-from app.modules.onboarding.documentation import operation_description
 from app.modules.onboarding.services.common import (
     WorkflowActor,
     found,
     require_actor_permission,
     require_any_actor_permission,
 )
-from app.modules.organizations import repositories as repo
 from app.modules.organizations.models import Organization, OrganizationType
-from app.modules.organizations.schemas import (
+from app.modules.organizations.repositories import organizations as repo
+from app.modules.organizations.schemas.organization import (
     OrganizationCreate,
     OrganizationOption,
     OrganizationResponse,
+    OrganizationUpdate,
+)
+from app.modules.organizations.schemas.organization_type import (
     OrganizationTypeCreate,
     OrganizationTypeResponse,
     OrganizationTypeUpdate,
-    OrganizationUpdate,
 )
 from app.modules.organizations.services import organizations as service
 from app.modules.users.services.related import with_related
@@ -39,6 +40,7 @@ from app.shared import (
     paginate_statement,
     pagination_params,
 )
+from app.shared.api_documentation import operation_description
 from app.shared.responses import paginate_mappings
 
 router = APIRouter(prefix="/api/v1/admin", tags=["organizations (admin)"])

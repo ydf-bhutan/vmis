@@ -6,12 +6,12 @@ from datetime import UTC, datetime
 from sqlalchemy import distinct, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.coordinators.eligibility import (
-    assignment_in_term,
-    effective_role_code,
-)
 from app.modules.coordinators.models.area_assignment import (
     AdministrativeAreaCoordinatorAssignment as Assignment,
+)
+from app.modules.coordinators.repositories.eligibility import (
+    assignment_in_term,
+    effective_role_code,
 )
 from app.modules.events.models import EventReport
 from app.modules.permissions.catalog import permission_groups_for

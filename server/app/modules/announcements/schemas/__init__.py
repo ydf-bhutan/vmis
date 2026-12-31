@@ -1,1 +1,1 @@
-from app.modules.announcements.schemas.announcement import *
+"""Announcement request and response schemas."""

@@ -6,7 +6,7 @@ from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.modules.audit.capture import capture
+from app.modules.audit.services.capture import capture
 from app.modules.coordinators.services.scope import (
     consent_scope,
     membership_scope,
@@ -25,15 +25,16 @@ from app.modules.onboarding.services.common import (
     require_submission_owner,
     transition,
 )
-from app.modules.organizations import repositories as org_repo
 from app.modules.organizations.models import Organization, OrganizationMembership
+from app.modules.organizations.repositories import memberships as memberships_repo
+from app.modules.organizations.repositories import organizations as organizations_repo
 from app.modules.organizations.services.organizations import active_organization
 from app.modules.users.models import User, UserProfile
-from app.modules.volunteers import repositories as repo
 from app.modules.volunteers.models import VolunteerConsent as Consent
 from app.modules.volunteers.models import VolunteerConsentAction as Action
+from app.modules.volunteers.repositories import consents as repo
 from app.modules.volunteers.repositories.applications import latest_application
-from app.modules.volunteers.schemas import (
+from app.modules.volunteers.schemas.consent import (
     ConsentActionRead,
     ConsentCreate,
     ConsentResponse,
@@ -60,7 +61,8 @@ async def owned_current(
     row = found(await repo.current_consent(db, actor.user_id), "Volunteer consent")
     if lock:
         row = found(
-            await org_repo.get(db, Consent, row.id, lock=True), "Volunteer consent"
+            await organizations_repo.get(db, Consent, row.id, lock=True),
+            "Volunteer consent",
         )
     return row
 
@@ -203,7 +205,7 @@ async def apply_submit(
         raise HTTPException(
             409, "A current consent already exists; use its revision workflow"
         )
-    membership = await org_repo.primary_membership(db, actor.user_id)
+    membership = await memberships_repo.primary_membership(db, actor.user_id)
     org_id = data.organization_id or (
         membership.organization_id if membership else None
     )
@@ -296,7 +298,7 @@ async def apply_resubmit(db: AsyncSession, actor: WorkflowActor) -> Consent:
 async def reviewer_detail(
     db: AsyncSession, actor: WorkflowActor, settings: Settings, identifier: uuid.UUID
 ) -> Consent:
-    row = found(await org_repo.get(db, Consent, identifier), "Consent")
+    row = found(await organizations_repo.get(db, Consent, identifier), "Consent")
     permission = (
         "volunteers.consents.read_all"
         if "volunteers.consents.read_all" in actor.permissions
@@ -321,11 +323,13 @@ async def review(
         "REVISION_REQUIRED": "volunteers.consents.request_revision",
         "REJECTED": "volunteers.consents.reject",
     }[target]
-    existing = found(await org_repo.get(db, Consent, identifier), "Consent")
+    existing = found(await organizations_repo.get(db, Consent, identifier), "Consent")
     uid = existing.volunteer_user_id
     async with mutation(db):
         await lock_users(db, actor.user_id, uid)
-        row = found(await org_repo.get(db, Consent, identifier, lock=True), "Consent")
+        row = found(
+            await organizations_repo.get(db, Consent, identifier, lock=True), "Consent"
+        )
         if row.volunteer_user_id == actor.user_id:
             raise HTTPException(403, "Another reviewer must review your consent")
         await require_consent_scope(db, actor, settings, identifier, permission)

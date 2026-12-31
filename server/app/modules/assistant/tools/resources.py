@@ -8,7 +8,7 @@ from app.modules.assistant.agent.context import AgentContext, live_actor
 from app.modules.assistant.services.capability_access import Capability
 from app.modules.assistant.tools.common import link, vimo_tool
 from app.modules.assistant.tools.registry import ToolSpec
-from app.modules.resources import repositories as resource_repo
+from app.modules.resources.repositories import resources as resource_repo
 from app.modules.resources.services import resources as resource_service
 from app.modules.roles.repositories.roles import audience_role_ids
 from app.shared.responses import PaginationParams

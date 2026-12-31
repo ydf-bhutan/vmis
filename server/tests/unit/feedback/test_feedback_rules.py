@@ -6,13 +6,13 @@ import pytest
 from fastapi import HTTPException
 from pydantic import ValidationError
 
-from app.modules.feedback.schemas import (
+from app.modules.feedback.schemas.feedback import (
     FeedbackAnswerInput,
     FeedbackQuestionInput,
     FeedbackSettingsSave,
     FeedbackSubmissionCreate,
 )
-from app.modules.feedback.services import (
+from app.modules.feedback.services.submissions import (
     submission_retry_after,
     submitter_role,
     validate_answers,

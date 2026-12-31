@@ -15,7 +15,7 @@ from app.modules.assistant.agent import runner as agent_runner
 from app.modules.assistant.models import AssistantCredential
 from app.modules.assistant.providers import ProviderError, ThinkingDelta
 from app.modules.assistant.routers import chat as router
-from app.modules.assistant.schemas import ChatRequest
+from app.modules.assistant.schemas.assistant import ChatRequest
 from app.modules.assistant.services import streaming
 
 

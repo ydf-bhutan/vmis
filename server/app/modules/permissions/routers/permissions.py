@@ -1,16 +1,13 @@
 from collections import defaultdict
 
 from fastapi import APIRouter, Depends
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db
-from app.modules.permissions.catalog import PERMISSION_GROUPS, PERMISSION_ORDER
-from app.modules.permissions.models import Permission
+from app.modules.permissions.catalog import PERMISSION_ORDER
+from app.modules.permissions.repositories.permissions import active_permissions
 from app.modules.permissions.schemas import PermissionRead
-from app.modules.permissions.services import (
-    get_permissions as fetch_permissions,
-)
+from app.modules.permissions.services import get_permissions as fetch_permissions
 from app.modules.permissions.services import require_permission
 from app.modules.users.models import User
 from app.shared import (
@@ -28,13 +25,7 @@ async def get_grouped_permissions(
     _: User = Depends(require_permission("permissions.read")),
     session: AsyncSession = Depends(get_db),
 ) -> ApiResponse[dict[str, list[PermissionRead]]]:
-    rows = (
-        await session.scalars(
-            select(Permission).where(
-                Permission.is_active.is_(True), Permission.code.in_(PERMISSION_GROUPS)
-            )
-        )
-    ).all()
+    rows = await active_permissions(session)
     grouped: defaultdict[str, list[PermissionRead]] = defaultdict(list)
     for permission in sorted(rows, key=lambda row: PERMISSION_ORDER[row.code]):
         reviewed = PermissionRead.model_validate(permission)

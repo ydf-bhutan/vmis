@@ -5,8 +5,8 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import select
 
-from app.modules.audit.ingestion import drain_batch
 from app.modules.audit.models import AuditLog, AuditOutbox
+from app.modules.audit.services.ingestion import drain_batch
 from app.modules.auth.models import AuthSession
 from app.modules.auth.services import passwords
 from app.modules.auth.services.security import REFRESH_COOKIE_NAME, verify_password

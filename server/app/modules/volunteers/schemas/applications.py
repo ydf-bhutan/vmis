@@ -12,7 +12,7 @@ from pydantic import (
 )
 
 from app.modules.volunteers.models.application import ApplicationStatus
-from app.modules.volunteers.schemas import VolunteerEligibility
+from app.modules.volunteers.schemas.directory import VolunteerEligibility
 from app.shared.workflow_schemas import Input
 
 

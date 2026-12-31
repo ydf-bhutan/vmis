@@ -9,7 +9,8 @@ from sqlalchemy import select
 
 from app.modules.coordinators.models import AdministrativeAreaCoordinatorAssignment
 from app.modules.emails.models import EmailJob
-from app.modules.emails.services.templates import SuppressedEmail, render
+from app.modules.emails.services.template_accounts import SuppressedEmail
+from app.modules.emails.services.templates import render
 from app.modules.event_types.models import EventType
 from app.modules.events.models import (
     Event,
@@ -17,9 +18,9 @@ from app.modules.events.models import (
     EventRegistration,
     EventReport,
 )
-from app.modules.events.services.events import notify_report_reviewers
+from app.modules.events.services.event_reports import notify_report_reviewers
 from app.modules.notifications.models import NotificationMessage, NotificationReceipt
-from app.modules.notifications.schemas import NotificationSend
+from app.modules.notifications.schemas.notification import NotificationSend
 from app.modules.notifications.services.dispatch import dispatch_batch
 from app.modules.notifications.services.notifications import NotificationService
 from app.modules.notifications.services.reviews import mark_review_handled

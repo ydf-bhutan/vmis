@@ -28,7 +28,6 @@ from app.modules.events.models import (
 )
 from app.modules.events.services.certificate_issuance import (
     active_certificate_template,
-    facts_for,
     sign_certificate,
 )
 from app.modules.events.services.certificate_output import (
@@ -37,8 +36,9 @@ from app.modules.events.services.certificate_output import (
 )
 from app.modules.events.services.certificate_pdf import render_certificate_pdfs
 from app.modules.events.services.certificate_requests import audit_certificate_request
+from app.modules.events.services.certificate_signatures import facts_for
 from app.modules.files.services.files import FileService
-from app.modules.notifications.schemas import NotificationSend
+from app.modules.notifications.schemas.notification import NotificationSend
 from app.modules.notifications.services.notifications import NotificationService
 from app.modules.service_hours.models import VolunteerAward
 from app.modules.users.models import User

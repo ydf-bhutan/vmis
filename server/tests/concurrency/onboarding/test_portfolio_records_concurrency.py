@@ -15,19 +15,19 @@ from app.modules.files.models import File
 from app.modules.files.services import FileService
 from app.modules.onboarding.models import WorkflowEvent
 from app.modules.onboarding.services.common import WorkflowActor, now
-from app.modules.portfolio_records import policy as review_policy
 from app.modules.portfolio_records.models import (
     AchievementCategory,
     PortfolioRecord,
     PortfolioRecordAction,
     PortfolioReviewPolicy,
 )
-from app.modules.portfolio_records.schemas import (
+from app.modules.portfolio_records.schemas.portfolio_record import (
     CreateSubmission,
     Decision,
     ReviewPoliciesUpdate,
 )
-from app.modules.portfolio_records.services import create, decide
+from app.modules.portfolio_records.services import policy as review_policy
+from app.modules.portfolio_records.services.portfolio_records import create, decide
 from app.modules.users.models import User, UserStatus
 from tests.support.environment import validate_test_database_url
 

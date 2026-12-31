@@ -2,8 +2,10 @@
 
 from pydantic import BaseModel, Field
 
-from app.modules.announcements import repositories as announcement_repo
-from app.modules.announcements.services import announcements as announcement_service
+from app.modules.announcements.repositories import announcements as announcement_repo
+from app.modules.announcements.services import (
+    announcement_views as announcement_service,
+)
 from app.modules.announcements.services.audience import actor_scope
 from app.modules.assistant.agent.context import AgentContext, live_actor
 from app.modules.assistant.services.capability_access import Capability
@@ -17,7 +19,7 @@ from app.modules.assistant.tools.common import (
 from app.modules.assistant.tools.registry import ToolSpec
 from app.modules.files.policies.access import FileActor
 from app.modules.files.services.files import FileService
-from app.modules.notifications import repositories as notification_repo
+from app.modules.notifications.repositories import inbox as notification_repo
 
 
 class NotificationQuery(BaseModel):

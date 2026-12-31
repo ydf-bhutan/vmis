@@ -14,7 +14,7 @@ from app.modules.assistant.providers import gateway as providers
 from app.modules.assistant.providers import (
     stream_text as provider_stream_text,
 )
-from app.modules.assistant.schemas import ChatMessage, ChatRequest
+from app.modules.assistant.schemas.assistant import ChatMessage, ChatRequest
 
 
 async def stream_text(config, messages):

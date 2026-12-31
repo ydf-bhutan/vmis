@@ -22,7 +22,7 @@ from app.modules.assistant.agent.middleware import SpendingMiddleware
 from app.modules.assistant.agent.model import VimoChatModel
 from app.modules.assistant.agent.prompts import system_prompt
 from app.modules.assistant.providers import ProviderConfig, ThinkingDelta
-from app.modules.assistant.schemas import ChatMessage
+from app.modules.assistant.schemas.assistant import ChatMessage
 from app.modules.assistant.services import observability
 from app.modules.assistant.tools.registry import build_tools
 

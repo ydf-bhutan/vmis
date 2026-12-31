@@ -12,7 +12,7 @@ from sqlalchemy import exists, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.audit.capture import capture
+from app.modules.audit.services.capture import capture
 from app.modules.events.models import Event, EventRegistration, EventSettings
 from app.modules.events.schemas.settings import EventSettingsRead, EventSettingsUpdate
 from app.modules.onboarding.services.common import mutation

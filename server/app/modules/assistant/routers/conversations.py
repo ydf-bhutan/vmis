@@ -6,7 +6,11 @@ from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db
-from app.modules.assistant.schemas import ConversationPage, ConversationRename, TurnPage
+from app.modules.assistant.schemas.assistant import (
+    ConversationPage,
+    ConversationRename,
+    TurnPage,
+)
 from app.modules.assistant.services import conversations
 from app.modules.permissions.services.authorization import get_current_user
 from app.modules.users.models import User

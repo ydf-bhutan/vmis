@@ -1,4 +1,4 @@
-from app.modules.audit.ingestion import drain_batch
+from app.modules.audit.services.ingestion import drain_batch
 from tests.support.images import image_bytes
 
 """Avatar workflows with real migrated PostgreSQL and injected object storage."""

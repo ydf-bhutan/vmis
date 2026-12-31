@@ -4,7 +4,8 @@ from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.audit.capture import account_snapshot, capture
+from app.modules.audit.services.capture import capture
+from app.modules.audit.services.snapshots import account_snapshot
 from app.modules.locations.models import Country
 from app.modules.locations.repositories.location_repository import (
     get_by_id as get_location,
@@ -26,8 +27,11 @@ from app.modules.users.services.usernames import (
     is_username_conflict,
     username_conflict,
 )
-from app.modules.volunteers.repositories import profile_with_programme
-from app.modules.volunteers.schemas import PersonalProfileUpdate, VolunteerProfileUpdate
+from app.modules.volunteers.repositories.profiles import profile_with_programme
+from app.modules.volunteers.schemas.profile import (
+    PersonalProfileUpdate,
+    VolunteerProfileUpdate,
+)
 
 
 async def update_personal(

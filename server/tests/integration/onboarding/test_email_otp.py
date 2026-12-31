@@ -13,7 +13,8 @@ from app.modules.audit.models import AuditOutbox
 from app.modules.auth.models import AuthSession
 from app.modules.auth.services.security import create_access_token, hash_refresh_token
 from app.modules.emails.models import EmailJob
-from app.modules.emails.services.templates import SuppressedEmail, render
+from app.modules.emails.services.template_accounts import SuppressedEmail
+from app.modules.emails.services.templates import render
 from app.modules.onboarding.models import EmailVerification, WorkflowEvent
 from app.modules.onboarding.services.common import now
 from app.modules.onboarding.services.email_verification import hash_code, token_for

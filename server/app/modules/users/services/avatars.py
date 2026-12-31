@@ -5,10 +5,10 @@ import uuid
 from fastapi import HTTPException
 from sqlalchemy import select
 
-from app.modules.audit.capture import capture
+from app.modules.audit.services.capture import capture
 from app.modules.files.constants import FileStatus
 from app.modules.files.models import File
-from app.modules.files.schemas import DownloadResponse
+from app.modules.files.schemas.file import DownloadResponse
 from app.modules.files.services.files import FileService
 from app.modules.onboarding.services.common import WorkflowActor, emit, mutation, now
 from app.modules.users.models import User, UserProfile, UserStatus

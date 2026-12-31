@@ -68,7 +68,7 @@ The website uses the anonymous `/api/v1/public/resources` list, `/categories`, `
 | Event management                                | [Events API](../server/app/modules/events/routers); create/edit drafts, submission/review, list/detail and lifecycle actions                                |
 | Catalogs / recognition rules                    | Split domain routers and [catalog public reads](../server/app/modules/catalogs/routers); named/opportunity/qualification/badge features                     |
 | Files                                           | [file routes](../server/app/modules/files/routers); registration/avatar/artwork and domain document controls                                                |
-| Inbox/admin sends/audit                         | [notifications](../server/app/modules/notifications/routers), [audit](../server/app/modules/audit/router.py); notifications/audit UI |
+| Inbox/admin sends/audit                         | [notifications](../server/app/modules/notifications/routers), [audit](../server/app/modules/audit/routers/audit_logs.py); notifications/audit UI |
 
 Shortlist candidate queries accept `country_id` and `location_id` for current
 addresses; location matches include descendants. Volunteer shortlists also accept

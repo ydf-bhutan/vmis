@@ -8,8 +8,8 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 
 from app.modules.files.constants import GENERAL_PRIVATE_DOCUMENT, GENERAL_PRIVATE_IMAGE
-from app.modules.files.policies import UploadPolicyRegistry
-from app.modules.files.schemas import MultipartComplete, UploadCreate
+from app.modules.files.policies.uploads import UploadPolicyRegistry
+from app.modules.files.schemas.file import MultipartComplete, UploadCreate
 from app.modules.files.services.validation import (
     content_disposition,
     detect_mime,

@@ -7,7 +7,7 @@ from app.core.config import Settings
 from app.integrations.object_storage.base import ObjectInfo, ObjectStorageBackend
 from app.modules.files.constants import ScanStatus
 from app.modules.files.models import File, FileUploadSession
-from app.modules.files.policies import UploadPolicy
+from app.modules.files.policies.uploads import UploadPolicy
 from app.modules.files.services.avatar_images import validate_avatar_image
 from app.modules.files.services.badge_artwork import validate_badge_artwork
 from app.modules.files.services.scanning import FileScanner, require_approved_scan

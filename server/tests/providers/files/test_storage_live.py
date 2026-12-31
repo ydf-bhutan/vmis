@@ -14,7 +14,7 @@ from app.core.config import get_settings
 from app.integrations.object_storage.exceptions import ObjectNotFound
 from app.integrations.object_storage.s3 import S3ObjectStorageBackend
 from app.modules.files.models import File, FileUploadSession
-from app.modules.files.policies import UploadPolicyRegistry
+from app.modules.files.policies.uploads import UploadPolicyRegistry
 from app.modules.files.services.scanning import UnconfiguredScanner
 from app.modules.files.services.verification import verify_object
 

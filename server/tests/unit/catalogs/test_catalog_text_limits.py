@@ -21,7 +21,7 @@ from app.modules.locations.schemas.location_type import (
     LocationTypeUpdate,
 )
 from app.modules.occupations.schemas.named_catalog import OccupationCreate
-from app.modules.organizations.schemas import (
+from app.modules.organizations.schemas.organization_type import (
     OrganizationTypeCreate,
     OrganizationTypeUpdate,
 )

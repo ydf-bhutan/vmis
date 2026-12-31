@@ -25,7 +25,7 @@ from app.modules.assistant.models import (
 )
 from app.modules.assistant.providers import ProviderConfig, ProviderError, ThinkingDelta
 from app.modules.assistant.routers import chat as router
-from app.modules.assistant.schemas import PersistentChatRequest
+from app.modules.assistant.schemas.assistant import PersistentChatRequest
 from app.modules.assistant.services import conversations, memory, streaming
 from app.modules.assistant.tools import reporting as reporting_tool
 from app.modules.auth.services.security import create_access_token

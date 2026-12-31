@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 
 import qrcode
 
-from app.modules.events.schemas.event import EventCertificateRead
+from app.modules.events.schemas.certificate import EventCertificateRead
 
 _LOGO_PATH = Path(__file__).resolve().parents[1] / "vmis-logo.png"
 _FONT_FAMILY = {

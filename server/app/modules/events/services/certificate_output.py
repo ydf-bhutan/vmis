@@ -14,20 +14,20 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.events.models import EventCertificate, EventCertificateDocument
-from app.modules.events.schemas.event import EventCertificateRead
-from app.modules.events.services.certificate_designs import (
-    DEFAULT_TEXT,
+from app.modules.events.schemas.certificate import EventCertificateRead
+from app.modules.events.schemas.certificate_facts import (
     CertificateDetails,
     CertificateFacts,
     CertificateSignatory,
+)
+from app.modules.events.services.certificate_designs import (
+    DEFAULT_TEXT,
     render_certificate,
-    strip_placeholders,
 )
-from app.modules.events.services.certificate_issuance import (
-    certificate_summary,
-    verification_url,
-)
+from app.modules.events.services.certificate_facts import strip_placeholders
 from app.modules.events.services.certificate_pdf import render_certificate_pdf
+from app.modules.events.services.certificate_records import certificate_summary
+from app.modules.events.services.certificate_signatures import verification_url
 from app.modules.files.constants import GENERAL_PRIVATE_IMAGE, FileStatus
 from app.modules.files.models import File
 from app.modules.files.services.files import FileService

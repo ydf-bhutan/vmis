@@ -9,20 +9,22 @@ import pytest
 from PIL import Image, ImageDraw
 from pydantic import ValidationError
 
-from app.modules.events.schemas.event import EventCertificateTemplateInput
+from app.modules.events.schemas.certificate import EventCertificateTemplateInput
+from app.modules.events.schemas.certificate_facts import (
+    CertificateDetails,
+    CertificateFacts,
+    CertificateSignatory,
+)
 from app.modules.events.services.certificate_codes import (
     ALPHABET,
     new_certificate_code,
     normalize_certificate_code,
 )
-from app.modules.events.services.certificate_designs import (
-    CertificateDetails,
-    CertificateFacts,
-    CertificateSignatory,
+from app.modules.events.services.certificate_designs import render_certificate
+from app.modules.events.services.certificate_facts import (
     date_range,
     detail_line,
     hours_text,
-    render_certificate,
     strip_placeholders,
 )
 from app.modules.events.services.certificate_output import prepare_signature

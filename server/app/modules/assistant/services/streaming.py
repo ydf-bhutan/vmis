@@ -30,7 +30,7 @@ from app.modules.assistant.providers import (
     ProviderError,
     ThinkingDelta,
 )
-from app.modules.assistant.schemas import (
+from app.modules.assistant.schemas.assistant import (
     ChatRequest,
     PersistentChatRequest,
 )
@@ -49,7 +49,7 @@ from app.modules.assistant.services.spending import budget_scope
 from app.modules.assistant.services.usage import accept_operation, finish_operation
 from app.modules.permissions.repositories import get_user_permission_codes
 from app.modules.permissions.services.authorization import get_current_user
-from app.modules.reports.assistant import (
+from app.modules.reports.services.assistant_access import (
     get_report_access,
     report_access_is_current,
 )

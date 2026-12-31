@@ -5,8 +5,8 @@ import uuid
 import pytest
 from sqlalchemy import select
 
-from app.modules.audit.ingestion import drain_batch
 from app.modules.audit.models import AuditLog, AuditOutbox
+from app.modules.audit.services.ingestion import drain_batch
 from app.modules.permissions.models import Permission
 from app.modules.roles.models import Role
 from app.modules.users.models import UserProfile

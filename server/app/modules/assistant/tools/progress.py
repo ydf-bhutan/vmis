@@ -10,10 +10,10 @@ from app.modules.assistant.agent.context import (
 from app.modules.assistant.services.capability_access import Capability
 from app.modules.assistant.tools.common import link, local_time, vimo_tool
 from app.modules.assistant.tools.registry import ToolSpec
-from app.modules.events.services import certificate_issuance
+from app.modules.events.services import certificate_records as certificate_issuance
 from app.modules.files.policies.access import FileActor
 from app.modules.files.services.files import FileService
-from app.modules.service_hours import services as service_hours
+from app.modules.service_hours.services import volunteer_progress as service_hours
 
 HOURS = "hours.read"
 PROFILE = "profile.read"

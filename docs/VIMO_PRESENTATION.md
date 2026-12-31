@@ -93,7 +93,7 @@ flowchart LR
     answer --> verify["VMIS rechecks access before releasing the answer"]
 ```
 
-The model can request a dataset, dates, and filters. VMIS sends evidence within the authorized scope, such as counts, dates, workflow status, financial totals, topic indicators, and links to VMIS records. The report tool excludes private contact fields, rosters, and file contents. Only Ollama configured on a loopback address can receive limited narrative excerpts through this tool. The separate Y-VIA overview action sends the reporting period and aggregate counts to generate draft text. Users review drafts and save or submit them through the existing reports interface. [Report evidence](../server/app/modules/reports/assistant.py) · [Report tool and excerpt rules](../server/app/modules/assistant/tools/reporting.py) · [Y-VIA overview](../server/app/modules/reports/vimo.py)
+The model can request a dataset, dates, and filters. VMIS sends evidence within the authorized scope, such as counts, dates, workflow status, financial totals, topic indicators, and links to VMIS records. The report tool excludes private contact fields, rosters, and file contents. Only Ollama configured on a loopback address can receive limited narrative excerpts through this tool. The separate Y-VIA overview action sends the reporting period and aggregate counts to generate draft text. Users review drafts and save or submit them through the existing reports interface. [Report evidence](../server/app/modules/reports/services/assistant.py) · [Report tool and excerpt rules](../server/app/modules/assistant/tools/reporting.py) · [Y-VIA overview](../server/app/modules/reports/services/vimo.py)
 
 ## Implementation details to know
 
@@ -103,7 +103,7 @@ The model can request a dataset, dates, and filters. VMIS sends evidence within 
 
 ## Security and usage limits
 
-The backend applies the user's VMIS role permissions, Vimo capability grant, and relevant assignment or record scope. A user with **Manage Vimo settings** can pause guidance, personal assistance, event coordination, reporting and confirmed changes separately and configure usage limits. Provider keys are encrypted server-side and kept out of browser responses. [Capability checks](../server/app/modules/assistant/services/capability_access.py) · [Settings authorization](../server/app/modules/assistant/routers/settings.py) · [Credential handling](../server/app/modules/assistant/credentials.py)
+The backend applies the user's VMIS role permissions, Vimo capability grant, and relevant assignment or record scope. A user with **Manage Vimo settings** can pause guidance, personal assistance, event coordination, reporting and confirmed changes separately and configure usage limits. Provider keys are encrypted server-side and kept out of browser responses. [Capability checks](../server/app/modules/assistant/services/capability_access.py) · [Settings authorization](../server/app/modules/assistant/routers/settings.py) · [Credential handling](../server/app/modules/assistant/services/credentials.py)
 
 ### What leaves VMIS
 

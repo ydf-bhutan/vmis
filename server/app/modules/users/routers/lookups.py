@@ -3,9 +3,7 @@
 import uuid
 
 from fastapi import APIRouter, Depends, Query, Response
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 from app.db.session import get_db
 from app.modules.onboarding.services.common import (
@@ -13,22 +11,16 @@ from app.modules.onboarding.services.common import (
     require_any_actor_permission,
 )
 from app.modules.permissions.catalog import exceeds
-from app.modules.permissions.repositories import get_user_permission_codes
 from app.modules.permissions.services import require_permission
 from app.modules.permissions.services.authorization import get_current_user
-from app.modules.roles.models import Role, RolePermission
-from app.modules.skills.models import Skill
 from app.modules.users.models import User
+from app.modules.users.repositories.profile_lookups import active_skills
 from app.modules.users.schemas.lookups import (
     AssignableRoleRead,
     LookupRead,
     PersonOption,
 )
-from app.modules.users.services.management import (
-    COORDINATOR_ROLES,
-    user_has_active_role,
-)
-from app.modules.users.services.management_scope import is_limited
+from app.modules.users.services.assignable_roles import roles_assignable_by
 from app.modules.users.services.people_options import (
     PEOPLE_LISTS,
     PeoplePurpose,
@@ -38,7 +30,6 @@ from app.shared import (
     ApiResponse,
     PaginatedApiResponse,
     PaginationParams,
-    paginate_statement,
     pagination_params,
 )
 
@@ -73,12 +64,7 @@ async def skill_options(
     session: AsyncSession = Depends(get_db),
     pagination: PaginationParams = Depends(pagination_params),
 ):
-    statement = select(Skill).where(Skill.is_active.is_(True))
-    if term := search.strip():
-        statement = statement.where(Skill.name.icontains(term, autoescape=True))
-    rows, meta = await paginate_statement(
-        session, statement.order_by(Skill.name, Skill.id), pagination
-    )
+    rows, meta = await active_skills(search, session, pagination)
     return {"data": rows, "meta": meta}
 
 
@@ -88,20 +74,7 @@ async def assignable_roles(
     session: AsyncSession = Depends(get_db),
 ) -> ApiResponse[list[AssignableRoleRead]]:
     """List only the roles `require_assignable_role` would accept."""
-    statement = (
-        select(Role)
-        .options(selectinload(Role.permissions).selectinload(RolePermission.permission))
-        .where(
-            Role.is_active.is_(True),
-            Role.code.not_in({*COORDINATOR_ROLES, "VOLUNTEER"}),
-        )
-    )
-    if await is_limited(session, actor):
-        statement = statement.where(Role.code == "USER")
-    if not await user_has_active_role(session, actor.id, "ADMIN"):
-        statement = statement.where(Role.code != "ADMIN")
-    held = await get_user_permission_codes(session, actor.id)
-    rows = (await session.scalars(statement.order_by(Role.name, Role.id))).all()
+    rows, held = await roles_assignable_by(actor, session)
     return ApiResponse(
         data=[
             AssignableRoleRead.model_validate(row)

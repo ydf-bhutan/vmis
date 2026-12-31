@@ -2,7 +2,10 @@ import pytest
 from pydantic import ValidationError
 
 from app.modules.users.schemas.volunteer import VolunteerRegister
-from app.modules.volunteers.schemas import BasicAccountRegister, PersonalProfileUpdate
+from app.modules.volunteers.schemas.profile import (
+    BasicAccountRegister,
+    PersonalProfileUpdate,
+)
 
 
 def test_optional_name_limits_and_invalid_types_are_enforced():

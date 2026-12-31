@@ -10,16 +10,16 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 
 from app.modules.events.models import Event
-from app.modules.events.schemas.event import (
-    EventAttendanceUpdateInput,
-    EventDraftInput,
-    EventReportInput,
+from app.modules.events.schemas.attendance import EventAttendanceUpdateInput
+from app.modules.events.schemas.draft import EventDraftInput
+from app.modules.events.schemas.report import EventReportInput
+from app.modules.events.services.event_access import require_event_visible
+from app.modules.events.services.event_draft_fields import apply_input as _apply_input
+from app.modules.events.services.event_publishing import (
+    validate_publish_ready as _validate_publish_ready,
 )
-from app.modules.events.services.events import (
-    _apply_input,
+from app.modules.events.services.opportunities import (
     _registered_meeting_link,
-    _validate_publish_ready,
-    require_event_visible,
     require_volunteer_event_visible,
 )
 

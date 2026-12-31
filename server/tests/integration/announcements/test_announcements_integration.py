@@ -5,7 +5,7 @@ import pytest_asyncio
 from sqlalchemy import select
 
 from app.modules.announcements.models import Announcement
-from app.modules.announcements.services.announcements import publish_due
+from app.modules.announcements.services.publishing import publish_due
 from app.modules.audit.models import AuditOutbox
 from app.modules.locations.models import Location
 from app.modules.onboarding.services.common import now

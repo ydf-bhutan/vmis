@@ -15,9 +15,11 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
+from app.modules.organizations.models.details import (
+    OrganizationDetails,
+    detail_constraints,
+)
 from app.shared.workflow_models import IdentityTimestamps
-
-from .details import OrganizationDetails, detail_constraints
 
 
 class Organization(OrganizationDetails, IdentityTimestamps, Base):

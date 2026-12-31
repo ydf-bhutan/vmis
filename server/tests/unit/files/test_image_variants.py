@@ -9,7 +9,7 @@ from PIL import Image
 from app.core.config import get_settings
 from app.integrations.object_storage.exceptions import ObjectNotFound
 from app.modules.files.constants import FileStatus, ImageVariantStatus
-from app.modules.files.services import files as files_module
+from app.modules.files.repositories import image_variants as image_variants_repo
 from app.modules.files.services.files import FileService
 from app.modules.files.services.image_variants import (
     ImageVariantError,
@@ -138,7 +138,7 @@ def _ready_variant():
 async def test_download_serves_ready_variant(monkeypatch):
     variant = _ready_variant()
     monkeypatch.setattr(
-        files_module.repo, "get_ready_image_variant", AsyncMock(return_value=variant)
+        image_variants_repo, "get_ready_image_variant", AsyncMock(return_value=variant)
     )
     service, file = _service(
         variant,
@@ -166,7 +166,7 @@ async def test_download_serves_ready_variant(monkeypatch):
 )
 async def test_download_falls_back_to_original(monkeypatch, variant_head):
     monkeypatch.setattr(
-        files_module.repo,
+        image_variants_repo,
         "get_ready_image_variant",
         AsyncMock(return_value=_ready_variant()),
     )
@@ -180,7 +180,7 @@ async def test_download_falls_back_to_original(monkeypatch, variant_head):
 @pytest.mark.asyncio
 async def test_download_without_variant_uses_original(monkeypatch):
     monkeypatch.setattr(
-        files_module.repo, "get_ready_image_variant", AsyncMock(return_value=None)
+        image_variants_repo, "get_ready_image_variant", AsyncMock(return_value=None)
     )
     service, file = _service(None, ObjectNotFound("unused"))
     await service._download(file)

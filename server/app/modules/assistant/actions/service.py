@@ -31,7 +31,7 @@ from app.modules.assistant.services.capability_access import (
     Capability,
     capability_available,
 )
-from app.modules.audit.capture import capture
+from app.modules.audit.services.capture import capture
 from app.modules.permissions.repositories import get_user_permission_codes
 from app.modules.users.models import User
 

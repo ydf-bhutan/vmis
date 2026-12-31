@@ -27,7 +27,9 @@ from sqlalchemy.pool import NullPool
 from app.core.config import get_settings
 from app.db.models import register_models
 from app.modules.event_types.models.event_type import EventType
-from app.modules.events.models.event import Event, EventRegistration, EventSession
+from app.modules.events.models.event import Event
+from app.modules.events.models.registration import EventRegistration
+from app.modules.events.models.session import EventSession
 from app.modules.roles.models import Role, UserRole
 from app.modules.users.models import User, UserStatus
 

@@ -11,10 +11,14 @@ from pydantic import ValidationError
 from app.core.config import Settings
 from app.modules.announcements.services.sanitizer import sanitize_html
 from app.modules.audit.models import AuditOutbox
-from app.modules.files.policies import UploadPolicyRegistry
 from app.modules.files.policies.access import FileActor
+from app.modules.files.policies.uploads import UploadPolicyRegistry
 from app.modules.resources.models import Resource
-from app.modules.resources.schemas import ReferenceRead, ResourceCreate, ResourceUpdate
+from app.modules.resources.schemas.resource import (
+    ReferenceRead,
+    ResourceCreate,
+    ResourceUpdate,
+)
 from app.modules.resources.services import resources as service_module
 from app.modules.resources.services.resources import access_label, attach
 

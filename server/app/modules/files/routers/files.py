@@ -2,14 +2,14 @@ import uuid
 
 from fastapi import APIRouter, Depends, Path, Response
 
-from app.modules.files import repositories as repo
 from app.modules.files.policies.access import FileActor
+from app.modules.files.repositories import files as repo
 from app.modules.files.routers.dependencies import (
     get_file_actor,
     get_file_service,
     require_file_permission,
 )
-from app.modules.files.schemas import (
+from app.modules.files.schemas.file import (
     DownloadResponse,
     FileMetadata,
     MultipartComplete,

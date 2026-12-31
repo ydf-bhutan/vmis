@@ -5,7 +5,7 @@ from sqlalchemy import exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.modules.coordinators.eligibility import effective_account_roles
+from app.modules.coordinators.repositories.eligibility import effective_account_roles
 from app.modules.permissions.catalog import PERMISSION_GROUPS
 from app.modules.permissions.models import Permission
 from app.modules.roles.defaults import LEGACY_ROLE_CODES

@@ -13,8 +13,8 @@ from defusedxml.common import DefusedXmlException
 from fastapi import HTTPException
 
 from app.core.config import Settings
-from app.modules.files.policies import UploadPolicy
-from app.modules.files.schemas import UploadCreate
+from app.modules.files.policies.uploads import UploadPolicy
+from app.modules.files.schemas.file import UploadCreate
 
 
 def safe_filename(filename: str) -> str:

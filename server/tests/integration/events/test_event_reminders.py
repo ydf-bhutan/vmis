@@ -9,7 +9,8 @@ import pytest_asyncio
 from sqlalchemy import select
 
 from app.modules.emails.models import EmailJob
-from app.modules.emails.services.templates import SuppressedEmail, render
+from app.modules.emails.services.template_accounts import SuppressedEmail
+from app.modules.emails.services.templates import render
 from app.modules.event_types.models import EventType
 from app.modules.events.models import Event, EventFeedback, EventRegistration
 from app.modules.events.services.reminders import invite_event_feedback

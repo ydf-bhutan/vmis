@@ -8,8 +8,8 @@ from celery import Celery
 from pydantic import ValidationError
 
 from app.core.config import Settings
-from app.modules.notifications.repositories import read_inbox_rows
-from app.modules.notifications.schemas import NotificationSend
+from app.modules.notifications.repositories.inbox import read_inbox_rows
+from app.modules.notifications.schemas.notification import NotificationSend
 from app.modules.notifications.services.email_template import email_html
 from app.modules.notifications.services.runtime import (
     app_notification_workers,
