@@ -84,6 +84,7 @@ export function LoginForm() {
       leaving = true
     } catch {
       // The mutation renders the API error below the password field.
+      turnstile.renew()
     } finally {
       if (!leaving) submitting.current = false
     }

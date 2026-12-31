@@ -102,6 +102,7 @@ function PasswordFields({
         onInvalid()
         return
       }
+      turnstile.renew()
       setError(
         cause instanceof Error ? cause.message : "Could not set your password."
       )

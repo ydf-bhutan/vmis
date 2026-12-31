@@ -285,6 +285,21 @@ password reset requests, and password setup using invitation or recovery links. 
 fresh token in the `X-Turnstile-Token` header for each protected request. Keep
 existing lockouts and verification code limits in place.
 
+Add every hostname in `FRONTEND_URL` and `CORS_ORIGINS` to the widget's hostname
+list; the API accepts tokens only from those hostnames. To find out why checks
+fail, search the API log:
+
+| Log entry | Meaning |
+| --- | --- |
+| `turnstile_unavailable` | Cloudflare could not be reached or had an internal error, after one retry. |
+| `turnstile_misconfigured` | The secret key is missing, wrong or expired, or the request was malformed. |
+| `turnstile_rejected` | Cloudflare refused the token. `timeout-or-duplicate` means it expired or was already used. |
+| `turnstile_mismatch` | The token came from another hostname or form. Check `FRONTEND_URL` and `CORS_ORIGINS`. |
+
+Visitors see a six-digit code when the widget itself fails repeatedly. `110200`
+means the hostname is not on the widget's list. `300xxx` and `600xxx` mean
+Cloudflare's own browser check failed.
+
 Self-service password reset requires both Turnstile keys, `EMAIL_ENABLED=true`,
 a running email worker, and Redis. The existing email queue sends reset links
 that expire after 30 minutes. Configure trusted proxy forwarding so the API

@@ -12,6 +12,7 @@ vi.mock("./turnstile", () => ({
   useTurnstile: () => ({
     ready: true,
     getToken: async () => undefined,
+    renew: () => undefined,
     widget: null,
   }),
 }))
