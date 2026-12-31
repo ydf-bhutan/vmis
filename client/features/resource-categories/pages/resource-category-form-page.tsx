@@ -286,7 +286,7 @@ export function ResourceCategoryFormPage({ categoryId }: Props) {
           </div>
 
           {isEdit ? (
-            <div className="flex items-center justify-between gap-4 rounded-lg border border-orange-200/80 bg-orange-50/70 p-4 dark:border-orange-900/70 dark:bg-orange-950/20">
+            <div className="flex items-center justify-between gap-4 rounded-lg border border-orange-200/80 bg-orange-50/70 p-4 dark:border-border dark:bg-muted/50">
               <div>
                 <Label
                   htmlFor="resource-category-status"

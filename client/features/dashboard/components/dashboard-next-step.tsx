@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { useQuery } from "@tanstack/react-query"
 import { ArrowRight, ClipboardList, HandHeart } from "lucide-react"
+import { BannerPattern } from "@/components/banner-pattern"
 import { Button } from "@/components/ui/button"
 import { StatusBadge } from "@/components/ui/status-badge"
 import { useMyApplicationDrafts } from "@/features/registration/hooks/use-my-onboarding"
@@ -28,9 +29,11 @@ export function VolunteerSetup({
   return (
     <section
       aria-labelledby="get-involved-heading"
-      className="rounded-xl border bg-card"
+      data-season-ledge=""
+      className="relative rounded-xl border bg-card"
     >
-      <div className="flex flex-col gap-5 p-5 md:flex-row md:items-center md:justify-between">
+      <BannerPattern />
+      <div className="relative flex flex-col gap-5 p-5 md:flex-row md:items-center md:justify-between">
         <div className="flex min-w-0 items-start gap-3">
           <span
             aria-hidden="true"
@@ -72,7 +75,7 @@ export function VolunteerSetup({
         </div>
       </div>
       {offerApplication && (
-        <p className="border-t px-5 py-3 text-sm text-muted-foreground">
+        <p className="relative border-t px-5 py-3 text-sm text-muted-foreground">
           Coordinating volunteers for an Organization / Institution or
           Dzongkhag?{" "}
           <Link

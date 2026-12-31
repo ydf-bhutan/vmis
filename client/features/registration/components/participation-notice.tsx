@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { BannerPattern } from "@/components/banner-pattern"
 import { Button } from "@/components/ui/button"
 import { useMyOnboarding } from "../hooks/use-my-onboarding"
 
@@ -46,8 +47,9 @@ export function ParticipationNotice() {
   if (!volunteer || volunteer.eligible_for_participation) return null
 
   return (
-    <Alert className="mb-5 border-primary/20 bg-primary/5 px-4 py-3">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+    <Alert className="mb-5 border-primary/20 bg-primary/5 px-4 py-3 dark:bg-card">
+      <BannerPattern />
+      <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 items-start gap-3">
           <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
             <ClipboardCheck className="size-5" aria-hidden="true" />

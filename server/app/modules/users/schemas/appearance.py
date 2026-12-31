@@ -11,6 +11,9 @@ class Appearance(BaseModel):
     theme: Literal["system", "light", "dark"]
     text_size: Literal["small", "default", "large", "extra_large"]
     reduce_motion: bool
+    # Choices saved before these settings existed do not have them.
+    seasonal_effects: bool = False
+    season: Literal["auto", "winter", "spring", "summer", "autumn"] = "auto"
 
 
 def stored_appearance(value: dict[str, Any] | None) -> Appearance | None:

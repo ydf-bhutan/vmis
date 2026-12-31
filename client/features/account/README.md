@@ -22,4 +22,4 @@ Security also offers owner-initiated retained account deletion via `POST /api/v1
 
 ## Appearance
 
-`/dashboard/settings/appearance` lets any signed-in account choose a light, dark or device-matched theme, a text size and reduced motion. Each choice applies immediately and saves the full set through `PUT /api/v1/me/appearance`; a failed save returns to the stored choice. Code lives in `features/appearance`.
+`/dashboard/settings/appearance` lets any signed-in account choose a light, dark or device-matched theme, a text size, reduced motion and seasonal effects (snow from December to February, petals from March to May, butterflies from June to August and leaves from September to November, which settle on cards and buttons, off by default; a person can also pick one season to see all year; code in `features/seasonal-effects`). Each choice applies immediately and saves the full set through `PUT /api/v1/me/appearance`; a failed save returns to the stored choice. Code lives in `features/appearance`.

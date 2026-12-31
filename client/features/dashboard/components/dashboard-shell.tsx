@@ -34,6 +34,8 @@ import { DashboardRouteGate } from "@/features/permissions/components/dashboard-
 import type { ServiceHoursOverview } from "@/features/service-hours/api"
 import { BadgeCelebrationDialog } from "@/features/service-hours/components/badge-celebration-dialog"
 import { ServiceProgressLink } from "@/features/service-hours/components/service-progress-link"
+import { BannerPattern } from "@/components/banner-pattern"
+import { SeasonalEffects } from "@/features/seasonal-effects/seasonal-effects"
 import { useRoles } from "@/features/permissions/hooks/use-roles"
 import {
   useAcknowledgeBadgeCelebration,
@@ -431,7 +433,8 @@ function DashboardHeader({
 
   return (
     <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-sidebar-border bg-sidebar px-3 text-sidebar-foreground sm:px-4 md:px-6">
-      <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
+      <BannerPattern variant="bar" />
+      <div className="relative flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
         <SidebarTrigger
           aria-label="Toggle sidebar"
           className="-ml-1 shrink-0"
@@ -492,7 +495,7 @@ function DashboardHeader({
         </CatalogNavigation>
       </div>
 
-      <div className="flex shrink-0 items-center gap-0.5 sm:gap-1.5">
+      <div className="relative flex shrink-0 items-center gap-0.5 sm:gap-1.5">
         {ready ? (
           <>
             <NavigationSearch compact />
@@ -579,6 +582,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
       <NavigationSearchProvider>
         <AppSidebar ready={Boolean(user)} />
         <SidebarInset className="min-w-0 bg-background">
+          <SeasonalEffects />
           <AssistantSessionProvider
             key={workspaceSession.revision}
             ownerId={user?.id}

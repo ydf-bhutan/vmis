@@ -13,6 +13,7 @@ import {
   type LucideIcon,
 } from "lucide-react"
 import { useState, type ReactNode } from "react"
+import { BannerPattern } from "@/components/banner-pattern"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -180,8 +181,9 @@ export function ManagedEvents() {
   const cards = (
     <dl className="grid gap-4 sm:grid-cols-3">
       {stats.map(({ label, value }) => (
-        <Card key={label} className="min-w-0">
-          <CardContent>
+        <Card key={label} className="relative min-w-0">
+          <BannerPattern variant="corner" />
+          <CardContent className="relative">
             <dt className="text-sm text-muted-foreground">{label}</dt>
             <dd className="mt-2 grid min-h-8 items-center text-2xl font-semibold tabular-nums">
               {value === undefined ? (

@@ -2,6 +2,7 @@
 
 import { useCountryOptions } from "@/features/locations/hooks/use-public-locations"
 
+import { BannerPattern } from "@/components/banner-pattern"
 import { StatusBadge } from "@/components/ui/status-badge"
 import { Badge } from "@/components/ui/badge"
 import Link from "next/link"
@@ -187,8 +188,9 @@ export function ProfileOverview({
         </CardContent>
       </Card>
       {((volunteer && missing.length > 0) || application) && (
-        <Card className="border-primary/30 bg-accent/50">
-          <CardContent className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+        <Card className="relative border-primary/30 bg-accent/50">
+          <BannerPattern />
+          <CardContent className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex min-w-0 items-start gap-3">
               <span
                 className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary-text"

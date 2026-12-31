@@ -2,12 +2,17 @@ export type Appearance = {
   theme: "system" | "light" | "dark"
   text_size: "small" | "default" | "large" | "extra_large"
   reduce_motion: boolean
+  seasonal_effects: boolean
+  /** `auto` follows the calendar. */
+  season: "auto" | "winter" | "spring" | "summer" | "autumn"
 }
 
 export const defaultAppearance: Appearance = {
   theme: "light",
   text_size: "default",
   reduce_motion: false,
+  seasonal_effects: false,
+  season: "auto",
 }
 
 const STORAGE_KEY = "vmis.appearance"

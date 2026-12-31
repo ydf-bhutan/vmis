@@ -6,6 +6,7 @@ import { AppearanceSettings } from "@/features/appearance/components/appearance-
 import { AppearanceSync } from "@/features/appearance/components/appearance-sync"
 import {
   appearanceScript,
+  defaultAppearance,
   paintAppearance,
   rememberAppearance,
   type Appearance,
@@ -22,6 +23,8 @@ const dark: Appearance = {
   theme: "dark",
   text_size: "large",
   reduce_motion: true,
+  seasonal_effects: false,
+  season: "auto",
 }
 const root = document.documentElement
 let deviceDark = false
@@ -78,16 +81,51 @@ it("applies a choice at once and saves the full set to the account", async () =>
   expect(root).toHaveAttribute("data-text-size", "extra_large")
   await user.click(screen.getByRole("switch", { name: "Reduce motion" }))
   expect(root).toHaveAttribute("data-reduce-motion")
+  await user.click(screen.getByRole("switch", { name: "Seasonal effects" }))
   await waitFor(() =>
     expect(bodies).toEqual([
-      { theme: "dark", text_size: "default", reduce_motion: false },
-      { theme: "dark", text_size: "extra_large", reduce_motion: false },
-      { theme: "dark", text_size: "extra_large", reduce_motion: true },
+      { ...defaultAppearance, theme: "dark" },
+      { ...defaultAppearance, theme: "dark", text_size: "extra_large" },
+      { ...dark, text_size: "extra_large" },
+      { ...dark, text_size: "extra_large", seasonal_effects: true },
     ])
   )
   await user.click(screen.getByRole("button", { name: "Reset" }))
   expect(root).not.toHaveClass("dark")
   expect(root).toHaveAttribute("data-text-size", "default")
+})
+
+it("saves a picked season, and locks the choice while effects are off", async () => {
+  account(null)
+  const bodies: unknown[] = []
+  server.use(
+    http.put(`${origin}/me/appearance`, async ({ request }) => {
+      const body = await request.json()
+      bodies.push(body)
+      return HttpResponse.json({ data: body })
+    })
+  )
+  const user = userEvent.setup()
+  page()
+  const spring = screen.getByRole("radio", { name: "Spring" })
+  const effects = screen.getByRole("switch", { name: "Seasonal effects" })
+  await waitFor(() => expect(effects).not.toHaveAttribute("data-disabled"))
+  expect(effects).not.toBeChecked()
+  expect(spring).toHaveAttribute("data-disabled")
+  await user.click(effects)
+  expect(spring).not.toHaveAttribute("data-disabled")
+  expect(screen.getByRole("radio", { name: "Match calendar" })).toBeChecked()
+  await user.click(spring)
+  expect(spring).toBeChecked()
+  await waitFor(() =>
+    expect(bodies).toEqual([
+      { ...defaultAppearance, seasonal_effects: true },
+      { ...defaultAppearance, seasonal_effects: true, season: "spring" },
+    ])
+  )
+  await user.click(effects)
+  expect(spring).toHaveAttribute("data-disabled")
+  expect(spring).toBeChecked()
 })
 
 it("returns to the saved choice when saving fails", async () => {

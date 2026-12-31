@@ -1,0 +1,242 @@
+import { useId } from "react"
+import { cn } from "@/lib/utils"
+
+/** One pelyab (endless knot): a flat, square-cornered ribbon woven through itself. */
+const PELYAB =
+  "M1 0V0.64M1 1.36V2.64M1 3.36V4M2 0V1.64M2 2.36V4M3 0V0.64M3 1.36V2.64M3 3.36V4M0 1H1.64M2.36 1H4M0 2H0.64M1.36 2H2.64M3.36 2H4M0 3H1.64M2.36 3H4M1 .5V0H2V.5M2 3.5V4H3V3.5M.5 1H0V2H.5M3.5 2H4V3H3.5M3 .5V0H4V1H3.5M1 3.5V4H0V3H.5"
+
+/** The woven net. `cut` is the ribbon removed to leave only its outline. */
+const NETS = {
+  banner: {
+    look: "mask-[linear-gradient(to_left,black,transparent_60%)] opacity-35 max-sm:opacity-20",
+    scale: 1,
+    cut: 0.39,
+  },
+  // One row of whole knots in the 3.5rem dashboard top bar.
+  bar: {
+    look: "mask-[linear-gradient(to_left,rgb(0_0_0/0.4),black_30%,transparent_70%)] opacity-25 max-sm:opacity-15",
+    scale: 56 / 102,
+    cut: 0.29,
+  },
+}
+
+/** Repeat of the weave: at this distance the tips of the knots just meet. */
+const TILE = 102
+const KNOT = TILE / (4.5 * Math.SQRT2)
+const HALF = TILE / 2
+const WEAVE = [
+  [HALF, HALF],
+  [0, 0],
+  [TILE, 0],
+  [0, TILE],
+  [TILE, TILE],
+]
+
+type Knot = { x: number; y?: number; scale: number; opacity?: number }
+
+/**
+ * Arrangements of single knots. `x` and `y` are pixels from the middle of the
+ * right edge; a knot is about 6.4 times its `scale` wide and high.
+ */
+const ARRANGEMENTS = {
+  corner: {
+    fade: "mask-[linear-gradient(to_left,black_3rem,transparent_9rem)]",
+    knots: [{ x: -30, scale: 25 }],
+  },
+  giant: {
+    fade: "mask-[linear-gradient(to_left,black_8rem,transparent_30rem)]",
+    knots: [{ x: -150, y: 10, scale: 78 }],
+  },
+  descending: {
+    fade: "",
+    knots: [
+      { x: -60, scale: 30 },
+      { x: -190, scale: 17, opacity: 0.9 },
+      { x: -268, scale: 10.5, opacity: 0.75 },
+      { x: -318, scale: 6.5, opacity: 0.6 },
+      { x: -350, scale: 4, opacity: 0.45 },
+    ],
+  },
+  scattered: {
+    fade: "",
+    knots: [
+      { x: -90, y: 20, scale: 60 },
+      { x: -330, y: -25, scale: 24, opacity: 0.8 },
+      { x: -430, y: 22, scale: 12, opacity: 0.7 },
+      { x: -250, y: 38, scale: 9, opacity: 0.6 },
+    ],
+  },
+  chain: {
+    fade: "mask-[linear-gradient(to_left,black_10%,transparent_60%)]",
+    knots: Array.from({ length: 11 }, (_, index) => ({
+      x: -30 - index * 70,
+      scale: 11,
+    })),
+  },
+  row: {
+    fade: "mask-[linear-gradient(to_left,black_10%,transparent_65%)]",
+    knots: [-70, -230, -390, -550, -710].map((x) => ({ x, scale: 25 })),
+  },
+} satisfies Record<string, { fade: string; knots: Knot[] }>
+
+/**
+ * Pelyab knots for decorated surfaces. In use: `banner`, a woven net that fits any
+ * length and height and fades out towards the text, and `corner`, one large
+ * knot cropped by the right edge of a card. `bar` is a finer, fainter net for
+ * the dashboard top bar. Ready for other places: `giant`,
+ * `descending` (big to small), `scattered` (mixed sizes), `chain` and `row`.
+ * `solid` fills the ribbons of any arrangement except the nets.
+ *
+ * Keep it off list and form cards, where it would compete with the content. The
+ * parent must be `relative`, and its content `relative` to sit above this.
+ */
+export function BannerPattern({
+  variant = "banner",
+  solid = false,
+}: {
+  variant?: keyof typeof NETS | keyof typeof ARRANGEMENTS
+  solid?: boolean
+}) {
+  const id = useId()
+  return (
+    <div
+      aria-hidden="true"
+      data-slot="banner-pattern"
+      className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit] text-pattern"
+    >
+      {variant === "banner" || variant === "bar" ? (
+        <Net id={id} {...NETS[variant]} />
+      ) : (
+        <Knots id={id} solid={solid} {...ARRANGEMENTS[variant]} />
+      )}
+    </div>
+  )
+}
+
+function Net({
+  id,
+  look,
+  scale,
+  cut,
+}: {
+  id: string
+  look: string
+  scale: number
+  cut: number
+}) {
+  const ribbon = [
+    { stroke: "white", width: 0.5 },
+    { stroke: "black", width: cut },
+  ]
+  return (
+    <svg className={cn("absolute inset-0 size-full", look)}>
+      {ribbon.map(({ stroke, width }) => (
+        // Measured from the middle of the right edge, so a row is centred.
+        <pattern
+          key={stroke}
+          id={`${id}-${stroke}`}
+          x={-HALF}
+          y={-HALF}
+          width={TILE}
+          height={TILE}
+          patternUnits="userSpaceOnUse"
+          patternTransform={`scale(${scale})`}
+        >
+          {WEAVE.map(([x, y]) => (
+            <path
+              key={`${x} ${y}`}
+              d={PELYAB}
+              fill="none"
+              stroke={stroke}
+              strokeWidth={width}
+              transform={`translate(${x} ${y}) rotate(-45) scale(${KNOT}) translate(-2 -2)`}
+            />
+          ))}
+        </pattern>
+      ))}
+      <mask
+        id={id}
+        maskUnits="userSpaceOnUse"
+        x="-2000"
+        y="-1000"
+        width="2000"
+        height="2000"
+      >
+        {ribbon.map(({ stroke }) => (
+          <rect
+            key={stroke}
+            x="-2000"
+            y="-1000"
+            width="2000"
+            height="2000"
+            fill={`url(#${id}-${stroke})`}
+          />
+        ))}
+      </mask>
+      <svg x="100%" y="50%" overflow="visible">
+        <rect
+          x="-2000"
+          y="-1000"
+          width="2000"
+          height="2000"
+          fill="currentColor"
+          mask={`url(#${id})`}
+        />
+      </svg>
+    </svg>
+  )
+}
+
+function Knots({
+  id,
+  solid,
+  fade,
+  knots,
+}: {
+  id: string
+  solid: boolean
+  fade: string
+  knots: Knot[]
+}) {
+  return (
+    <svg className={cn("absolute inset-0 size-full opacity-35", fade)}>
+      <svg x="100%" y="50%" overflow="visible">
+        {knots.map(({ x, y = 0, scale, opacity }, index) => (
+          <g
+            key={index}
+            opacity={opacity}
+            transform={`translate(${x} ${y}) rotate(-45) scale(${scale}) translate(-2 -2)`}
+          >
+            <mask
+              id={`${id}-${index}`}
+              maskUnits="userSpaceOnUse"
+              x="-1"
+              y="-1"
+              width="6"
+              height="6"
+            >
+              <path d={PELYAB} fill="none" stroke="white" strokeWidth=".5" />
+              {!solid && (
+                // Keeps the outline about 1.4px wide at every size.
+                <path
+                  d={PELYAB}
+                  fill="none"
+                  stroke="black"
+                  strokeWidth={0.5 - 2 * Math.min(0.12, 1.4 / scale)}
+                />
+              )}
+            </mask>
+            <rect
+              x="-1"
+              y="-1"
+              width="6"
+              height="6"
+              fill="currentColor"
+              mask={`url(#${id}-${index})`}
+            />
+          </g>
+        ))}
+      </svg>
+    </svg>
+  )
+}
