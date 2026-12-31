@@ -7,3 +7,14 @@
 This preserves evidence through broker outages, process restarts and rollbacks. Dashboard visibility follows worker processing, so backlog age and failures need monitoring. All producers have moved and the compatibility writer is gone. Worker-only database grants are available through separate runtime logins. They stay opt-in so that existing deployments keep working until an operator creates the roles.
 
 See the [rollout tracker](../docs/AUDIT_COVERAGE_PLAN.md) and [deployment and recovery steps](../docs/AUDIT_LOGGING.md#data-and-operations).
+
+## Knowledge Base search and document reading
+
+**Accepted, 1 January 2027.** Platform guides and uploaded documents share one Knowledge Base module.
+
+- PostgreSQL holds the text and ranks keywords with BM25 in SQL. Qdrant holds only the meaning index and can be rebuilt. The two rankings are combined by position. On 42 questions this put the right section in the top five every time; keywords alone managed 39 and PostgreSQL's built-in ranking 31.
+- `nomic-embed-text:v1.5` stays the embedding model, and every chunk starts with its document title and headings.
+- pdfplumber reads PDFs and Tesseract reads scanned pages. Docling is the reserve: it needs several gigabytes of memory that the current server does not have, and it was not tested here.
+- A search score never decides whether Vimo knows something. Covered and uncovered questions had overlapping scores, so a separate evidence check decides.
+
+See the [plan and measurements](../docs/KNOWLEDGE_BASE_PLAN.md#what-step-0-found).

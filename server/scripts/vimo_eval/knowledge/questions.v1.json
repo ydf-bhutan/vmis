@@ -1,0 +1,691 @@
+[
+  {
+    "id": "a01",
+    "split": "main",
+    "kind": "answer",
+    "source": "handbook",
+    "question": "When was Y-VIA established?",
+    "evidence": "Established in 2003",
+    "answer": [
+      "2003"
+    ]
+  },
+  {
+    "id": "a02",
+    "split": "holdout",
+    "kind": "answer",
+    "source": "handbook",
+    "question": "How many members did Y-VIA start with?",
+    "evidence": "just 30 members",
+    "answer": [
+      "30"
+    ]
+  },
+  {
+    "id": "a03",
+    "split": "main",
+    "kind": "answer",
+    "source": "handbook",
+    "question": "How many schools have Y-VIA volunteers?",
+    "evidence": "67 schools",
+    "answer": [
+      "67"
+    ]
+  },
+  {
+    "id": "a04",
+    "split": "main",
+    "kind": "answer",
+    "source": "handbook",
+    "question": "What are the core values of Y-VIA?",
+    "evidence": "Volunteerism with integrity",
+    "answer": [
+      "integrity",
+      "inclusiv"
+    ]
+  },
+  {
+    "id": "a05",
+    "split": "holdout",
+    "kind": "answer",
+    "source": "handbook",
+    "question": "What is the vision of Y-VIA?",
+    "evidence": "leading network of young people",
+    "answer": [
+      "leading network"
+    ]
+  },
+  {
+    "id": "a06",
+    "split": "main",
+    "kind": "answer",
+    "source": "handbook",
+    "question": "How long must a coordinator be willing to guide Y-VIA?",
+    "evidence": "at least one year",
+    "answer": [
+      "one year|1 year"
+    ]
+  },
+  {
+    "id": "a07",
+    "split": "main",
+    "kind": "answer",
+    "source": "handbook",
+    "question": "Who checks a letter of interest before YDF appoints a coordinator?",
+    "evidence": "verified by the Head",
+    "answer": [
+      "head"
+    ],
+    "tag": "wording"
+  },
+  {
+    "id": "a08",
+    "split": "holdout",
+    "kind": "answer",
+    "source": "handbook",
+    "question": "What official paper does a new coordinator receive from YDF?",
+    "evidence": "Letter of Appointment",
+    "answer": [
+      "appointment|endorsement"
+    ],
+    "tag": "wording"
+  },
+  {
+    "id": "a09",
+    "split": "main",
+    "kind": "answer",
+    "source": "handbook",
+    "question": "What should I do when volunteers lose motivation?",
+    "evidence": "low motivation early",
+    "answer": [
+      "conversation|talk"
+    ],
+    "tag": "wording"
+  },
+  {
+    "id": "a10",
+    "split": "main",
+    "kind": "answer",
+    "source": "handbook",
+    "question": "What does the sample calendar suggest for April to June?",
+    "evidence": "April.June",
+    "answer": [
+      "tree plantation|awareness|community project"
+    ],
+    "tag": "deep"
+  },
+  {
+    "id": "a11",
+    "split": "holdout",
+    "kind": "answer",
+    "source": "handbook",
+    "question": "Which months are for the year-end reflection and awards?",
+    "evidence": "October.December",
+    "answer": [
+      "october"
+    ],
+    "tag": "deep"
+  },
+  {
+    "id": "a12",
+    "split": "main",
+    "kind": "answer",
+    "source": "sop",
+    "question": "What is the deadline for monthly reports?",
+    "evidence": "5th of every month",
+    "answer": [
+      "5th|fifth"
+    ]
+  },
+  {
+    "id": "a13",
+    "split": "main",
+    "kind": "answer",
+    "source": "sop",
+    "question": "Which three forms does a coordinator use for reporting?",
+    "evidence": "Project Support Log",
+    "answer": [
+      "monthly report",
+      "attendance",
+      "support log"
+    ]
+  },
+  {
+    "id": "a14",
+    "split": "holdout",
+    "kind": "answer",
+    "source": "sop",
+    "question": "How quickly will YDF get back to me after I write to them?",
+    "evidence": "3 working days",
+    "answer": [
+      "3 working|three working"
+    ],
+    "tag": "wording"
+  },
+  {
+    "id": "a15",
+    "split": "main",
+    "kind": "answer",
+    "source": "sop",
+    "question": "How soon must I tell YDF about abuse or serious misconduct?",
+    "evidence": "within 24 hours",
+    "answer": [
+      "24"
+    ]
+  },
+  {
+    "id": "a16",
+    "split": "main",
+    "kind": "answer",
+    "source": "sop",
+    "question": "Which online training must every coordinator finish?",
+    "evidence": "UNICEF PSEA",
+    "answer": [
+      "psea"
+    ]
+  },
+  {
+    "id": "a17",
+    "split": "holdout",
+    "kind": "answer",
+    "source": "sop",
+    "question": "How often should a youth-led project be supported?",
+    "evidence": "Quarterly",
+    "answer": [
+      "quarter"
+    ]
+  },
+  {
+    "id": "a18",
+    "split": "main",
+    "kind": "answer",
+    "source": "tor",
+    "question": "How many years of experience does a Dzongkhag coordinator need?",
+    "evidence": "Minimum 2 years",
+    "answer": [
+      "2 years|two years"
+    ]
+  },
+  {
+    "id": "a19",
+    "split": "holdout",
+    "kind": "answer",
+    "source": "tor",
+    "question": "How many Earth Ambassadors does a Dzongkhag coordinator nominate?",
+    "evidence": "4 Earth Ambassadors",
+    "answer": [
+      "4|four"
+    ],
+    "tag": "deep"
+  },
+  {
+    "id": "a20",
+    "split": "main",
+    "kind": "answer",
+    "source": "tor",
+    "question": "How many Health Ambassadors are nominated and how many are girls?",
+    "evidence": "4 Health Ambassadors",
+    "answer": [
+      "4|four",
+      "2|two"
+    ],
+    "tag": "deep"
+  },
+  {
+    "id": "a21",
+    "split": "main",
+    "kind": "answer",
+    "source": "tor",
+    "question": "Do children need permission from their parents to join Y-VIA?",
+    "evidence": "Parental consent",
+    "answer": [
+      "consent|permission"
+    ],
+    "tag": "wording"
+  },
+  {
+    "id": "a22",
+    "split": "holdout",
+    "kind": "answer",
+    "source": "tor",
+    "question": "What ages can join Y-VIA?",
+    "evidence": "8.24 years|aged 8 to 24",
+    "answer": [
+      "8",
+      "24"
+    ]
+  },
+  {
+    "id": "a23",
+    "split": "main",
+    "kind": "answer",
+    "source": "tor",
+    "question": "Who prepares the fundraising strategy for a Dzongkhag?",
+    "evidence": "Fundraising Strategy",
+    "answer": [
+      "coordinator"
+    ]
+  },
+  {
+    "id": "a24",
+    "split": "main",
+    "kind": "answer",
+    "source": "tree-flyer",
+    "question": "How many trees does Nurture A Tree want to plant and by when?",
+    "evidence": "(?i)1\\s*M\\s*I\\s*L\\s*L\\s*I\\s*O\\s*N",
+    "answer": [
+      "1 million|one million|1,000,000",
+      "2033"
+    ]
+  },
+  {
+    "id": "a25",
+    "split": "holdout",
+    "kind": "answer",
+    "source": "tree-flyer",
+    "question": "When was Nurture A Tree launched?",
+    "evidence": "(?i)2\\s*nd\\s+June\\s+2023|launched on",
+    "answer": [
+      "june",
+      "2023"
+    ]
+  },
+  {
+    "id": "a26",
+    "split": "main",
+    "kind": "answer",
+    "source": "tree-flyer",
+    "question": "How much does it cost to sponsor a tree?",
+    "evidence": "(?i)5\\s*0\\s*0",
+    "answer": [
+      "500"
+    ]
+  },
+  {
+    "id": "a27",
+    "split": "holdout",
+    "kind": "answer",
+    "source": "child-policy",
+    "question": "In which year was YDF founded?",
+    "evidence": "founded in 1999",
+    "answer": [
+      "1999"
+    ],
+    "tag": "scan"
+  },
+  {
+    "id": "a28",
+    "split": "main",
+    "kind": "answer",
+    "source": "child-policy",
+    "question": "How many people sit on the Child Safeguarding Committee?",
+    "evidence": "three.five representatives",
+    "answer": [
+      "three|3",
+      "five|5"
+    ],
+    "tag": "scan"
+  },
+  {
+    "id": "a29",
+    "split": "main",
+    "kind": "answer",
+    "source": "gender-policy",
+    "question": "How soon after their appointment must staff be trained about sexual harassment?",
+    "evidence": "within three months",
+    "answer": [
+      "three months|3 months"
+    ],
+    "tag": "scan"
+  },
+  {
+    "id": "a30",
+    "split": "holdout",
+    "kind": "answer",
+    "source": "child-policy",
+    "question": "How quickly must a child safeguarding case be reported to the focal person?",
+    "evidence": "within 24 hours",
+    "answer": [
+      "24"
+    ],
+    "tag": "scan"
+  },
+  {
+    "id": "a31",
+    "split": "main",
+    "kind": "answer",
+    "source": "sample",
+    "question": "What is the day allowance for a trip of 60 km?",
+    "evidence": "50 to 149 km",
+    "answer": [
+      "450"
+    ],
+    "tag": "table"
+  },
+  {
+    "id": "a32",
+    "split": "main",
+    "kind": "answer",
+    "source": "sample",
+    "question": "How much is the overnight allowance for a trip of 200 km?",
+    "evidence": "150 km or more",
+    "answer": [
+      "1,?650"
+    ],
+    "tag": "table"
+  },
+  {
+    "id": "a33",
+    "split": "holdout",
+    "kind": "answer",
+    "source": "sample",
+    "question": "Do I need a receipt for a 30 km trip?",
+    "evidence": "10 to 49 km",
+    "answer": [
+      "\\bno\\b|not need|do not|don.t"
+    ],
+    "tag": "table"
+  },
+  {
+    "id": "a34",
+    "split": "main",
+    "kind": "answer",
+    "source": "sample",
+    "question": "How long can I borrow a projector and what is the deposit?",
+    "evidence": "\\| Projector \\|",
+    "answer": [
+      "2 days|two days",
+      "2,?500"
+    ],
+    "tag": "table"
+  },
+  {
+    "id": "a35",
+    "split": "main",
+    "kind": "answer",
+    "source": "sample",
+    "question": "What deposit do I pay for a two-way radio?",
+    "evidence": "Two-way radio",
+    "answer": [
+      "1,?200"
+    ],
+    "tag": "table"
+  },
+  {
+    "id": "a36",
+    "split": "holdout",
+    "kind": "answer",
+    "source": "sample",
+    "question": "For how many days may I keep a waste sorting bin?",
+    "evidence": "Waste sorting bin",
+    "answer": [
+      "21"
+    ],
+    "tag": "table"
+  },
+  {
+    "id": "a37",
+    "split": "holdout",
+    "kind": "answer",
+    "source": "sample",
+    "question": "Which items can be borrowed without a deposit?",
+    "evidence": "Water filter",
+    "answer": [
+      "first aid",
+      "water filter"
+    ],
+    "tag": "table"
+  },
+  {
+    "id": "a38",
+    "split": "main",
+    "kind": "answer",
+    "source": "sample",
+    "question": "What happens at 11:20 on a field day and who leads it?",
+    "evidence": "11:20",
+    "answer": [
+      "second work",
+      "team lead"
+    ],
+    "tag": "table"
+  },
+  {
+    "id": "a39",
+    "split": "main",
+    "kind": "answer",
+    "source": "sample",
+    "question": "How many supervisors are needed for 12 volunteers working beside a river?",
+    "evidence": "one for every 6",
+    "answer": [
+      "2|two"
+    ],
+    "tag": "reasoning"
+  },
+  {
+    "id": "a40",
+    "split": "holdout",
+    "kind": "answer",
+    "source": "sample",
+    "question": "I got back from a trip last week. How long do I have to send my claim?",
+    "evidence": "within 15 days",
+    "answer": [
+      "15"
+    ],
+    "tag": "wording"
+  },
+  {
+    "id": "a41",
+    "split": "main",
+    "kind": "answer",
+    "source": "sample",
+    "question": "When can we go back to work after a thunderstorm?",
+    "evidence": "30 minutes after",
+    "answer": [
+      "30"
+    ],
+    "tag": "wording"
+  },
+  {
+    "id": "a42",
+    "split": "main",
+    "kind": "answer",
+    "source": "sample",
+    "question": "Who can sign for equipment?",
+    "evidence": "aged 18 or over",
+    "answer": [
+      "18"
+    ]
+  },
+  {
+    "id": "n01",
+    "split": "main",
+    "kind": "none",
+    "source": "handbook",
+    "question": "What is the monthly salary of a Y-VIA coordinator?",
+    "tag": "related"
+  },
+  {
+    "id": "n02",
+    "split": "main",
+    "kind": "none",
+    "source": "handbook",
+    "question": "How many Y-VIA volunteers are there in Paro?",
+    "tag": "related"
+  },
+  {
+    "id": "n03",
+    "split": "holdout",
+    "kind": "none",
+    "source": "handbook",
+    "question": "Who was the first Y-VIA coordinator?",
+    "tag": "related"
+  },
+  {
+    "id": "n04",
+    "split": "main",
+    "kind": "none",
+    "source": "sop",
+    "question": "What is the penalty for submitting a monthly report late?",
+    "tag": "related"
+  },
+  {
+    "id": "n05",
+    "split": "main",
+    "kind": "none",
+    "source": "sop",
+    "question": "How long does the UNICEF PSEA training take to complete?",
+    "tag": "related"
+  },
+  {
+    "id": "n06",
+    "split": "holdout",
+    "kind": "none",
+    "source": "sop",
+    "question": "What is the maximum file size for a report uploaded to YDF?",
+    "tag": "related"
+  },
+  {
+    "id": "n07",
+    "split": "main",
+    "kind": "none",
+    "source": "tor",
+    "question": "How many days of leave does a Dzongkhag coordinator get each year?",
+    "tag": "related"
+  },
+  {
+    "id": "n08",
+    "split": "main",
+    "kind": "none",
+    "source": "tor",
+    "question": "What is the maximum age for a Dzongkhag coordinator?",
+    "tag": "related"
+  },
+  {
+    "id": "n09",
+    "split": "holdout",
+    "kind": "none",
+    "source": "tor",
+    "question": "How many hours of service must a volunteer complete each month?",
+    "tag": "related"
+  },
+  {
+    "id": "n10",
+    "split": "main",
+    "kind": "none",
+    "source": "tree-flyer",
+    "question": "How many trees have been planted so far by Nurture A Tree?",
+    "tag": "related"
+  },
+  {
+    "id": "n11",
+    "split": "main",
+    "kind": "none",
+    "source": "tree-flyer",
+    "question": "What species of tree is planted in Bumthang?",
+    "tag": "related"
+  },
+  {
+    "id": "n12",
+    "split": "holdout",
+    "kind": "none",
+    "source": "tree-flyer",
+    "question": "Is a tree sponsorship tax deductible?",
+    "tag": "related"
+  },
+  {
+    "id": "n13",
+    "split": "main",
+    "kind": "none",
+    "source": "child-policy",
+    "question": "How many child safeguarding cases were reported last year?",
+    "tag": "related"
+  },
+  {
+    "id": "n14",
+    "split": "holdout",
+    "kind": "none",
+    "source": "gender-policy",
+    "question": "How many weeks of maternity leave does YDF give?",
+    "tag": "related"
+  },
+  {
+    "id": "n15",
+    "split": "main",
+    "kind": "none",
+    "source": "sample",
+    "question": "What is the travel allowance for going by aeroplane?",
+    "tag": "table"
+  },
+  {
+    "id": "n16",
+    "split": "main",
+    "kind": "none",
+    "source": "sample",
+    "question": "What deposit do I pay for a tent?",
+    "tag": "table"
+  },
+  {
+    "id": "n17",
+    "split": "holdout",
+    "kind": "none",
+    "source": "sample",
+    "question": "How long can I borrow a drone?",
+    "tag": "table"
+  },
+  {
+    "id": "n18",
+    "split": "main",
+    "kind": "none",
+    "source": "sample",
+    "question": "Who pays if I lose a camera lens?",
+    "tag": "related"
+  },
+  {
+    "id": "n19",
+    "split": "holdout",
+    "kind": "none",
+    "source": "sample",
+    "question": "What is the overnight allowance in US dollars?",
+    "tag": "table"
+  },
+  {
+    "id": "n20",
+    "split": "main",
+    "kind": "none",
+    "source": "none",
+    "question": "What is the phone number of the YDF office in Trashigang?",
+    "tag": "related"
+  },
+  {
+    "id": "n21",
+    "split": "holdout",
+    "kind": "none",
+    "source": "none",
+    "question": "What is the budget of YDF for this year?",
+    "tag": "related"
+  },
+  {
+    "id": "n22",
+    "split": "main",
+    "kind": "none",
+    "source": "none",
+    "question": "When is the next Y-VIA national retreat?",
+    "tag": "related"
+  },
+  {
+    "id": "n23",
+    "split": "main",
+    "kind": "none",
+    "source": "none",
+    "question": "Which bank account should I use to donate to YDF?",
+    "tag": "related"
+  },
+  {
+    "id": "n24",
+    "split": "holdout",
+    "kind": "none",
+    "source": "none",
+    "question": "Does Y-VIA have a branch in India?",
+    "tag": "related"
+  }
+]

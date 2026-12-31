@@ -55,6 +55,7 @@ Guides for building, operating and understanding VMIS. New contributors should s
 | Guide | Covers |
 | --- | --- |
 | [Setup and scope](../client/features/assistant/README.md) | Configuration, tools and limits |
+| [Knowledge Base plan](KNOWLEDGE_BASE_PLAN.md) | Research and steps for answering from uploaded documents |
 | [Presentation guide](VIMO_PRESENTATION.md) | How Vimo works, for a general audience |
 | [Latest evaluation (v4)](VIMO_EVALUATION_V4.md) | Current measured results |
 | Earlier evaluations | [v1](VIMO_EVALUATION.md) · [v2, with metric definitions](VIMO_EVALUATION_V2.md) · [v3](VIMO_EVALUATION_V3.md) |
