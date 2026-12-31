@@ -57,6 +57,16 @@ def opportunity(item: EventOpportunityRead) -> dict[str, Any]:
     }
 
 
+def can_give_feedback(item: EventVolunteerDetailRead) -> bool:
+    return (
+        item.status in {"COMPLETED", "ARCHIVED"}
+        and item.current_user_registration_status == "REGISTERED"
+        and item.current_user_attendance_status == "PRESENT"
+        and not item.current_user_attendance_review_required
+        and item.current_user_feedback is None
+    )
+
+
 def volunteer_event(item: EventVolunteerDetailRead) -> dict[str, Any]:
     return {
         "event_id": item.id,
@@ -103,6 +113,24 @@ def volunteer_event(item: EventVolunteerDetailRead) -> dict[str, Any]:
             "has_certificate": item.current_user_has_certificate,
             "feedback_submitted": item.current_user_feedback is not None,
         },
+        "feedback_questions": (
+            [
+                {
+                    "question": question.prompt,
+                    "type": question.response_type,
+                    "required": question.required,
+                    "options": question.options or None,
+                    "rating_max": (
+                        question.rating_max
+                        if question.response_type == "RATING"
+                        else None
+                    ),
+                }
+                for question in item.feedback_questions
+            ]
+            if can_give_feedback(item)
+            else None
+        ),
         "link": volunteer_event_link(item.id),
     }
 

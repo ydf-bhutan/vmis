@@ -12,6 +12,7 @@ from pydantic import SecretStr
 from app.core.config import get_settings
 from app.modules.assistant.agent import model as agent_model
 from app.modules.assistant.agent import runner as agent_runner
+from app.modules.assistant.agent.events import ToolProgress
 from app.modules.assistant.models import AssistantCredential
 from app.modules.assistant.providers import ProviderError, ThinkingDelta
 from app.modules.assistant.routers import chat as router
@@ -101,6 +102,7 @@ async def test_chat_authenticates_and_streams_incremental_events(monkeypatch):
 
     async def fake_stream(config, messages, client, *args):
         yield ThinkingDelta("Plan")
+        yield ToolProgress("Checking your events")
         yield "Hello"
         yield " world"
 
@@ -125,12 +127,16 @@ async def test_chat_authenticates_and_streams_incremental_events(monkeypatch):
     assert [frame.splitlines()[0] for frame in frames] == [
         "event: start",
         "event: thinking",
+        "event: progress",
         "event: delta",
         "event: delta",
         "event: done",
     ]
     assert json.loads(frames[1].splitlines()[1][6:]) == {"text": "Plan"}
-    assert json.loads(frames[2].splitlines()[1][6:]) == {"text": "Hello"}
+    assert json.loads(frames[2].splitlines()[1][6:]) == {
+        "label": "Checking your events"
+    }
+    assert json.loads(frames[3].splitlines()[1][6:]) == {"text": "Hello"}
     streaming.admission.release.assert_awaited()
     authenticate.assert_awaited_once()
 

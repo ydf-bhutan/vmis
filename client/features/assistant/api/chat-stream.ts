@@ -34,6 +34,8 @@ export type ChatInput = {
 export type StreamHandlers = {
   onText: (text: string) => void
   onThinking?: (text: string) => void
+  // What Vimo is looking up now, in words written by the server.
+  onProgress?: (label: string) => void
   // A change Vimo offered; nothing happens until the user confirms it.
   onAction?: (action: AssistantAction) => void
   onStart?: () => void
@@ -42,7 +44,7 @@ export type StreamHandlers = {
 export async function streamChat(
   input: ChatTurn[] | ChatInput,
   signal: AbortSignal,
-  { onText, onThinking, onAction, onStart }: StreamHandlers,
+  { onText, onThinking, onProgress, onAction, onStart }: StreamHandlers,
   sessionId?: string
 ): Promise<void> {
   const requestId = Array.isArray(input) ? crypto.randomUUID() : undefined
@@ -129,6 +131,7 @@ export async function streamChat(
         if (!data) continue
         let payload: {
           text?: unknown
+          label?: unknown
           message?: unknown
           code?: unknown
         }
@@ -142,6 +145,8 @@ export async function streamChat(
         if (kind === "start") onStart?.()
         if (kind === "thinking" && typeof payload.text === "string")
           onThinking?.(payload.text)
+        if (kind === "progress" && typeof payload.label === "string")
+          onProgress?.(payload.label)
         if (kind === "action" && isAssistantAction(payload)) onAction?.(payload)
         if (
           kind === "error" &&

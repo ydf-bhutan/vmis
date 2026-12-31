@@ -63,5 +63,8 @@ class ReportQuestion(BaseModel):
     event_type: CatalogName | None = None
     event_status: EventStatus | None = None
     all_organizations: bool = False
-    include_records: bool = False
+    include_records: bool = Field(
+        default=False,
+        description="Leave false for counts, totals and comparisons. Set true only for record details, outcomes, turnout by event or evidence gaps.",
+    )
     check_unusual: bool = False

@@ -44,7 +44,10 @@ def _builder(handler: ActionHandler):
 
 
 def _allowed(handler: ActionHandler):
-    return lambda context: handler.allowed(context.permissions)
+    return lambda context: (
+        handler.allowed(context.permissions)
+        and (handler.capability is None or context.can(handler.capability))
+    )
 
 
 SPECS = tuple(

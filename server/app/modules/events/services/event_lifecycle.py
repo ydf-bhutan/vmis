@@ -127,9 +127,14 @@ async def update_event_service_hours(
 
 
 async def _registration_event(
-    db: AsyncSession, event_id: uuid.UUID, actor_id: uuid.UUID, now: datetime
+    db: AsyncSession,
+    event_id: uuid.UUID,
+    actor_id: uuid.UUID,
+    now: datetime,
+    *,
+    lock: bool = True,
 ) -> Event:
-    event = await get_event(db, event_id, lock=True)
+    event = await get_event(db, event_id, lock=lock)
     if event is None:
         raise HTTPException(404, "Event not found")
     await require_event_management_access(db, event, actor_id)
@@ -153,15 +158,46 @@ async def _registration_event(
     return event
 
 
+def _open_deadline(event: Event, now: datetime) -> datetime:
+    if event.registration_closes_at is None or event.registration_closes_at <= now:
+        raise HTTPException(409, "Registration is already closed")
+    return event.registration_closes_at
+
+
+def _held_deadline(event: Event, now: datetime) -> datetime:
+    scheduled = event.registration_scheduled_closes_at
+    if scheduled is None:
+        raise HTTPException(
+            409,
+            "Registration was not closed early. Edit the event to change its deadline.",
+        )
+    start_at = event.start_at
+    assert start_at is not None  # Checked by _registration_event.
+    if scheduled <= now or scheduled > start_at:
+        raise HTTPException(
+            409,
+            "The original registration deadline no longer fits the event. Edit the event to set a new deadline.",
+        )
+    return scheduled
+
+
+async def check_registration_change(
+    db: AsyncSession, event_id: uuid.UUID, actor_id: uuid.UUID, *, reopen: bool
+) -> tuple[Event, datetime]:
+    """Whether registration can close or reopen now, and its deadline. Reads only."""
+    now = datetime.now(UTC)
+    event = await _registration_event(db, event_id, actor_id, now, lock=False)
+    deadline = _held_deadline(event, now) if reopen else _open_deadline(event, now)
+    return event, deadline
+
+
 async def close_event_registration(
     db: AsyncSession, event_id: uuid.UUID, actor_id: uuid.UUID
 ) -> EventRead:
     """Stop new registrations now; current registrations and the waitlist stay."""
     now = datetime.now(UTC)
     event = await _registration_event(db, event_id, actor_id, now)
-    if event.registration_closes_at is None or event.registration_closes_at <= now:
-        raise HTTPException(409, "Registration is already closed")
-    scheduled = event.registration_closes_at
+    scheduled = _open_deadline(event, now)
     event.registration_scheduled_closes_at = scheduled
     event.registration_closes_at = now
     await capture(
@@ -184,19 +220,7 @@ async def reopen_event_registration(
     """Restore the deadline held back by closing registration early."""
     now = datetime.now(UTC)
     event = await _registration_event(db, event_id, actor_id, now)
-    scheduled = event.registration_scheduled_closes_at
-    if scheduled is None:
-        raise HTTPException(
-            409,
-            "Registration was not closed early. Edit the event to change its deadline.",
-        )
-    start_at = event.start_at
-    assert start_at is not None  # Checked by _registration_event.
-    if scheduled <= now or scheduled > start_at:
-        raise HTTPException(
-            409,
-            "The original registration deadline no longer fits the event. Edit the event to set a new deadline.",
-        )
+    scheduled = _held_deadline(event, now)
     event.registration_closes_at = scheduled
     event.registration_scheduled_closes_at = None
     await capture(

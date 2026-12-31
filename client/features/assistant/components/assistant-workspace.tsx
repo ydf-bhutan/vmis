@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react"
 import {
+  ArrowDown,
   ArrowUp,
   Check,
   Copy,
@@ -46,6 +47,8 @@ import {
   AlertDialogPortal,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { usePermissions } from "@/features/permissions/hooks/use-permissions"
+import { suggestionsFor } from "../lib/suggestions"
 import { useAssistantSession } from "./assistant-session"
 import { AssistantMarkdown } from "./assistant-markdown"
 import { ActionCard } from "./action-card"
@@ -59,14 +62,6 @@ const reportLabels = {
   upshift: "UPSHIFT",
   work_plan: "Annual Work Plan",
 }
-
-// Starter prompts for everyday tasks; Vimo explains when one is unavailable.
-const suggestions = [
-  "What's on my schedule this week?",
-  "How many service hours have I verified?",
-  "Find volunteer events I can join",
-  "How do I update my profile photo?",
-]
 
 export function AssistantWorkspace({
   compact = false,
@@ -90,6 +85,8 @@ export function AssistantWorkspace({
     setReportContext,
   } = useAssistantSession()
   const pathname = usePathname()
+  const { can } = usePermissions()
+  const suggestions = suggestionsFor(pathname, can)
   const activeReport =
     reportContext?.pathname === pathname
       ? pageReportContext?.pathname === pathname
@@ -97,6 +94,7 @@ export function AssistantWorkspace({
         : reportContext.context
       : undefined
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [awayFromLatest, setAwayFromLatest] = useState(false)
   const composer = useRef<HTMLTextAreaElement>(null)
   const conversation = useRef<HTMLDivElement>(null)
   const followResponse = useRef(true)
@@ -225,9 +223,11 @@ export function AssistantWorkspace({
           ref={conversation}
           onScroll={(event) => {
             const element = event.currentTarget
-            followResponse.current =
+            const atLatest =
               element.scrollHeight - element.scrollTop - element.clientHeight <
               100
+            followResponse.current = atLatest
+            setAwayFromLatest(!atLatest)
           }}
           role="log"
           aria-label="Assistant conversation"
@@ -273,20 +273,29 @@ export function AssistantWorkspace({
                   ? "Ask a question about the selected reports."
                   : "Ask about your events, service hours, notifications or how to use VMIS. I'll ask before changing anything."}
               </p>
-              {!activeReport && (
-                <div className="mt-5 flex max-w-xl flex-wrap justify-center gap-2">
-                  {suggestions.map((suggestion) => (
-                    <Button
-                      key={suggestion}
-                      variant="outline"
-                      size="sm"
-                      className="h-auto min-h-7 whitespace-normal"
-                      disabled={composerBlocked}
-                      onClick={() => submit(suggestion)}
-                    >
-                      {suggestion}
-                    </Button>
-                  ))}
+              {!activeReport && suggestions.length > 0 && (
+                <div className="@container mt-6 w-full max-w-xl">
+                  <ul
+                    aria-label="Suggested questions"
+                    className="grid gap-2 @md:grid-cols-2"
+                  >
+                    {suggestions.map(({ text, icon: Icon }) => (
+                      <li key={text} className="flex">
+                        <Button
+                          variant="outline"
+                          className="h-auto w-full justify-start gap-3 px-3 py-3 text-left font-normal whitespace-normal"
+                          disabled={composerBlocked}
+                          onClick={() => submit(text)}
+                        >
+                          <Icon
+                            aria-hidden="true"
+                            className="text-muted-foreground"
+                          />
+                          {text}
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               )}
             </div>
@@ -322,7 +331,7 @@ export function AssistantWorkspace({
                   <article
                     key={message.id}
                     aria-label="Your message"
-                    className="ml-auto max-w-[90%] sm:max-w-[80%]"
+                    className="ml-auto w-fit max-w-[90%] sm:max-w-[80%]"
                   >
                     <div className="rounded-2xl rounded-tr-md bg-muted/70 px-4 py-3 text-sm leading-6 [overflow-wrap:anywhere] whitespace-pre-wrap">
                       {message.content}
@@ -358,9 +367,16 @@ export function AssistantWorkspace({
                         content={message.content}
                         className="mt-2"
                       />
-                    ) : message.status === "streaming" ? (
-                      <VimoThinking startedAt={message.startedAt} />
                     ) : null}
+                    {message.status === "streaming" &&
+                      (!message.content || message.progress) && (
+                        <VimoThinking
+                          label={message.progress}
+                          startedAt={
+                            message.content ? undefined : message.startedAt
+                          }
+                        />
+                      )}
                     {message.status === "complete" && message.content && (
                       <Button
                         variant="ghost"
@@ -405,7 +421,24 @@ export function AssistantWorkspace({
             </div>
           )}
         </div>
-        <div className="mx-auto w-full max-w-[816px] shrink-0 px-4 pt-3 pb-4 sm:px-7">
+        <div className="relative mx-auto w-full max-w-[816px] shrink-0 px-4 pt-3 pb-4 sm:px-7">
+          {awayFromLatest && assistant.messages.length > 0 && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="absolute -top-8 left-1/2 -translate-x-1/2 bg-card shadow-sm"
+              onClick={() => {
+                const element = conversation.current
+                if (element) element.scrollTop = element.scrollHeight
+                followResponse.current = true
+                setAwayFromLatest(false)
+              }}
+            >
+              <ArrowDown aria-hidden="true" />
+              Latest message
+            </Button>
+          )}
           {activeReport && (
             <div className="mb-2 flex items-center justify-between gap-2 rounded-xl border px-3 py-1.5 text-sm">
               <span>
@@ -438,7 +471,7 @@ export function AssistantWorkspace({
                 onChange={(event) => setPrompt(event.target.value)}
                 placeholder="Ask Vimo…"
                 maxLength={2000}
-                disabled={assistant.busy || composerBlocked}
+                disabled={composerBlocked}
                 className="px-4 pt-4 text-base leading-6 md:text-sm"
                 onKeyDown={(event) => {
                   if (

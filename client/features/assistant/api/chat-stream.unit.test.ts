@@ -41,6 +41,28 @@ describe("Vimo streaming transport", () => {
     expect(answers).toEqual(["Answer"])
     expect(thoughts).toEqual(["Plan"])
   })
+  it("delivers lookup progress separately from response text", async () => {
+    const wire =
+      'event: progress\ndata: {"label":"Checking your events"}\n\n' +
+      'event: progress\ndata: {"label":7}\n\n' +
+      'event: delta\ndata: {"text":"Answer"}\n\nevent: done\ndata: {}\n\n'
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(responseFrom([new TextEncoder().encode(wire)]))
+    )
+    const answers: string[] = []
+    const labels: string[] = []
+    await streamChat(
+      [{ role: "user", content: "hello" }],
+      new AbortController().signal,
+      {
+        onText: (chunk) => answers.push(chunk),
+        onProgress: (label) => labels.push(label),
+      }
+    )
+    expect(labels).toEqual(["Checking your events"])
+    expect(answers).toEqual(["Answer"])
+  })
   it("delivers proposed actions and ignores malformed ones", async () => {
     const action = {
       id: "a1",

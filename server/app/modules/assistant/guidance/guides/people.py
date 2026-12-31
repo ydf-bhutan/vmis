@@ -18,11 +18,9 @@ GUIDES = (
         "Build and manage a volunteer shortlist",
         "Open Volunteer Shortlisting. Create or open a shortlist, set the relevant criteria "
         "and review matches within your scope. Use the candidate actions to add or update "
-        "selections. To use Vimo, open the assistant and describe the volunteers you need. "
-        "Choose or create a shortlist, review Vimo's criteria and preview the selection. "
-        "Confirm to save the result, then view the roster or download the PDF in the chat.",
+        "selections. Vimo cannot select volunteers; use the shortlist pages for that.",
         "people.shortlists",
-        version=2,
+        version=3,
         any_permissions=("volunteers.read_all", "volunteers.read_scoped"),
     ),
     Guide(

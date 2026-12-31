@@ -12,10 +12,6 @@ from app.modules.events.repositories import feedback as feedback_repo
 from app.modules.events.repositories.events import get_event
 from app.modules.events.repositories.registrations import user_event_registration
 from app.modules.events.schemas import (
-    EVENT_FEEDBACK_PARAGRAPH_CHARACTER_LIMIT,
-    EVENT_FEEDBACK_PARAGRAPH_WORD_LIMIT,
-    EVENT_FEEDBACK_SHORT_ANSWER_CHARACTER_LIMIT,
-    EVENT_FEEDBACK_SHORT_ANSWER_WORD_LIMIT,
     EventFeedbackInput,
     EventFeedbackQuestion,
     EventFeedbackQuestionsInput,
@@ -30,7 +26,10 @@ from app.modules.events.services.event_access import (
     require_event_visible,
     require_owner_or_admin,
 )
-from app.modules.events.services.event_feedback_rules import feedback_questions_locked
+from app.modules.events.services.event_feedback_rules import (
+    feedback_questions_locked,
+    validated_answers,
+)
 from app.modules.events.services.event_views import event_read
 from app.shared import PaginationParams
 
@@ -351,7 +350,6 @@ async def submit_event_feedback(
         EventFeedbackQuestion.model_validate(question)
         for question in (event.feedback_questions or [])
     ]
-    allowed_answers = {str(question.id): question for question in question_rows}
     legacy_answers = {
         "00000000-0000-4000-8000-000000000001": data.overall_rating,
         "00000000-0000-4000-8000-000000000002": data.organization_rating,
@@ -364,49 +362,7 @@ async def submit_event_feedback(
         if value is not None
     }
     answers = {**legacy_answers, **data.custom_answers}
-    if set(answers) - set(allowed_answers):
-        raise HTTPException(422, "Feedback contains an unknown custom question")
-    normalized_answers: dict[str, object] = {}
-    for question_id, question in allowed_answers.items():
-        value = answers.get(question_id)
-        if value is None or value == "" or value == []:
-            if question.required:
-                raise HTTPException(422, f"Answer “{question.prompt}” is required")
-            continue
-        if question.response_type == "RATING":
-            valid = type(value) is int and 1 <= value <= question.rating_max
-        elif question.response_type == "YES_NO":
-            valid = type(value) is bool
-        elif question.response_type == "SINGLE_CHOICE":
-            valid = isinstance(value, str) and value in question.options
-        elif question.response_type == "MULTIPLE_CHOICE":
-            valid = (
-                isinstance(value, list)
-                and all(isinstance(item, str) for item in value)
-                and len(value) == len(set(value))
-                and all(item in question.options for item in value)
-            )
-        else:
-            word_limit = (
-                EVENT_FEEDBACK_SHORT_ANSWER_WORD_LIMIT
-                if question.response_type == "SHORT_TEXT"
-                else EVENT_FEEDBACK_PARAGRAPH_WORD_LIMIT
-            )
-            character_limit = (
-                EVENT_FEEDBACK_SHORT_ANSWER_CHARACTER_LIMIT
-                if question.response_type == "SHORT_TEXT"
-                else EVENT_FEEDBACK_PARAGRAPH_CHARACTER_LIMIT
-            )
-            valid = (
-                isinstance(value, str)
-                and len(value.strip()) <= character_limit
-                and len(value.split()) <= word_limit
-            )
-            if valid:
-                value = value.strip()
-        if not valid:
-            raise HTTPException(422, f"Answer for “{question.prompt}” is invalid")
-        normalized_answers[question_id] = value
+    normalized_answers = validated_answers(question_rows, answers)
     primary_rating = next(
         (question for question in question_rows if question.response_type == "RATING"),
         None,

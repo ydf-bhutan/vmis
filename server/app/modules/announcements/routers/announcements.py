@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
 from app.modules.announcements.repositories import announcements as repo
 from app.modules.announcements.repositories.announcements import audience_choices
-from app.modules.announcements.routers.common import can_view, in_audience, private
+from app.modules.announcements.routers.common import can_view, private
 from app.modules.announcements.schemas.announcement import (
     AnnouncementCreate,
     AnnouncementFeed,
@@ -27,7 +27,7 @@ from app.modules.announcements.services import (
 )
 from app.modules.announcements.services import announcements as announcements_service
 from app.modules.announcements.services import publishing as publishing_service
-from app.modules.announcements.services.audience import actor_scope
+from app.modules.announcements.services.audience import actor_scope, in_audience
 from app.modules.files.policies.access import FileActor
 from app.modules.files.routers.dependencies import (
     get_file_actor,

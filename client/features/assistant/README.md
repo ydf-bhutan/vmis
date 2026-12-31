@@ -4,7 +4,9 @@
 
 Use **History** to search saved chat titles and reopen a conversation. Each row has actions to rename or delete it. On desktop, drag the divider beside Vimo or focus it and use the arrow keys to adjust the panel width.
 
-Vimo shows elapsed time beside a single thinking indicator and keeps the duration on the finished reply when timing is available. When the provider supplies a thinking summary, the finished reply can show it under **Thinking details** for the current session. These details are excluded from saved history. Saved durations use turn times recorded with migration `20261130_0135`.
+While a reply is on its way, one status line names the current lookup, such as “Checking your events”, beside the elapsed time. The labels are written by the server in [events.py](../../../server/app/modules/assistant/agent/events.py), so they never carry record text. You can type the next question while a reply arrives and send it afterwards. The welcome screen suggests up to four questions that match your permissions and the open page.
+
+Vimo keeps the duration on the finished reply when timing is available. When the provider supplies a thinking summary, the finished reply can show it under **Thinking details** for the current session. These details are excluded from saved history. Saved durations use turn times recorded with migration `20261130_0135`.
 
 Vimo is a single tool-calling agent with five capabilities: platform guidance, personal assistance, event coordination, reporting and confirmed changes. Each capability has its own **Use Vimo** permission and system-wide switch. For each turn the server offers the model only the tools the user's grants, capabilities and current page allow. Every tool authenticates the user again, reloads permissions and calls the owning domain service, so record scope, state and audit rules are the same as on the matching page. On wide screens the dashboard resizes beside Vimo. On smaller screens Vimo fills the available width.
 
@@ -17,7 +19,7 @@ Ask "What's on my schedule this week?", "How many service hours have I verified?
 - Event opportunities and event details.
 - Registrations, participation and attendance.
 - Service progress and certificates.
-- Notifications and announcements.
+- Notifications and announcements, including the full text of one announcement published to them.
 - Active Resource Library items.
 
 Each record type keeps its usual permission. Ask "Brief me" for a short summary of upcoming events, unread notifications and announcements, plus coordination counts for coordinators. Replies link to the matching dashboard page. Contact details, file URLs and meeting links are excluded from tool results.
@@ -45,6 +47,8 @@ The available changes are:
 - Save or unsave an event.
 - Mark all notifications as read.
 - Save an announcement draft for review in the announcement editor.
+- Submit event feedback, using only the answers the user gives. The card lists every answer because submitted feedback cannot be changed.
+- Close or reopen registration for an event the user manages. This also needs the event coordination capability.
 
 Each change also needs its usual permission. Cards show their status when the conversation is reopened, and later replies know whether an offer was confirmed, cancelled or expired. Deploy migration `20261218_0171` before serving this version.
 
@@ -123,7 +127,7 @@ The app reserves a full upper bound for each priced call, including agent follow
 
 With a monthly cap enabled, paid inference currently supports direct OpenAI Responses calls for configured models. Other paid adapters are blocked until their cost bounds and usage accounting are supported. Loopback Ollama and the private deployment Ollama host run under the request and concurrency limits. Remote Ollama guidance falls back to keyword search while the spending cap is enabled. Approved OpenAI calls are recorded even while the app ceiling is off.
 
-`POST /api/v1/assistant/chat/stream` requires a bearer token. The dashboard sends a `conversation_id`, unique `turn_id`, `content`, `create` on the first turn and, when available, the dashboard `page_path`. The endpoint also accepts the older stateless `messages` payload, which runs without tools. It returns SSE `start`, `thinking`, `delta`, `action`, `done`, and sanitized `error` events, with keep-alives. An `action` event carries a pending confirmation card; nothing has changed when it arrives. For a saved turn, `start` follows the prompt commit and `done` follows the reply commit. Duplicate turn IDs and overlapping writes are rejected. PostgreSQL holds a short-lived conversation lease and releases it on completion or cleanup. Expired leases allow recovery from worker crashes.
+`POST /api/v1/assistant/chat/stream` requires a bearer token. The dashboard sends a `conversation_id`, unique `turn_id`, `content`, `create` on the first turn and, when available, the dashboard `page_path`. The endpoint also accepts the older stateless `messages` payload, which runs without tools. It returns SSE `start`, `thinking`, `progress`, `delta`, `action`, `done`, and sanitized `error` events, with keep-alives. An `action` event carries a pending confirmation card; nothing has changed when it arrives. For a saved turn, `start` follows the prompt commit and `done` follows the reply commit. Duplicate turn IDs and overlapping writes are rejected. PostgreSQL holds a short-lived conversation lease and releases it on completion or cleanup. Expired leases allow recovery from worker crashes.
 
 The conversation list and turn list are paginated and owner-only. Reopening a chat rechecks permissions for the underlying records. Vimo also checks its capability switches and grants before reusing saved guide content, report filters or event summaries in a model request. Answers that depended on events the user can no longer see are shown as restricted. Saved turns list their confirmation cards with the current status. Answers built on tool results are excluded from compaction. Deleting a conversation also deletes its offers; changes already confirmed stay in place.
 

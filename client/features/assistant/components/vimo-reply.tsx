@@ -58,7 +58,13 @@ export function VimoReply({
   )
 }
 
-export function VimoThinking({ startedAt }: { startedAt?: number }) {
+export function VimoThinking({
+  startedAt,
+  label = "Thinking",
+}: {
+  startedAt?: number
+  label?: string
+}) {
   return (
     <p
       role="status"
@@ -68,8 +74,7 @@ export function VimoThinking({ startedAt }: { startedAt?: number }) {
         aria-hidden="true"
         className="size-4 animate-spin motion-reduce:animate-none"
       />
-      Thinking…
-      {startedAt !== undefined && <RunningTime startedAt={startedAt} />}
+      {label}…{startedAt !== undefined && <RunningTime startedAt={startedAt} />}
     </p>
   )
 }

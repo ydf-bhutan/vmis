@@ -1,12 +1,17 @@
 """What reached the user: in-app notifications and announcements for their audience."""
 
+from uuid import UUID
+
+from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
 from app.modules.announcements.repositories import announcements as announcement_repo
 from app.modules.announcements.services import (
     announcement_views as announcement_service,
 )
-from app.modules.announcements.services.audience import actor_scope
+from app.modules.announcements.services.announcement_rules import retrieve
+from app.modules.announcements.services.audience import actor_scope, in_audience
+from app.modules.announcements.services.sanitizer import visible_text
 from app.modules.assistant.agent.context import AgentContext, live_actor
 from app.modules.assistant.services.capability_access import Capability
 from app.modules.assistant.tools.common import (
@@ -29,6 +34,12 @@ class NotificationQuery(BaseModel):
 
 class AnnouncementQuery(BaseModel):
     limit: int = Field(default=5, ge=1, le=10)
+
+
+class AnnouncementLookup(BaseModel):
+    announcement_id: UUID = Field(
+        description="The announcement_id returned by read_announcements."
+    )
 
 
 def build_notifications(context: AgentContext):
@@ -101,6 +112,7 @@ def build_announcements(context: AgentContext):
             "unread_count": count,
             "announcements": [
                 {
+                    "announcement_id": item.id,
                     "title": item.title,
                     "excerpt": item.excerpt,
                     "published": local_time(item.publish_at),
@@ -127,7 +139,39 @@ def build_announcements(context: AgentContext):
     )
 
 
+def build_announcement(context: AgentContext):
+    async def run(announcement_id: UUID):
+        async with live_actor(context, Capability.PERSONAL) as actor:
+            row = await retrieve(actor.db, announcement_id)
+            # Readers only: managing announcements does not make one theirs.
+            if not await in_audience(
+                FileService(actor.db, context.settings),
+                FileActor(actor.user_id, actor.permissions),
+                row,
+            ):
+                raise HTTPException(404, "Announcement not found")
+            return {
+                "title": row.title,
+                "content": clip(visible_text(row.content), 6000),
+                "published": local_time(row.published_at),
+                "attachments": len(row.attachments),
+                "link": link("Read announcement", f"/dashboard/announcements/{row.id}"),
+            }
+
+    return vimo_tool(
+        context,
+        name="read_announcement",
+        description=(
+            "Read the full text of one announcement to summarize it or answer a "
+            "question about it. Attachments are counted, not read."
+        ),
+        args_schema=AnnouncementLookup,
+        run=run,
+    )
+
+
 SPECS = (
     ToolSpec("check_my_notifications", Capability.PERSONAL, build_notifications),
     ToolSpec("read_announcements", Capability.PERSONAL, build_announcements),
+    ToolSpec("read_announcement", Capability.PERSONAL, build_announcement),
 )

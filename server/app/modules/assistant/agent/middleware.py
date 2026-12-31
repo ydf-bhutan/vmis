@@ -1,6 +1,7 @@
 """LangChain agent middleware applied to every model call in a turn."""
 
 from langchain.agents.middleware import AgentMiddleware
+from langchain_anthropic.middleware import AnthropicPromptCachingMiddleware
 from langchain_core.messages import AIMessage
 
 from app.modules.assistant.providers import ProviderConfig
@@ -24,3 +25,12 @@ class SpendingMiddleware(AgentMiddleware):
                         output=message.usage_metadata["output_tokens"],
                     )
             return response
+
+
+def model_middleware(config: ProviderConfig) -> list[AgentMiddleware]:
+    middleware: list[AgentMiddleware] = [SpendingMiddleware(config)]
+    if config.provider == "anthropic":
+        # Each lookup resends the same tools and instructions; reuse the prefix.
+        # Other providers cache prefixes themselves or offer no such control.
+        middleware.append(AnthropicPromptCachingMiddleware())
+    return middleware

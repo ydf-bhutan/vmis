@@ -17,8 +17,13 @@ from langsmith import tracing_context
 from app.modules.assistant.actions.schemas import ActionRead
 from app.modules.assistant.agent.chat_models import build_model, close_model
 from app.modules.assistant.agent.context import AgentContext
-from app.modules.assistant.agent.events import ACTION_EVENT, ActionProposed
-from app.modules.assistant.agent.middleware import SpendingMiddleware
+from app.modules.assistant.agent.events import (
+    ACTION_EVENT,
+    ActionProposed,
+    ToolProgress,
+    progress_for,
+)
+from app.modules.assistant.agent.middleware import model_middleware
 from app.modules.assistant.agent.model import VimoChatModel
 from app.modules.assistant.agent.prompts import system_prompt
 from app.modules.assistant.providers import ProviderConfig, ThinkingDelta
@@ -29,7 +34,7 @@ from app.modules.assistant.tools.registry import build_tools
 # Each tool call uses two graph steps; this allows several lookups and an answer.
 RECURSION_LIMIT = 24
 
-AgentOutput = str | ThinkingDelta | ActionProposed
+AgentOutput = str | ThinkingDelta | ActionProposed | ToolProgress
 
 
 def _history(messages: list[ChatMessage]):
@@ -47,7 +52,7 @@ async def stream_agent(
     client: httpx.AsyncClient,
     context: AgentContext | None = None,
 ) -> AsyncGenerator[AgentOutput, None]:
-    """Stream answer text, provider thinking and server-made action proposals.
+    """Stream answer text, thinking, lookup progress and server-made proposals.
 
     Without a context (no authenticated actor) the model answers without tools.
     """
@@ -61,7 +66,7 @@ async def stream_agent(
                 system_prompt=(
                     system_prompt(context, messages[-1].content) if context else None
                 ),
-                middleware=[SpendingMiddleware(config)] if context else [],
+                middleware=model_middleware(config) if context else [],
             )
             run_config = RunnableConfig(recursion_limit=RECURSION_LIMIT)
             # Report evidence never goes to external tracing.
@@ -88,6 +93,10 @@ async def stream_agent(
                 chunk, _metadata = item
                 if not isinstance(chunk, AIMessageChunk):
                     continue
+                for call in chunk.tool_call_chunks:
+                    # Only the first chunk of a streamed call carries its name.
+                    if name := call.get("name"):
+                        yield progress_for(name)
                 for typed_block in chunk.content_blocks:
                     block = cast(dict[str, Any], typed_block)
                     if block.get("type") == "text" and isinstance(

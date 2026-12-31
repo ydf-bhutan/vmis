@@ -20,7 +20,7 @@ from app.core.config import Settings
 from app.db.session import get_session_factory
 from app.modules.assistant.actions.service import cancel_turn_actions
 from app.modules.assistant.agent.context import AgentContext, TurnRef
-from app.modules.assistant.agent.events import ActionProposed
+from app.modules.assistant.agent.events import ActionProposed, ToolProgress
 from app.modules.assistant.agent.page import parse_page
 from app.modules.assistant.agent.runner import stream_agent as stream_text
 from app.modules.assistant.guidance.catalog import GUIDES, ROUTES
@@ -151,8 +151,8 @@ async def stream_events(
     compaction_failed = False
     operation_key = None
     saved_answer: list[str] = []
-    queue: asyncio.Queue[str | ActionProposed | Exception | None] = asyncio.Queue(
-        maxsize=1
+    queue: asyncio.Queue[str | ActionProposed | ToolProgress | Exception | None] = (
+        asyncio.Queue(maxsize=1)
     )
 
     async def produce() -> None:
@@ -287,7 +287,9 @@ async def stream_events(
                 )
 
     producer: asyncio.Task[None] | None = None
-    pending: asyncio.Task[str | ActionProposed | Exception | None] | None = None
+    pending: (
+        asyncio.Task[str | ActionProposed | ToolProgress | Exception | None] | None
+    ) = None
     try:
         async with get_session_factory()() as db:
             access = await load_agent_access(
@@ -402,6 +404,9 @@ async def stream_events(
                 if isinstance(chunk, ActionProposed):
                     proposed_actions += 1
                     yield _event("action", chunk.action.model_dump(mode="json"))
+                    continue
+                if isinstance(chunk, ToolProgress):
+                    yield _event("progress", {"label": chunk.label})
                     continue
                 if first_chunk_ms is None:
                     first_chunk_ms = round((perf_counter() - started_at) * 1000)

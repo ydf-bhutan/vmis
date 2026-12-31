@@ -78,21 +78,21 @@ GUIDES = (
         "Use Ask Vimo and return to a conversation",
         "Open Ask Vimo and ask a specific question about VMIS. Vimo can cite relevant "
         "platform guides and the pages they describe. Use chat history to reopen your own "
-        "conversations, or start a new chat for a separate topic. To shortlist volunteers, "
-        "describe who you need and choose a shortlist when Vimo asks. "
-        "Keep passwords and verification codes out of chat.",
+        "conversations, or start a new chat for a separate topic. When Vimo offers a "
+        "change, review the card and select its button to confirm, or Cancel to leave "
+        "everything as it is. Keep passwords and verification codes out of chat.",
         "assistant.chat",
-        version=2,
+        version=3,
     ),
     Guide(
         "assistant.settings",
         "Configure the Vimo chat provider",
         "Open Assistant Settings to see the current provider and model options. With "
         "settings write access, choose an available provider and model that supports tools, "
-        "supply the required configuration securely and save. Guidance and shortlisting "
-        "apply the signed-in user's current permissions.",
+        "supply the required configuration securely and save. Vimo always "
+        "applies the signed-in user's current permissions.",
         "assistant.settings",
         permissions=("assistant.settings.read",),
-        version=2,
+        version=3,
     ),
 )

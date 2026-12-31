@@ -20,6 +20,8 @@ export type ChatMessage = ChatTurn & {
   id: string
   status: "complete" | "streaming" | "failed" | "stopped"
   thinking?: string
+  // The lookup in progress; cleared when the answer continues.
+  progress?: string
   startedAt?: number
   durationMs?: number
   actions?: AssistantAction[]
@@ -185,7 +187,12 @@ export function useAssistant(ownerId?: string) {
           setOverlay((previous) =>
             previous.map((message) =>
               message.id === assistantId
-                ? { ...message, [field]: (message[field] ?? "") + delta }
+                ? {
+                    ...message,
+                    [field]: (message[field] ?? "") + delta,
+                    progress:
+                      field === "content" ? undefined : message.progress,
+                  }
                 : message
             )
           )
@@ -203,6 +210,16 @@ export function useAssistant(ownerId?: string) {
           {
             onText: (delta) => append("content", delta),
             onThinking: (delta) => append("thinking", delta),
+            onProgress: (progress) => {
+              if (generation.current !== current) return
+              setOverlay((previous) =>
+                previous.map((message) =>
+                  message.id === assistantId
+                    ? { ...message, progress }
+                    : message
+                )
+              )
+            },
             onAction: (action) => {
               if (generation.current !== current) return
               setOverlay((previous) =>
@@ -228,6 +245,7 @@ export function useAssistant(ownerId?: string) {
           previous.map((message) => ({
             ...message,
             status: "complete",
+            progress: undefined,
             startedAt: undefined,
             durationMs: message.role === "assistant" ? durationMs : undefined,
           }))
@@ -240,6 +258,7 @@ export function useAssistant(ownerId?: string) {
           previous.map((message) => ({
             ...message,
             status: stopped ? "stopped" : "failed",
+            progress: undefined,
             // The server withdraws offers from a turn that did not finish.
             actions: undefined,
           }))

@@ -93,6 +93,34 @@ describe("Vimo conversation", () => {
     )
   })
 
+  it("shows the current lookup until the answer continues", async () => {
+    let finish = () => {}
+    let answer = () => {}
+    stream.mockImplementationOnce(
+      (input, _signal, { onText, onProgress }) =>
+        new Promise<void>((resolve) => {
+          onProgress?.("Checking your events")
+          answer = () => onText("Two events.")
+          finish = () => {
+            store(input as ChatInput, "Two events.")
+            resolve()
+          }
+        })
+    )
+    const { result } = renderAssistant()
+    act(() => void result.current.send("What is on this week?"))
+    expect(result.current.messages.at(-1)?.progress).toBe(
+      "Checking your events"
+    )
+    act(() => answer())
+    expect(result.current.messages.at(-1)).toMatchObject({
+      content: "Two events.",
+      progress: undefined,
+    })
+    act(() => finish())
+    await waitFor(() => expect(result.current.busy).toBe(false))
+  })
+
   it("attaches proposed actions to the reply and reconciles a decision", async () => {
     const action: AssistantAction = {
       id: "action-1",

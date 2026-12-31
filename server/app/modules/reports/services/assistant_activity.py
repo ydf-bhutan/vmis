@@ -28,6 +28,19 @@ def participation_change(current: dict, previous: dict) -> dict:
     }
 
 
+def change_in_words(change: dict) -> dict[str, str]:
+    """State each direction, because models can reverse a bare signed number."""
+    return {
+        key: (
+            "no change from compare_with"
+            if not value
+            else f"{abs(value)} {'higher' if value > 0 else 'lower'} in window "
+            "than in compare_with"
+        )
+        for key, value in change.items()
+    }
+
+
 async def activity_totals(db, filters, scope):
     totals = await activity_repo.activity_summary(db, filters, scope)
     attendance = totals.pop("attendance")
@@ -105,10 +118,12 @@ async def activity(db, access, question, filters, include_excerpt):
         comparison = filters.model_copy(update=question.compare_with.model_dump())
         previous = await activity_totals(db, comparison, access.scope)
         comparison_values = comparison.model_dump(mode="json", exclude_none=True)
+        change = participation_change(totals, previous)
         result["comparison"] = {
             "totals": previous,
             "filters": comparison_values,
-            "change": participation_change(totals, previous),
+            "change": change,
+            "change_in_words": change_in_words(change),
         }
         result["sources"].append(
             source("Comparison activity reports", "reports/events", comparison_values)
