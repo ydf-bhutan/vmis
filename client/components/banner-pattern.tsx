@@ -5,18 +5,29 @@ import { cn } from "@/lib/utils"
 const PELYAB =
   "M1 0V0.64M1 1.36V2.64M1 3.36V4M2 0V1.64M2 2.36V4M3 0V0.64M3 1.36V2.64M3 3.36V4M0 1H1.64M2.36 1H4M0 2H0.64M1.36 2H2.64M3.36 2H4M0 3H1.64M2.36 3H4M1 .5V0H2V.5M2 3.5V4H3V3.5M.5 1H0V2H.5M3.5 2H4V3H3.5M3 .5V0H4V1H3.5M1 3.5V4H0V3H.5"
 
-/** The woven net. `cut` is the ribbon removed to leave only its outline. */
+/**
+ * Fields of knots. `cut` is the ribbon removed to leave only its outline;
+ * `knot` shrinks the knots to leave an even gap between them.
+ */
 const NETS = {
   banner: {
     look: "mask-[linear-gradient(to_left,black,transparent_60%)] opacity-35 max-sm:opacity-20",
     scale: 1,
     cut: 0.39,
   },
+  // Separate knots across a whole card, faint enough to sit behind its text.
+  spaced: {
+    look: "mask-[linear-gradient(to_left,black,transparent_85%)] opacity-25 max-sm:opacity-15",
+    scale: 1,
+    cut: 0.38,
+    knot: 0.91,
+  },
   // One row of whole knots in the 3.5rem dashboard top bar.
   bar: {
     look: "mask-[linear-gradient(to_left,rgb(0_0_0/0.4),black_30%,transparent_70%)] opacity-25 max-sm:opacity-15",
     scale: 56 / 102,
-    cut: 0.29,
+    cut: 0.28,
+    knot: 0.91,
   },
 }
 
@@ -83,8 +94,9 @@ const ARRANGEMENTS = {
 /**
  * Pelyab knots for decorated surfaces. In use: `banner`, a woven net that fits any
  * length and height and fades out towards the text, and `corner`, one large
- * knot cropped by the right edge of a card. `bar` is a finer, fainter net for
- * the dashboard top bar. Ready for other places: `giant`,
+ * knot cropped by the right edge of a card. `spaced` covers a
+ * whole card with separate, fainter knots that fade from right to left, and `bar` is
+ * a finer net for the dashboard top bar. Ready for other places: `giant`,
  * `descending` (big to small), `scattered` (mixed sizes), `chain` and `row`.
  * `solid` fills the ribbons of any arrangement except the nets.
  *
@@ -105,7 +117,7 @@ export function BannerPattern({
       data-slot="banner-pattern"
       className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit] text-pattern"
     >
-      {variant === "banner" || variant === "bar" ? (
+      {variant === "banner" || variant === "spaced" || variant === "bar" ? (
         <Net id={id} {...NETS[variant]} />
       ) : (
         <Knots id={id} solid={solid} {...ARRANGEMENTS[variant]} />
@@ -119,16 +131,22 @@ function Net({
   look,
   scale,
   cut,
+  knot = 1,
 }: {
   id: string
   look: string
   scale: number
   cut: number
+  knot?: number
 }) {
   const ribbon = [
     { stroke: "white", width: 0.5 },
     { stroke: "black", width: cut },
   ]
+  // A pelyab has no left and right corner. Once the knots are apart, a small
+  // diamond fills each one, so the space around every shape is the same.
+  const gap = (4.5 * (1 - knot)) / knot
+  const diamond = 1 - gap
   return (
     <svg className={cn("absolute inset-0 size-full", look)}>
       {ribbon.map(({ stroke, width }) => (
@@ -144,14 +162,31 @@ function Net({
           patternTransform={`scale(${scale})`}
         >
           {WEAVE.map(([x, y]) => (
-            <path
+            <g
               key={`${x} ${y}`}
-              d={PELYAB}
-              fill="none"
-              stroke={stroke}
-              strokeWidth={width}
-              transform={`translate(${x} ${y}) rotate(-45) scale(${KNOT}) translate(-2 -2)`}
-            />
+              transform={`translate(${x} ${y}) rotate(-45) scale(${KNOT * knot}) translate(-2 -2)`}
+            >
+              <path
+                d={PELYAB}
+                fill="none"
+                stroke={stroke}
+                strokeWidth={width}
+              />
+              {gap > 0 &&
+                [-0.25, 4.25 - diamond].map((corner) => {
+                  const inset = (0.5 - width) / 2
+                  return (
+                    <rect
+                      key={corner}
+                      x={corner + inset}
+                      y={corner + inset}
+                      width={diamond - 2 * inset}
+                      height={diamond - 2 * inset}
+                      fill={stroke}
+                    />
+                  )
+                })}
+            </g>
           ))}
         </pattern>
       ))}

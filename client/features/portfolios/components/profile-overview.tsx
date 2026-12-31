@@ -161,7 +161,7 @@ export function ProfileOverview({
   return (
     <div className="space-y-6">
       <Card className="relative">
-        <BannerPattern variant="descending" />
+        <BannerPattern variant="spaced" />
         <CardContent className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex min-w-0 items-start gap-4">
             <UserAvatar user={data.account} className="size-16 shrink-0" />
