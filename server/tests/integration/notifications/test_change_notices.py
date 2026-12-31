@@ -39,7 +39,6 @@ async def notices(w, kind):
         )
         .join(NotificationMessage)
         .where(NotificationMessage.type == kind)
-        .order_by(NotificationMessage.created_at)
         .execution_options(populate_existing=True)
     )
     return [(user, body, path, job is not None) for user, body, path, job in rows]

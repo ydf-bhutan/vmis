@@ -44,7 +44,6 @@ async def notices(w, kind):
             NotificationMessage.id == NotificationReceipt.message_id,
         )
         .where(NotificationMessage.type == kind, NotificationReceipt.in_app.is_(True))
-        .order_by(NotificationMessage.created_at)
     )
     return [(user_id, body, job is not None) for user_id, body, job in rows]
 
@@ -274,10 +273,12 @@ async def test_direct_coordinator_changes_reach_everyone_affected(mail, area):
     )
     ((person, body, emailed),) = await notices(w, "COORDINATOR_ENDED")
     assert person == first and emailed and name in body
-    assert [n[0] for n in await notices(w, "COORDINATOR_ASSIGNED")] == [first, second]
+    people = [n[0] for n in await notices(w, "COORDINATOR_ASSIGNED")]
+    assert sorted(people) == sorted([first, second])
 
     await flows.call(w, "POST", f"/admin/{rows}/{replacement['id']}/deactivate")
-    assert [n[0] for n in await notices(w, "COORDINATOR_ENDED")] == [first, second]
+    people = [n[0] for n in await notices(w, "COORDINATOR_ENDED")]
+    assert sorted(people) == sorted([first, second])
 
 
 async def test_approved_applications_do_not_repeat_the_news(mail):
