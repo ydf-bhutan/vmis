@@ -134,10 +134,13 @@ existing chat provider choice is independent.
   inbox delivery, private upload/preview, and a worker restart with synthetic
   accounts before opening registration.
 - Configure an alert for an unhealthy `worker`, `notification-maintenance`,
-  `email-critical` or `email-regular` container or a failing
+  `email-critical`, `email-regular` or `knowledge-worker` container or a failing
   `/health/worker`. Compose reports the worker unhealthy when no
   reconciliation has succeeded within the heartbeat period. Docker does
   not restart an unhealthy container by itself.
+- Also alert on `knowledge_backlog` in the logs: documents are waiting and
+  staff cannot publish them. See [Knowledge Base operation](KNOWLEDGE_BASE.md#operate-it)
+  for causes, and for rebuilding the search index after Qdrant lost its data.
 - Compose rotates each container's logs at 10 MB and keeps five files.
   Ship logs elsewhere if you need a longer history.
 - Set the stable certificate signing PEM if certificates are enabled and
@@ -168,6 +171,7 @@ before it exhausts the host. The Compose defaults suit a 16 GB server. On a
 | `AUDIT_WORKER_CONTAINER_MEMORY` | `audit-worker` | `512m` | `320m` |
 | `EMAIL_CRITICAL_CONTAINER_MEMORY` | `email-critical` | `512m` | `320m` |
 | `EMAIL_REGULAR_CONTAINER_MEMORY` | `email-regular` | `512m` | `320m` |
+| `KNOWLEDGE_WORKER_CONTAINER_MEMORY` | `knowledge-worker` | `1g` | `512m` |
 | `BEAT_CONTAINER_MEMORY` | `beat` | `256m` | `192m` |
 | `POSTGRES_CONTAINER_MEMORY` | `postgres` | `2g` | `768m` |
 | `SCANNER_CONTAINER_MEMORY` | `scanner` | `2560m` | `1800m` |
@@ -177,8 +181,10 @@ before it exhausts the host. The Compose defaults suit a 16 GB server. On a
 | `REDIS_CONTAINER_MEMORY` | `redis` | `768m` | `768m` |
 | `CELERY_WORKER_CONCURRENCY` | `worker`, `notification-maintenance` | `2` | `1` |
 
+The containers that always run add up to 13.25 GB of the 16 GB by default.
+
 These values are estimates. Check them against peak usage in `docker stats`,
-including a ClamAV signature update, a guide indexing run and certificate PDF
+including a ClamAV signature update, a long scanned PDF in `knowledge-worker` and certificate PDF
 generation, which starts Chromium in `api` or `notification-maintenance`.
 Raise a cap if `docker inspect` reports `OOMKilled` for its container.
 
@@ -303,7 +309,7 @@ a running email worker, and Redis. The existing email queue sends reset links
 that expire after 30 minutes. Configure trusted proxy forwarding so the API
 receives the client's IP for request limits.
 
-Production Compose runs separate notification, maintenance, audit, critical-email and regular-email workers, plus one Beat scheduler. Apply migration `20261220_0174`, replace the maintenance worker, then start the dedicated audit worker and refresh Beat before deploying the API. Confirm the audit worker is healthy and check the ingestion status after rollout. Keep the audit worker and Beat on during an API rollback until queued evidence drains. See [audit history and retention](AUDIT_LOGGING.md). To let only the audit worker write the audit history, set up the [separate database logins](AUDIT_LOGGING.md#restrict-audit-history-writes). For a supervised deployment without Compose, run these from `server/`:
+Production Compose runs separate notification, maintenance, audit, critical-email, regular-email and knowledge workers, plus one Beat scheduler. Apply migration `20261220_0174`, replace the maintenance worker, then start the dedicated audit worker and refresh Beat before deploying the API. Confirm the audit worker is healthy and check the ingestion status after rollout. Keep the audit worker and Beat on during an API rollback until queued evidence drains. See [audit history and retention](AUDIT_LOGGING.md). To let only the audit worker write the audit history, set up the [separate database logins](AUDIT_LOGGING.md#restrict-audit-history-writes). For a supervised deployment without Compose, run these from `server/`:
 
 ```sh
 uv run python -m app.scripts.notification_worker --queue-group dispatch

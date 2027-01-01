@@ -108,6 +108,14 @@ Email rendering rechecks current token/recipient/scope. SQL job leases, publicat
 
 Readiness checks PostgreSQL and configured private storage and scanning. Worker health and durable email queue metrics cover the Redis/Celery delivery path separately.
 
+## Knowledge Base
+
+`knowledge.read` and `knowledge.manage` protect every Knowledge Base route, and only administrators have them by default. Asking Vimo needs neither: the search returns published documents only, limited to the person's current roles, and checks both again before the text is used. Qdrant stores identifiers without text, so an outdated index cannot reveal a document. Saved answers are hidden when access to a source is lost.
+
+Uploaded files pass the normal file checks. They are then read in a separate process with time, page and memory limits. Document text is untrusted data: it cannot grant permissions or confirm a change. In a test, Vimo ignored the instructions hidden in a document, but a language model gives no guarantee.
+
+**With an online AI provider, the sections that match a question are sent to that provider.** Add only information that may be shared this way. [How it works and its limits](KNOWLEDGE_BASE.md)
+
 ## Configuration and agent conduct
 
 Use `.env.example` and Settings to understand names/defaults without copying real `.env` content. Generate/set secrets privately; documentation uses placeholders. Public frontend variables are embedded into browser bundles and must not contain secrets.

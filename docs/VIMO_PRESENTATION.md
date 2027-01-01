@@ -23,7 +23,7 @@ flowchart TD
     api --> workflow["Action confirmation and Y-VIA draft endpoints"]
     agent <-->|"Model calls and tool requests"| model["Configured language model"]
     agent --> guides["Knowledge Base search"]
-    guides --> catalog["VMIS guide catalog · Keyword fallback"]
+    guides --> catalog["Published documents and VMIS guides · PostgreSQL"]
     guides <--> retrieval["Ollama embeddings and Qdrant search"]
     agent --> reports["Scoped report evidence"]
     reports --> db
@@ -40,23 +40,25 @@ The dashboard sends an authenticated request to the FastAPI backend. Chat replie
 
 | Agent tool                    | What it does                                                                                                                                                                                                 |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `search_platform_guides`      | Finds reviewed instructions and approved VMIS links for workflows the user can access.                                                                                                                       |
+| `search_knowledge_base`       | Searches the documents staff published and the guides to VMIS, limited to what the user may see. VMIS runs it itself when the model replies without looking anything up. |
 | Personal tools                | `get_my_daily_brief`, `list_my_events`, `get_my_service_progress`, `list_my_certificates`, `check_my_notifications`, `read_announcements`, `find_volunteer_opportunities`, `get_event_details` and `search_resource_library` read the signed-in user's own records and published content. |
 | Coordination tools            | `list_managed_events`, `get_managed_event_overview`, `summarize_event_feedback` and `prepare_event_report` cover only events the user currently coordinates.                                                    |
 | Change requests               | `request_*` tools offer a registration, waitlist, withdrawal, saved event, notification or announcement draft change. Nothing changes until the user confirms the card.                                         |
 | `read_vmis_reports`           | Reads authorized reporting evidence for questions, comparisons, and drafts. It can use activity summaries, Y-VIA and UPSHIFT reports, and work plans where permitted. Replies link to relevant VMIS records. |
 
-### Platform guidance
+### Knowledge Base answers
 
 ```mermaid
 flowchart LR
-    request["How do I use VMIS?"] --> tool["Agent calls guide search"]
+    request["How do I use VMIS? What do our rules say?"] --> tool["Agent searches the Knowledge Base"]
     tool --> access["VMIS checks access"]
-    access --> keyword["Keyword search of reviewed catalog"]
-    access --> semantic["Embedding model converts query · Qdrant finds similar guides"]
+    access --> keyword["Keyword search of documents and guides"]
+    access --> semantic["Embedding model converts query · Finds text with a similar meaning"]
     keyword --> results["Rank matches and recheck access"]
     semantic --> results
-    results --> answer["Model explains steps and links to VMIS"]
+    results --> lines["Model picks the lines that answer"]
+    lines -->|"Found"| answer["Answer with its source or VMIS link"]
+    lines -->|"None"| unknown["Vimo says it could not find it"]
 ```
 
 Ollama receives the question as text and turns it into numbers that describe its meaning. VMIS compares them with the guides, and Qdrant compares them with the uploaded documents this person may use. PostgreSQL also compares the words, so search still works when Ollama or Qdrant is down. The model then names the lines that answer the question, and VMIS copies them. If no line does, VMIS says it could not find the answer. [Search tool](../server/app/modules/assistant/tools/knowledge.py) · [Guide search](../server/app/modules/knowledge/services/guides.py) · [Document search](../server/app/modules/knowledge/services/search.py)

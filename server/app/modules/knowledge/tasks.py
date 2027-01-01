@@ -7,12 +7,17 @@ from app.db.session import get_session_factory
 from app.integrations.celery import celery_app
 from app.integrations.object_storage import get_object_storage
 from app.modules.knowledge.services import guide_index
-from app.modules.knowledge.services.jobs import TASK_NAME
+from app.modules.knowledge.services.jobs import QUEUE, TASK_NAME
 from app.modules.knowledge.services.reader import TIMEOUT_SECONDS
 from app.modules.knowledge.services.worker import run_job
 
 # Share the worker's single event loop: the database pool is bound to it.
-from app.modules.notifications.tasks import run
+from app.modules.notifications.tasks import (
+    no_work,
+    record_activity,
+    run,
+    run_scheduled,
+)
 
 
 @celery_app.task(
@@ -23,6 +28,7 @@ from app.modules.notifications.tasks import run
 )
 def run_knowledge_job(job_id: str, token: str) -> None:
     try:
+        run(record_activity(QUEUE))
         run(
             run_job(
                 get_session_factory(),
@@ -42,3 +48,8 @@ def run_knowledge_job(job_id: str, token: str) -> None:
 @celery_app.task(name=guide_index.TASK_NAME, soft_time_limit=600, time_limit=660)
 def index_guides() -> None:
     run(guide_index.index_guides(get_session_factory(), get_settings()))
+
+
+@celery_app.task(name="vmis.knowledge.heartbeat")
+def heartbeat() -> None:
+    run(run_scheduled(QUEUE, no_work))

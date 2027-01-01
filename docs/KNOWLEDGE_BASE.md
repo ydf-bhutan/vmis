@@ -1,0 +1,88 @@
+# Knowledge Base
+
+Vimo answers questions about YDF, Y-VIA and VMIS from documents that staff upload and from the platform guides that ship with VMIS. This guide is for developers and operators. Staff can use the [one-page guide](KNOWLEDGE_BASE_STAFF_GUIDE.md). Research, reasons and test results are in the [plan](KNOWLEDGE_BASE_PLAN.md).
+
+## How it works
+
+```mermaid
+flowchart LR
+    staff["Staff upload a document"] --> worker["Knowledge worker reads and splits it"]
+    worker --> review["Staff check and publish"]
+    review --> db[("PostgreSQL · text and vectors")]
+    db --> index[("Qdrant · rebuildable index")]
+    question["Question to Vimo"] --> search["Search by words and by meaning"]
+    db --> search
+    index --> search
+    search --> check["Model picks the lines that answer"]
+    check -->|"Lines found"| answer["Answer with its source"]
+    check -->|"None"| unknown["Vimo says it could not find it"]
+```
+
+| Part | Where |
+| --- | --- |
+| Pages | [client/features/knowledge](../client/features/knowledge/README.md) |
+| API, jobs, file readers and search | [server/app/modules/knowledge](../server/app/modules/knowledge) |
+| Vimo's search tool | [tools/knowledge.py](../server/app/modules/assistant/tools/knowledge.py) |
+| Choosing the lines that answer | [knowledge_evidence.py](../server/app/modules/assistant/services/knowledge_evidence.py) |
+| Checks on the finished reply | [knowledge_answer.py](../server/app/modules/assistant/services/knowledge_answer.py) |
+| Search when the model did not | [unsearched.py](../server/app/modules/assistant/agent/unsearched.py) |
+| Platform guides in the code | [guidance](../server/app/modules/assistant/guidance) |
+
+## Rules the code enforces
+
+These do not depend on the AI model.
+
+- Only published documents are searched, and only those the person's roles allow. Access is checked again after the search, before any text reaches the reply.
+- The model names line numbers; the server copies the lines. A quote cannot be invented.
+- When nothing answers the question and no other lookup was made, the reply says it could not be found.
+- In a reply built on documents, a figure, web address or email address that is not in the sources is never shown. The reply quotes the source instead. Replies built only on platform guides are not checked this way.
+- Saved answers are hidden when the person loses access to a document they used, or when it changes.
+- Document text is data. It cannot grant a permission or start a change.
+
+The model still writes the sentence around the facts, so it can leave out a condition or miss a line. See the [measured results](KNOWLEDGE_BASE_PLAN.md#step-7-measure-and-tune).
+
+## Operate it
+
+The `knowledge-worker` container reads documents one at a time. The maintenance worker hands it work every few seconds. In development, the API starts this worker when `NOTIFICATIONS_ENABLED` and `NOTIFICATIONS_WORKER_IN_APP` are on; scanned pages also need Tesseract.
+
+| Sign | Meaning | What to do |
+| --- | --- | --- |
+| `knowledge_worker` is `stale` in `/health/worker` | The worker has not reported for 30 minutes. A long document can take 25. | Check the container and its log, then restart it. Interrupted documents start again. |
+| Log: `knowledge_backlog` | A job waited for 30 minutes or failed 6 times. | Check the worker, object storage, Ollama and Qdrant. Jobs retry by themselves. |
+| Log: `knowledge_search_words_only` | Ollama or Qdrant did not answer. Vimo still searches by words. | Restore the service. |
+| Log: `vimo_evidence_unavailable` | The AI model failed while choosing lines. | Check the provider. Vimo tells the user to try again. |
+| Container stopped with `OOMKilled` | The worker used more than its memory limit. | Raise `KNOWLEDGE_WORKER_CONTAINER_MEMORY` or split the document. |
+
+### Rebuild the index
+
+PostgreSQL holds the text and the vectors, so Qdrant needs no backup of its own. If its data is lost, run this in the API or worker container:
+
+```sh
+python -m app.scripts.rebuild_knowledge_index
+```
+
+It queues every document and is safe to repeat. Vimo keeps searching by words until the worker has finished. In a test, 16 documents took 7 seconds.
+
+### Back up and restore
+
+Back up PostgreSQL and the private storage bucket together. The bucket holds the original files, and PostgreSQL holds everything Vimo reads. After a restore, run the rebuild command.
+
+### Change the embedding model
+
+Change `MODEL` and `DIMENSIONS` in [embeddings.py](../server/app/modules/assistant/guidance/embeddings.py), download the model and run the rebuild command. The new model gets its own collection. Measure first: the current results belong to the current model.
+
+## Test it
+
+```sh
+cd server
+uv run pytest tests/unit/knowledge tests/unit/assistant tests/integration/knowledge
+uv run python -m scripts.vimo_eval.knowledge.run --split main --output result.json
+```
+
+The second command needs a disposable database with the test documents, Qdrant and a local model. The YDF documents are private, so they are not in the repository.
+
+## Limits
+
+- English only. Dzongkha, websites, spreadsheets and pictures are not read.
+- 20 MB per file, 300 pages per PDF and 20 minutes of reading per document.
+- Only the local model `qwen3.5:4b` was measured. Run the test questions again before using another model with real users.

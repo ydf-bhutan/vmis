@@ -236,6 +236,26 @@ services:
     stop_grace_period: 2m
     networks: [app, data]
 
+  # Reads uploaded documents. Its own container, so a large file cannot slow down email.
+  knowledge-worker:
+    logging: *logging
+    mem_limit: ${KNOWLEDGE_WORKER_CONTAINER_MEMORY:-1g}
+    <<: *backend
+    command: ["python", "-m", "app.scripts.notification_worker", "--queue-group", "knowledge"]
+    environment:
+      <<: *runtime
+    depends_on: *runtime-dependencies
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, redis; n = os.environ['NOTIFICATION_NAMESPACE']; r = redis.Redis.from_url(os.environ['REDIS_URL'], socket_connect_timeout=4, socket_timeout=4); raise SystemExit(not r.exists(n + ':knowledge-healthy'))"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 3m
+    restart: unless-stopped
+    # An interrupted document is started again, so there is no need to wait for it.
+    stop_grace_period: 1m
+    networks: [app, data, guidance]
+
   beat:
     logging: *logging
     mem_limit: ${BEAT_CONTAINER_MEMORY:-256m}

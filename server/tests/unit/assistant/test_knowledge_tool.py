@@ -236,7 +236,8 @@ async def test_the_evidence_step_never_appears_in_the_reply(monkeypatch):
 
 async def test_the_users_own_words_are_searched_too(monkeypatch, found):
     answer, other = section(), section("Bring your own cup.")
-    mocks = found(sections=[answer], lines="2.1")
+    # Both rank first for one wording, so their order is not fixed.
+    mocks = found(sections=[answer, other], lines="1.1, 2.1")
     searched = []
 
     async def search(_sessions, _settings, _http, wording, **_):

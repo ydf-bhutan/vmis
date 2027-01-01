@@ -74,6 +74,10 @@ celery_app.conf.update(
             "task": "vmis.notifications.email_heartbeat",
             "schedule": 15,
         },
+        "knowledge-heartbeat": {
+            "task": "vmis.knowledge.heartbeat",
+            "schedule": 60,
+        },
         "notification-reconcile": {
             "task": "vmis.notifications.tick",
             "schedule": settings.notifications_poll_seconds,

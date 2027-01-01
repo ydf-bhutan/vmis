@@ -11,4 +11,4 @@ Staff with `knowledge.read` see the documents and articles Vimo answers from; `k
 
 Files go straight to storage through `lib/api/file-upload.ts`. Markdown and text files are named by extension, because browsers often report no type for them. Document text is shown with the assistant's Markdown component, which loads no remote images and ignores HTML.
 
-The server side is `server/app/modules/knowledge`. The design is in the [plan](../../../docs/KNOWLEDGE_BASE_PLAN.md).
+The server side is `server/app/modules/knowledge`. [How it works](../../../docs/KNOWLEDGE_BASE.md) covers the whole feature.

@@ -10,9 +10,10 @@ TICK_TASK = "vmis.notifications.tick"
 MAINTENANCE_TASK = "vmis.notifications.maintenance"
 AUDIT_CLEANUP_TASK = "vmis.audit.cleanup"
 AUDIT_INGEST_TASK = "vmis.audit.ingest"
-# Email work is published separately; these only prove that each worker is consuming.
+# Email and document work is published separately; these only prove that each worker is consuming.
 CRITICAL_EMAIL_HEARTBEAT = "vmis.notifications.email_critical_heartbeat"
 REGULAR_EMAIL_HEARTBEAT = "vmis.notifications.email_heartbeat"
+KNOWLEDGE_HEARTBEAT = "vmis.knowledge.heartbeat"
 SCHEDULED_QUEUES = {
     TICK_TASK: "notifications",
     MAINTENANCE_TASK: "maintenance",
@@ -20,6 +21,7 @@ SCHEDULED_QUEUES = {
     AUDIT_INGEST_TASK: "audit_ingest",
     CRITICAL_EMAIL_HEARTBEAT: "email_critical",
     REGULAR_EMAIL_HEARTBEAT: "email",
+    KNOWLEDGE_HEARTBEAT: "knowledge",
 }
 TICK_EXPIRES_SECONDS = 10
 RUN_LEASE_SECONDS = 330  # Longer than the Celery hard limit.

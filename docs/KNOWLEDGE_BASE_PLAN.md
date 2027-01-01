@@ -3,8 +3,8 @@
 A page where authorised staff upload documents, and Vimo answers from them, names its source, or says it does not know. The built-in platform guidance is managed from the same page.
 
 **Last updated:** 1 January 2027
-**Now:** steps 0 to 6 are done. The measurements in step 0 changed three choices; see [what step 0 found](#what-step-0-found).
-**Next:** step 7.
+**Now:** all steps are built. The measurements in step 0 changed three choices; see [what step 0 found](#what-step-0-found).
+**Next:** your part: test the production AI model, deploy, and release to administrators first. See [step 8](#step-8-production-release).
 
 | Step | Work | Status |
 | --- | --- | --- |
@@ -16,7 +16,7 @@ A page where authorised staff upload documents, and Vimo answers from them, name
 | 5 | PDF files, including tables and scans | **Done** |
 | 6 | Platform guidance managed from the page | **Done** |
 | 7 | Measure and tune | **Done**, except on the production AI model |
-| 8 | Production release | To do |
+| 8 | Production release | **Ready**, not deployed |
 
 Vimo answers from uploaded Markdown, Word and PDF files.
 
@@ -387,12 +387,21 @@ In a later run, two questions were answered without a search first. One got a wr
 
 ### Step 8. Production release
 
-- [ ] Add the worker, memory limits, health check, alerts and backups to the deployment.
-- [ ] Test a full rebuild of the index and recovery from a Qdrant outage.
-- [ ] Update the documentation and write a one-page guide for staff.
+- [x] Add the worker, its memory limit and a health check to the deployment.
+- [x] Log a warning when documents are stuck, and describe alerts and backups.
+- [x] Test a full rebuild of the index and recovery from a Qdrant outage.
+- [x] Update the documentation and write a [one-page guide for staff](KNOWLEDGE_BASE_STAFF_GUIDE.md).
+- [ ] Set up the alerts and backups on the real server.
+- [ ] Run the test questions on the production AI model.
 - [ ] Release to administrators first, then everyone.
 
-**Memory needs attention.** The containers that run all the time already have limits adding up to about 12.25 GB of the 16 GB server. Choosing the light reader keeps the new worker near 1 GB instead of about 4 GB; step 5 measures it.
+**Result.**
+
+- The index was deleted on a test server. Search carried on by words, and one command rebuilt all 16 documents in 7 seconds without computing anything again.
+- **Memory needs attention.** With the new worker, the limits of the containers that always run add up to 13.25 GB of the 16 GB server. The light reader keeps the worker at 1 GB instead of about 4 GB.
+- **Not tested:** the real server, the Linux container with its memory limit, and uploads through the real storage. The deployment file was only checked for errors.
+
+[Operation and recovery](KNOWLEDGE_BASE.md#operate-it)
 
 ## Targets
 

@@ -46,6 +46,7 @@ Each name below is a real directory under [client/features](../client/features).
 | `portfolios`, `portfolio-records`                                              | Private programme profiles and evidence-backed skills/achievements                                                    |
 | `notifications`                                                                | Own inbox/preferences, mutations and SSE reconciliation                                                               |
 | `assistant`                                                                    | Vimo chat UI, streamed transport, model settings and companion animation                                             |
+| `knowledge` | Knowledge Base: documents, articles, platform guides and trying a question |
 | `landing`, `about`, `gallery`, `resources`, `dzongkhags`                       | Public content plus authenticated resource management, local downloads, district map and aggregate network statistics |
 | `coordinators` public data/components                                          | Static supplied public profiles, separate from its administrative API consumers                                       |
 | `not-found`                                                                    | Shared global 404 presentation                                                                                        |
@@ -74,6 +75,7 @@ All names refer to directories under [server/app/modules](../server/app/modules)
 | `portfolios`, `portfolio_records`                          | Private programme profiles, evidence submissions and review policies                                    |
 | `badge_rules`                                              | Recognition levels/rules and artwork                                                                    |
 | `assistant`                                                | Authenticated streamed model chat and provider settings                                                 |
+| `knowledge` | Documents and guides Vimo answers from: upload, background reading, search and index |
 
 `app/db/models.py` and `alembic/env.py` register the mapped schema. New tables need both registrations where applicable, migration evidence and appropriate domain permissions.
 

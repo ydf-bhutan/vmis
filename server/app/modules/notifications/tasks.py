@@ -45,9 +45,17 @@ HEALTH_KEYS = {
     "audit_ingest": "audit-ingest-healthy",
     "email_critical": "tick-email-critical-healthy",
     "email": "tick-email-healthy",
+    "knowledge": "knowledge-healthy",
 }
 EMAIL_HEARTBEAT_SECONDS = 180
-_next_heartbeat = 0.0
+# These queues do not run scheduled work, so a heartbeat proves their worker is alive.
+HEARTBEAT_SECONDS = {
+    "email": EMAIL_HEARTBEAT_SECONDS,
+    "email_critical": EMAIL_HEARTBEAT_SECONDS,
+    # Longer than the longest document job, which occupies the whole worker.
+    "knowledge": 1800,
+}
+_next_heartbeats: dict[str, float] = {}
 
 
 @worker_init.connect
@@ -99,7 +107,7 @@ async def maintenance():
     from app.modules.events.services.settings import finalize_due_events
     from app.modules.files.services.image_variants import publish_image_variant_jobs
     from app.modules.knowledge.services.guide_index import request_guide_index
-    from app.modules.knowledge.services.jobs import publish_jobs
+    from app.modules.knowledge.services.jobs import publish_jobs, report_backlog
     from app.modules.notifications.services.review_reminders import (
         send_review_reminders,
     )
@@ -121,6 +129,7 @@ async def maintenance():
     async def knowledge():
         await publish_jobs(sessions, settings, celery_app)
         await request_guide_index(sessions, settings, celery_app)
+        await report_backlog(sessions)
 
     async def clean_up():
         global _next_cleanup
@@ -181,8 +190,8 @@ async def run_scheduled(queue: str, work):
             await redis.set(
                 f"{namespace}:{HEALTH_KEYS[queue]}",
                 "1",
-                ex=EMAIL_HEARTBEAT_SECONDS
-                if queue in {"email", "email_critical"}
+                ex=HEARTBEAT_SECONDS[queue]
+                if queue in HEARTBEAT_SECONDS
                 # Maintenance may render PDFs for as long as its lease allows.
                 else settings.notifications_reconcile_health_seconds
                 + (RUN_LEASE_SECONDS if queue == "maintenance" else 0),
@@ -266,10 +275,11 @@ def regular_email_heartbeat():
     run(run_scheduled("email", no_work))
 
 
-async def record_email_activity(queue: str) -> None:
-    """Heartbeats are skipped while a queue has work, so deliveries count as well."""
-    global _next_heartbeat
-    if queue not in {"email", "email_critical"} or time.monotonic() < _next_heartbeat:
+async def record_activity(queue: str) -> None:
+    """Heartbeats are skipped while a queue has work, so the work counts as well."""
+    if queue not in HEARTBEAT_SECONDS or time.monotonic() < _next_heartbeats.get(
+        queue, 0
+    ):
         return
     settings = get_settings()
     redis = Redis.from_url(
@@ -281,11 +291,11 @@ async def record_email_activity(queue: str) -> None:
         await redis.set(
             f"{settings.notification_namespace}:{HEALTH_KEYS[queue]}",
             "1",
-            ex=EMAIL_HEARTBEAT_SECONDS,
+            ex=HEARTBEAT_SECONDS[queue],
         )
-        _next_heartbeat = time.monotonic() + EMAIL_HEARTBEAT_SECONDS / 6
+        _next_heartbeats[queue] = time.monotonic() + HEARTBEAT_SECONDS[queue] / 6
     except (RedisError, OSError):
-        logger.warning("email_heartbeat_unavailable")
+        logger.warning("worker_heartbeat_unavailable queue=%s", queue)
     finally:
         await redis.aclose()
 
@@ -324,7 +334,7 @@ async def deliver(identifier: uuid.UUID, token: uuid.UUID):
 def deliver_email(self, identifier: str, token: str):
     queue = (self.request.delivery_info or {}).get("routing_key", "")
     try:
-        run(record_email_activity(queue.rpartition(".")[2]))
+        run(record_activity(queue.rpartition(".")[2]))
         run(deliver(uuid.UUID(identifier), uuid.UUID(token)))
     except Exception:  # noqa: BLE001 - Replace sensitive driver/provider errors before Celery logs them.
         raise RuntimeError(

@@ -13,6 +13,7 @@ from celery.exceptions import SoftTimeLimitExceeded
 from app.core.config import Settings
 from app.core.rate_limit_policies import Budget
 from app.integrations.celery import celery_app
+from app.modules.knowledge import tasks as knowledge_tasks
 from app.modules.notifications import tasks
 from app.modules.notifications.services import (
     realtime,
@@ -26,6 +27,7 @@ from app.modules.notifications.services.hints import (
     decode,
     spread_for,
 )
+from app.scripts.notification_worker import QUEUE_GROUPS
 
 
 def settings(**values):
@@ -128,28 +130,39 @@ def test_every_scheduled_task_reaches_the_queue_it_reports_on():
     for task, queue in scheduler.SCHEDULED_QUEUES.items():
         assert task in scheduled
         assert queue in tasks.HEALTH_KEYS
-    routes = celery_app.conf.task_routes
+    routes = dict(celery_app.conf.task_routes)
+    routes["vmis.knowledge.heartbeat"] = routes["vmis.knowledge.*"]
     for task, queue in {
         scheduler.CRITICAL_EMAIL_HEARTBEAT: "email_critical",
         scheduler.REGULAR_EMAIL_HEARTBEAT: "email",
+        scheduler.KNOWLEDGE_HEARTBEAT: "knowledge",
     }.items():
         assert scheduler.SCHEDULED_QUEUES[task] == queue
+        assert task in celery_app.tasks
         assert routes[task]["queue"].rpartition(".")[2] == queue
 
 
 @pytest.mark.asyncio
-async def test_a_busy_email_worker_still_reports_that_it_is_alive(monkeypatch):
+async def test_a_busy_worker_still_reports_that_it_is_alive(monkeypatch):
     client = MagicMock(set=AsyncMock(), aclose=AsyncMock())
     monkeypatch.setattr(tasks.Redis, "from_url", lambda *a, **k: client)
     monkeypatch.setattr(tasks, "get_settings", settings)
-    monkeypatch.setattr(tasks, "_next_heartbeat", 0.0)
-    await tasks.record_email_activity("notifications")
+    monkeypatch.setattr(tasks, "_next_heartbeats", {})
+    await tasks.record_activity("notifications")
     client.set.assert_not_called()
-    await tasks.record_email_activity("email_critical")
-    await tasks.record_email_activity("email_critical")
+    await tasks.record_activity("email_critical")
+    await tasks.record_activity("email_critical")
     client.set.assert_awaited_once_with(
         "vmis:tick-email-critical-healthy", "1", ex=tasks.EMAIL_HEARTBEAT_SECONDS
     )
+    # One busy queue says nothing about another.
+    await tasks.record_activity("knowledge")
+    client.set.assert_awaited_with("vmis:knowledge-healthy", "1", ex=1800)
+
+
+def test_the_knowledge_heartbeat_outlasts_the_longest_document():
+    job = celery_app.tasks[knowledge_tasks.TASK_NAME]
+    assert tasks.HEARTBEAT_SECONDS["knowledge"] > job.time_limit
 
 
 def test_exited_worker_is_restarted_with_backoff(monkeypatch):
@@ -390,3 +403,18 @@ async def test_a_failed_alert_does_not_hide_the_outage(monkeypatch):
     client.set.assert_any_await(
         "vmis:tick-email-delivery", "failing", ex=tasks.EMAIL_HEARTBEAT_SECONDS
     )
+
+
+def test_every_queue_has_a_production_worker():
+    root = Path(__file__).resolve().parents[4]
+    services = yaml.safe_load(
+        (root / "compose.production.yml").read_text(encoding="utf-8")
+    )["services"]
+    groups = {
+        service["command"][-1]
+        for service in services.values()
+        if "--queue-group" in (service.get("command") or [])
+    }
+    assert groups == set(QUEUE_GROUPS)
+    # It also needs the embedding service and the index.
+    assert {"data", "guidance"} <= set(services["knowledge-worker"]["networks"])

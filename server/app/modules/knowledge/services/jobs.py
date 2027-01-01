@@ -6,6 +6,7 @@ a job from a crashed worker starts again within minutes.
 
 import asyncio
 import logging
+import time
 import uuid
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -32,6 +33,11 @@ MAX_WAITING = 10
 MAX_PROCESS_ATTEMPTS = 5
 MAX_RETRY_DELAY_SECONDS = 900
 ACTIVE = (JobStatus.PENDING, JobStatus.RUNNING)
+BACKLOG_CHECK_SECONDS = 300
+# Nobody has started a job this long, or a service it needs keeps failing.
+BACKLOG_MINUTES = 30
+BACKLOG_ATTEMPTS = 6
+_next_backlog_check = 0.0
 
 
 @dataclass(frozen=True)
@@ -102,6 +108,30 @@ async def publish_jobs(
             logger.warning("knowledge_job_publish_failed")
             return index
     return len(tasks)
+
+
+async def report_backlog(sessions: async_sessionmaker[AsyncSession]) -> int:
+    """Log, every few minutes, when document work is stuck. Alerts watch for this."""
+    global _next_backlog_check
+    if time.monotonic() < _next_backlog_check:
+        return 0
+    _next_backlog_check = time.monotonic() + BACKLOG_CHECK_SECONDS
+    async with sessions() as db:
+        stuck = await db.scalar(
+            select(func.count())
+            .select_from(KnowledgeJob)
+            .where(
+                KnowledgeJob.status == JobStatus.PENDING,
+                or_(
+                    KnowledgeJob.next_attempt_at
+                    < _now() - timedelta(minutes=BACKLOG_MINUTES),
+                    KnowledgeJob.attempts >= BACKLOG_ATTEMPTS,
+                ),
+            )
+        )
+    if stuck:
+        logger.warning("knowledge_backlog stuck_jobs=%s", stuck)
+    return stuck or 0
 
 
 async def _release(sessions: async_sessionmaker[AsyncSession], tasks) -> None:

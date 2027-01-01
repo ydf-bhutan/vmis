@@ -16,5 +16,7 @@ See the [rollout tracker](../docs/AUDIT_COVERAGE_PLAN.md) and [deployment and re
 - `nomic-embed-text:v1.5` stays the embedding model, and every chunk starts with its document title and headings.
 - pdfplumber reads PDFs and Tesseract reads scanned pages. Docling is the reserve: it needs several gigabytes of memory that the current server does not have, and it was not tested here.
 - A search score never decides whether Vimo knows something. Covered and uncovered questions had overlapping scores, so a separate evidence check decides.
+- The server, not the model, makes sure that a search happened. If the model replies without one, the server searches and asks it to answer again.
+- Only PostgreSQL and the file storage are backed up. The Qdrant index is rebuilt from PostgreSQL with one command.
 
 See the [plan and measurements](../docs/KNOWLEDGE_BASE_PLAN.md#what-step-0-found).
