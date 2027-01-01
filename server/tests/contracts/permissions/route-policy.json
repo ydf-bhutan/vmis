@@ -293,6 +293,17 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/admin/coordinators/summary",
+    "authenticated": true,
+    "all": [
+      "coordinators.assignments.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.coordinators.routers.assignments.coordinator_summary",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/admin/coordinators/{user_id}",
     "authenticated": true,
     "all": [

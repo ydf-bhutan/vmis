@@ -9,6 +9,7 @@ from app.db.session import get_db
 from app.modules.coordinators.repositories.assignments import (
     area_assignments,
     assignment_history,
+    coordinator_counts,
     coordinator_name,
     coordinator_profiles,
     directory_assignments,
@@ -68,7 +69,7 @@ async def list_coordinators(
     administrative_area_id: uuid.UUID | None = None,
     active: bool = True,
     search: str | None = Query(None, max_length=150),
-    account_status: UserStatus | None = None,
+    account_status: UserStatus | Literal["INACTIVE"] | None = None,
     actor: WorkflowActor = Depends(
         require_actor_permission("coordinators.assignments.read")
     ),
@@ -125,6 +126,21 @@ async def list_coordinators(
         ],
         "meta": meta,
     }
+
+
+@router.get(
+    "/coordinators/summary",
+    response_model=ApiResponse[dict[str, int]],
+    summary="Count coordinators by type, and those with an inactive account",
+)
+async def coordinator_summary(
+    active: bool = True,
+    actor: WorkflowActor = Depends(
+        require_actor_permission("coordinators.assignments.read")
+    ),
+    db: AsyncSession = Depends(get_db),
+):
+    return {"data": await coordinator_counts(active, db)}
 
 
 @router.get(

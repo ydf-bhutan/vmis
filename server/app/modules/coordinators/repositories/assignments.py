@@ -39,18 +39,41 @@ def coordinator_name(profile: UserProfile | None) -> str | None:
     return " ".join(parts) or (profile.full_name or "").strip() or None
 
 
+INACTIVE_ACCOUNT = User.status.in_([UserStatus.SUSPENDED, UserStatus.DEACTIVATED])
+
+
+def _assigned(model: type[OCA] | type[ACA], active: bool):
+    return select(model.id).where(model.user_id == User.id, model.is_active == active)
+
+
+async def coordinator_counts(active: bool, db: AsyncSession) -> dict[str, int]:
+    """Who the list shows, by account and by type. Someone can hold both types."""
+    org, area = exists(_assigned(OCA, active)), exists(_assigned(ACA, active))
+    row = (
+        await db.execute(
+            select(
+                func.count().filter(INACTIVE_ACCOUNT).label("INACTIVE"),
+                func.count().filter(org).label("ORGANIZATION"),
+                func.count().filter(area).label("ADMINISTRATIVE_AREA"),
+            )
+            .select_from(User)
+            .where(User.deleted_at.is_(None), or_(org, area))
+        )
+    ).one()
+    return dict(row._mapping)
+
+
 async def find_coordinators(
     assignment_type: Literal["ORGANIZATION", "ADMINISTRATIVE_AREA"] | None,
     organization_id: uuid.UUID | None,
     administrative_area_id: uuid.UUID | None,
     active: bool,
     search: str | None,
-    account_status: UserStatus | None,
+    account_status: UserStatus | Literal["INACTIVE"] | None,
     db: AsyncSession,
     pagination: PaginationParams,
 ) -> tuple[list[User], PaginationMeta]:
-    org = select(OCA.id).where(OCA.user_id == User.id, OCA.is_active == active)
-    area = select(ACA.id).where(ACA.user_id == User.id, ACA.is_active == active)
+    org, area = _assigned(OCA, active), _assigned(ACA, active)
     if organization_id:
         org = org.where(OCA.organization_id == organization_id)
     if administrative_area_id:
@@ -69,7 +92,9 @@ async def find_coordinators(
         .outerjoin(UserProfile, UserProfile.user_id == User.id)
         .where(User.deleted_at.is_(None), condition)
     )
-    if account_status:
+    if account_status == "INACTIVE":
+        stmt = stmt.where(INACTIVE_ACCOUNT)
+    elif account_status:
         stmt = stmt.where(User.status == account_status)
     if search:
         stmt = stmt.where(

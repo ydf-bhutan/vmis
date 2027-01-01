@@ -55,6 +55,7 @@ const labels: Record<string, string> = {
   SUSPENDED: "Suspended",
   ARCHIVED: "Archived",
   INACTIVE: "Inactive",
+  DEACTIVATED: "Deactivated",
   LEFT: "Left",
   REMOVED: "Removed",
   SUBMITTED: "Submitted",

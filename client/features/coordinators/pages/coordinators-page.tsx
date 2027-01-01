@@ -1,7 +1,16 @@
 ﻿"use client"
 import { ReviewAvatar } from "@/features/management/components/review-avatar"
 import { StaffPortfolio } from "@/features/portfolios/components/portfolio-content"
-import { ArrowLeft, ClipboardList, UsersRound } from "lucide-react"
+import {
+  ArrowLeft,
+  CirclePause,
+  ClipboardList,
+  MapPinned,
+  School,
+  UsersRound,
+} from "lucide-react"
+import { StatCards } from "@/components/stat-cards"
+import { useStatusCounts } from "@/features/management/components/status-cards"
 import { ProfileSection } from "@/components/profile-section"
 import { CatalogEditorSection } from "@/features/catalog-management/components/catalog-editor-section"
 import { useRecordRoute } from "@/features/management/hooks/use-record-route"
@@ -31,6 +40,7 @@ import type { LocationSummary } from "@/features/locations/types"
 import type { Assignment, Coordinator } from "../types/coordinator"
 import { ScopedClusterCoordinatorsPage } from "./scoped-cluster-coordinators-page"
 import {
+  coordinatorKeys,
   useCoordinators,
   useCoordinator,
   useOrganizationAssignments,
@@ -69,6 +79,23 @@ import {
   workflowLabel,
 } from "@/features/management/lib/workflow"
 import { AccountStatusNotice } from "@/features/management/components/account-status-notice"
+
+const typeOptions = [
+  { value: "all", label: "All types" },
+  { value: "ORGANIZATION", label: "Cluster Coordinators" },
+  { value: "ADMINISTRATIVE_AREA", label: "Dzongkhag Coordinators" },
+]
+// Suspended and deactivated accounts cannot sign in, and keep their assignment.
+const accountOptions = accountStatusFilterOptions.flatMap((option) =>
+  option.value === "SUSPENDED"
+    ? [{ value: "INACTIVE", label: "Inactive accounts" }, option]
+    : [option]
+)
+const cards = [
+  { filter: "account", value: "INACTIVE", icon: CirclePause },
+  { filter: "type", value: "ORGANIZATION", icon: School },
+  { filter: "type", value: "ADMINISTRATIVE_AREA", icon: MapPinned },
+] as const
 
 export function CoordinatorsPage({
   showPublicDirectory = false,
@@ -204,7 +231,22 @@ function CoordinatorList({
       administrative_area_id: area?.id,
       page,
       page_size: 20,
-    })
+    }),
+    counts = useStatusCounts(
+      coordinatorKeys.all,
+      `/api/v1/admin/coordinators/summary?active=${active}`
+    )
+  function changeType(next: string) {
+    setType(next)
+    setOrganization(null)
+    setArea(null)
+    setAreaCountryChoice(null)
+    setPage(1)
+  }
+  function changeAccount(next: string) {
+    setAccountStatus(next)
+    setPage(1)
+  }
   function clear() {
     setSearch("")
     setType("")
@@ -229,6 +271,29 @@ function CoordinatorList({
     query.isSuccess && !query.data.data.length && !hasFilters
   return (
     <>
+      <StatCards
+        label="Coordinators by account and type"
+        className="mb-6"
+        pending={counts.isPending}
+        cards={cards.map(({ filter, value, icon }) => {
+          const account = filter === "account"
+          const pressed = (account ? accountStatus : type) === value
+          return {
+            label:
+              (account ? accountOptions : typeOptions).find(
+                (option) => option.value === value
+              )?.label ?? "",
+            value: counts.data?.[value],
+            icon,
+            pressed,
+            // One card at a time, so that the list matches its number.
+            onPress: () => {
+              changeType(!account && !pressed ? value : "")
+              changeAccount(account && !pressed ? value : "all")
+            },
+          }
+        })}
+      />
       <FilterBar
         action={
           !showEmptyCreate &&
@@ -247,7 +312,10 @@ function CoordinatorList({
           ].filter(Boolean).length
         }
         onClear={clear}
-        onRefresh={() => void query.refetch()}
+        onRefresh={() => {
+          void query.refetch()
+          void counts.refetch()
+        }}
         refreshing={query.isFetching}
         advanced={
           type === "ADMINISTRATIVE_AREA" || type === "ORGANIZATION" ? (
@@ -294,29 +362,14 @@ function CoordinatorList({
         <Choice
           label="Coordinator type"
           value={type || "all"}
-          onChange={(next) => {
-            setType(next === "all" ? "" : next)
-            setOrganization(null)
-            setArea(null)
-            setAreaCountryChoice(null)
-            setPage(1)
-          }}
-          options={[
-            { value: "all", label: "All types" },
-            ...["ORGANIZATION", "ADMINISTRATIVE_AREA"].map((value) => ({
-              value,
-              label: workflowLabel(value),
-            })),
-          ]}
+          onChange={(next) => changeType(next === "all" ? "" : next)}
+          options={typeOptions}
         />
         <Choice
           label="Account status"
           value={accountStatus}
-          onChange={(next) => {
-            setAccountStatus(next)
-            setPage(1)
-          }}
-          options={accountStatusFilterOptions}
+          onChange={changeAccount}
+          options={accountOptions}
         />
         <Choice
           label="Assignment"

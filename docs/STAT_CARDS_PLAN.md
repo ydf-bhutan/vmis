@@ -70,13 +70,13 @@ Membership requests and active memberships use two different access scopes in th
 | --- | --- | --- |
 | User Accounts | Pending, Active, Inactive | Built. Inactive covers `SUSPENDED` and `DEACTIVATED`, in the filter too. The page already loads every account it lists, so it counts them itself. |
 | Organizations / Institutions | Active, Suspended, Archived | Built, for staff only. Coordinators only see active ones, so the cards would repeat the total. |
-| Volunteers | Proposed: Active, Inactive, No verified hours yet | Confirm in step 3 |
-| Coordinators | Proposed: Cluster Coordinators, Dzongkhag Coordinators, Inactive accounts | One person can hold both roles, so the numbers can overlap. Confirm in step 3 |
+| Volunteers | None | Agreed with the project owner; see below |
+| Coordinators | Inactive accounts, Cluster Coordinators, Dzongkhag Coordinators | Built, for staff. One person can hold both roles, so the numbers can overlap. One card applies at a time. The numbers follow the "Assignment" filter. |
 
 What the check of Volunteers and Coordinators found:
 
 - **Volunteers:** the list opens filtered to people living in Bhutan, so a number for all volunteers would not match the list below it. Hours are also hidden from people without `hours.read_others`.
-- **Coordinators:** deactivating an account does not end its assignment. A current coordinator with an inactive account therefore needs action.
+- **Coordinators:** deactivating an account does not end its assignment. A current coordinator with an inactive account therefore needs action, so that card comes first.
 
 ### Knowledge Base
 
@@ -111,7 +111,7 @@ Each step is finished, checked and committed before the next one starts.
 - [x] **Step 0. Save the finished work.** Commit the current changes, because this plan touches the same files.
 - [x] **Step 1. One design.** Build the shared component and move every page that has cards now to it. Reduce Manage Events, Event reports, Participants and Programme reports to four cards. Make the Event reports cards filter; they are described as filters today but do nothing. Apply the pattern rule. Write the rules in `client/AGENTS.md`.
 - [x] **Step 2. Review pages.** Start with Membership Requests, because it has the most complex access rules. Then the other seven.
-- [ ] **Step 3. People and Organizations / Institutions.** Check which numbers are reliable for Volunteers and Coordinators, agree them, then build.
+- [x] **Step 3. People and Organizations / Institutions.** Check which numbers are reliable for Volunteers and Coordinators, agree them, then build.
 - [ ] **Step 4. Knowledge Base.** Add the "Review date passed" filter and the cards.
 - [ ] **Step 5. Final check.** Open every changed page for each role, update the API, feature and status guides, and record the decision in `decisions/README.md`.
 

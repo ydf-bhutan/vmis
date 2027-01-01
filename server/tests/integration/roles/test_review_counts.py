@@ -4,6 +4,7 @@ import uuid
 
 import pytest
 
+from app.modules.coordinators.models import OrganizationCoordinatorAssignment
 from app.modules.files.constants import FileStatus
 from app.modules.files.models import File
 from app.modules.organizations.models import (
@@ -14,6 +15,7 @@ from app.modules.organizations.models import (
 from app.modules.portfolio_records.models import PortfolioRecord
 from app.modules.skills.models.skill import Skill
 from app.modules.testimonials.models import Testimonial
+from app.modules.users.models import UserStatus
 from app.modules.volunteers.models import VolunteerApplication, VolunteerConsent
 from tests.integration.roles.test_permission_access import access  # noqa: F401
 from tests.support.two_areas import NOW, build_area
@@ -204,3 +206,50 @@ async def test_membership_counts_of_one_organization(access):  # noqa: F811
         other = (await request("GET", f"{path}{outside.org.id}")).json()["data"]
     assert (own["PENDING"], own["ACTIVE"]) == (1, 1)
     assert set(other.values()) == {0}
+
+
+async def test_coordinator_counts_equal_the_list(access):  # noqa: F811
+    inside = await build_area(access, "INSIDE", 0)
+    outside = await build_area(access, "OUTSIDE", 1)
+    admin = await access.user(role=await access.system_role("ADMIN"))
+    # One person holds both types, two accounts cannot be used, one term has ended.
+    access.session.add(
+        OrganizationCoordinatorAssignment(
+            user_id=inside.dzongkhag_coordinator.id,
+            organization_id=inside.org.id,
+            started_at=NOW,
+            source="ADMIN_MANUAL",
+        )
+    )
+    inside.cluster.status = UserStatus.DEACTIVATED
+    outside.cluster.status = UserStatus.SUSPENDED
+    inside.org_assignment.is_active = False
+    inside.org_assignment.ended_at = NOW
+    await access.session.commit()
+
+    path = f"{API}/admin/coordinators"
+    filters = {
+        "INACTIVE": "account_status=INACTIVE",
+        "ORGANIZATION": "assignment_type=ORGANIZATION",
+        "ADMINISTRATIVE_AREA": "assignment_type=ADMINISTRATIVE_AREA",
+    }
+    found = {}
+    async with access.signed_in(admin) as request:
+        for active in ("true", "false"):
+            summary = await request("GET", f"{path}/summary?active={active}")
+            counts = summary.json()["data"]
+            assert tuple(counts) == tuple(filters)
+            for name, query in filters.items():
+                rows = await request("GET", f"{path}?active={active}&{query}")
+                assert counts[name] == rows.json()["meta"]["total_items"], name
+            found[active] = counts
+            rows = await request(
+                "GET", f"{path}?active={active}&account_status=INACTIVE&page_size=100"
+            )
+            listed = {row["id"] for row in rows.json()["data"]}
+            assert (str(inside.cluster.id) in listed) == (active == "false")
+            assert (str(outside.cluster.id) in listed) == (active == "true")
+    assert found["true"]["ORGANIZATION"] >= 2
+    assert found["true"]["ADMINISTRATIVE_AREA"] >= 2
+    async with access.signed_in(inside.dzongkhag_coordinator) as request:
+        assert (await request("GET", f"{path}/summary")).status_code == 403

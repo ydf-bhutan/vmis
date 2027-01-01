@@ -281,7 +281,7 @@ describe("directory filters", () => {
     const user = userEvent.setup()
     await user.click(screen.getByRole("button", { name: "Coordinator type" }))
     await user.click(
-      await screen.findByRole("menuitemradio", { name: "Cluster Coordinator" })
+      await screen.findByRole("menuitemradio", { name: "Cluster Coordinators" })
     )
     await user.click(screen.getByRole("button", { name: /^Assignment:/ }))
     await user.click(
@@ -435,7 +435,7 @@ describe("directory filters", () => {
     await screen.findAllByText("Pema Dorji")
     await user.click(screen.getByRole("button", { name: "Coordinator type" }))
     await user.click(
-      await screen.findByRole("menuitemradio", { name: "Cluster Coordinator" })
+      await screen.findByRole("menuitemradio", { name: "Cluster Coordinators" })
     )
     await user.click(screen.getByRole("button", { name: "More filters" }))
     await user.click(
@@ -538,7 +538,7 @@ describe("directory filters", () => {
     await user.click(screen.getByRole("button", { name: "Coordinator type" }))
     await user.click(
       await screen.findByRole("menuitemradio", {
-        name: "Dzongkhag Coordinator",
+        name: "Dzongkhag Coordinators",
       })
     )
     await user.click(screen.getByRole("button", { name: "More filters" }))
