@@ -62,11 +62,11 @@ export function UnsavedChangesDock({
         aria-label="Unsaved changes"
         inert={!open}
         className={cn(
-          "fixed bottom-[calc(env(safe-area-inset-bottom)+1rem)] flex w-[calc(100vw-2.5rem)] max-w-xl items-center justify-between gap-3 rounded-xl border bg-popover py-2 pr-2 pl-4 text-popover-foreground shadow-xl lg:max-w-[min(36rem,calc(100vw-var(--sidebar-width,0px)-2.5rem))]",
+          "fixed bottom-[calc(env(safe-area-inset-bottom)+1rem)] flex w-[calc(var(--page-width,100vw)-2.5rem)] max-w-xl items-center justify-between gap-3 rounded-xl border bg-popover py-2 pr-2 pl-4 text-popover-foreground shadow-xl lg:max-w-[min(36rem,calc(var(--page-width,100vw_-_var(--sidebar-width,0px))-2.5rem))]",
           shown &&
             "transition-[opacity,translate,scale] duration-300 ease-out motion-reduce:transition-none",
           secondary &&
-            "max-w-2xl lg:max-w-[min(42rem,calc(100vw-var(--sidebar-width,0px)-2.5rem))]",
+            "max-w-2xl lg:max-w-[min(42rem,calc(var(--page-width,100vw_-_var(--sidebar-width,0px))-2.5rem))]",
           open
             ? "pointer-events-auto translate-y-0 scale-100 opacity-100"
             : "translate-y-6 scale-95 opacity-0"

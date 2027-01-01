@@ -1,4 +1,5 @@
 "use client"
+import { BannerPattern } from "@/components/banner-pattern"
 import {
   BulkSelectAll,
   BulkSelectRow,
@@ -447,8 +448,9 @@ export function OrganizationDetails({
       >
         {row && (
           <div className="space-y-6">
-            <Card>
-              <CardContent className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+            <Card className="relative">
+              <BannerPattern variant="spaced" />
+              <CardContent className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex min-w-0 items-start gap-4">
                   <OrganizationLogo
                     fileId={row.logo_file_id}

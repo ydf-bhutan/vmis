@@ -179,7 +179,7 @@ export function ManagedEvents() {
     },
   ]
   const cards = (
-    <dl className="grid gap-4 sm:grid-cols-3">
+    <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
       {stats.map(({ label, value }) => (
         <Card key={label} className="relative min-w-0">
           <BannerPattern variant="corner" />

@@ -2,12 +2,18 @@
   container: responsive-table / inline-size;
 }
 
+/* Set beside Vimo while the columns do not fit; see `useTightTable`. */
+.responsive[data-tight] {
+  --tight: yes;
+}
+
 .label,
 .selectionLabel {
   display: none;
 }
 
-@container responsive-table (width < 48rem) {
+/* Browsers without style queries still use the width. */
+@container responsive-table ((width < 48rem) or style(--tight: yes)) {
   .responsive > table {
     display: block;
     min-width: 0;
@@ -187,5 +193,12 @@
     > [data-mobile-control]
     [data-slot="button"] {
     min-height: 2.75rem;
+  }
+}
+
+/* A wide card has room for three facts beside each other. */
+@container responsive-table ((width >= 48rem) and style(--tight: yes)) {
+  .responsive > table > tbody > tr {
+    grid-template-columns: auto repeat(4, minmax(0, 1fr)) auto;
   }
 }

@@ -1,5 +1,6 @@
 ﻿"use client"
 
+import { BannerPattern } from "@/components/banner-pattern"
 import Link from "next/link"
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts"
 import {
@@ -190,8 +191,9 @@ export function ProgrammeAnalyticsPanel({
         </p>
         <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
           {metrics.map(([label, value]) => (
-            <Card key={label}>
-              <CardContent className="space-y-2">
+            <Card key={label} className="relative">
+              <BannerPattern variant="part" />
+              <CardContent className="relative space-y-2">
                 <p className="text-sm text-muted-foreground">{label}</p>
                 <p className="text-2xl font-semibold tabular-nums">{value}</p>
                 {label === "Attendance rate" && (

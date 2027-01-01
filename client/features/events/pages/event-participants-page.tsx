@@ -1,5 +1,6 @@
 "use client"
 
+import { BannerPattern } from "@/components/banner-pattern"
 import { ToolbarFilter } from "@/components/toolbar-filter"
 import { ListToolbar } from "@/components/list-toolbar"
 import { SearchField } from "@/components/search-field"
@@ -736,18 +737,19 @@ function EventParticipantsContent({
                   ? `Attendance for ${eventDayLabel(selectedSession)}`
                   : "Attendance across the event"}
               </p>
-              <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+              <div className="mb-5 grid grid-cols-2 gap-3 xl:grid-cols-5">
                 {summaryCards.map((item) => (
                   <Card
                     key={item.label}
-                    className="gap-2 border border-border p-4 shadow-none ring-0"
+                    className="relative gap-2 border border-border p-4 shadow-none ring-0"
                   >
-                    <CardHeader className="p-0">
+                    <BannerPattern variant="part" />
+                    <CardHeader className="relative p-0">
                       <CardTitle className="text-sm font-normal text-muted-foreground">
                         {item.label}
                       </CardTitle>
                     </CardHeader>
-                    <CardContent className="p-0">
+                    <CardContent className="relative p-0">
                       <p className="text-2xl font-semibold">{item.value}</p>
                     </CardContent>
                   </Card>

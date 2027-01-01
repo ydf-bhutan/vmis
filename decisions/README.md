@@ -23,6 +23,14 @@ See the [rollout tracker](../docs/AUDIT_COVERAGE_PLAN.md) and [deployment and re
 
 See the [plan and measurements](../docs/KNOWLEDGE_BASE_PLAN.md#what-step-0-found).
 
+## Staff correct the text that Vimo reads
+
+**Accepted, 1 January 2027.** A correction is a new version of the whole text, which must be published like a new file.
+
+- Editing stored sections directly was rejected. Reading a document again would undo the change, and nobody could see what Vimo used before.
+- The text is kept as Markdown with page markers, so the normal reader splits it and the source still names the page.
+- The editor is Tiptap, loaded only on these pages. Its own Markdown package was tested and not used: it is a beta and added characters to tables. `prosemirror-markdown` with `markdown-it` kept the words, headings and pages of 72 test documents.
+
 ## Vimo replies appear while they are written
 
 **Accepted, 1 January 2027.** Replies from documents and reports are checked and released one sentence, list item or table row at a time. Checking the whole reply first made people wait for all of it. Streaming without a check was rejected, because an invented figure would be seen before it could be removed.
@@ -43,3 +51,12 @@ See the [plan and measurements](../docs/KNOWLEDGE_BASE_PLAN.md#what-step-0-found
 - It runs after the reply. Anthropic's [session memory example](https://platform.claude.com/cookbook/misc-session-memory-compaction) also works in the background so that users do not wait.
 - It runs in the API process, not in Celery. Losing one is harmless, because it is made again after a later reply, and the chat is checked before saving.
 - A structured summary prompt and a longer limit were tested on `qwen3.5:4b` and kept no more facts than the present prompt. Telling the model plainly to answer from the summary did help.
+
+## Pages adapt to the space beside Vimo
+
+**Accepted, 1 January 2027.** Vimo takes up to a third of the window, but breakpoints measured the whole window. Pages kept wide layouts in narrow spaces on laptops.
+
+- Tailwind's breakpoints are redefined once. Beside Vimo they measure the page, which is a CSS container. Without Vimo, and in dialogs and menus, they still measure the window.
+- Rewriting every page with container classes was rejected. It would touch most dashboard files, and a new page could easily miss it.
+- Opening Vimo over the page on laptops was rejected, because people ask about what is on the page.
+- Tables measure whether their columns fit, because that depends on their content. Browsers without style queries scroll the widest tables sideways instead.

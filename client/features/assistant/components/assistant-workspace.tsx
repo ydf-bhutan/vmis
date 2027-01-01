@@ -367,7 +367,7 @@ export function AssistantWorkspace({
             "flex min-h-0 flex-1 flex-col",
             // Unequal space keeps the greeting a little above the middle.
             welcome &&
-              "overflow-y-auto overscroll-contain before:flex-[2] after:flex-[3]"
+              "[scrollbar-width:none] overflow-y-auto overscroll-contain before:flex-[2] after:flex-[3] [&::-webkit-scrollbar]:hidden"
           )}
         >
           <div
@@ -557,7 +557,7 @@ export function AssistantWorkspace({
                 type="button"
                 variant="outline"
                 size="sm"
-                className="absolute -top-8 left-1/2 -translate-x-1/2 bg-card shadow-sm"
+                className="absolute -top-8 left-1/2 -translate-x-1/2 bg-card shadow-sm dark:bg-card dark:hover:bg-muted"
                 onClick={() => {
                   const element = conversation.current
                   if (element) element.scrollTop = element.scrollHeight
@@ -570,7 +570,7 @@ export function AssistantWorkspace({
               </Button>
             )}
             {activeReport && (
-              <div className="mb-2 flex items-center justify-between gap-2 rounded-xl border px-3 py-1.5 text-sm">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-x-2 rounded-xl border px-3 py-1.5 text-sm">
                 <span>
                   {reportLabels[activeReport.dataset]}
                   {" · "}

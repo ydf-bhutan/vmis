@@ -1,5 +1,6 @@
 "use client"
 
+import { BannerPattern } from "@/components/banner-pattern"
 import { ListToolbar } from "@/components/list-toolbar"
 import { SearchField } from "@/components/search-field"
 import {
@@ -113,32 +114,34 @@ function MyParticipationContent() {
         className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(320px,1.4fr)]"
         aria-label="Participation summary"
       >
-        <div className="min-w-0 rounded-xl border bg-card p-4 sm:p-5">
-          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+        <div className="relative min-w-0 rounded-xl border bg-card p-4 sm:p-5">
+          <BannerPattern variant="corner" />
+          <p className="relative flex items-center gap-2 text-sm text-muted-foreground">
             <CalendarDays className="size-4 shrink-0" aria-hidden="true" />
             Upcoming events
           </p>
-          <p className="mt-2 text-2xl font-semibold tabular-nums sm:mt-3 sm:text-3xl">
+          <p className="relative mt-2 text-2xl font-semibold tabular-nums sm:mt-3 sm:text-3xl">
             {upcomingCount ?? "—"}
           </p>
-          <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
+          <p className="relative mt-1 text-xs text-muted-foreground sm:text-sm">
             Events you are registered for
           </p>
         </div>
-        <div className="min-w-0 rounded-xl border bg-card p-4 sm:p-5">
-          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+        <div className="relative min-w-0 rounded-xl border bg-card p-4 sm:p-5">
+          <BannerPattern variant="corner" />
+          <p className="relative flex items-center gap-2 text-sm text-muted-foreground">
             <UsersRound className="size-4 shrink-0" aria-hidden="true" />
             Awaiting attendance
           </p>
-          <p className="mt-2 text-2xl font-semibold tabular-nums sm:mt-3 sm:text-3xl">
+          <p className="relative mt-2 text-2xl font-semibold tabular-nums sm:mt-3 sm:text-3xl">
             {awaitingAttendanceCount ?? "—"}
           </p>
-          <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
+          <p className="relative mt-1 text-xs text-muted-foreground sm:text-sm">
             Past event days without a final attendance mark
           </p>
         </div>
         {/* At the venue, scanning is the main task, so it leads on phones. */}
-        <div className="col-span-2 min-w-0 max-sm:order-first xl:col-span-1 [&>*]:h-full">
+        <div className="col-span-2 min-w-0 xl:col-span-1 max-sm:order-first [&>*]:h-full">
           <AttendanceCheckInCard />
         </div>
       </section>

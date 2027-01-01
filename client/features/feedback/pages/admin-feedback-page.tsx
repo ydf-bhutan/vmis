@@ -1,5 +1,6 @@
 "use client"
 
+import { BannerPattern } from "@/components/banner-pattern"
 import { SearchField } from "@/components/search-field"
 import { ListToolbar } from "@/components/list-toolbar"
 import { useState, type ComponentProps } from "react"
@@ -263,14 +264,15 @@ function SummaryTab({
     )
   return (
     <div className="space-y-6">
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {[
           ["Submissions", query.data.total_submissions],
           ["Respondents", query.data.respondents],
           ["Active questions", query.data.active_questions],
         ].map(([label, value]) => (
-          <Card key={label}>
-            <CardContent>
+          <Card key={label} className="relative">
+            <BannerPattern variant="part" />
+            <CardContent className="relative">
               <p className="text-sm text-muted-foreground">{label}</p>
               <p className="mt-1 text-2xl font-semibold tabular-nums">
                 {value}
@@ -363,7 +365,10 @@ function SummaryTab({
                         {question.responses} valid responses
                       </p>
                     </div>
-                    <TabsList aria-label={`Chart type for ${question.prompt}`}>
+                    <TabsList
+                      className="shrink-0"
+                      aria-label={`Chart type for ${question.prompt}`}
+                    >
                       <TabsTrigger value="bar">Bar</TabsTrigger>
                       <TabsTrigger value="pie">Pie</TabsTrigger>
                     </TabsList>

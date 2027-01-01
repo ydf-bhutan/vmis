@@ -1,5 +1,6 @@
 "use client"
 
+import { BannerPattern } from "@/components/banner-pattern"
 import { useRouter } from "next/navigation"
 import { showScheduleConflict } from "@/features/events/lib/event-form-errors"
 import {
@@ -522,7 +523,7 @@ function EventsContent() {
       )}
 
       <section aria-label="Event counts" className="mb-6">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-7">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 2xl:grid-cols-7">
           {[
             {
               label:
@@ -565,18 +566,19 @@ function EventsContent() {
           ].map(({ label, value, icon: Icon }) => (
             <Card
               key={label}
-              className="gap-2 border border-border bg-card p-3 shadow-none ring-0"
+              className="relative gap-2 border border-border bg-card p-3 shadow-none ring-0"
             >
-              <CardHeader className="flex flex-row items-center justify-between gap-2 p-0">
+              <BannerPattern variant="part" />
+              <CardHeader className="relative flex flex-row items-start gap-2 p-0">
+                <Icon
+                  aria-hidden="true"
+                  className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+                />
                 <CardTitle className="text-sm font-normal text-muted-foreground">
                   {label}
                 </CardTitle>
-                <Icon
-                  aria-hidden="true"
-                  className="size-4 shrink-0 text-muted-foreground"
-                />
               </CardHeader>
-              <CardContent className="p-0">
+              <CardContent className="relative mt-auto p-0">
                 {summaryQuery.isPending ? (
                   <Skeleton className="mt-1 h-6 w-10" />
                 ) : (

@@ -1,5 +1,6 @@
 "use client"
 
+import { BannerPattern } from "@/components/banner-pattern"
 import { SearchField } from "@/components/search-field"
 import { StatusBadge } from "@/components/ui/status-badge"
 
@@ -163,18 +164,19 @@ function EventReportsContent() {
         {cards.map(({ key, label, icon: Icon }) => (
           <Card
             key={key}
-            className="min-h-28 gap-2 rounded-xl border border-border bg-card p-3 shadow-none ring-0"
+            className="relative min-h-28 gap-2 rounded-xl border border-border bg-card p-3 shadow-none ring-0"
           >
-            <CardHeader className="flex flex-row items-center justify-between gap-2 p-0">
+            <BannerPattern variant="part" />
+            <CardHeader className="relative flex flex-row items-start gap-2 p-0">
+              <Icon
+                aria-hidden
+                className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+              />
               <CardTitle className="text-sm font-normal text-muted-foreground">
                 {label}
               </CardTitle>
-              <Icon
-                aria-hidden
-                className="size-4 shrink-0 text-muted-foreground"
-              />
             </CardHeader>
-            <CardContent className="min-h-7 p-0">
+            <CardContent className="relative min-h-7 p-0">
               {summary.isPending ? (
                 <Skeleton className="mt-1 h-6 w-10" />
               ) : (

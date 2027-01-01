@@ -46,6 +46,7 @@ Guides for building, operating and understanding VMIS. New contributors should s
 | [Skills and achievements](SKILLS_AND_ACHIEVEMENTS.md) | Evidence submission and review |
 | [Membership review](MEMBERSHIP_REVIEW.md) | Memberships and guardian consent |
 | [Feedback](FEEDBACK.md) | Overall feedback |
+| [Stat cards plan](STAT_CARDS_PLAN.md) | Which pages show number cards, the rules and the steps |
 | [Client features](../client/README.md#feature-guides) | Guides for frontend features |
 | [Server domains](../server/docs/README.md) | Guides for backend domains |
 | [API collection](../server/vmis-api-docs/README.md) | Runnable Bruno requests |

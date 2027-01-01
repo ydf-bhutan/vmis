@@ -416,6 +416,119 @@
   }
 }
 
+/*
+ * While Vimo is open beside a page, `sm:` to `2xl:` follow the width of that page
+ * instead of the window, so every page lays itself out as it would in a smaller
+ * window. From `lg` up the window also holds the 16rem sidebar, which the page
+ * width leaves out. Without Vimo, and in dialogs and menus, nothing changes.
+ * Pixels, because text sizes chosen by the user must not move these limits.
+ */
+@custom-variant sm {
+  @media (width >= 40rem) {
+    &:where(:not([data-beside-vimo] *)) {
+      @slot;
+    }
+  }
+  @container page (width >= 640px) {
+    @slot;
+  }
+}
+@custom-variant md {
+  @media (width >= 48rem) {
+    &:where(:not([data-beside-vimo] *)) {
+      @slot;
+    }
+  }
+  @container page (width >= 768px) {
+    @slot;
+  }
+}
+@custom-variant lg {
+  @media (width >= 64rem) {
+    &:where(:not([data-beside-vimo] *)) {
+      @slot;
+    }
+  }
+  @container page (width >= 768px) {
+    @slot;
+  }
+}
+@custom-variant xl {
+  @media (width >= 80rem) {
+    &:where(:not([data-beside-vimo] *)) {
+      @slot;
+    }
+  }
+  @container page (width >= 1024px) {
+    @slot;
+  }
+}
+@custom-variant 2xl {
+  @media (width >= 96rem) {
+    &:where(:not([data-beside-vimo] *)) {
+      @slot;
+    }
+  }
+  @container page (width >= 1280px) {
+    @slot;
+  }
+}
+@custom-variant max-sm {
+  @media (width < 40rem) {
+    &:where(:not([data-beside-vimo] *)) {
+      @slot;
+    }
+  }
+  @container page (width < 640px) {
+    @slot;
+  }
+}
+@custom-variant max-md {
+  @media (width < 48rem) {
+    &:where(:not([data-beside-vimo] *)) {
+      @slot;
+    }
+  }
+  @container page (width < 768px) {
+    @slot;
+  }
+}
+@custom-variant max-lg {
+  @media (width < 64rem) {
+    &:where(:not([data-beside-vimo] *)) {
+      @slot;
+    }
+  }
+  @container page (width < 768px) {
+    @slot;
+  }
+}
+@custom-variant max-xl {
+  @media (width < 80rem) {
+    &:where(:not([data-beside-vimo] *)) {
+      @slot;
+    }
+  }
+  @container page (width < 1024px) {
+    @slot;
+  }
+}
+@custom-variant max-2xl {
+  @media (width < 96rem) {
+    &:where(:not([data-beside-vimo] *)) {
+      @slot;
+    }
+  }
+  @container page (width < 1280px) {
+    @slot;
+  }
+}
+
+[data-beside-vimo] {
+  container: page / inline-size;
+  --page-width: 100cqw;
+}
+
 /* `.light` keeps a fixed-color surface, such as a preview, light inside dark. */
 @custom-variant dark (&:is(.dark *):not(.light, .light *));
 

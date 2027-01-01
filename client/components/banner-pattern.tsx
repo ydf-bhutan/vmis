@@ -54,6 +54,8 @@ type Knot = {
   x: number
   y?: number
   scale: number
+  /** Degrees; a knot stands on its tip unless this is 0. */
+  turn?: number
   opacity?: number
   /** Fills the ribbon with one flat colour: this much pattern, the rest card. */
   tone?: number
@@ -76,12 +78,20 @@ function stack(x: number, y: number, scale: number): Knot[] {
 
 /**
  * Arrangements of single knots. `x` and `y` are pixels from the middle of the
- * right edge; a knot is about 6.4 times its `scale` wide and high.
+ * right edge, or from the bottom right corner with `bottom`. On its tip, a knot
+ * is about 6.4 times its `scale` wide and high.
  */
 const ARRANGEMENTS = {
   corner: {
-    fade: "mask-[linear-gradient(to_left,black_3rem,transparent_9rem)]",
+    fade: "mask-[linear-gradient(to_left,black_3rem,transparent_9rem)] max-sm:opacity-20",
     knots: [{ x: -30, scale: 25 }],
+  },
+  // The knot upright, with only its top left part rising out of the bottom
+  // corner: it stays below the label of a narrow count card.
+  part: {
+    fade: "mask-[linear-gradient(to_left,black_2.5rem,transparent_5.5rem)] max-sm:opacity-20",
+    bottom: true,
+    knots: [{ x: -8, y: -4, scale: 23, turn: 0 }],
   },
   // A flat, fine-lined knot running out of the top corner, without a fade.
   line: {
@@ -135,20 +145,23 @@ const ARRANGEMENTS = {
     fade: "mask-[linear-gradient(to_left,black_10%,transparent_65%)]",
     knots: [-70, -230, -390, -550, -710].map((x) => ({ x, scale: 25 })),
   },
-} satisfies Record<string, { fade: string; knots: Knot[] }>
+} satisfies Record<string, { fade: string; bottom?: boolean; knots: Knot[] }>
 
 /**
  * Pelyab knots for decorated surfaces. In use: `banner`, evenly spaced knots
  * that fit any length and height and fade out towards the text; `spaced`, a
  * fainter field that covers a whole card; `bar`, a finer one for the dashboard
- * top bar; `corner`, one large knot cropped by the right edge of a card; and
+ * top bar; `corner`, one large knot cropped by the right edge of a card;
+ * `part`, a piece of an upright knot in the bottom corner of a narrow card; and
  * `stackedLarge` and `stackedSmall`, three flat layers of one knot that spread
  * a little while a `group/pattern` parent is hovered or focused. Ready for other
  * places: `stacked` (the same, still), `line` (one fine-lined corner knot), `joined` (one weave), `giant`, `descending`
  * (big to small), `scattered` (mixed sizes), `chain` and `row`.
  * `solid` fills the ribbons of any arrangement except the nets.
  *
- * Keep it off list and form cards, where it would compete with the content. The
+ * Keep it to headline counts (`corner` on the dashboard and My participation,
+ * `part` on working pages such as lists and reports) and the card
+ * that names a person or record (`spaced`), off list, form and chart cards. The
  * parent must be `relative`, and its content `relative` to sit above this.
  */
 export function BannerPattern({
@@ -286,53 +299,70 @@ function Knots({
   id,
   solid,
   fade,
+  bottom = false,
   knots,
 }: {
   id: string
   solid: boolean
   fade: string
+  bottom?: boolean
   knots: Knot[]
 }) {
   return (
     <svg className={cn("absolute inset-0 size-full opacity-35", fade)}>
-      <svg x="100%" y="50%" overflow="visible">
-        {knots.map(({ x, y = 0, scale, opacity, tone, spread }, index) => {
-          // Keeps lines the same width at every size.
-          const inside = 0.5 - 2 * Math.min(0.12, 1.4 / scale)
-          const outlined = !solid && tone === undefined
-          return (
-            <g
-              key={index}
-              opacity={opacity}
-              className={
-                spread
-                  ? "transition-[translate] duration-300 ease-out motion-safe:group-hover/pattern:[translate:var(--spread)] motion-safe:group-focus-visible/pattern:[translate:var(--spread)]"
-                  : undefined
-              }
-              style={
-                spread
-                  ? ({
-                      "--spread": `${-spread}px ${spread}px`,
-                    } as React.CSSProperties)
-                  : undefined
-              }
-              transform={`translate(${x} ${y}) rotate(-45) scale(${scale}) translate(-2 -2)`}
-            >
-              <mask id={`${id}-${index}`} {...AREA} maskUnits="userSpaceOnUse">
-                <path d={PELYAB} fill="none" stroke="white" strokeWidth=".5" />
-                {outlined && (
+      <svg x="100%" y={bottom ? "100%" : "50%"} overflow="visible">
+        {knots.map(
+          ({ x, y = 0, scale, turn = -45, opacity, tone, spread }, index) => {
+            // Keeps lines the same width at every size.
+            const inside = 0.5 - 2 * Math.min(0.12, 1.4 / scale)
+            const outlined = !solid && tone === undefined
+            return (
+              <g
+                key={index}
+                opacity={opacity}
+                className={
+                  spread
+                    ? "transition-[translate] duration-300 ease-out motion-safe:group-hover/pattern:[translate:var(--spread)] motion-safe:group-focus-visible/pattern:[translate:var(--spread)]"
+                    : undefined
+                }
+                style={
+                  spread
+                    ? ({
+                        "--spread": `${-spread}px ${spread}px`,
+                      } as React.CSSProperties)
+                    : undefined
+                }
+                transform={`translate(${x} ${y}) rotate(${turn}) scale(${scale}) translate(-2 -2)`}
+              >
+                <mask
+                  id={`${id}-${index}`}
+                  {...AREA}
+                  maskUnits="userSpaceOnUse"
+                >
                   <path
                     d={PELYAB}
                     fill="none"
-                    stroke="black"
-                    strokeWidth={inside}
+                    stroke="white"
+                    strokeWidth=".5"
                   />
-                )}
-              </mask>
-              <rect {...AREA} fill={mix(tone)} mask={`url(#${id}-${index})`} />
-            </g>
-          )
-        })}
+                  {outlined && (
+                    <path
+                      d={PELYAB}
+                      fill="none"
+                      stroke="black"
+                      strokeWidth={inside}
+                    />
+                  )}
+                </mask>
+                <rect
+                  {...AREA}
+                  fill={mix(tone)}
+                  mask={`url(#${id}-${index})`}
+                />
+              </g>
+            )
+          }
+        )}
       </svg>
     </svg>
   )

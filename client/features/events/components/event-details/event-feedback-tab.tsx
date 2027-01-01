@@ -1,5 +1,6 @@
 "use client"
 
+import { BannerPattern } from "@/components/banner-pattern"
 import { ListToolbar, RefreshButton } from "@/components/list-toolbar"
 import { SearchField } from "@/components/search-field"
 import { useRef, useState } from "react"
@@ -646,8 +647,9 @@ export function EventFeedbackTab({
                   <>
                     <div className="grid gap-3 sm:grid-cols-2">
                       {metrics.map(({ label, value }) => (
-                        <Card key={label}>
-                          <CardContent>
+                        <Card key={label} className="relative">
+                          <BannerPattern variant="part" />
+                          <CardContent className="relative">
                             <p className="text-sm text-muted-foreground">
                               {label}
                             </p>

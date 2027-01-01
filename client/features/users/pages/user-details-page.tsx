@@ -1,5 +1,6 @@
 "use client"
 
+import { BannerPattern } from "@/components/banner-pattern"
 import { useState } from "react"
 import { toast } from "sonner"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
@@ -232,8 +233,9 @@ export function UserDetailsPage({
         >
           <ArrowLeft className="size-4" /> Back
         </Button>
-        <Card>
-          <CardContent className="flex min-w-0 flex-col gap-5 md:flex-row md:items-center md:justify-between">
+        <Card className="relative">
+          <BannerPattern variant="spaced" />
+          <CardContent className="relative flex min-w-0 flex-col gap-5 md:flex-row md:items-center md:justify-between">
             <div className="flex min-w-0 items-start gap-4">
               <ReviewAvatar
                 className="size-16"

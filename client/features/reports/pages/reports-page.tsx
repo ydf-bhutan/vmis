@@ -1,5 +1,6 @@
 "use client"
 
+import { BannerPattern } from "@/components/banner-pattern"
 import { SearchField } from "@/components/search-field"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
@@ -701,13 +702,14 @@ function ReportsContent({
           )}
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {metrics.map((metric) => (
-              <Card key={metric.key}>
-                <CardHeader>
+              <Card key={metric.key} className="relative">
+                <BannerPattern variant="part" />
+                <CardHeader className="relative">
                   <CardTitle className="text-sm font-medium text-muted-foreground">
                     {metric.label}
                   </CardTitle>
                 </CardHeader>
-                <CardContent>
+                <CardContent className="relative">
                   <p className="text-2xl font-semibold tabular-nums">
                     {formatMetric(metric)}
                   </p>
@@ -1066,13 +1068,14 @@ function CumulativeClusterOverview({
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {stats.map(([label, value]) => (
-          <Card key={label}>
-            <CardHeader className="pb-2">
+          <Card key={label} className="relative">
+            <BannerPattern variant="part" />
+            <CardHeader className="relative pb-2">
               <CardTitle className="text-sm font-medium text-muted-foreground">
                 {label}
               </CardTitle>
             </CardHeader>
-            <CardContent className="text-2xl font-semibold tabular-nums">
+            <CardContent className="relative text-2xl font-semibold tabular-nums">
               {value.toLocaleString()}
             </CardContent>
           </Card>
