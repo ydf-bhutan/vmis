@@ -91,9 +91,10 @@ class AgentContext:
     def record_knowledge(self, passages: list[Passage], guides: dict[str, str]) -> None:
         self.evidence.passages.extend(passages)
         self.guide_links.update(guides)
-        if not passages and not guides:
-            self.knowledge_misses += 1
-            self.evidence.knowledge_missed = True
+
+    def record_knowledge_miss(self) -> None:
+        self.knowledge_misses += 1
+        self.evidence.knowledge_missed = True
 
     def checked_knowledge_reply(self, reply: str) -> str:
         """Apply the rules a reply about documents must meet, whatever the model wrote."""

@@ -131,3 +131,16 @@ async def test_agreement_between_both_rankings_wins():
     first, second, third = sorted(uuid.uuid4() for _ in range(3))
     assert service.fuse([first, second], [second, third])[0] == second
     assert service.fuse([], [third]) == [third]
+
+
+async def test_one_document_does_not_crowd_out_another():
+    def section(document):
+        return service.FoundSection(
+            uuid.uuid4(), document, document, "", [], "", None, None
+        )
+
+    long, other = uuid.uuid4(), uuid.uuid4()
+    found = [section(document) for document in (long, long, long, long, other)]
+    assert service.spread(found, 4) == [*found[:3], found[4]]
+    # Alone, a document may fill every place.
+    assert service.spread(found[:4], 4) == found[:4]

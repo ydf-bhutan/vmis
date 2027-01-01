@@ -491,9 +491,14 @@ async def stream_events(
     except TimeoutError:
         outcome = "timeout"
         yield _event("error", {"message": "The response timed out. Please try again."})
-    except Exception:  # noqa: BLE001 - Do not expose provider or infrastructure details.
+    except Exception as exc:  # noqa: BLE001 - Do not expose provider or infrastructure details.
         outcome = "unexpected_error"
-        logger.error("vimo_stream_unexpected_failure provider=%s", config.provider)
+        # The class name only: messages can carry private text.
+        logger.error(
+            "vimo_stream_unexpected_failure provider=%s error=%s",
+            config.provider,
+            type(exc).__name__,
+        )
         yield _event(
             "error",
             {"message": "The response could not be completed. Please try again."},

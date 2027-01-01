@@ -156,7 +156,7 @@ def test_a_guide_page_is_linked_when_the_reply_forgets_it():
 def test_a_reply_with_nothing_behind_it_says_so():
     context = make_context()
     context.count_tool_call()
-    context.record_knowledge([], {})
+    context.record_knowledge_miss()
     assert context.evidence.holds_reply
     assert context.checked_knowledge_reply("It is probably Nu. 500.") == NOT_FOUND
     # Another lookup in the same reply may hold the answer.

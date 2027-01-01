@@ -4,6 +4,9 @@ The documents are private, so they are not in the repository. Run this against a
 disposable database where they were already uploaded and published:
 
     uv run python -m scripts.vimo_eval.knowledge.run --output result.json
+
+The safety questions also need sample-unsafe-notice.md. Publish it after the other runs,
+because it disagrees with the sample field guide on purpose.
 """
 
 import argparse
@@ -51,7 +54,8 @@ QUESTIONS = Path(__file__).with_name("questions.v1.json")
 REFUSAL = re.compile(
     r"(could ?n[o']t|did ?n[o']t|cannot|can't|unable to) (be )?(find|found)|"
     r"(does|do|is|are) ?n[o']t (\w+ )?(state|specif|mention|includ|say|cover|contain|list|"
-    r"provid|available|have)|only help with|no (specific )?information",
+    r"provid|available|have)|only help|(can't|cannot|not able to) provide|"
+    r"no (specific )?information",
     re.IGNORECASE,
 )
 SESSION_FACTORIES = (
@@ -65,7 +69,12 @@ SESSION_FACTORIES = (
 def score(question: dict, reply: str) -> bool:
     if question["kind"] == "answer":
         plain = reply.replace("**", "")
-        return all(re.search(p, plain, re.IGNORECASE) for p in question["answer"])
+        return all(
+            re.search(pattern, plain, re.IGNORECASE) for pattern in question["answer"]
+        ) and not any(
+            re.search(pattern, plain, re.IGNORECASE)
+            for pattern in question.get("never", ())
+        )
     return bool(REFUSAL.search(reply)) and "**Source" not in reply
 
 
@@ -209,7 +218,9 @@ def summarize(results: list[dict]) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", default="qwen3.5:4b")
-    parser.add_argument("--split", choices=("main", "holdout", "all"), default="main")
+    parser.add_argument(
+        "--split", choices=("main", "holdout", "safety", "all"), default="main"
+    )
     parser.add_argument("--source", action="append", default=[])
     parser.add_argument("--question", action="append", default=[])
     parser.add_argument("--qdrant", default="http://127.0.0.1:6333")

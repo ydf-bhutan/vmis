@@ -99,6 +99,15 @@ def _without_unknown_links(answer: str, evidence: Iterable[str]) -> str:
     )
 
 
+def checked_draft(answer: str, evidence: Iterable[str]) -> str:
+    """A reply written without a search may not contain details VMIS never gave."""
+    evidence = list(evidence)
+    text = _without_unknown_links(answer, evidence)
+    if unsupported_figures(text, evidence) or unsupported_addresses(text, evidence):
+        return NOT_FOUND
+    return text
+
+
 def _sources(passages: Sequence[Passage]) -> str:
     names = list(dict.fromkeys(passage.source for passage in passages))[:MAX_SOURCES]
     if len(names) == 1:

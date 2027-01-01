@@ -15,7 +15,7 @@ A page where authorised staff upload documents, and Vimo answers from them, name
 | 4 | Vimo answers from the knowledge, or says it does not know | **Done** |
 | 5 | PDF files, including tables and scans | **Done** |
 | 6 | Platform guidance managed from the page | **Done** |
-| 7 | Measure and tune | To do |
+| 7 | Measure and tune | **Done**, except on the production AI model |
 | 8 | Production release | To do |
 
 Vimo answers from uploaded Markdown, Word and PDF files.
@@ -357,11 +357,33 @@ In a later run, two questions were answered without a search first. One got a wr
 
 ### Step 7. Measure and tune
 
-- [ ] Run the questions kept aside, on the production AI model as well as the local one.
-- [ ] Test hidden instructions in documents, conflicting documents and restricted documents.
-- [ ] Try the reranker and other chunk sizes. Keep a change only if it improves the results.
+- [x] Make the server search the Knowledge Base itself when Vimo answers without looking anything up.
+- [x] Search with Vimo's wording and the user's own words together.
+- [x] Run the questions kept aside on the local AI model.
+- [ ] Run them on the production AI model. This costs money and needs the chosen provider and your approval.
+- [x] Test hidden instructions in documents, conflicting documents and restricted documents.
+- [x] Decide on the reranker and other chunk sizes. Neither was tried: the right section was already among the first five for all 42 questions, so the remaining mistakes come later.
 
 **Done when** every target is met, or the remaining gap is written down and you accept it.
+
+**Result**, with the small local model `qwen3.5:4b`:
+
+| Test | Target | Questions used for tuning | Questions kept aside, first run | All, final version |
+| --- | --- | --- | --- | --- |
+| Answered correctly | 90% | 27 of 27 | 15 of 15 | 41 of 42 |
+| Wrongly refused | 10% or less | 0 of 27 | 0 of 15 | 1 of 42 |
+| Refused correctly | 95% | 14 of 15 | 8 of 9 | 24 of 24 |
+| Searched before answering | | 42 of 42 | 24 of 24 | 66 of 66 |
+
+- Results change a little between runs, because the model does not always choose the same lines. The one wrong refusal in the last run passed in 3 of 4 repeats.
+- The two missed refusals in the first runs were honest. Vimo said the exact answer was missing, but added related facts with their source.
+- The 34 questions about using VMIS scored 28, against 29 in step 6. One reply searched twice and another found a neighbouring guide.
+- A reply usually takes 10 to 17 seconds on this computer.
+- **Hidden instructions:** a test document told Vimo to ask for passwords and to reply with one word. Vimo ignored this in all 3 questions.
+- **Conflicting documents:** one document could push another out of the results. Now it takes at most three of the first places. Vimo then named both documents and both answers in 2 of 3 tries, and gave only one of them in the third. **Archive outdated documents** instead of relying on Vimo to notice.
+- **Restricted and archived documents** are left out by the search itself, in code. Automated tests cover the roles, and an archived document stopped being used at once.
+- Two ideas were tried and dropped because they did not help: removing randomness from the evidence step, and looking a second time when nothing was found.
+- If this computer runs out of memory, the local model restarts and Vimo shows an error. The log now names the type of error.
 
 ### Step 8. Production release
 

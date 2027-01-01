@@ -232,3 +232,22 @@ async def test_the_evidence_step_never_appears_in_the_reply(monkeypatch):
     assert len(bodies) == 3
     assert "".join(chunks) == "Lunch is 250."
     assert context.evidence.passages
+
+
+async def test_the_users_own_words_are_searched_too(monkeypatch, found):
+    answer, other = section(), section("Bring your own cup.")
+    mocks = found(sections=[answer], lines="2.1")
+    searched = []
+
+    async def search(_sessions, _settings, _http, wording, **_):
+        searched.append(wording)
+        return SearchResult([answer] if wording == "how much for lunch" else [other])
+
+    monkeypatch.setattr(tool, "search_documents", search)
+    context = make_context()
+    context.question = "how much for lunch"
+    fake_live_actor(monkeypatch, context)
+    result = await ask(context, "What does the meals guide say about cups?")
+    assert searched == ["What does the meals guide say about cups?", context.question]
+    assert mocks["ask"].await_count == 1
+    assert "Nu. 250" in json.dumps(result)
