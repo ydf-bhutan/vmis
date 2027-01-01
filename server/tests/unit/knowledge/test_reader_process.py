@@ -8,6 +8,7 @@ import pytest
 from app.modules.knowledge.constants import MARKDOWN, PDF, WORD
 from app.modules.knowledge.services import reader
 from app.modules.knowledge.services.reader import ReaderFailed, read_document
+from tests.support.pdf import make_pdf, text
 from tests.support.word_files import paragraph, word
 
 pytestmark = pytest.mark.asyncio
@@ -26,6 +27,7 @@ async def test_a_file_is_read_in_a_separate_process():
     [
         (MARKDOWN, b"***", "NO_TEXT"),
         (WORD, b"not a word file", "DAMAGED_FILE"),
+        (PDF, b"%PDF-1.7 broken", "DAMAGED_FILE"),
         ("image/png", b"", "UNSUPPORTED_FILE"),
     ],
 )
@@ -79,5 +81,9 @@ async def test_memory_is_limited(monkeypatch):
         await read_document(MARKDOWN, "T", b"word " * 20_000_000)
 
 
-async def test_pdf_waits_for_its_reader():
-    assert PDF not in reader.READER_KINDS
+async def test_a_pdf_is_read_in_the_same_process():
+    result = await read_document(
+        PDF, "Guide", make_pdf([text(60, 60, "Reports are due on the 5th.")])
+    )
+    assert result["sections"][0]["content"] == "Reports are due on the 5th."
+    assert (result["page_count"], result["sections"][0]["page_start"]) == (1, 1)

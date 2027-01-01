@@ -32,6 +32,16 @@ describe("knowledge wording", () => {
     )
   })
 
+  it("explains what to check after reading a PDF", () => {
+    expect(warningText({ code: "SCANNED_PAGES", pages: [2] })).toMatch(
+      /^Page 2: Read from scanned pictures/
+    )
+    expect(warningText({ code: "TABLES_WITHOUT_LINES", pages: [] })).toMatch(
+      /right column/
+    )
+    expect(problemOf("UNREADABLE_SCAN").retry).toBe(false)
+  })
+
   it("still helps when the server sends an unknown failure", () => {
     expect(problemOf("SOMETHING_NEW")).toMatchObject({ retry: true })
   })

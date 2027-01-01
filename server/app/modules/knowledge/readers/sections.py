@@ -17,6 +17,8 @@ MAX_HEADING_CHARACTERS = 200
 MIN_HEADINGS_FOR_CONTENTS = 4
 CONTENTS = "Contents of this document"
 SENTENCE = re.compile(r"(?<=[.!?;])\s+")
+# Text with the first and last page it is on.
+Part = tuple[str, int | None, int | None]
 
 
 @dataclass
@@ -76,27 +78,27 @@ def build_sections(title: str, blocks: list[Block]) -> list[Section]:
 
 def _sections(headings: list[str], blocks: list[Block]) -> Iterator[Section]:
     """One section, or several with the same headings when it is long."""
-    parts: list[tuple[str, int | None]] = [
-        (piece, block.page)
+    parts: list[Part] = [
+        (piece, block.page, block.last_page or block.page)
         for block in blocks
         for piece in _split(block.text, MAX_SECTION_CHARACTERS)
     ]
-    current: list[tuple[str, int | None]] = []
+    current: list[Part] = []
     size = 0
-    for piece, page in parts:
+    for piece, first, last in parts:
         if current and size + len(piece) > MAX_SECTION_CHARACTERS:
             yield _section(headings, current)
             current, size = [], 0
-        current.append((piece, page))
+        current.append((piece, first, last))
         size += len(piece) + 2
     if current:
         yield _section(headings, current)
 
 
-def _section(headings: list[str], parts: list[tuple[str, int | None]]) -> Section:
-    pages = [page for _, page in parts if page is not None]
+def _section(headings: list[str], parts: list[Part]) -> Section:
+    pages = [page for _, *both in parts for page in both if page is not None]
     content = ""
-    for text, _ in parts:
+    for text, *_ in parts:
         if content:
             # List items stay together; paragraphs and tables get their own space.
             listed = text.startswith("- ") and content.rsplit("\n", 1)[-1].startswith(

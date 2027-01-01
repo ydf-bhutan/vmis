@@ -6,6 +6,7 @@ or use too much memory, only this process is lost.
 
 import json
 import sys
+from collections.abc import Callable
 from dataclasses import asdict
 
 from app.modules.knowledge.readers.blocks import ReadError, ReadResult
@@ -13,7 +14,19 @@ from app.modules.knowledge.readers.markdown import read_markdown
 from app.modules.knowledge.readers.sections import build_sections
 from app.modules.knowledge.readers.word import read_word
 
-READERS = {"markdown": read_markdown, "word": read_word}
+
+def _pdf(content: bytes) -> ReadResult:
+    # Loaded only when needed: its libraries are the heaviest.
+    from app.modules.knowledge.readers.pdf import read_pdf
+
+    return read_pdf(content)
+
+
+READERS: dict[str, Callable[[bytes], ReadResult]] = {
+    "markdown": read_markdown,
+    "word": read_word,
+    "pdf": _pdf,
+}
 MAX_SECTIONS = 5000
 
 

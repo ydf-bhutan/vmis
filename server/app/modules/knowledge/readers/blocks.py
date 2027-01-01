@@ -24,6 +24,8 @@ class Block:
     text: str
     level: int = 0
     page: int | None = None
+    # Set when a table continues on later pages.
+    last_page: int | None = None
 
 
 @dataclass

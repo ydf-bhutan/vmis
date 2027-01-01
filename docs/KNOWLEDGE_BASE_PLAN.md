@@ -3,8 +3,8 @@
 A page where authorised staff upload documents, and Vimo answers from them, names its source, or says it does not know. The built-in platform guidance is managed from the same page.
 
 **Last updated:** 1 January 2027
-**Now:** steps 0 to 4 are done. The measurements in step 0 changed three choices; see [what step 0 found](#what-step-0-found).
-**Next:** step 5.
+**Now:** steps 0 to 5 are done. The measurements in step 0 changed three choices; see [what step 0 found](#what-step-0-found).
+**Next:** step 6.
 
 | Step | Work | Status |
 | --- | --- | --- |
@@ -13,12 +13,12 @@ A page where authorised staff upload documents, and Vimo answers from them, name
 | 2 | Background processing for Markdown and Word | **Done** |
 | 3 | Knowledge Base page | **Done** |
 | 4 | Vimo answers from the knowledge, or says it does not know | **Done** |
-| 5 | PDF files, including tables and scans | To do |
+| 5 | PDF files, including tables and scans | **Done** |
 | 6 | Platform guidance managed from the page | To do |
 | 7 | Measure and tune | To do |
 | 8 | Production release | To do |
 
-Vimo answers from uploaded Markdown and Word files. PDF follows in step 5, once the rest is proven on the simpler format.
+Vimo answers from uploaded Markdown, Word and PDF files.
 
 ## The recommendation
 
@@ -325,14 +325,22 @@ In a later run, two questions were answered without a search first. One got a wr
 
 ### Step 5. PDF files, including tables and scans
 
-- [ ] Add pdfplumber in a child process with time, page and memory limits.
-- [ ] Read scanned pages with Tesseract and warn that names and numbers need checking.
-- [ ] Read tables without lines, or warn when that fails.
-- [ ] Keep page numbers, merged cells and tables that continue on the next page.
-- [ ] Detect password-protected and unreadable PDFs, and explain what to do.
-- [ ] Show each extracted table in the preview so staff can compare it with the original.
+- [x] Add pdfplumber in a child process with time, page and memory limits.
+- [x] Read scanned pages with Tesseract and warn that names and numbers need checking.
+- [x] Read tables without lines, or warn when that fails.
+- [x] Keep page numbers, merged cells and tables that continue on the next page.
+- [x] Detect password-protected and unreadable PDFs, and explain what to do.
+- [x] Show each extracted table in the preview so staff can compare it with the original.
 
 **Done when** table questions meet the targets and damaged, huge and malicious test files fail safely.
+
+**Result.**
+
+- The sample field guide was saved as two PDFs, one with table lines and one without. Vimo answered the same 6 of 8 questions from each. Both misses were about wording, not tables; step 7 looks at them.
+- Your four PDFs were read, published and searched together with the Word files: all 4 questions answered and all 3 without an answer refused, one of them on a second try after this computer ran out of memory.
+- A scanned page takes about 1.5 to 2.5 seconds. Reading used about 100 MB at most, so a worker limit of 1 GB is safe.
+- Tables without lines and scanned pages always carry a warning, because they can be read wrongly.
+- Scanned pages need the Tesseract program. The server image installs it; on a Windows computer, install it once.
 
 ### Step 6. Platform guidance on the page
 

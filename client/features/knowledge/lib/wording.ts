@@ -47,12 +47,17 @@ const problems: Record<string, Problem> = {
   },
   UNSUPPORTED_FILE: {
     title: "This type of file cannot be read yet",
-    help: "Upload a Word, Markdown or text file instead.",
+    help: "Upload a PDF, Word, Markdown or text file instead.",
     retry: true,
   },
   UNREADABLE_TEXT: {
     title: "The text in this file cannot be read",
     help: "Save it again as a Word file or as plain text (UTF-8), then upload the new copy.",
+    retry: false,
+  },
+  UNREADABLE_SCAN: {
+    title: "The scanned pages could not be read",
+    help: "Scan them again, straight and in good light, or upload the original Word file.",
     retry: false,
   },
   FILE_MISSING: {
@@ -90,6 +95,12 @@ function pageList(pages: number[]) {
 }
 
 const warnings: Record<string, string> = {
+  SCANNED_PAGES:
+    "Read from scanned pictures. Compare names, dates and amounts with the original, because a letter or number can be misread.",
+  UNREADABLE_PAGES:
+    "These pages could not be read, so Vimo does not know what they say.",
+  TABLES_WITHOUT_LINES:
+    "A table without lines was found. Check that each value is under the right column.",
   IMAGES_SKIPPED:
     "Pictures were skipped. If a picture holds important information, add that information as text.",
 }
