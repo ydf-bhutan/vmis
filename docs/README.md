@@ -46,6 +46,7 @@ Guides for building, operating and understanding VMIS. New contributors should s
 | [Skills and achievements](SKILLS_AND_ACHIEVEMENTS.md) | Evidence submission and review |
 | [Membership review](MEMBERSHIP_REVIEW.md) | Memberships and guardian consent |
 | [Feedback](FEEDBACK.md) | Overall feedback |
+| [Bhutan only plan](BHUTAN_ONLY_PLAN.md) | Removing other countries from the database, API and screens |
 | [Stat cards plan](STAT_CARDS_PLAN.md) | Which pages show number cards, the rules and the steps |
 | [Client features](../client/README.md#feature-guides) | Guides for frontend features |
 | [Server domains](../server/docs/README.md) | Guides for backend domains |
