@@ -64,7 +64,19 @@ import {
   TypeName,
   LocationFilter,
 } from "@/features/management/components/management-selectors"
+import {
+  StatusCards,
+  useStatusCounts,
+} from "@/features/management/components/status-cards"
 import { formatDate } from "@/features/management/lib/workflow"
+
+const statusOptions = [
+  { value: "all", label: "Status" },
+  { value: "ACTIVE", label: "Active" },
+  { value: "SUSPENDED", label: "Suspended" },
+  { value: "ARCHIVED", label: "Archived" },
+]
+
 export function OrganizationsPage() {
   return (
     <PermissionGate
@@ -112,7 +124,18 @@ function OrganizationList() {
       location_id: location?.id,
       page,
       page_size: 20,
-    })
+    }),
+    // Coordinators only see active ones, so the cards would repeat the total.
+    showCounts = access.can("organizations.read"),
+    counts = useStatusCounts(
+      organizationKeys.all,
+      "/api/v1/admin/organizations/summary",
+      { enabled: showCounts && !selected && !editing }
+    )
+  function changeStatus(next: string) {
+    setStatus(next)
+    setPage(1)
+  }
   function clear() {
     setSearch("")
     setStatus("")
@@ -198,6 +221,18 @@ function OrganizationList() {
       title="Organization / Institution Management"
       description="Manage schools, colleges, youth groups, and other participating organizations / institutions."
     >
+      {showCounts && (
+        <StatusCards
+          label="Organizations / Institutions by status"
+          className="mb-6"
+          counts={counts}
+          statuses={["ACTIVE", "SUSPENDED", "ARCHIVED"]}
+          options={statusOptions}
+          value={status}
+          cleared=""
+          onChange={changeStatus}
+        />
+      )}
       <FilterBar
         secondaryActions={operations.length > 0 && <CatalogBulkActions />}
         action={
@@ -213,7 +248,10 @@ function OrganizationList() {
           [search.trim(), status, type, location?.id].filter(Boolean).length
         }
         onClear={clear}
-        onRefresh={() => void query.refetch()}
+        onRefresh={() => {
+          void query.refetch()
+          if (showCounts) void counts.refetch()
+        }}
         refreshing={query.isFetching}
         advanced={
           <>
@@ -240,17 +278,8 @@ function OrganizationList() {
         <Choice
           label="Status"
           value={status || "all"}
-          onChange={(next) => {
-            setStatus(next === "all" ? "" : next)
-            setPage(1)
-          }}
-          options={[
-            { value: "all", label: "Status" },
-            ...["ACTIVE", "SUSPENDED", "ARCHIVED"].map((value) => ({
-              value,
-              label: value.charAt(0) + value.slice(1).toLowerCase(),
-            })),
-          ]}
+          onChange={(next) => changeStatus(next === "all" ? "" : next)}
+          options={statusOptions}
         />
         <OrganizationTypeChoice
           value={type}

@@ -1097,6 +1097,20 @@
     "policy": "permission-and-domain-scope"
   },
   {
+    "method": "GET",
+    "path": "/api/v1/admin/organizations/summary",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "organizations.read",
+        "organizations.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.organizations.routers.admin.organization_summary",
+    "policy": "permission-and-domain-scope"
+  },
+  {
     "method": "DELETE",
     "path": "/api/v1/admin/organizations/{organization_id}",
     "authenticated": true,

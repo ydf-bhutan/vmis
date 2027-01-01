@@ -1,4 +1,4 @@
-"""Number cards on review pages: same people, same records as the list they filter."""
+"""Number cards on list pages: same people, same records as the list they filter."""
 
 import uuid
 
@@ -7,6 +7,7 @@ import pytest
 from app.modules.files.constants import FileStatus
 from app.modules.files.models import File
 from app.modules.organizations.models import (
+    Organization,
     OrganizationMembership,
     OrganizationRegistrationRequest,
 )
@@ -51,6 +52,7 @@ PAGES = {
         "status",
         "",
     ),
+    "/admin/organizations": (("ACTIVE", "SUSPENDED", "ARCHIVED"), "status", ""),
     "/admin/testimonials": (
         ("PENDING", "PUBLISHED", "UNPUBLISHED", "REJECTED"),
         "status",
@@ -85,6 +87,15 @@ async def _records(access, area):  # noqa: F811
     )
     skill = Skill(name=f"Skill {uuid.uuid4().hex}")
     db.add_all([document, skill])
+    for status in ("SUSPENDED", "ARCHIVED"):
+        db.add(
+            Organization(
+                name=f"{status} {uuid.uuid4().hex}",
+                organization_type_id=area.org_type,
+                status=status,
+                location_id=area.dzongkhag,
+            )
+        )
     await db.flush()
     db.add_all(
         [

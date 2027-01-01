@@ -112,9 +112,12 @@ describe("Organization deletion", () => {
   })
   it("requires confirmation and closes the detail after a successful deletion", async () => {
     const close = vi.fn()
-    renderWithProviders(
+    const { queryClient } = renderWithProviders(
       <OrganizationDetails id="org" onClose={close} onEdit={vi.fn()} />
     )
+    const counts = ["management", "organizations", "status-counts"]
+    queryClient.setQueryDefaults(counts, { gcTime: Infinity })
+    queryClient.setQueryData(counts, { ACTIVE: 1 })
     const user = await openDelete()
     expect(attempts).toBe(0)
     const dialog = screen.getByRole("alertdialog")
@@ -122,6 +125,8 @@ describe("Organization deletion", () => {
     await user.click(within(dialog).getByRole("button", { name: "Delete" }))
     await waitFor(() => expect(close).toHaveBeenCalledOnce())
     expect(attempts).toBe(1)
+    // The list and its number cards load again.
+    expect(queryClient.getQueryState(counts)?.isInvalidated).toBe(true)
   })
   it("keeps the dialog open when related records prevent deletion", async () => {
     fail = true

@@ -122,6 +122,17 @@ def organization_statement(
     return stmt.order_by(*ordering, name, Organization.id)
 
 
+async def organization_counts(
+    db: AsyncSession, scope: ColumnElement[bool] | None
+) -> dict[str, int]:
+    return await status_counts(
+        db,
+        organization_statement(public=False, scope=scope),
+        Organization.status,
+        ("ACTIVE", "SUSPENDED", "ARCHIVED"),
+    )
+
+
 def _visible_requests(allowed_locations: list[uuid.UUID] | None):
     stmt = select(OrganizationRegistrationRequest).where(
         undeleted_user_exists(OrganizationRegistrationRequest.applicant_user_id)

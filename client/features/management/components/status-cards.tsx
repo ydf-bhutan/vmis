@@ -1,7 +1,9 @@
 "use client"
 import { useQuery, type QueryKey } from "@tanstack/react-query"
 import {
+  Archive,
   CircleCheck,
+  CirclePause,
   CircleX,
   Clock3,
   EyeOff,
@@ -26,6 +28,9 @@ const icons: Record<string, LucideIcon> = {
   PUBLISHED: CircleCheck,
   UNPUBLISHED: EyeOff,
   REJECTED: CircleX,
+  SUSPENDED: CirclePause,
+  INACTIVE: CirclePause,
+  ARCHIVED: Archive,
 }
 
 /**
@@ -65,7 +70,7 @@ export function StatusCards({
   className,
 }: {
   label: string
-  counts: ReturnType<typeof useStatusCounts>
+  counts: { data?: Record<string, number>; isPending: boolean }
   statuses: readonly string[]
   options: readonly { value: string; label: string }[]
   value: string

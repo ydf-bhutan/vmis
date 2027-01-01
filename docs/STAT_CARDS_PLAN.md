@@ -68,10 +68,15 @@ Membership requests and active memberships use two different access scopes in th
 
 | Page | Cards | Note |
 | --- | --- | --- |
-| User Accounts | Pending, Active, Inactive | The client shows `SUSPENDED` and `DEACTIVATED` as Inactive. Check that the filter returns both. |
-| Organizations / Institutions | Active, Suspended, Archived | The filter exists |
+| User Accounts | Pending, Active, Inactive | Built. Inactive covers `SUSPENDED` and `DEACTIVATED`, in the filter too. The page already loads every account it lists, so it counts them itself. |
+| Organizations / Institutions | Active, Suspended, Archived | Built, for staff only. Coordinators only see active ones, so the cards would repeat the total. |
 | Volunteers | Proposed: Active, Inactive, No verified hours yet | Confirm in step 3 |
 | Coordinators | Proposed: Cluster Coordinators, Dzongkhag Coordinators, Inactive accounts | One person can hold both roles, so the numbers can overlap. Confirm in step 3 |
+
+What the check of Volunteers and Coordinators found:
+
+- **Volunteers:** the list opens filtered to people living in Bhutan, so a number for all volunteers would not match the list below it. Hours are also hidden from people without `hours.read_others`.
+- **Coordinators:** deactivating an account does not end its assignment. A current coordinator with an inactive account therefore needs action.
 
 ### Knowledge Base
 

@@ -215,6 +215,20 @@ async def organizations(
     return {"data": rows, "meta": meta}
 
 
+@router.get(
+    "/organizations/summary",
+    response_model=ApiResponse[dict[str, int]],
+    summary="Count organizations / institutions by status",
+)
+async def organization_summary(
+    actor: WorkflowActor = Depends(
+        require_any_actor_permission("organizations.read", "organizations.read_scoped")
+    ),
+    db: AsyncSession = Depends(get_db),
+):
+    return {"data": await repo.organization_counts(db, _read_scope(actor))}
+
+
 @router.post(
     "/organizations",
     status_code=201,

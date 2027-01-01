@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react"
+import { screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { http, HttpResponse } from "msw/http"
 import { beforeEach, describe, expect, it, vi } from "vitest"
@@ -88,6 +88,62 @@ describe("managed user list and status updates", () => {
       .type(screen.getByRole("textbox", { name: "Search users" }), "Sonam")
     expect(screen.getByText("Sonam Wangmo")).toBeVisible()
     expect(screen.queryByText("Pema Dorji")).not.toBeInTheDocument()
+  })
+
+  it("counts every account by status and filters the list by a card", async () => {
+    const people = (
+      ["PENDING", "ACTIVE", "SUSPENDED", "DEACTIVATED"] as const
+    ).map((status) => ({
+      ...user,
+      id: status,
+      email: `${status.toLowerCase()}@example.test`,
+      full_name: `Person ${status.toLowerCase()}`,
+      status,
+    }))
+    server.use(http.get(`${origin}/api/v1/users`, () => page(people, 1, false)))
+    renderWithProviders(<UsersPage />)
+    await screen.findByText("Person active")
+    const cards = within(
+      screen.getByRole("group", { name: "User accounts by status" })
+    ).getAllByRole("button")
+    expect(cards.map((card) => card.textContent)).toEqual([
+      "Pending1",
+      "Active1",
+      "Inactive2",
+    ])
+
+    // Suspended and deactivated accounts are both inactive on this page.
+    const actor = userEvent.setup()
+    await actor.click(cards[2])
+    expect(cards[2]).toHaveAttribute("aria-pressed", "true")
+    expect(screen.getByText("Person suspended")).toBeVisible()
+    expect(screen.getByText("Person deactivated")).toBeVisible()
+    expect(screen.queryByText("Person active")).not.toBeInTheDocument()
+
+    // A search narrows the list, not the numbers.
+    await actor.type(
+      screen.getByRole("textbox", { name: "Search users" }),
+      "deactivated"
+    )
+    expect(screen.queryByText("Person suspended")).not.toBeInTheDocument()
+    expect(cards[2]).toHaveTextContent("Inactive2")
+    await actor.clear(screen.getByRole("textbox", { name: "Search users" }))
+    await actor.click(cards[2])
+    expect(cards[2]).toHaveAttribute("aria-pressed", "false")
+    expect(screen.getByText("Person active")).toBeVisible()
+  })
+
+  it("shows no numbers when the accounts cannot be loaded", async () => {
+    server.use(
+      http.get(`${origin}/api/v1/users`, () =>
+        HttpResponse.json({ detail: "No" }, { status: 400 })
+      )
+    )
+    renderWithProviders(<UsersPage />)
+    const group = await screen.findByRole("group", {
+      name: "User accounts by status",
+    })
+    await waitFor(() => expect(within(group).getAllByText("—")).toHaveLength(3))
   })
 
   it("updates status through the API and refreshes the displayed state", async () => {

@@ -8,6 +8,7 @@ import { setAccessToken } from "@/features/auth/lib/access-token"
 import { CoordinatorApplicationsPage } from "@/features/coordinators/pages/coordinator-applications-page"
 import { CertificateRequestsPage } from "@/features/events/pages/certificate-requests-page"
 import { MembershipsPage } from "@/features/organization-memberships/pages/memberships-page"
+import { OrganizationsPage } from "@/features/organizations/pages/organizations-page"
 import { OrganizationRequestsPage } from "@/features/organization-requests/pages/organization-requests-page"
 import { PortfolioRecordsPage } from "@/features/portfolio-records/pages/records-page"
 import { TestimonialsPage } from "@/features/testimonials/pages/testimonials-page"
@@ -107,6 +108,15 @@ const pages: Page[] = [
     cleared: null,
   },
   {
+    name: "Organizations / Institutions",
+    page: <OrganizationsPage />,
+    path: "/admin/organizations",
+    permission: "organizations.read",
+    cards: ["Active", "Suspended", "Archived"],
+    second: ["status", "SUSPENDED"],
+    cleared: null,
+  },
+  {
     name: "Testimonials",
     page: <TestimonialsPage />,
     path: "/admin/testimonials",
@@ -126,6 +136,8 @@ const everything = {
   ISSUED: 3,
   PUBLISHED: 3,
   UNPUBLISHED: 4,
+  SUSPENDED: 2,
+  ARCHIVED: 1234,
   REJECTED: 1234,
 }
 const numbers: Record<string, string> = {
@@ -138,6 +150,8 @@ const numbers: Record<string, string> = {
   Issued: "3",
   Published: "3",
   Unpublished: "4",
+  Suspended: "2",
+  Archived: "1,234",
   Rejected: "1,234",
 }
 
@@ -238,4 +252,18 @@ describe.each(pages)("$name", (page) => {
       await screen.findByRole("button", { name: /^Refresh/ })
     ).toBeInTheDocument()
   })
+})
+
+it("keeps coordinators, who only see active ones, without cards", async () => {
+  const { lists, summaries } = serve(
+    {
+      ...pages.find(({ path }) => path === "/admin/organizations")!,
+      permission: "organizations.read_scoped",
+    },
+    () => HttpResponse.json({ data: everything })
+  )
+  renderWithProviders(<OrganizationsPage />)
+  await waitFor(() => expect(lists.length).toBeGreaterThan(0))
+  expect(screen.queryByRole("group", { name: /by status/ })).toBeNull()
+  expect(summaries).toHaveLength(0)
 })
