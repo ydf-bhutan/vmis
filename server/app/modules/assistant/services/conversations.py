@@ -55,7 +55,10 @@ async def owned_conversation(
     query = select(Conversation).where(
         Conversation.id == conversation_id, Conversation.owner_id == owner_id
     )
-    row = await db.scalar(query.with_for_update() if lock else query)
+    if lock:
+        # Sessions keep loaded rows after a commit; re-read under the lock.
+        query = query.with_for_update().execution_options(populate_existing=True)
+    row = await db.scalar(query)
     if row is None:
         raise HTTPException(404, "Conversation not found.")
     return row
@@ -150,6 +153,70 @@ async def finish_turn(
     conversation.lease_expires_at = None
     await db.commit()
     return True
+
+
+async def _idle_conversation(
+    db: AsyncSession, owner_id: uuid.UUID, conversation_id: uuid.UUID
+) -> tuple[Conversation, datetime]:
+    conversation = await owned_conversation(db, owner_id, conversation_id, lock=True)
+    now = await _now(db)
+    if _responding(conversation, now):
+        raise HTTPException(409, "Wait for Vimo to finish, then try again.")
+    return conversation, now
+
+
+async def claim_context(
+    db: AsyncSession, owner_id: uuid.UUID, conversation_id: uuid.UUID
+) -> tuple[Conversation, uuid.UUID]:
+    """Hold the turn lease so no reply starts while the context is summarized."""
+    conversation, now = await _idle_conversation(db, owner_id, conversation_id)
+    claim = uuid.uuid4()
+    conversation.active_turn_id = claim
+    conversation.lease_expires_at = now + LEASE_DURATION
+    await db.commit()
+    return conversation, claim
+
+
+async def save_compaction(
+    db: AsyncSession,
+    owner_id: uuid.UUID,
+    conversation_id: uuid.UUID,
+    claim: uuid.UUID,
+    compaction: Compaction,
+) -> bool:
+    """Store progress; False when the claim was lost and nothing was written."""
+    conversation = await owned_conversation(db, owner_id, conversation_id, lock=True)
+    held = conversation.active_turn_id == claim
+    if held:
+        conversation.summary = compaction.summary
+        conversation.summarized_through = compaction.through
+        conversation.compaction_retry_after = None
+    await db.commit()
+    return held
+
+
+async def release_context(
+    db: AsyncSession,
+    owner_id: uuid.UUID,
+    conversation_id: uuid.UUID,
+    claim: uuid.UUID,
+) -> None:
+    conversation = await owned_conversation(db, owner_id, conversation_id, lock=True)
+    if conversation.active_turn_id == claim:
+        conversation.active_turn_id = None
+        conversation.lease_expires_at = None
+    await db.commit()
+
+
+async def clear_context(
+    db: AsyncSession, owner_id: uuid.UUID, conversation_id: uuid.UUID
+) -> None:
+    """Forget earlier turns in model context; the transcript stays readable."""
+    conversation, _ = await _idle_conversation(db, owner_id, conversation_id)
+    conversation.summary = None
+    conversation.summarized_through = conversation.last_turn
+    conversation.compaction_retry_after = None
+    await db.commit()
 
 
 async def list_conversations(

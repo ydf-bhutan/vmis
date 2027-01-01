@@ -20,7 +20,11 @@ from app.core.config import Settings
 from app.db.session import get_session_factory
 from app.modules.assistant.actions.service import cancel_turn_actions
 from app.modules.assistant.agent.context import AgentContext, TurnRef
-from app.modules.assistant.agent.events import ActionProposed, ToolProgress
+from app.modules.assistant.agent.events import (
+    ActionProposed,
+    LookupsFinished,
+    ToolProgress,
+)
 from app.modules.assistant.agent.page import parse_page
 from app.modules.assistant.agent.runner import stream_agent as stream_text
 from app.modules.assistant.guidance.catalog import GUIDES, ROUTES
@@ -57,6 +61,9 @@ from app.modules.reports.services.assistant_access import (
 # Use the application's Uvicorn logger so aggregate outcomes are emitted with
 # the existing server log configuration, without chat content or credentials.
 logger = logging.getLogger("uvicorn.error")
+
+
+StreamItem = str | ActionProposed | ToolProgress | LookupsFinished | Exception | None
 
 
 @dataclass(frozen=True)
@@ -142,6 +149,7 @@ async def stream_events(
     first_chunk_ms: int | None = None
     first_answer_ms: int | None = None
     last_auth_check = time.monotonic()
+    last_keep_alive = last_auth_check
     persistent = data if isinstance(data, PersistentChatRequest) else None
     conversation = None
     evidence = Evidence()
@@ -151,9 +159,7 @@ async def stream_events(
     compaction_failed = False
     operation_key = None
     saved_answer: list[str] = []
-    queue: asyncio.Queue[str | ActionProposed | ToolProgress | Exception | None] = (
-        asyncio.Queue(maxsize=1)
-    )
+    queue: asyncio.Queue[StreamItem] = asyncio.Queue(maxsize=1)
 
     async def produce() -> None:
         nonlocal compacted, compaction_failed
@@ -300,9 +306,7 @@ async def stream_events(
                 )
 
     producer: asyncio.Task[None] | None = None
-    pending: (
-        asyncio.Task[str | ActionProposed | ToolProgress | Exception | None] | None
-    ) = None
+    pending: asyncio.Task[StreamItem] | None = None
     try:
         async with get_session_factory()() as db:
             access = await load_agent_access(
@@ -424,6 +428,9 @@ async def stream_events(
                 if isinstance(chunk, ToolProgress):
                     yield _event("progress", {"label": chunk.label})
                     continue
+                if isinstance(chunk, LookupsFinished):
+                    yield _event("composing", {})
+                    continue
                 if first_chunk_ms is None:
                     first_chunk_ms = round((perf_counter() - started_at) * 1000)
                 output_size += len(chunk)
@@ -440,10 +447,14 @@ async def stream_events(
                         {"message": "The response exceeded the allowed length."},
                     )
                     return
-                yield _event(
-                    "thinking" if isinstance(chunk, ThinkingDelta) else "delta",
-                    {"text": chunk},
-                )
+                if isinstance(chunk, ThinkingDelta):
+                    # Model reasoning can describe tools and instructions, so it
+                    # never leaves the server; only keep the connection open.
+                    if time.monotonic() - last_keep_alive >= 10:
+                        last_keep_alive = time.monotonic()
+                        yield ": keep-alive\n\n"
+                    continue
+                yield _event("delta", {"text": chunk})
         if not answer_size and not proposed_actions:
             outcome = "empty_response"
             yield _event(

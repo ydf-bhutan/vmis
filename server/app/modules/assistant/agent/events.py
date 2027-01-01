@@ -22,6 +22,11 @@ class ToolProgress:
     label: str
 
 
+@dataclass(frozen=True)
+class LookupsFinished:
+    """Every requested lookup has returned; the model is composing its reply."""
+
+
 # Written here rather than by the model, so a label can never carry record text.
 PROGRESS_LABELS = {
     "search_knowledge_base": "Searching the Knowledge Base",

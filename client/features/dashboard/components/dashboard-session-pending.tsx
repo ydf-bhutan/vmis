@@ -3,6 +3,7 @@ import { ListToolbar } from "@/components/list-toolbar"
 import { PageTitle } from "@/components/page-title"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
+import { AssistantPending } from "@/features/assistant/components/assistant-pending"
 import { RecordsTable } from "@/features/management/components/management-layout"
 import { cn } from "@/lib/utils"
 
@@ -83,6 +84,7 @@ export function DashboardSessionPending({
   title: string
 }) {
   const [, , section, subpage] = pathname.split("/")
+  if (section === "assistant") return <AssistantPending />
   const home = !section
   const volunteers = pathname === "/dashboard/volunteers"
   const report = section === "reports"
@@ -143,6 +145,7 @@ export function DashboardSessionPending({
       ) : details ||
         editor ||
         section === "settings" ||
+        section === "assistant-settings" ||
         section === "profile" ? (
         <FieldsPending />
       ) : calendar ? (

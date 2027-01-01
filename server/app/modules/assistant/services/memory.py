@@ -16,7 +16,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.assistant.actions.schemas import ActionRead
 from app.modules.assistant.actions.service import actions_for_turns
-from app.modules.assistant.agent.chat_models import build_model, close_model
+from app.modules.assistant.agent.chat_models import (
+    build_model,
+    close_model,
+    without_reasoning,
+)
 from app.modules.assistant.models import (
     AssistantConversation,
 )
@@ -39,7 +43,11 @@ from app.modules.users.models import User
 RECENT_TURNS = 6
 KEEP_AFTER_COMPACTION = 4
 COMPACTION_BATCH = 6
+# A requested compaction keeps only the latest exchanges word for word.
+KEEP_AFTER_REQUEST = 2
 SUMMARY_BYTES = 4000
+# Before a reply the user is waiting, so automatic compaction gives up early.
+COMPACTION_SECONDS = 20
 RECENT_TEXT_BYTES = 1800
 logger = logging.getLogger("uvicorn.error")
 
@@ -109,29 +117,63 @@ async def load_compaction_batch(
     )
 
 
+def can_compact(conversation: AssistantConversation) -> bool:
+    return conversation.last_turn - conversation.summarized_through > KEEP_AFTER_REQUEST
+
+
+async def load_requested_batch(
+    db: AsyncSession, conversation: AssistantConversation
+) -> list[Turn]:
+    """Older turns to summarize because the owner asked, between replies."""
+    if not can_compact(conversation):
+        return []
+    through = conversation.summarized_through
+    bound = min(through + COMPACTION_BATCH, conversation.last_turn - KEEP_AFTER_REQUEST)
+    return list(
+        await db.scalars(
+            select(Turn)
+            .where(
+                Turn.conversation_id == conversation.id,
+                Turn.position > through,
+                Turn.position <= bound,
+            )
+            .order_by(Turn.position)
+        )
+    )
+
+
+def _compaction_entry(turn: Turn) -> dict[str, str | None] | None:
+    """What a summary may keep of a turn; it is not access-checked again later."""
+    if turn.answer is None:
+        return None
+    entry: dict[str, str | None] = {"user": _clip(turn.prompt, 3500)}
+    if not turn.evidence:
+        return entry | {"assistant": _clip(turn.answer, 2400) or None}
+    # Keep what the user asked, but not an answer built on guides or documents.
+    if turn.evidence.keys() <= {"guides", "documents"}:
+        return entry | {"assistant": None}
+    return None
+
+
 async def compact(
     config: ProviderConfig,
     client: httpx.AsyncClient,
     summary: str | None,
     batch: list[Turn],
+    timeout: float = COMPACTION_SECONDS,
 ) -> Compaction | None:
     if not batch:
         return None
     entries = [
-        {
-            "user": _clip(turn.prompt, 3500),
-            "assistant": _clip(turn.answer, 2400) if turn.answer else None,
-        }
-        for turn in batch
-        if turn.answer is not None and not turn.evidence
+        entry for turn in batch if (entry := _compaction_entry(turn)) is not None
     ]
     if not entries:
         return Compaction(summary or "", batch[-1].position)
     started_at = perf_counter()
     outcome = "interrupted"
     try:
-        async with asyncio.timeout(20):
-            model = build_model(config, client)
+        async with asyncio.timeout(timeout):
+            model = without_reasoning(build_model(config, client))
             try:
                 with tracing_context(enabled=False):
                     async with budgeted(config) as usage:
@@ -162,9 +204,10 @@ async def compact(
             finally:
                 await close_model(model)
         text = response.text.replace("\x00", "").strip()
-        if text and len(text.encode("utf-8")) <= SUMMARY_BYTES:
+        if text:
             outcome = "complete"
-            return Compaction(text, batch[-1].position)
+            # Small models overshoot the requested length; a clipped summary is usable.
+            return Compaction(_clip(text, SUMMARY_BYTES), batch[-1].position)
         outcome = "invalid_response"
     except HTTPException:
         raise

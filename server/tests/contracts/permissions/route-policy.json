@@ -2198,6 +2198,24 @@
     "policy": "owner-scoped"
   },
   {
+    "method": "POST",
+    "path": "/api/v1/assistant/conversations/{conversation_id}/clear-context",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.assistant.routers.conversations.clear_context",
+    "policy": "owner-scoped"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/assistant/conversations/{conversation_id}/compact",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.assistant.routers.conversations.compact_conversation",
+    "policy": "owner-scoped"
+  },
+  {
     "method": "GET",
     "path": "/api/v1/assistant/conversations/{conversation_id}/turns",
     "authenticated": true,

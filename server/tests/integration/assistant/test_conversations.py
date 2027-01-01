@@ -694,3 +694,114 @@ async def test_conversation_lease_rejects_concurrent_turn_and_fences_stale_write
         async with factory() as db:
             await db.execute(delete(User).where(User.id == owner.id))
             await db.commit()
+
+
+@pytest.mark.asyncio
+async def test_context_commands_are_owner_only_and_keep_the_transcript(
+    api_client, integration_engine, accounts, monkeypatch
+):
+    owner, outsider = accounts
+    factory = async_sessionmaker(integration_engine, expire_on_commit=False)
+    conversation_id = uuid.uuid4()
+    now = datetime.now(UTC)
+    async with factory() as db:
+        db.add_all(accounts)
+        await db.flush()
+        db.add(
+            AssistantConversation(
+                id=conversation_id,
+                owner_id=owner.id,
+                title="Chat",
+                updated_at=now,
+                last_turn=5,
+                summary="Old",
+                summarized_through=1,
+            )
+        )
+        await db.flush()
+        db.add_all(
+            AssistantConversationTurn(
+                conversation_id=conversation_id,
+                id=uuid.uuid4(),
+                position=position,
+                prompt=f"Question {position}",
+                answer="Answer",
+            )
+            for position in range(1, 6)
+        )
+        await db.commit()
+
+    async def request_db():
+        async with factory() as db:
+            yield db
+
+    monkeypatch.setitem(app.dependency_overrides, get_db, request_db)
+
+    def headers(user):
+        token = create_access_token(user.id, get_settings(), auth_version=0)
+        return {"Authorization": f"Bearer {token}"}
+
+    base = f"/api/v1/assistant/conversations/{conversation_id}"
+    try:
+        async with factory() as db:
+            # A row read earlier in the session must not hide another window's reply.
+            stale = await conversations.owned_conversation(
+                db, owner.id, conversation_id
+            )
+            await db.commit()
+            async with factory() as other:
+                row = await other.get(AssistantConversation, conversation_id)
+                row.active_turn_id = uuid.uuid4()
+                row.lease_expires_at = datetime.now(UTC) + timedelta(minutes=1)
+                await other.commit()
+            assert stale.active_turn_id is None
+            with pytest.raises(HTTPException) as replying:
+                await conversations.claim_context(db, owner.id, conversation_id)
+            assert replying.value.status_code == 409
+            await db.rollback()
+            async with factory() as other:
+                row = await other.get(AssistantConversation, conversation_id)
+                row.active_turn_id = row.lease_expires_at = None
+                await other.commit()
+            chat, claim = await conversations.claim_context(
+                db, owner.id, conversation_id
+            )
+            batch = await memory.load_requested_batch(db, chat)
+            assert [turn.position for turn in batch] == [2, 3]
+        busy = await api_client.post(f"{base}/clear-context", headers=headers(owner))
+        assert busy.status_code == 409
+        async with factory() as db:
+            assert await conversations.save_compaction(
+                db,
+                owner.id,
+                conversation_id,
+                claim,
+                conversations.Compaction("New", 3),
+            )
+            assert not await conversations.save_compaction(
+                db,
+                owner.id,
+                conversation_id,
+                uuid.uuid4(),
+                conversations.Compaction("Lost claim", 4),
+            )
+            await conversations.release_context(db, owner.id, conversation_id, claim)
+            chat = await db.get(AssistantConversation, conversation_id)
+            assert (chat.summary, chat.summarized_through) == ("New", 3)
+            assert chat.active_turn_id is None
+
+        denied = await api_client.post(
+            f"{base}/clear-context", headers=headers(outsider)
+        )
+        assert denied.status_code == 404
+        cleared = await api_client.post(f"{base}/clear-context", headers=headers(owner))
+        assert cleared.status_code == 204
+        async with factory() as db:
+            chat = await db.get(AssistantConversation, conversation_id)
+            assert (chat.summary, chat.summarized_through) == (None, 5)
+        turns = await api_client.get(f"{base}/turns", headers=headers(owner))
+        assert len(turns.json()["data"]["items"]) == 5
+    finally:
+        async with factory() as db:
+            await db.execute(delete(User).where(User.id.in_([owner.id, outsider.id])))
+            await db.commit()

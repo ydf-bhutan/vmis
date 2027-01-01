@@ -17,6 +17,7 @@ from app.modules.assistant.agent.context import MAX_TOOL_CALLS
 from app.modules.assistant.agent.events import (
     PROGRESS_LABELS,
     ActionProposed,
+    LookupsFinished,
     ToolProgress,
     progress_for,
 )
@@ -288,7 +289,8 @@ async def test_model_maps_reporting_question_to_scoped_tool(monkeypatch):
         ]
     tool_message = next(m for m in calls[1]["messages"] if m["role"] == "tool")
     assert json.loads(tool_message["content"])["totals"]["unique_participants"] == 4
-    progress, answer = result
+    progress, finished, answer = result
+    assert finished == LookupsFinished()
     assert progress == ToolProgress("Reading live reports")
     assert answer == "Four unique participants."
     assert read.await_args.args[2].compare_with.date_from == date(2025, 12, 1)

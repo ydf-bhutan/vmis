@@ -146,6 +146,18 @@ class ConversationRename(BaseModel):
     title: str = Field(min_length=1, max_length=120, pattern=r"^[^\x00]*$")
 
 
+class ConversationCompact(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    request_id: UUID
+
+
+class ConversationCompacted(BaseModel):
+    # False when the chat is still too short to summarize.
+    compacted: bool
+    # Some older turns are left because time ran out or a later step failed.
+    remaining: bool = False
+
+
 class ConversationPage(BaseModel):
     items: list[ConversationRead]
     next_cursor: str | None = None

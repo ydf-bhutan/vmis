@@ -14,6 +14,8 @@ import type { PermissionCode } from "@/features/permissions/types/permission"
 
 export type Suggestion = { text: string; icon: LucideIcon }
 type Starter = Suggestion & {
+  // The slash command that asks this question.
+  command?: string
   needs: readonly PermissionCode[]
   // Shown first on a matching page, and nowhere else.
   page?: RegExp
@@ -52,31 +54,37 @@ const starters: readonly Starter[] = [
   },
   {
     text: "What needs my attention today?",
+    command: "brief",
     icon: ListChecks,
     needs: [PERSONAL],
   },
   {
     text: "Which of my events are coming up?",
+    command: "events",
     icon: CalendarCheck,
     needs: [COORDINATION, "events.read"],
   },
   {
     text: "Compare verified participation last month with the month before",
+    command: "compare",
     icon: ChartColumn,
     needs: ["assistant.reporting.use"],
   },
   {
     text: "What's on my schedule this week?",
+    command: "schedule",
     icon: CalendarDays,
     needs: [PERSONAL, "activities.read"],
   },
   {
     text: "Find volunteer events I can join",
+    command: "find",
     icon: Search,
     needs: [PERSONAL, "activities.read"],
   },
   {
     text: "How many service hours have I verified?",
+    command: "hours",
     icon: Clock,
     needs: [PERSONAL, "hours.read"],
   },
@@ -86,6 +94,16 @@ const starters: readonly Starter[] = [
     needs: ["assistant.guidance.use"],
   },
 ]
+
+export function questionCommands(
+  can: (permissions: readonly PermissionCode[]) => boolean
+) {
+  return starters.flatMap(({ command, text, icon, needs }) =>
+    command && can(needs)
+      ? [{ name: command, description: text, question: text, icon }]
+      : []
+  )
+}
 
 export function suggestionsFor(
   pathname: string,

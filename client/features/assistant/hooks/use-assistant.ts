@@ -9,6 +9,8 @@ import {
   type ReportContext,
 } from "../api/chat-stream"
 import {
+  clearConversationContext,
+  compactConversation,
   conversationKeys,
   readTurns,
   type SavedTurn,
@@ -19,12 +21,22 @@ import type { AssistantAction } from "../api/actions"
 export type ChatMessage = ChatTurn & {
   id: string
   status: "complete" | "streaming" | "failed" | "stopped"
-  thinking?: string
-  // The lookup in progress; cleared when the answer continues.
-  progress?: string
+  // Lookups so far, newest last; cleared when the answer continues.
+  steps?: string[]
+  // Every lookup has finished and the answer is being written.
+  composing?: boolean
   startedAt?: number
   durationMs?: number
   actions?: AssistantAction[]
+}
+
+/** A change to what Vimo remembers, shown in the chat for this session. */
+export type ContextMark = {
+  // The message it follows.
+  after: string
+  kind: "compact" | "clear"
+  status: "running" | "done" | "partial" | "unneeded" | "stopped" | "failed"
+  message?: string
 }
 
 export type SendOptions = {
@@ -80,6 +92,10 @@ export function useAssistant(ownerId?: string) {
   const [saved, setSaved] = useState(false)
   const [overlay, setOverlay] = useState<ChatMessage[]>([])
   const [busy, setBusy] = useState(false)
+  // Vimo's memory of this chat is being summarized or cleared.
+  const [updatingContext, setUpdatingContext] = useState(false)
+  const contextUpdate = useRef<AbortController | null>(null)
+  const [contextMarks, setContextMarks] = useState<ContextMark[]>([])
   const [notice, setNotice] = useState("")
   const [failed, setFailed] = useState<{
     content: string
@@ -117,19 +133,7 @@ export function useAssistant(ownerId?: string) {
         savedOverlay.status !== "restricted"))
   const messages = records
     .filter((turn) => !showOverlay || turn.id !== overlayId)
-    .flatMap((turn) => {
-      const [prompt, reply] = toMessages(turn)
-      return [
-        prompt,
-        {
-          ...reply,
-          thinking:
-            turn.id === overlayId && turn.status === "complete"
-              ? overlay[1]?.thinking
-              : undefined,
-        },
-      ]
-    })
+    .flatMap<ChatMessage>(toMessages)
   if (showOverlay) messages.push(...overlay)
   const respondingElsewhere = !busy && records.at(-1)?.status === "responding"
   const loading = saved && turns.isPending
@@ -139,6 +143,7 @@ export function useAssistant(ownerId?: string) {
     () => () => {
       generation.current++
       active.current?.abort()
+      contextUpdate.current?.abort()
     },
     []
   )
@@ -151,6 +156,7 @@ export function useAssistant(ownerId?: string) {
       !content ||
       content.length > 2000 ||
       active.current ||
+      contextUpdate.current ||
       respondingElsewhere ||
       loading ||
       loadError
@@ -182,18 +188,11 @@ export function useAssistant(ownerId?: string) {
     setFailed(null)
     void (async () => {
       try {
-        const append = (field: "content" | "thinking", delta: string) => {
+        const updateReply = (change: (reply: ChatMessage) => ChatMessage) => {
           if (generation.current !== current) return
           setOverlay((previous) =>
             previous.map((message) =>
-              message.id === assistantId
-                ? {
-                    ...message,
-                    [field]: (message[field] ?? "") + delta,
-                    progress:
-                      field === "content" ? undefined : message.progress,
-                  }
-                : message
+              message.id === assistantId ? change(message) : message
             )
           )
         }
@@ -208,31 +207,29 @@ export function useAssistant(ownerId?: string) {
           },
           controller.signal,
           {
-            onText: (delta) => append("content", delta),
-            onThinking: (delta) => append("thinking", delta),
-            onProgress: (progress) => {
-              if (generation.current !== current) return
-              setOverlay((previous) =>
-                previous.map((message) =>
-                  message.id === assistantId
-                    ? { ...message, progress }
-                    : message
-                )
-              )
-            },
-            onAction: (action) => {
-              if (generation.current !== current) return
-              setOverlay((previous) =>
-                previous.map((message) =>
-                  message.id === assistantId
-                    ? {
-                        ...message,
-                        actions: [...(message.actions ?? []), action],
-                      }
-                    : message
-                )
-              )
-            },
+            onText: (delta) =>
+              updateReply((reply) => ({
+                ...reply,
+                content: reply.content + delta,
+                // Models often send blank lines before a lookup.
+                ...(delta.trim() && { steps: undefined, composing: false }),
+              })),
+            onProgress: (label) =>
+              updateReply((reply) => ({
+                ...reply,
+                steps: [
+                  ...(reply.steps ?? []).filter((step) => step !== label),
+                  label,
+                ],
+                composing: false,
+              })),
+            onComposing: () =>
+              updateReply((reply) => ({ ...reply, composing: true })),
+            onAction: (action) =>
+              updateReply((reply) => ({
+                ...reply,
+                actions: [...(reply.actions ?? []), action],
+              })),
             onStart: () => {
               if (generation.current === current) setSaved(true)
             },
@@ -245,7 +242,8 @@ export function useAssistant(ownerId?: string) {
           previous.map((message) => ({
             ...message,
             status: "complete",
-            progress: undefined,
+            steps: undefined,
+            composing: undefined,
             startedAt: undefined,
             durationMs: message.role === "assistant" ? durationMs : undefined,
           }))
@@ -258,7 +256,8 @@ export function useAssistant(ownerId?: string) {
           previous.map((message) => ({
             ...message,
             status: stopped ? "stopped" : "failed",
-            progress: undefined,
+            steps: undefined,
+            composing: undefined,
             // The server withdraws offers from a turn that did not finish.
             actions: undefined,
           }))
@@ -326,7 +325,7 @@ export function useAssistant(ownerId?: string) {
   }
 
   function switchConversation(id: string, exists: boolean) {
-    if (active.current) return
+    if (active.current || contextUpdate.current) return
     client.removeQueries({
       queryKey: conversationKeys.turns(ownerId, id),
       exact: true,
@@ -339,6 +338,48 @@ export function useAssistant(ownerId?: string) {
     setOverlay([])
     setNotice("")
     setFailed(null)
+    setContextMarks([])
+  }
+
+  // Runs a memory command and shows its progress after the latest message.
+  async function updateContext(kind: ContextMark["kind"]) {
+    const after = messages.at(-1)?.id
+    if (!after || active.current || contextUpdate.current) return
+    const mark = (status: ContextMark["status"], message?: string) =>
+      setContextMarks((previous) => [
+        ...previous.filter((item) => item.after !== after),
+        { after, kind, status, message },
+      ])
+    const controller = new AbortController()
+    contextUpdate.current = controller
+    setUpdatingContext(true)
+    mark("running")
+    try {
+      if (kind === "clear") {
+        await clearConversationContext(conversationId)
+        mark("done")
+      } else {
+        const { compacted, remaining } = await compactConversation(
+          conversationId,
+          controller.signal
+        )
+        mark(remaining ? "partial" : compacted ? "done" : "unneeded")
+      }
+    } catch (error) {
+      if (controller.signal.aborted) {
+        mark("stopped")
+        return
+      }
+      mark(
+        "failed",
+        error instanceof Error
+          ? error.message
+          : "Could not update this chat. Please try again."
+      )
+    } finally {
+      contextUpdate.current = null
+      setUpdatingContext(false)
+    }
   }
 
   // Show a confirmed or cancelled action at once, before the transcript refetches.
@@ -369,6 +410,11 @@ export function useAssistant(ownerId?: string) {
     ownerId,
     messages,
     busy,
+    saved,
+    updatingContext,
+    contextMarks,
+    compactContext: () => void updateContext("compact"),
+    clearContext: () => void updateContext("clear"),
     loading,
     respondingElsewhere,
     loadError,
@@ -389,7 +435,10 @@ export function useAssistant(ownerId?: string) {
     ),
     retry: () => failed && send(failed.content, failed.options),
     send,
-    stop: () => active.current?.abort(),
+    stop: () => {
+      active.current?.abort()
+      contextUpdate.current?.abort()
+    },
     reset: () => switchConversation(crypto.randomUUID(), false),
     conversationId,
     updateAction,

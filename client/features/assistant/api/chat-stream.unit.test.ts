@@ -21,7 +21,7 @@ beforeEach(() => setAccessToken("synthetic-token"))
 afterEach(() => vi.unstubAllGlobals())
 
 describe("Vimo streaming transport", () => {
-  it("delivers thinking separately from response text", async () => {
+  it("never shows model reasoning", async () => {
     const wire =
       'event: thinking\ndata: {"text":"Plan"}\n\nevent: delta\ndata: {"text":"Answer"}\n\nevent: done\ndata: {}\n\n'
     vi.stubGlobal(
@@ -29,22 +29,20 @@ describe("Vimo streaming transport", () => {
       vi.fn().mockResolvedValue(responseFrom([new TextEncoder().encode(wire)]))
     )
     const answers: string[] = []
-    const thoughts: string[] = []
     await streamChat(
       [{ role: "user", content: "hello" }],
       new AbortController().signal,
       {
         onText: (chunk) => answers.push(chunk),
-        onThinking: (chunk) => thoughts.push(chunk),
       }
     )
     expect(answers).toEqual(["Answer"])
-    expect(thoughts).toEqual(["Plan"])
   })
   it("delivers lookup progress separately from response text", async () => {
     const wire =
       'event: progress\ndata: {"label":"Checking your events"}\n\n' +
       'event: progress\ndata: {"label":7}\n\n' +
+      "event: composing\ndata: {}\n\n" +
       'event: delta\ndata: {"text":"Answer"}\n\nevent: done\ndata: {}\n\n'
     vi.stubGlobal(
       "fetch",
@@ -52,15 +50,18 @@ describe("Vimo streaming transport", () => {
     )
     const answers: string[] = []
     const labels: string[] = []
+    const onComposing = vi.fn()
     await streamChat(
       [{ role: "user", content: "hello" }],
       new AbortController().signal,
       {
         onText: (chunk) => answers.push(chunk),
         onProgress: (label) => labels.push(label),
+        onComposing,
       }
     )
     expect(labels).toEqual(["Checking your events"])
+    expect(onComposing).toHaveBeenCalledOnce()
     expect(answers).toEqual(["Answer"])
   })
   it("delivers proposed actions and ignores malformed ones", async () => {

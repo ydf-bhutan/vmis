@@ -25,7 +25,6 @@ import {
   Settings2,
   Shapes,
   ShieldCheck,
-  Sparkles,
   Trophy,
   UserRound,
   UserRoundPlus,
@@ -33,6 +32,7 @@ import {
   Waves,
   type LucideIcon,
 } from "lucide-react"
+import { VimoMark } from "@/features/assistant/components/vimo-mark"
 
 export type NavigationItem = {
   label: string
@@ -564,7 +564,7 @@ export const navigationGroups: NavigationGroup[] = [
       {
         label: "Vimo Settings",
         href: "/dashboard/assistant-settings",
-        icon: Sparkles,
+        icon: VimoMark,
         permissions: ["assistant.settings.read"],
         description:
           "Turn Vimo on or off, choose its AI provider and set limits.",
@@ -636,7 +636,7 @@ export const vimoPermissions = [
 export const vimoItem: NavigationItem = {
   label: "Vimo Assistant",
   href: "/dashboard/assistant",
-  icon: Sparkles,
+  icon: VimoMark,
   permissions: vimoPermissions,
 }
 

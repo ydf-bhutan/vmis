@@ -4,7 +4,8 @@ import Link from "next/link"
 import { useEffect, useState } from "react"
 import { usePathname } from "next/navigation"
 import { useQuery } from "@tanstack/react-query"
-import { ClipboardList, Sparkles } from "lucide-react"
+import { ClipboardList } from "lucide-react"
+import { VimoMark } from "@/features/assistant/components/vimo-mark"
 import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -173,7 +174,7 @@ function Overview() {
                     session.setOpenAssistant(true)
                   }}
                 >
-                  <Sparkles /> Analyze with Vimo
+                  <VimoMark /> Analyze with Vimo
                 </Button>
               )
             }

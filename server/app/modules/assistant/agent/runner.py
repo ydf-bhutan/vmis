@@ -10,7 +10,12 @@ from typing import Any, cast
 
 import httpx
 from langchain.agents import create_agent
-from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage
+from langchain_core.messages import (
+    AIMessage,
+    AIMessageChunk,
+    HumanMessage,
+    ToolMessage,
+)
 from langchain_core.runnables import RunnableConfig
 from langsmith import tracing_context
 
@@ -20,6 +25,7 @@ from app.modules.assistant.agent.context import AgentContext
 from app.modules.assistant.agent.events import (
     ACTION_EVENT,
     ActionProposed,
+    LookupsFinished,
     ToolProgress,
     progress_for,
 )
@@ -36,7 +42,7 @@ from app.modules.assistant.tools.registry import build_tools
 # Each tool call uses two graph steps; this allows several lookups and an answer.
 RECURSION_LIMIT = 24
 
-AgentOutput = str | ThinkingDelta | ActionProposed | ToolProgress
+AgentOutput = str | ThinkingDelta | ActionProposed | ToolProgress | LookupsFinished
 
 
 def _history(messages: list[ChatMessage]):
@@ -96,6 +102,7 @@ async def stream_agent(
                 return
             yield progress_for(KNOWLEDGE_TOOL)
             answered = await with_knowledge(context, messages)
+            yield LookupsFinished()
             if answered is None:
                 yield checked("".join(draft), messages, instructions or "")
                 return
@@ -121,17 +128,24 @@ async def _stream(
             config=run_config,
         ),
     )
+    waiting = 0
     async for mode, item in stream:
         if mode == "custom":
             if isinstance(item, dict) and item.get("type") == ACTION_EVENT:
                 yield ActionProposed(ActionRead.model_validate(item["action"]))
             continue
         chunk, _metadata = item
+        if isinstance(chunk, ToolMessage):
+            waiting -= 1
+            if waiting == 0:
+                yield LookupsFinished()
+            continue
         if not isinstance(chunk, AIMessageChunk):
             continue
         for call in chunk.tool_call_chunks:
             # Only the first chunk of a streamed call carries its name.
             if name := call.get("name"):
+                waiting += 1
                 yield progress_for(name)
         for typed_block in chunk.content_blocks:
             block = cast(dict[str, Any], typed_block)

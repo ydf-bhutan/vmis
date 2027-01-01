@@ -220,8 +220,7 @@ async def chat(case, factory, settings, runtime, fixtures, capture):
         payload = json.loads(payload.removeprefix("data: "))
         if event == "delta" and first is None and payload.get("text", "").strip():
             first = milliseconds(started)
-        if event != "thinking":
-            events.append((event, payload))
+        events.append((event, payload))
     answer = "".join(payload["text"] for event, payload in events if event == "delta")
     names = [name for name, _ in capture.tools]
     expect = case["expect"]

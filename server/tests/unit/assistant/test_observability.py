@@ -313,10 +313,10 @@ async def test_chat_stream_creates_session_trace_and_preserves_stream(monkeypatc
     ]
     assert [frame.splitlines()[0] for frame in frames] == [
         "event: start",
-        "event: thinking",
         "event: delta",
         "event: done",
     ]
+    assert "Checking the guide." not in "".join(frames)
     tracer.client.flush()
     spans = exporter.get_finished_spans()
     root = next(span for span in spans if span.name == "vimo-chat")

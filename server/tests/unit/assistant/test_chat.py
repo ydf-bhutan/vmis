@@ -12,7 +12,7 @@ from pydantic import SecretStr
 from app.core.config import get_settings
 from app.modules.assistant.agent import model as agent_model
 from app.modules.assistant.agent import runner as agent_runner
-from app.modules.assistant.agent.events import ToolProgress
+from app.modules.assistant.agent.events import LookupsFinished, ToolProgress
 from app.modules.assistant.models import AssistantCredential
 from app.modules.assistant.providers import ProviderError, ThinkingDelta
 from app.modules.assistant.routers import chat as router
@@ -103,6 +103,7 @@ async def test_chat_authenticates_and_streams_incremental_events(monkeypatch):
     async def fake_stream(config, messages, client, *args):
         yield ThinkingDelta("Plan")
         yield ToolProgress("Checking your events")
+        yield LookupsFinished()
         yield "Hello"
         yield " world"
 
@@ -126,14 +127,14 @@ async def test_chat_authenticates_and_streams_incremental_events(monkeypatch):
         frames.append(frame)
     assert [frame.splitlines()[0] for frame in frames] == [
         "event: start",
-        "event: thinking",
         "event: progress",
+        "event: composing",
         "event: delta",
         "event: delta",
         "event: done",
     ]
-    assert json.loads(frames[1].splitlines()[1][6:]) == {"text": "Plan"}
-    assert json.loads(frames[2].splitlines()[1][6:]) == {
+    assert "Plan" not in "".join(frames)
+    assert json.loads(frames[1].splitlines()[1][6:]) == {
         "label": "Checking your events"
     }
     assert json.loads(frames[3].splitlines()[1][6:]) == {"text": "Hello"}
@@ -179,11 +180,11 @@ async def test_real_agent_graph_streams_through_sse(monkeypatch):
     frames = [frame async for frame in response.body_iterator]
     assert [frame.splitlines()[0] for frame in frames] == [
         "event: start",
-        "event: thinking",
         "event: delta",
         "event: done",
     ]
-    assert "planning" in frames[1] and "streamed" in frames[2]
+    assert "planning" not in "".join(frames)
+    assert "streamed" in frames[1]
     streaming.admission.release.assert_awaited_once()
 
 

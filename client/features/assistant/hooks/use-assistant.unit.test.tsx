@@ -93,13 +93,17 @@ describe("Vimo conversation", () => {
     )
   })
 
-  it("shows the current lookup until the answer continues", async () => {
+  it("lists the lookups until the answer continues", async () => {
     let finish = () => {}
     let answer = () => {}
     stream.mockImplementationOnce(
-      (input, _signal, { onText, onProgress }) =>
+      (input, _signal, { onText, onProgress, onComposing }) =>
         new Promise<void>((resolve) => {
           onProgress?.("Checking your events")
+          onProgress?.("Checking your service hours")
+          onProgress?.("Checking your events")
+          onText("\n\n")
+          onComposing?.()
           answer = () => onText("Two events.")
           finish = () => {
             store(input as ChatInput, "Two events.")
@@ -109,13 +113,15 @@ describe("Vimo conversation", () => {
     )
     const { result } = renderAssistant()
     act(() => void result.current.send("What is on this week?"))
-    expect(result.current.messages.at(-1)?.progress).toBe(
-      "Checking your events"
-    )
+    expect(result.current.messages.at(-1)).toMatchObject({
+      steps: ["Checking your service hours", "Checking your events"],
+      composing: true,
+    })
     act(() => answer())
     expect(result.current.messages.at(-1)).toMatchObject({
-      content: "Two events.",
-      progress: undefined,
+      content: "\n\nTwo events.",
+      steps: undefined,
+      composing: false,
     })
     act(() => finish())
     await waitFor(() => expect(result.current.busy).toBe(false))
@@ -205,19 +211,16 @@ describe("Vimo conversation", () => {
     expect(result.current.conversationId).not.toBe(firstId)
   })
 
-  it("shows deltas and thinking while the response is in flight", async () => {
+  it("shows deltas while the response is in flight", async () => {
     let finish!: () => void
-    stream.mockImplementationOnce(
-      async (input, _signal, { onText, onThinking }) => {
-        onThinking?.("Planning")
-        onText("First")
-        await new Promise<void>((resolve) => {
-          finish = resolve
-        })
-        onText(" response")
-        store(input as ChatInput, "First response")
-      }
-    )
+    stream.mockImplementationOnce(async (input, _signal, { onText }) => {
+      onText("First")
+      await new Promise<void>((resolve) => {
+        finish = resolve
+      })
+      onText(" response")
+      store(input as ChatInput, "First response")
+    })
     const { result } = renderAssistant()
     act(() => {
       result.current.send("Hello")
@@ -231,7 +234,6 @@ describe("Vimo conversation", () => {
       expect(result.current.messages.at(-1)).toMatchObject({
         content: "First response",
         status: "complete",
-        thinking: "Planning",
       })
     )
   })

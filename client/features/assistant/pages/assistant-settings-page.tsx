@@ -4,7 +4,8 @@ import { useState } from "react"
 import Image from "next/image"
 import Link from "next/link"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Gauge, Cpu, Power, Sparkles, ToggleRight } from "lucide-react"
+import { Gauge, Cpu, Power, ToggleRight } from "lucide-react"
+import { VimoMark } from "@/features/assistant/components/vimo-mark"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { FormActions } from "@/components/form-actions"
@@ -124,7 +125,7 @@ export function AssistantSettingsPage() {
   return (
     <SettingsPage
       title="Vimo settings"
-      icon={Sparkles}
+      icon={VimoMark}
       description="Vimo is the AI assistant in VMIS. Turn it on or off, choose the AI service behind it, and limit what it can do and spend."
       viewOnly={Boolean(query.data) && !canEdit}
     >

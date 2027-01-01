@@ -3,7 +3,8 @@
 import Link from "next/link"
 import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { FileText, LibraryBig, Sparkles } from "lucide-react"
+import { FileText, LibraryBig } from "lucide-react"
+import { VimoMark } from "@/features/assistant/components/vimo-mark"
 import { usePathname } from "next/navigation"
 import { useOptionalAssistantSession } from "@/features/assistant/components/assistant-session"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
@@ -184,7 +185,7 @@ export function ProgrammePreparation({
                 session.setOpenAssistant(true)
               }}
             >
-              <Sparkles /> Draft with Vimo
+              <VimoMark /> Draft with Vimo
             </Button>
           )
         }
