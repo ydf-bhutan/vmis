@@ -4276,17 +4276,6 @@
   },
   {
     "method": "GET",
-    "path": "/api/v1/knowledge/documents/{document_id}/versions/{version_id}/article",
-    "authenticated": true,
-    "all": [
-      "knowledge.read"
-    ],
-    "any": [],
-    "endpoint": "app.modules.knowledge.routers.documents.get_article",
-    "policy": "permission-and-domain-scope"
-  },
-  {
-    "method": "GET",
     "path": "/api/v1/knowledge/documents/{document_id}/versions/{version_id}/download",
     "authenticated": true,
     "all": [
@@ -4316,6 +4305,28 @@
     ],
     "any": [],
     "endpoint": "app.modules.knowledge.routers.documents.list_sections",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/knowledge/documents/{document_id}/versions/{version_id}/text",
+    "authenticated": true,
+    "all": [
+      "knowledge.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.knowledge.routers.documents.get_text",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/knowledge/documents/{document_id}/versions/{version_id}/text",
+    "authenticated": true,
+    "all": [
+      "knowledge.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.knowledge.routers.documents.correct_text",
     "policy": "permission-and-domain-scope"
   },
   {
