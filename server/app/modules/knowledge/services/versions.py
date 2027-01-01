@@ -10,8 +10,15 @@ from app.integrations.object_storage.exceptions import ObjectNotFound
 from app.modules.files.policies.access import FileActor
 from app.modules.files.schemas.file import DownloadResponse
 from app.modules.files.services.files import FileService
-from app.modules.knowledge.constants import FILE_PURPOSE, MAX_FILE_BYTES, VersionStatus
+from app.modules.knowledge.constants import (
+    FILE_PURPOSE,
+    MAX_CORRECTION_CHARACTERS,
+    MAX_FILE_BYTES,
+    VersionStatus,
+)
 from app.modules.knowledge.models import KnowledgeDocument, KnowledgeVersion
+from app.modules.knowledge.readers.editable import to_markdown
+from app.modules.knowledge.readers.markdown import page_range
 from app.modules.knowledge.repositories import documents as repo
 from app.modules.knowledge.repositories import jobs
 from app.modules.knowledge.services.common import MANAGE, audit, retrieve, write
@@ -26,6 +33,54 @@ async def retrieve_version(
     return version
 
 
+async def editable_text(
+    db: AsyncSession, document_id: uuid.UUID, version_id: uuid.UUID
+) -> str:
+    """What was written, or the text that was read from a file."""
+    row = await retrieve(db, document_id)
+    version = await retrieve_version(db, row.id, version_id)
+    return await _text_of(db, version)
+
+
+async def _text_of(db: AsyncSession, version: KnowledgeVersion) -> str:
+    if version.source_text is not None:
+        return version.source_text
+    if version.status != VersionStatus.READY:
+        raise HTTPException(409, "The text can be changed after it has been read")
+    if await repo.text_length(db, version.id) <= MAX_CORRECTION_CHARACTERS:
+        text = to_markdown(await repo.stored_text(db, version.id))
+        if len(text) <= MAX_CORRECTION_CHARACTERS:
+            return text
+    raise HTTPException(
+        409,
+        "This document is too long to correct here. Change the file and replace it.",
+    )
+
+
+async def check_correction(
+    db: AsyncSession, document_id: uuid.UUID, version_id: uuid.UUID, content: str
+) -> uuid.UUID:
+    """Refuse a correction without changes or with impossible pages.
+
+    Returns the version that holds the file.
+    """
+    version = await retrieve_version(db, document_id, version_id)
+    if content == (await _text_of(db, version)).strip():
+        raise HTTPException(409, "Nothing was changed")
+    original = version
+    if version.original_version_id:
+        original = await retrieve_version(db, document_id, version.original_version_id)
+    if original.file_id is None:
+        raise HTTPException(422, "Only the text of a file can be corrected")
+    last = max(
+        (found[1] for line in content.split("\n") if (found := page_range(line))),
+        default=0,
+    )
+    if last > (original.page_count or 0):
+        raise HTTPException(422, "The text names a page that the file does not have")
+    return original.id
+
+
 async def add_version(
     files: FileService,
     actor: FileActor,
@@ -33,6 +88,7 @@ async def add_version(
     *,
     file_id: uuid.UUID | None,
     content: str | None,
+    original_version_id: uuid.UUID | None = None,
 ) -> KnowledgeVersion:
     """Caller holds the document lock and commits."""
     db = files.db
@@ -54,6 +110,7 @@ async def add_version(
         number=latest.number + 1 if latest else 1,
         file_id=file_id,
         source_text=content,
+        original_version_id=original_version_id,
         checksum_sha256=checksum,
         created_by_user_id=actor.user_id,
     )
@@ -83,6 +140,8 @@ async def download(
 ) -> DownloadResponse:
     row = await retrieve(files.db, document_id)
     version = await repo.version(files.db, row.id, version_id)
+    if version and version.original_version_id:
+        version = await repo.version(files.db, row.id, version.original_version_id)
     if version is None or version.file_id is None:
         raise HTTPException(404, "File not found")
 

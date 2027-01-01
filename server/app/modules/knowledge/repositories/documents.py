@@ -18,6 +18,7 @@ from app.modules.knowledge.models import (
     KnowledgeSection,
     KnowledgeVersion,
 )
+from app.modules.knowledge.readers.editable import StoredText
 from app.modules.roles.models import Role
 from app.modules.roles.repositories.roles import audience_role_available
 from app.modules.users.models import User, UserProfile
@@ -165,6 +166,21 @@ async def version(
     )
 
 
+async def originals(
+    db: AsyncSession, rows: Iterable[KnowledgeVersion]
+) -> dict[uuid.UUID, KnowledgeVersion]:
+    """The versions whose files the corrected ones among these came from."""
+    items = {row.id: row for row in rows}
+    ids = {row.original_version_id for row in items.values() if row.original_version_id}
+    missing = ids - items.keys()
+    if missing:
+        found = await db.scalars(
+            select(KnowledgeVersion).where(KnowledgeVersion.id.in_(missing))
+        )
+        items.update({row.id: row for row in found})
+    return {item: items[item] for item in ids}
+
+
 async def same_content(
     db: AsyncSession, checksum: str, *, exclude: uuid.UUID | None
 ) -> KnowledgeDocument | None:
@@ -193,6 +209,31 @@ async def sections(
         .where(KnowledgeSection.version_id == version_id)
         .order_by(KnowledgeSection.position),
         pagination,
+    )
+
+
+async def stored_text(db: AsyncSession, version_id: uuid.UUID) -> list[StoredText]:
+    rows = await db.execute(
+        select(
+            KnowledgeSection.headings,
+            KnowledgeSection.content,
+            KnowledgeSection.page_start,
+            KnowledgeSection.page_end,
+        )
+        .where(KnowledgeSection.version_id == version_id)
+        .order_by(KnowledgeSection.position)
+    )
+    return [StoredText(*row) for row in rows]
+
+
+async def text_length(db: AsyncSession, version_id: uuid.UUID) -> int:
+    return (
+        await db.scalar(
+            select(func.sum(func.length(KnowledgeSection.content))).where(
+                KnowledgeSection.version_id == version_id
+            )
+        )
+        or 0
     )
 
 

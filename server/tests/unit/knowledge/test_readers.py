@@ -1,6 +1,7 @@
 """Markdown and Word files become the headings, text and tables a person sees."""
 
 import io
+import time
 import zipfile
 
 import pytest
@@ -61,6 +62,26 @@ Text with an image ![Our logo](logo.png).
         ("text", "Text with an image Our logo."),
     ]
     assert result.warnings == {"IMAGES_SKIPPED": []}
+
+
+def test_markdown_escapes_and_images_are_read_as_their_text():
+    source = (
+        b"# 4 \\# 5\n\nRoom \\[2\\] and 3 \\* 4 ![Map](a_(1).png) \\![kept](b)\n\n"
+        b"| a \\| b | \\*c |\n| --- | --- |\n\n```\nC:\\_raw\n```"
+    )
+    assert outline(read_markdown(source)) == [
+        ("heading", 1, "4 # 5"),
+        ("text", "Room [2] and 3 * 4 Map ![kept](b)"),
+        ("table", "| a \\| b | *c |\n| --- | --- |"),
+        ("text", "C:\\_raw"),
+    ]
+
+
+def test_marks_that_are_never_closed_do_not_slow_the_reader_down():
+    started = time.monotonic()
+    for text in ("<!--", "![", "![a]("):
+        read_markdown((text * 100_000).encode())
+    assert time.monotonic() - started < 5
 
 
 def test_markdown_rules_and_unclosed_fences_do_not_lose_text():

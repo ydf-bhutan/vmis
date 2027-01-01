@@ -20,12 +20,17 @@ from app.modules.knowledge.repositories import documents as repo
 from app.modules.knowledge.repositories import jobs
 from app.modules.knowledge.schemas.document import (
     Audience,
+    CorrectionCreate,
     DocumentCreate,
     DocumentUpdate,
     VersionCreate,
 )
 from app.modules.knowledge.services.common import MANAGE, audit, retrieve, write
-from app.modules.knowledge.services.versions import add_version, retrieve_version
+from app.modules.knowledge.services.versions import (
+    add_version,
+    check_correction,
+    retrieve_version,
+)
 
 
 async def create(
@@ -120,17 +125,43 @@ async def replace(
             raise HTTPException(
                 422, "Replace a file with a file, and an article with article text"
             )
-        latest = (await repo.latest_versions(db, [row.id]))[row.id]
-        if data.expected_version_id and data.expected_version_id != latest.id:
-            raise HTTPException(
-                409, "Someone else has saved a newer version. Reload to see it."
-            )
+        if data.expected_version_id:
+            await _require_latest(db, row, data.expected_version_id)
         version = await add_version(
             files, actor, row, file_id=data.file_id, content=data.content
         )
         row.updated_by_user_id = actor.user_id
         row.updated_at = datetime.now(UTC)
         await audit(db, actor, row, "version_added", {"version": version.number})
+
+
+async def correct(
+    files: FileService,
+    actor: FileActor,
+    document_id: uuid.UUID,
+    version_id: uuid.UUID,
+    data: CorrectionCreate,
+) -> None:
+    """Save corrected text of a file as a newer version. The file itself stays."""
+    actor.require(MANAGE)
+    db = files.db
+    async with write(db):
+        row = await _editable(db, document_id)
+        if row.kind != Kind.FILE:
+            raise HTTPException(422, "Change the text of an article by editing it")
+        await _require_latest(db, row, data.expected_version_id)
+        original = await check_correction(db, row.id, version_id, data.content)
+        version = await add_version(
+            files,
+            actor,
+            row,
+            file_id=None,
+            content=data.content,
+            original_version_id=original,
+        )
+        row.updated_by_user_id = actor.user_id
+        row.updated_at = datetime.now(UTC)
+        await audit(db, actor, row, "text_corrected", {"version": version.number})
 
 
 async def publish(
@@ -220,6 +251,16 @@ async def _editable(db: AsyncSession, document_id: uuid.UUID) -> KnowledgeDocume
     if row.status == DocumentStatus.ARCHIVED:
         raise HTTPException(409, "Restore the document before changing it")
     return row
+
+
+async def _require_latest(
+    db: AsyncSession, row: KnowledgeDocument, version_id: uuid.UUID
+) -> None:
+    latest = (await repo.latest_versions(db, [row.id]))[row.id]
+    if latest.id != version_id:
+        raise HTTPException(
+            409, "Someone else has saved a newer version. Reload to see it."
+        )
 
 
 async def _change_status(

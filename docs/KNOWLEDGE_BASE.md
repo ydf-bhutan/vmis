@@ -42,6 +42,20 @@ A PDF stores letters with positions, not paragraphs. The reader rebuilds the tex
 
 Staff see a warning for the pages where a mistake is most likely: columns, scans, tables without lines and text in pictures.
 
+## Correct the text of a file
+
+**Edit text** opens what Vimo reads from a file, as formatted text or as Markdown. Saving makes a new version, marked as corrected, with the name of the person who did it.
+
+- The file never changes and stays available for download. The published version keeps answering until the corrected one is published.
+- Replacing the file starts from the new file. Corrections do not carry over, and the form says so.
+- Page numbers are kept as markers such as `<!-- page 3 -->` or `<!-- pages 3-5 -->`. A page that the file does not have is refused.
+- Saving needs the version that was opened. When somebody saved a newer one, the server refuses, so no work is overwritten.
+- Text that only looks like Markdown, such as a line that starts with `#`, is escaped for the editor and read back unchanged.
+- Text above 30,000 characters is edited in parts. When the formatted view could lose something, that part opens as Markdown.
+- Links, lists, tables and headings are kept. Pictures and colors are not. A table cell holds one line, and merged cells that are pasted are repeated in every row or column.
+
+[editable.py](../server/app/modules/knowledge/readers/editable.py) writes this text, [markdown.py](../server/app/modules/knowledge/readers/markdown.py) reads it, and [editor](../client/features/knowledge/editor) shows it. Change the three together.
+
 ## What Vimo receives
 
 | Step | Limit |
@@ -133,5 +147,6 @@ The last command scores the reader on 24 invented page layouts and needs no serv
 - English only. Dzongkha, websites, spreadsheets and picture files are not read.
 - Charts, photographs, handwriting and formulas are not understood.
 - Text inside pictures is read on the first 60 pages that have pictures.
+- A corrected text has at most 1,000,000 characters. Replace the file of a longer one.
 - 20 MB per file, 300 pages per PDF and 20 minutes of reading per document.
 - Only the local model `qwen3.5:4b` was measured. Run the test questions again before using another model with real users.

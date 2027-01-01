@@ -17,6 +17,8 @@ export type KnowledgeVersion = {
   status: "PROCESSING" | "READY" | "FAILED"
   error_code: string | null
   warnings: KnowledgeWarning[]
+  /** A person corrected the text that was read from the file. */
+  corrected: boolean
   page_count: number | null
   file_name: string | null
   file_size: number | null

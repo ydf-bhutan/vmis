@@ -106,14 +106,27 @@ export function listKnowledgeSections(
   )
 }
 
-export function getArticle(
+/** An article as it was written, or what was read from a file, as Markdown. */
+export function getKnowledgeText(
   id: string,
   versionId: string,
   signal?: AbortSignal
 ) {
   return data<{ version_id: string; content: string }>(
-    `${versionPath(id, versionId)}/article`,
+    `${versionPath(id, versionId)}/text`,
     { signal }
+  )
+}
+
+export function correctKnowledgeText(
+  id: string,
+  versionId: string,
+  content: string,
+  expectedVersionId: string
+) {
+  return data<KnowledgeDocument>(
+    `${versionPath(id, versionId)}/text`,
+    post({ content, expected_version_id: expectedVersionId })
   )
 }
 

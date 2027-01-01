@@ -15,14 +15,16 @@ Vimo answers questions about YDF, Y-VIA and VMIS from the **Knowledge Base**. Yo
 
 1. When the status is **Ready to check**, open the document and read the text under it. This is exactly what Vimo will use.
 2. Compare tables, amounts, dates and names with the original. Look closely at pages with a warning: several columns, scanned pages, tables without lines, or text inside a picture.
-3. Choose **Publish**. Vimo does not use a document before you publish it.
-4. Open **Try a question** and ask what a volunteer would ask.
+3. Something missing, broken or wrong? Choose **Edit text**, or the pencil beside a section, fix it and save. The file itself does not change.
+4. Choose **Publish**. Vimo does not use a document before you publish it.
+5. Open **Try a question** and ask what a volunteer would ask.
 
 ## Keep it correct
 
 | You want to | Do this |
 | --- | --- |
 | Update a document | Edit it and upload the new file. The old version keeps answering until you publish the new one. |
+| Fix words or tables that VMIS read wrongly | Choose **Edit text**, save and publish. If you upload a new file later, check it again: your corrections belong to the old file. |
 | Stop using a document | Archive it. You can restore it later. |
 | Remove it for good | Delete it. This removes its file and text. |
 | Change how Vimo explains VMIS | Open the **Platform guides** tab. You can edit a guide, switch it off or go back to the VMIS text. |

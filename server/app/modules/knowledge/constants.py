@@ -5,9 +5,13 @@ from enum import StrEnum
 FILE_PURPOSE = "KNOWLEDGE_DOCUMENT"
 MARKDOWN = "text/markdown"
 PDF = "application/pdf"
+# Corrected text of a file. Never the type of an upload.
+CORRECTION = "text/vnd.vmis.correction"
 WORD = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 MAX_FILE_BYTES = 20 * 1024**2
 MAX_ARTICLE_CHARACTERS = 200_000
+# About 300 full pages, the longest PDF that is read.
+MAX_CORRECTION_CHARACTERS = 1_000_000
 
 
 class Category(StrEnum):

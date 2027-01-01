@@ -337,6 +337,7 @@ The [physical schema reference](DATABASE_SCHEMA_REFERENCE.md#foreign-keys-and-ca
 - Revision `20270101_0181` adds the [Knowledge Base](KNOWLEDGE_BASE_PLAN.md) tables: `knowledge_documents`, `knowledge_document_roles`, `knowledge_versions`, `knowledge_sections`, `knowledge_chunks` and `knowledge_jobs`. PostgreSQL maintains `knowledge_chunks.search` itself. It also adds the `knowledge.administer` permission for ADMIN only. The downgrade drops the tables and their text; uploaded files stay in storage.
 - Revision `20270101_0182` adds `knowledge_guides`, which holds only what administrators changed about the platform guides in the code, and `knowledge_guide_vectors`, a rebuildable cache of their meaning. Downgrading removes those edits.
 - Revision `20270101_0183` adds `context_change` to `assistant_conversation_turns`: where Vimo's memory of a chat was summarized or cleared.
+- Revision `20270101_0184` adds `original_version_id` to `knowledge_versions`: the version with the file that a corrected text belongs to. Existing versions are unchanged.
 - Revision `20261217_0160` adds the singleton `event_settings` table (`id = 1`, versioned) holding `auto_finalize_enabled` and `auto_finalize_after_days` (1–90). No row is written; the defaults (on, 14 days) apply until an administrator saves settings. Finalizing an event keeps the stored `ARCHIVED` status.
 - Service transactions own commits. Onboarding promotion, records, action histories, audit and outbox must commit together. Lock order and independent-session concurrency tests matter.
 

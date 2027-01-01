@@ -32,9 +32,10 @@ import type {
   KnowledgeOptions,
   KnowledgeSource,
 } from "../types/knowledge"
-import { ArticleEditor } from "./article-editor"
+import { TextEditor } from "./text-editor"
 
 const base = "/dashboard/knowledge-base"
+const MAX_ARTICLE = 200_000
 
 /** `record` switches the form to editing; `article` is its newest text. */
 export function KnowledgeForm({
@@ -93,6 +94,9 @@ export function KnowledgeForm({
       next.file = "Choose a file to upload."
     if (kind === "ARTICLE" && content.trim().length < 20)
       next.content = "Write at least 20 characters."
+    if (kind === "ARTICLE" && content.trim().length > MAX_ARTICLE)
+      next.content =
+        "This article is too long. Split it into articles of up to 200,000 characters."
     setErrors(next)
     return !Object.keys(next).length && !dateError
   }
@@ -236,8 +240,10 @@ export function KnowledgeForm({
             {kind === "FILE" ? (
               picker
             ) : (
-              <ArticleEditor
+              <TextEditor
+                label="Text"
                 value={content}
+                help="Give each topic its own heading. Vimo finds answers by heading."
                 error={errors.content}
                 disabled={busy}
                 onChange={(value) => {
@@ -250,6 +256,8 @@ export function KnowledgeForm({
               <p className="text-xs text-muted-foreground">
                 Current file: {record.latest_version.file_name}. Leave this
                 empty to keep it.
+                {record.latest_version.corrected &&
+                  " Corrections to the text are not carried over to a new file."}
               </p>
             )}
           </FormSection>

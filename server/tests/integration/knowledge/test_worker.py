@@ -20,6 +20,7 @@ from app.modules.knowledge.models import (
     KnowledgeSection,
     KnowledgeVersion,
 )
+from app.modules.knowledge.repositories.jobs import request_processing
 from app.modules.knowledge.schemas.document import (
     DocumentCreate,
     DocumentUpdate,
@@ -348,6 +349,52 @@ async def test_an_unchanged_page_is_not_embedded_again(worker):
     now = await state(sessions, document_id)
     assert now.version.number == 2
     assert [chunk.embedding for chunk in now.chunks] == [[0.5, 0.25], None]
+
+
+async def test_a_correction_keeps_its_pages_and_unchanged_meaning(worker):
+    sessions, actor = worker
+    document_id = await add(sessions, actor)
+    await work(sessions)
+    async with sessions() as db:
+        await db.execute(
+            update(KnowledgeChunk).values(embedding=[0.5, 0.25], embedding_model="m")
+        )
+        first = (await state(sessions, document_id)).version.id
+        db.add(
+            KnowledgeVersion(
+                document_id=document_id,
+                number=2,
+                source_text=(
+                    "<!-- page 3 -->\n\n# Handbook\n\n## Reports\n\n"
+                    "Monthly reports are due on the 5th.\n\n"
+                    "<!-- pages 4-5 -->\n\n## Loans\n\nEscaped \\*mark."
+                ),
+                checksum_sha256="1" * 64,
+                original_version_id=first,
+            )
+        )
+        await db.flush()
+        second = await db.scalar(
+            select(KnowledgeVersion.id).where(KnowledgeVersion.number == 2)
+        )
+        await request_processing(db, document_id, second)
+        await db.commit()
+    await work(sessions)
+    now = await state(sessions, document_id)
+    assert now.version.number == 2 and now.version.status == "READY"
+    assert [chunk.embedding for chunk in now.chunks] == [[0.5, 0.25], None]
+    async with sessions() as db:
+        rows = list(
+            await db.scalars(
+                select(KnowledgeSection)
+                .where(KnowledgeSection.version_id == second)
+                .order_by(KnowledgeSection.position)
+            )
+        )
+    assert [(row.content, row.page_start, row.page_end) for row in rows] == [
+        ("Monthly reports are due on the 5th.", 3, 3),
+        ("Escaped *mark.", 4, 5),
+    ]
 
 
 async def test_a_long_job_keeps_its_lease_and_stops_when_it_is_taken(

@@ -10,7 +10,7 @@ from collections.abc import Callable
 from dataclasses import asdict
 
 from app.modules.knowledge.readers.blocks import ReadError, ReadResult
-from app.modules.knowledge.readers.markdown import read_markdown
+from app.modules.knowledge.readers.markdown import read_correction, read_markdown
 from app.modules.knowledge.readers.sections import build_sections
 from app.modules.knowledge.readers.word import read_word
 
@@ -24,6 +24,7 @@ def _pdf(content: bytes) -> ReadResult:
 
 READERS: dict[str, Callable[[bytes], ReadResult]] = {
     "markdown": read_markdown,
+    "correction": read_correction,
     "word": read_word,
     "pdf": _pdf,
 }
@@ -40,7 +41,7 @@ def limit_memory(megabytes: int) -> None:
 
 def read(kind: str, title: str, content: bytes) -> dict:
     result: ReadResult = READERS[kind](content)
-    sections = build_sections(title, result.blocks)
+    sections = build_sections(title, result.blocks, join_titles=kind != "correction")
     if not sections:
         raise ReadError("NO_TEXT")
     if len(sections) > MAX_SECTIONS:

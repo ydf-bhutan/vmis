@@ -23,7 +23,7 @@ from app.db.base import Base
 
 
 class KnowledgeVersion(Base):
-    """One uploaded file or saved article text. Its source never changes."""
+    """One uploaded file, article text or corrected text. Its source never changes."""
 
     __tablename__ = "knowledge_versions"
 
@@ -36,6 +36,15 @@ class KnowledgeVersion(Base):
         ForeignKey("files.id", ondelete="RESTRICT"), unique=True
     )
     source_text: Mapped[str | None] = mapped_column(Text)
+    # Set for text corrected by a person: the version that holds the file it came from.
+    original_version_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey(
+            "knowledge_versions.id",
+            name="fk_knowledge_versions_original",
+            ondelete="CASCADE",
+        ),
+        index=True,
+    )
     checksum_sha256: Mapped[str] = mapped_column(String(64), index=True)
     status: Mapped[str] = mapped_column(
         String(20), default="PROCESSING", server_default="PROCESSING"
@@ -61,6 +70,10 @@ class KnowledgeVersion(Base):
         CheckConstraint(
             "(file_id IS NULL) <> (source_text IS NULL)",
             name="ck_knowledge_versions_source",
+        ),
+        CheckConstraint(
+            "original_version_id IS NULL OR source_text IS NOT NULL",
+            name="ck_knowledge_versions_correction",
         ),
         CheckConstraint(
             "status IN ('PROCESSING','READY','FAILED')",

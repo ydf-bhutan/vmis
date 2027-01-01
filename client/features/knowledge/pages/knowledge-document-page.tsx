@@ -10,6 +10,7 @@ import {
   ChevronDown,
   Download,
   Pencil,
+  PencilLine,
   RotateCcw,
   Trash2,
 } from "lucide-react"
@@ -47,8 +48,13 @@ import {
   formatDay,
   reviewDue,
   statusLabels,
+  versionLabel,
 } from "../lib/wording"
-import type { KnowledgeDocument, KnowledgeVersion } from "../types/knowledge"
+import type {
+  KnowledgeDocument,
+  KnowledgeSection,
+  KnowledgeVersion,
+} from "../types/knowledge"
 
 const base = "/dashboard/knowledge-base"
 
@@ -142,6 +148,17 @@ function DocumentView({ document }: { document: KnowledgeDocument }) {
     !archived &&
     shown !== null &&
     shown.id !== document.published_version_id
+
+  // The text that is shown becomes the start of a newer version.
+  const editHref =
+    canManage && !archived && shown && latest.status !== "PROCESSING"
+      ? (section?: KnowledgeSection) =>
+          document.kind === "ARTICLE"
+            ? `${base}/${document.id}/edit`
+            : `${base}/${document.id}/text?version=${shown.id}${
+                section ? `&section=${section.position}` : ""
+              }`
+      : undefined
 
   return (
     <>
@@ -249,26 +266,36 @@ function DocumentView({ document }: { document: KnowledgeDocument }) {
                 : "The text appears here after the document has been read."}
             </p>
           </div>
-          {readable.length > 1 && shown && (
-            <Choice
-              toolbar
-              label="Version"
-              value={shown.id}
-              onChange={setChosenId}
-              options={readable.map((item) => ({
-                value: item.id,
-                label: `Version ${item.number}${
-                  item.id === document.published_version_id ? " (in use)" : ""
-                }`,
-              }))}
-            />
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {editHref && (
+              <Button
+                variant="outline"
+                nativeButton={false}
+                render={<Link href={editHref()} />}
+              >
+                <PencilLine aria-hidden="true" /> Edit text
+              </Button>
+            )}
+            {readable.length > 1 && shown && (
+              <Choice
+                toolbar
+                label="Version"
+                value={shown.id}
+                onChange={setChosenId}
+                options={readable.map((item) => ({
+                  value: item.id,
+                  label: versionLabel(item, document.published_version_id),
+                }))}
+              />
+            )}
+          </div>
         </div>
         {shown && (
           <DocumentText
             key={shown.id}
             documentId={document.id}
             version={shown}
+            editHref={editHref}
           />
         )}
       </section>
@@ -313,7 +340,9 @@ function Details({
       <Fact label="Category">{category ?? "—"}</Fact>
       <Fact label="Review by">{review}</Fact>
       <Fact label="Source">{source}</Fact>
-      <Fact label={`Version ${version.number} added`}>
+      <Fact
+        label={`Version ${version.number} ${version.corrected ? "corrected" : "added"}`}
+      >
         {formatDay(version.created_at)}
         {version.created_by_name ? ` by ${version.created_by_name}` : ""}
       </Fact>

@@ -114,6 +114,8 @@ Readiness checks PostgreSQL and configured private storage and scanning. Worker 
 
 Uploaded files pass the normal file checks. They are then read in a separate process with time, page and memory limits. Document text is untrusted data: it cannot grant permissions or confirm a change. In a test, Vimo ignored the instructions hidden in a document, but a language model gives no guarantee.
 
+Correcting the text of a document needs `knowledge.manage` and is recorded in the audit log without the text. Corrected text passes the same separate reading process as a file. The editor shows HTML as plain text, loads no pictures and accepts only web, email and phone links.
+
 **With an online AI provider, the sections that match a question are sent to that provider.** Add only information that may be shared this way. [How it works and its limits](KNOWLEDGE_BASE.md)
 
 ## Configuration and agent conduct

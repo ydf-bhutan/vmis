@@ -16,7 +16,12 @@ from app.integrations.object_storage.exceptions import (
 )
 from app.modules.files.constants import FileStatus
 from app.modules.files.models import File
-from app.modules.knowledge.constants import MARKDOWN, DocumentStatus, VersionStatus
+from app.modules.knowledge.constants import (
+    CORRECTION,
+    MARKDOWN,
+    DocumentStatus,
+    VersionStatus,
+)
 from app.modules.knowledge.models import (
     KnowledgeChunk,
     KnowledgeDocument,
@@ -79,7 +84,8 @@ async def _source(
     storage: ObjectStorageBackend, version: KnowledgeVersion, file: File | None
 ) -> tuple[str, bytes]:
     if version.source_text is not None:
-        return MARKDOWN, version.source_text.encode()
+        kind = CORRECTION if version.original_version_id else MARKDOWN
+        return kind, version.source_text.encode()
     if (
         file is None
         or file.status != FileStatus.READY

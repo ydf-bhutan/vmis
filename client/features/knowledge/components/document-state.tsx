@@ -116,7 +116,10 @@ export function DocumentState({
       <AlertTitle>Check the text, then publish</AlertTitle>
       <AlertDescription>
         Below is what Vimo will read from version {version.number}. Compare
-        tables and numbers with the original.
+        tables and numbers with the original
+        {canManage && version.file_name
+          ? ", and use Edit text to fix what is missing or wrong."
+          : "."}
         {meanwhile || " Vimo cannot use it until you publish it."}
       </AlertDescription>
     </Alert>

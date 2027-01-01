@@ -1,7 +1,7 @@
 import uuid
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 
 from app.modules.audit.models import AuditOutbox
 from app.modules.files.models import File
@@ -99,7 +99,7 @@ async def test_a_replacement_keeps_the_published_version_until_it_is_published(
     assert replaced["published_version_id"] == first
     assert [item["number"] for item in replaced["versions"]] == [2, 1]
     second = replaced["latest_version"]["id"]
-    article = await call(w, "GET", f"{path}/versions/{second}/article")
+    article = await call(w, "GET", f"{path}/versions/{second}/text")
     assert article["content"] == newer.strip()
 
     # Someone still looking at the first version cannot overwrite the second.
@@ -118,6 +118,124 @@ async def test_a_replacement_keeps_the_published_version_until_it_is_published(
         {"file_id": await upload(w, b"# Another file\n\nWith text.\n")},
         expected=422,
     )
+
+
+async def file_document(w):
+    """A file of three pages that was read."""
+    document = await call(w, "POST", "", body(file_id=await upload(w)), expected=201)
+    version_id = await mark_ready(w, document)
+    version = await w["db"].get(KnowledgeVersion, uuid.UUID(version_id))
+    version.page_count = 3
+    await w["db"].execute(
+        update(KnowledgeSection)
+        .where(KnowledgeSection.version_id == version.id)
+        .values(page_start=2, page_end=3)
+    )
+    await w["db"].commit()
+    return document, f"/{document['id']}/versions", version_id
+
+
+async def test_the_text_of_a_file_is_corrected_in_a_new_version(workflow):
+    w = workflow
+    document, path, first = await file_document(w)
+    await call(w, "POST", f"/{document['id']}/publish", {"version_id": first})
+    text = (await call(w, "GET", f"{path}/{first}/text"))["content"]
+    assert text == (
+        "<!-- pages 2-3 -->\n\n# Reports\n\nReports are due on the 5th of every month."
+    )
+
+    # Windows line ends and a character PostgreSQL cannot store do no harm.
+    changed = text.replace("5th", "7th").replace("\n", "\r\n") + "\x00"
+    saved = await call(
+        w,
+        "POST",
+        f"{path}/{first}/text",
+        {"content": changed, "expected_version_id": first},
+        expected=201,
+    )
+    # Vimo keeps answering from the file until the correction is published.
+    assert saved["status"] == "PUBLISHED" and saved["published_version_id"] == first
+    latest = saved["latest_version"]
+    assert latest["corrected"] and latest["number"] == 2
+    assert not saved["versions"][1]["corrected"]
+    assert (latest["file_name"], latest["page_count"]) == ("handbook.md", 3)
+    listed = (await call(w, "GET"))[0]["latest_version"]
+    assert (listed["corrected"], listed["file_name"]) == (True, "handbook.md")
+    download = await call(w, "GET", f"{path}/{latest['id']}/download")
+    assert download["download_url"]
+    stored = (await call(w, "GET", f"{path}/{latest['id']}/text"))["content"]
+    assert stored == text.replace("5th", "7th")
+
+    # A correction of the correction still belongs to the same file.
+    again = await call(
+        w,
+        "POST",
+        f"{path}/{latest['id']}/text",
+        {
+            "content": stored.replace("7th", "9th"),
+            "expected_version_id": latest["id"],
+        },
+        expected=201,
+    )
+    newest = await w["db"].get(
+        KnowledgeVersion, uuid.UUID(again["latest_version"]["id"])
+    )
+    assert str(newest.original_version_id) == first
+    actions = list(
+        await w["db"].scalars(
+            select(AuditOutbox.payload).where(
+                AuditOutbox.payload["action"].astext
+                == "knowledge_document_text_corrected"
+            )
+        )
+    )
+    assert len(actions) == 2 and "9th" not in str(actions)
+
+    await call(w, "DELETE", f"/{document['id']}", expected=204)
+    assert await w["db"].scalar(select(func.count(KnowledgeVersion.id))) == 0
+
+
+async def test_a_correction_never_overwrites_or_invents(workflow):
+    w = workflow
+    _, path, first = await file_document(w)
+    text = (await call(w, "GET", f"{path}/{first}/text"))["content"]
+    target = f"{path}/{first}/text"
+
+    async def refused(content, status, **changes):
+        data = {"content": content, "expected_version_id": first, **changes}
+        await call(w, "POST", target, data, expected=status)
+
+    await refused(text + "\n", 409)
+    await refused(text.replace("2-3", "2-4") + " More.", 422)
+    await refused(text, 422, expected_version_id=None)
+    await refused("Too short", 422)
+    await refused("a" * 1_000_001, 422)
+    await refused(text, 422, original_version_id=first)
+    await call(w, "GET", f"{path}/{uuid.uuid4()}/text", expected=404)
+
+    newer = text + " Send them by email."
+    await refused(newer, 201)
+    # Someone who still looks at the first version has to reload.
+    await refused(text + " Something else.", 409)
+
+    article = await call(w, "POST", "", body(title="Other", content=TEXT), expected=201)
+    version = article["latest_version"]["id"]
+    await call(
+        w,
+        "POST",
+        f"/{article['id']}/versions/{version}/text",
+        {"content": TEXT + "More.", "expected_version_id": version},
+        expected=422,
+    )
+    # A version of another document is not reachable through this one.
+    await call(w, "GET", f"{path}/{version}/text", expected=404)
+
+
+async def test_text_can_be_corrected_only_after_it_was_read(workflow):
+    w = workflow
+    document = await call(w, "POST", "", body(file_id=await upload(w)), expected=201)
+    version = document["latest_version"]["id"]
+    await call(w, "GET", f"/{document['id']}/versions/{version}/text", expected=409)
 
 
 async def test_the_same_source_is_not_added_twice(workflow):
@@ -266,7 +384,12 @@ async def test_only_people_with_the_permission_can_see_or_change_it(workflow):
             ("GET", "/options", None),
             ("GET", path, None),
             ("GET", f"{path}/versions/{version}/sections", None),
-            ("GET", f"{path}/versions/{version}/article", None),
+            ("GET", f"{path}/versions/{version}/text", None),
+            (
+                "POST",
+                f"{path}/versions/{version}/text",
+                {"content": TEXT, "expected_version_id": version},
+            ),
             ("POST", "", body(content="Text from someone else entirely.")),
             ("PUT", path, body()),
             ("POST", path + "/publish", {"version_id": version}),

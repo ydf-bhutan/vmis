@@ -417,6 +417,9 @@ function DashboardHeader({
     (pathname === "/dashboard/knowledge-base/try"
       ? "Try a question"
       : undefined) ??
+    (/^\/dashboard\/knowledge-base\/[^/]+\/text$/.test(pathname)
+      ? "Edit text"
+      : undefined) ??
     (pathname.startsWith("/dashboard/knowledge-base/guides")
       ? "Platform guides"
       : undefined) ??

@@ -7,9 +7,14 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from app.modules.knowledge.constants import MARKDOWN, PDF, WORD
+from app.modules.knowledge.constants import CORRECTION, MARKDOWN, PDF, WORD
 
-READER_KINDS = {MARKDOWN: "markdown", WORD: "word", PDF: "pdf"}
+READER_KINDS = {
+    MARKDOWN: "markdown",
+    CORRECTION: "correction",
+    WORD: "word",
+    PDF: "pdf",
+}
 MODULE = "app.modules.knowledge.readers"
 ROOT = Path(__file__).resolve().parents[4]
 TIMEOUT_SECONDS = 1200

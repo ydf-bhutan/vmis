@@ -10,9 +10,9 @@ import { toast } from "sonner"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import { ApiError } from "@/lib/api/http"
 import {
-  getArticle,
   getKnowledge,
   getKnowledgeOptions,
+  getKnowledgeText,
   listKnowledge,
   listKnowledgeSections,
 } from "../api/knowledge-api"
@@ -88,17 +88,17 @@ export function useKnowledgeSections(
       page,
     ],
     queryFn: ({ signal }) => listKnowledgeSections(id, versionId, page, signal),
-    enabled: Boolean(owner),
+    enabled: Boolean(owner && versionId),
     placeholderData: keepPreviousData,
     retry,
   })
 }
 
-export function useArticle(id: string, versionId?: string) {
+export function useKnowledgeText(id: string, versionId?: string) {
   const owner = useCurrentUser().data?.id
   return useQuery({
-    queryKey: [...knowledgeKeys.all, owner, "article", id, versionId],
-    queryFn: ({ signal }) => getArticle(id, versionId!, signal),
+    queryKey: [...knowledgeKeys.all, owner, "text", id, versionId],
+    queryFn: ({ signal }) => getKnowledgeText(id, versionId!, signal),
     enabled: Boolean(owner && versionId),
     staleTime: Infinity,
     retry,

@@ -76,7 +76,8 @@ export async function uploadFile(
   return created.file_id
 }
 
-export function openDownload(url: string) {
+/** `keepPage` leaves a page with unsaved work alone. */
+export function openDownload(url: string, { keepPage = false } = {}) {
   const parsed = new URL(url)
   if (
     parsed.protocol !== "https:" &&
@@ -87,5 +88,13 @@ export function openDownload(url: string) {
   ) {
     throw new Error("The download destination is not trusted.")
   }
-  window.location.assign(parsed.toString())
+  if (!keepPage) {
+    window.location.assign(parsed.toString())
+    return
+  }
+  const link = document.createElement("a")
+  link.href = parsed.toString()
+  link.target = "_blank"
+  link.rel = "noopener noreferrer"
+  link.click()
 }

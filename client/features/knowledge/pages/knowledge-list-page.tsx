@@ -2,7 +2,15 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import { BookOpenText, MessageCircleQuestion, Plus } from "lucide-react"
+import { useQueryClient } from "@tanstack/react-query"
+import {
+  Archive,
+  BookOpenText,
+  MessageCircleQuestion,
+  Plus,
+  RotateCcw,
+  Trash2,
+} from "lucide-react"
 import { DataTableSkeletonRows } from "@/components/data-table-skeleton"
 import { ListEmptyState } from "@/components/empty-state"
 import { ListToolbar } from "@/components/list-toolbar"
@@ -21,11 +29,24 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { SortableTableHead } from "@/components/ui/table-sort"
+import {
+  BulkSelectionCell,
+  BulkSelectionHead,
+  CatalogBulkActions,
+  CatalogBulkProvider,
+  type BulkAction,
+} from "@/features/catalog-management/components/catalog-bulk-actions"
 import { useDebouncedSearch } from "@/features/catalog-management/hooks/use-catalog"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { nextSortDirection } from "@/lib/table-sort"
+import { deleteKnowledge, knowledgeAction } from "../api/knowledge-api"
+import { DocumentRowActions } from "../components/document-row-actions"
 import { KnowledgeHeader } from "../components/knowledge-header"
-import { useKnowledgeList, useKnowledgeOptions } from "../hooks/use-knowledge"
+import {
+  knowledgeKeys,
+  useKnowledgeList,
+  useKnowledgeOptions,
+} from "../hooks/use-knowledge"
 import {
   audienceLabel,
   formatDay,
@@ -44,8 +65,49 @@ const start: Omit<KnowledgeFilters, "search"> = {
   sort_order: "desc",
 }
 
+/** Publishing is left out, because each text must be checked first. */
+function bulkOperations(rows: KnowledgeSummary[]): BulkAction[] {
+  const archived = new Set(
+    rows.filter((row) => row.status === "ARCHIVED").map((row) => row.id)
+  )
+  return [
+    {
+      id: "archive",
+      label: "Archive",
+      completed: "archived",
+      description:
+        "Vimo stops using these documents. You can restore them later.",
+      eligible: (id) => !archived.has(id),
+      run: (id) => knowledgeAction(id, "archive"),
+      icon: Archive,
+    },
+    {
+      id: "restore",
+      label: "Restore",
+      completed: "restored",
+      description:
+        "Documents that were published before are used by Vimo again.",
+      eligible: (id) => archived.has(id),
+      run: (id) => knowledgeAction(id, "restore"),
+      icon: RotateCcw,
+    },
+    {
+      id: "delete",
+      label: "Delete",
+      completed: "deleted",
+      description:
+        "The documents and all their versions will be deleted. This cannot be undone. To stop using them but keep them, archive them instead.",
+      run: deleteKnowledge,
+      destructive: true,
+      icon: Trash2,
+    },
+  ]
+}
+
 export function KnowledgeListPage() {
   const access = usePermissions()
+  const client = useQueryClient()
+  const canManage = access.can("knowledge.manage")
   const [search, setSearch] = useState("")
   const debounced = useDebouncedSearch(search.trim())
   const [filters, setFilters] = useState(start)
@@ -61,7 +123,8 @@ export function KnowledgeListPage() {
     search.trim() || filters.status !== "ALL" || filters.category !== "ALL"
   )
   const empty = query.isSuccess && query.data.data.length === 0
-  const add = access.can("knowledge.manage") && (
+  const rows = query.data?.data ?? []
+  const add = canManage && (
     <Button nativeButton={false} render={<Link href={`${base}/new`} />}>
       <Plus aria-hidden="true" /> Add document
     </Button>
@@ -87,7 +150,7 @@ export function KnowledgeListPage() {
     />
   )
 
-  return (
+  const content = (
     <main className="mx-auto w-full max-w-[1500px] min-w-0 p-5 sm:p-7 lg:p-8">
       <KnowledgeHeader current="documents" />
       <ListToolbar
@@ -108,13 +171,16 @@ export function KnowledgeListPage() {
           />
         }
         secondaryActions={
-          <Button
-            variant="outline"
-            nativeButton={false}
-            render={<Link href={`${base}/try`} />}
-          >
-            <MessageCircleQuestion aria-hidden="true" /> Try a question
-          </Button>
+          <>
+            <Button
+              variant="outline"
+              nativeButton={false}
+              render={<Link href={`${base}/try`} />}
+            >
+              <MessageCircleQuestion aria-hidden="true" /> Try a question
+            </Button>
+            <CatalogBulkActions />
+          </>
         }
         actions={(!empty || filtered) && add}
       >
@@ -168,22 +234,29 @@ export function KnowledgeListPage() {
           <Table responsive className="min-w-[860px]">
             <TableHeader>
               <TableRow>
+                <BulkSelectionHead />
                 {sortable("Title", "title")}
                 <TableHead>Category</TableHead>
                 <TableHead>Used to answer</TableHead>
                 <TableHead>Status</TableHead>
                 {sortable("Review by", "review_date")}
                 {sortable("Updated", "updated_at", "desc")}
+                {canManage && (
+                  <TableHead className="w-16">
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
+                )}
               </TableRow>
             </TableHeader>
             <TableBody>
               {query.isPending ? (
-                <DataTableSkeletonRows columns={6} />
+                <DataTableSkeletonRows columns={canManage ? 7 : 6} />
               ) : (
                 query.data.data.map((row) => (
                   <Row
                     key={row.id}
                     row={row}
+                    canManage={canManage}
                     category={
                       categories.find((item) => item.value === row.category)
                         ?.label ?? ""
@@ -205,12 +278,34 @@ export function KnowledgeListPage() {
       )}
     </main>
   )
+  return (
+    <CatalogBulkProvider
+      records={rows.map(({ id, title }) => ({ id, name: title }))}
+      scope={JSON.stringify([filters, debounced])}
+      operations={canManage ? bulkOperations(rows) : []}
+      disabled={query.isPlaceholderData || search.trim() !== debounced}
+      onComplete={() =>
+        client.invalidateQueries({ queryKey: knowledgeKeys.all })
+      }
+    >
+      {content}
+    </CatalogBulkProvider>
+  )
 }
 
-function Row({ row, category }: { row: KnowledgeSummary; category: string }) {
+function Row({
+  row,
+  category,
+  canManage,
+}: {
+  row: KnowledgeSummary
+  category: string
+  canManage: boolean
+}) {
   const note = newerVersionNote(row)
   return (
     <TableRow>
+      <BulkSelectionCell id={row.id} name={row.title} />
       <TableCell mobile="title" className="max-w-sm">
         <Link
           href={`${base}/${row.id}`}
@@ -244,6 +339,11 @@ function Row({ row, category }: { row: KnowledgeSummary; category: string }) {
         )}
       </TableCell>
       <TableCell mobileLabel="Updated">{formatDay(row.updated_at)}</TableCell>
+      {canManage && (
+        <TableCell mobile="action">
+          <DocumentRowActions row={row} />
+        </TableCell>
+      )}
     </TableRow>
   )
 }

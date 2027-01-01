@@ -9,6 +9,7 @@ import {
   KnowledgeEditPage,
 } from "@/features/knowledge/pages/knowledge-form-page"
 import { KnowledgeListPage } from "@/features/knowledge/pages/knowledge-list-page"
+import { KnowledgeTextPage } from "@/features/knowledge/pages/knowledge-text-page"
 import { TryQuestionPage } from "@/features/knowledge/pages/try-question-page"
 import { renderWithProviders } from "@/tests/render"
 import { server } from "@/tests/mocks/server"
@@ -28,6 +29,7 @@ const version = (number: number, changes = {}) => ({
   status: "READY",
   error_code: null,
   warnings: [],
+  corrected: false,
   page_count: null,
   file_name: "handbook.docx",
   file_size: 2048,
@@ -180,7 +182,104 @@ describe("Knowledge Base list", () => {
     expect(screen.queryByText("Add document")).not.toBeInTheDocument()
     // The list looks again by itself while something is being read.
     await waitFor(() => expect(calls).toBeGreaterThan(1), { timeout: 4500 })
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole("button", { name: /^Actions for/ })
+    ).not.toBeInTheDocument()
   }, 10_000)
+
+  describe("for a manager", () => {
+    const changes: string[] = []
+    beforeEach(() => {
+      changes.length = 0
+      const rows = [
+        record({ status: "PUBLISHED", published_version_id: "version-1" }),
+        record({ id: "document-2", title: "Old policy", status: "ARCHIVED" }),
+        record({ id: "document-3", title: "New guide" }),
+      ]
+      server.use(
+        http.get(documents, () =>
+          HttpResponse.json({
+            data: rows.filter(({ id }) => !changes.includes(`delete ${id}`)),
+            meta: meta(3),
+          })
+        ),
+        http.post(`${documents}/:id/:action`, ({ params }) => {
+          changes.push(`${params.action} ${params.id}`)
+          return HttpResponse.json({ data: rows[0] })
+        }),
+        http.delete(`${documents}/:id`, ({ params }) => {
+          changes.push(`delete ${params.id}`)
+          return new HttpResponse(null, { status: 204 })
+        })
+      )
+    })
+    const openMenu = async (
+      user: ReturnType<typeof userEvent.setup>,
+      title: string
+    ) => {
+      await user.click(
+        await screen.findByRole("button", { name: `Actions for ${title}` })
+      )
+      await screen.findByRole("menu")
+      return screen
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent?.trim())
+    }
+
+    it("offers what fits the state of each document", async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<KnowledgeListPage />)
+      expect(await openMenu(user, "Volunteer handbook")).toEqual([
+        "View",
+        "Edit",
+        "Edit text",
+        "Download original",
+        "Archive",
+        "Delete",
+      ])
+      await user.click(screen.getByRole("menuitem", { name: "Archive" }))
+      await waitFor(() => expect(changes).toEqual(["archive document-1"]))
+      expect(await openMenu(user, "Old policy")).toEqual([
+        "View",
+        "Download original",
+        "Restore",
+        "Delete",
+      ])
+      await user.keyboard("{Escape}")
+      expect(await openMenu(user, "New guide")).toContain("Check and publish")
+      await user.click(screen.getByRole("menuitem", { name: "Delete" }))
+      expect(changes).toHaveLength(1)
+      await user.click(
+        await screen.findByRole("button", { name: "Delete document" })
+      )
+      await waitFor(() => expect(changes).toContain("delete document-3"))
+      await waitFor(() =>
+        expect(screen.queryByText("New guide")).not.toBeInTheDocument()
+      )
+    })
+
+    it("archives only the selected documents that are in use", async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<KnowledgeListPage />)
+      await user.click(
+        await screen.findByRole("checkbox", {
+          name: "Select all records on this page",
+        })
+      )
+      await user.click(screen.getByRole("button", { name: /Bulk actions/ }))
+      await user.click(
+        await screen.findByRole("menuitem", { name: "Archive selected" })
+      )
+      expect(changes).toEqual([])
+      await user.click(
+        await screen.findByRole("button", { name: "Archive selected" })
+      )
+      await waitFor(() =>
+        expect(changes).toEqual(["archive document-1", "archive document-3"])
+      )
+    })
+  })
 })
 
 describe("Knowledge Base document", () => {
@@ -302,6 +401,7 @@ describe("Knowledge Base form", () => {
     expect(screen.getByText("Choose a category.")).toBeInTheDocument()
     expect(body).toBeUndefined()
 
+    await user.click(screen.getByRole("tab", { name: "Markdown" }))
     await user.type(
       screen.getByRole("textbox", { name: "Text *" }),
       "Projectors can be borrowed for two days."
@@ -347,7 +447,7 @@ describe("Knowledge Base form", () => {
     const updated = vi.fn()
     let added: unknown
     server.use(
-      http.get(`${documents}/document-1/versions/version-1/article`, () =>
+      http.get(`${documents}/document-1/versions/version-1/text`, () =>
         HttpResponse.json({
           data: {
             version_id: "version-1",
@@ -381,7 +481,12 @@ describe("Knowledge Base form", () => {
     navigation.push.mockReset()
 
     renderWithProviders(<KnowledgeEditPage documentId="document-1" />)
-    const text = await screen.findByRole("textbox", { name: "Text *" })
+    // The formatted view shows the same text.
+    expect(
+      await screen.findByText("Reports are due on the 5th.")
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole("tab", { name: "Markdown" }))
+    const text = screen.getByRole("textbox", { name: "Text *" })
     await user.type(text, " Send them by email.")
     await user.click(screen.getByRole("button", { name: "Save Changes" }))
     await waitFor(() =>
@@ -393,6 +498,162 @@ describe("Knowledge Base form", () => {
     // What the person wrote stays when saving is refused.
     expect(text).toHaveValue("Reports are due on the 5th. Send them by email.")
     expect(navigation.push).not.toHaveBeenCalled()
+  })
+})
+
+describe("Correcting the text of a file", () => {
+  const content =
+    "<!-- pages 3-4 -->\n\n# Allowances\n\n| Activity | Nu. |\n| --- | --- |\n| Planting | 250 |"
+
+  function serveText(text = content) {
+    server.use(
+      http.get(`${documents}/document-1/versions/version-1/text`, () =>
+        HttpResponse.json({ data: { version_id: "version-1", content: text } })
+      )
+    )
+  }
+
+  it("opens from a section, and only for those who may change it", async () => {
+    serve(record())
+    const view = renderWithProviders(
+      <KnowledgeDocumentPage documentId="document-1" />
+    )
+    expect(
+      await screen.findByRole("button", { name: "Edit Allowances" })
+    ).toHaveAttribute(
+      "href",
+      "/dashboard/knowledge-base/document-1/text?version=version-1&section=0"
+    )
+    expect(screen.getByRole("button", { name: "Edit text" })).toHaveAttribute(
+      "href",
+      "/dashboard/knowledge-base/document-1/text?version=version-1"
+    )
+    view.unmount()
+
+    signIn(["knowledge.read"])
+    renderWithProviders(<KnowledgeDocumentPage documentId="document-1" />)
+    expect(await screen.findByText("Pages 3 to 4")).toBeInTheDocument()
+    expect(
+      screen.queryByRole("button", { name: /^Edit/ })
+    ).not.toBeInTheDocument()
+  })
+
+  it("saves a new version, and keeps the text when saving is refused", async () => {
+    serve(record())
+    serveText()
+    const sent: unknown[] = []
+    server.use(
+      http.post(
+        `${documents}/document-1/versions/version-1/text`,
+        async ({ request }) => {
+          sent.push(await request.json())
+          return sent.length === 1
+            ? HttpResponse.json(
+                { detail: "Someone else has saved a newer version." },
+                { status: 409 }
+              )
+            : HttpResponse.json(
+                {
+                  data: record({
+                    versions: [version(2, { corrected: true }), version(1)],
+                  }),
+                },
+                { status: 201 }
+              )
+        }
+      )
+    )
+    const user = userEvent.setup()
+    renderWithProviders(
+      <KnowledgeTextPage documentId="document-1" section={0} />
+    )
+    // The table and the pages are shown as they are, and nothing counts as changed.
+    const table = await screen.findByRole("table")
+    expect(within(table).getByText("Planting")).toBeInTheDocument()
+    expect(screen.getByText("Pages 3 to 4")).toBeInTheDocument()
+    expect(
+      screen.getByRole("button", { name: "Save as new version" })
+    ).toBeDisabled()
+
+    await user.click(screen.getByRole("tab", { name: "Markdown" }))
+    const text = screen.getByRole("textbox", { name: "Text *" })
+    expect(text).toHaveValue(content)
+    await user.type(text, "{Enter}| Weeding | 200 |")
+    const changed = `${content}\n| Weeding | 200 |`
+    await user.click(
+      screen.getByRole("button", { name: "Save as new version" })
+    )
+    await waitFor(() => expect(sent).toHaveLength(1))
+    expect(text).toHaveValue(changed)
+    expect(navigation.push).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole("tab", { name: "Formatted" }))
+    expect(await screen.findByText("Weeding")).toBeInTheDocument()
+    await user.click(
+      screen.getByRole("button", { name: "Save as new version" })
+    )
+    await waitFor(() =>
+      expect(navigation.push).toHaveBeenCalledWith(
+        "/dashboard/knowledge-base/document-1"
+      )
+    )
+    expect(sent).toEqual(
+      Array(2).fill({ content: changed, expected_version_id: "version-1" })
+    )
+  })
+
+  it("adds a table row with the toolbar", async () => {
+    serve(record())
+    serveText()
+    const user = userEvent.setup()
+    renderWithProviders(
+      <KnowledgeTextPage documentId="document-1" section={0} />
+    )
+    await user.click(
+      await screen.findByRole("button", { name: "Insert table" })
+    )
+    expect(await screen.findAllByRole("table")).toHaveLength(2)
+    await user.click(screen.getByRole("button", { name: "Discard" }))
+    await waitFor(() => expect(screen.getAllByRole("table")).toHaveLength(1))
+  })
+
+  it("edits as Markdown what the formatted view would lose", async () => {
+    serve(record())
+    serveText("# Notes\n\nVisible. <!-- a private note -->")
+    renderWithProviders(<KnowledgeTextPage documentId="document-1" />)
+    expect(
+      await screen.findByText(/the formatted view cannot keep/)
+    ).toBeInTheDocument()
+    expect(screen.getByRole("textbox", { name: "Text *" })).toHaveValue(
+      "# Notes\n\nVisible. <!-- a private note -->"
+    )
+  })
+
+  it("explains when there is nothing to correct here", async () => {
+    signIn(["knowledge.read"])
+    serve(record())
+    renderWithProviders(<KnowledgeTextPage documentId="document-1" />)
+    expect(
+      await screen.findByText(
+        "You do not have permission to change this document."
+      )
+    ).toBeInTheDocument()
+  })
+
+  it("says that a new file does not keep the corrections", async () => {
+    serve(record({ versions: [version(2, { corrected: true }), version(1)] }))
+    const view = renderWithProviders(
+      <KnowledgeDocumentPage documentId="document-1" />
+    )
+    expect(await screen.findByText("Version 2 corrected")).toBeInTheDocument()
+    expect(screen.getByRole("combobox", { name: "Version" })).toHaveTextContent(
+      "Version 2, corrected"
+    )
+    view.unmount()
+    renderWithProviders(<KnowledgeEditPage documentId="document-1" />)
+    expect(
+      await screen.findByText(/Corrections to the text are not carried over/)
+    ).toBeInTheDocument()
   })
 })
 

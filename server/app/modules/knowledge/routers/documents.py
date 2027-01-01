@@ -15,7 +15,7 @@ from app.modules.files.services.files import FileService
 from app.modules.knowledge.constants import Category, Kind, ListStatus
 from app.modules.knowledge.repositories import documents as repo
 from app.modules.knowledge.schemas.document import (
-    ArticleSource,
+    CorrectionCreate,
     DocumentCreate,
     DocumentRead,
     DocumentSummary,
@@ -24,6 +24,7 @@ from app.modules.knowledge.schemas.document import (
     PublishInput,
     SectionRead,
     VersionCreate,
+    VersionText,
 )
 from app.modules.knowledge.services import documents, reading, versions
 from app.modules.knowledge.services.common import retrieve
@@ -176,16 +177,33 @@ async def list_sections(
 
 
 @router.get(
-    "/{document_id}/versions/{version_id}/article",
-    response_model=ApiResponse[ArticleSource],
+    "/{document_id}/versions/{version_id}/text",
+    response_model=ApiResponse[VersionText],
 )
-async def get_article(
+async def get_text(
     document_id: uuid.UUID,
     version_id: uuid.UUID,
     actor: FileActor = Depends(reader),
     files: FileService = Depends(get_file_service),
 ):
-    return ApiResponse(data=await reading.article(files.db, document_id, version_id))
+    content = await versions.editable_text(files.db, document_id, version_id)
+    return ApiResponse(data=VersionText(version_id=version_id, content=content))
+
+
+@router.post(
+    "/{document_id}/versions/{version_id}/text",
+    status_code=201,
+    response_model=ApiResponse[DocumentRead],
+)
+async def correct_text(
+    document_id: uuid.UUID,
+    version_id: uuid.UUID,
+    data: CorrectionCreate,
+    actor: FileActor = Depends(manager),
+    files: FileService = Depends(get_file_service),
+):
+    await documents.correct(files, actor, document_id, version_id, data)
+    return ApiResponse(data=await reading.read(files.db, document_id))
 
 
 @router.get(

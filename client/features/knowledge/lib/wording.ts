@@ -1,6 +1,7 @@
 import type {
   KnowledgeStatus,
   KnowledgeSummary,
+  KnowledgeVersion,
   KnowledgeWarning,
 } from "../types/knowledge"
 
@@ -129,6 +130,16 @@ export function audienceLabel({
 }: Pick<KnowledgeSummary, "access_all" | "roles">) {
   if (access_all) return "Everyone who can use Vimo"
   return roles.map((role) => role.name).join(", ") || "No one"
+}
+
+/** "Version 2, corrected (in use)". */
+export function versionLabel(
+  { id, number, corrected }: KnowledgeVersion,
+  publishedId: string | null
+) {
+  return `Version ${number}${corrected ? ", corrected" : ""}${
+    id === publishedId ? " (in use)" : ""
+  }`
 }
 
 /** What waits behind a published document, if anything. */

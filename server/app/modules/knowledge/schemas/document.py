@@ -1,8 +1,10 @@
+import re
 import uuid
 from datetime import date, datetime
 from typing import Annotated, Self
 
 from pydantic import (
+    AfterValidator,
     BaseModel,
     ConfigDict,
     Field,
@@ -12,6 +14,7 @@ from pydantic import (
 
 from app.modules.knowledge.constants import (
     MAX_ARTICLE_CHARACTERS,
+    MAX_CORRECTION_CHARACTERS,
     Category,
     Kind,
     ListStatus,
@@ -21,11 +24,27 @@ from app.modules.knowledge.constants import (
 Title = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=3, max_length=200)
 ]
+# Characters that have no meaning in text. PostgreSQL refuses the first one.
+CONTROLS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ufffe\uffff]")
+
+
+def _without_controls(value: str) -> str:
+    return CONTROLS.sub("", value.replace("\r\n", "\n").replace("\r", "\n"))
+
+
 ArticleText = Annotated[
     str,
     StringConstraints(
         strip_whitespace=True, min_length=20, max_length=MAX_ARTICLE_CHARACTERS
     ),
+    AfterValidator(_without_controls),
+]
+CorrectedText = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, min_length=20, max_length=MAX_CORRECTION_CHARACTERS
+    ),
+    AfterValidator(_without_controls),
 ]
 
 
@@ -69,6 +88,16 @@ class VersionCreate(BaseModel):
         return self
 
 
+class CorrectionCreate(BaseModel):
+    """Corrected text of a file."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    content: CorrectedText
+    # The newest version the person was looking at, as in VersionCreate.
+    expected_version_id: uuid.UUID
+
+
 class DocumentCreate(DocumentUpdate):
     file_id: uuid.UUID | None = None
     content: ArticleText | None = None
@@ -102,6 +131,8 @@ class VersionRead(BaseModel):
     status: VersionStatus
     error_code: str | None
     warnings: list[Warning]
+    # A person corrected the text. The file below is the one it was read from.
+    corrected: bool
     page_count: int | None
     file_name: str | None
     file_size: int | None
@@ -140,7 +171,9 @@ class SectionRead(BaseModel):
     page_end: int | None
 
 
-class ArticleSource(BaseModel):
+class VersionText(BaseModel):
+    """Markdown that can be changed and saved again."""
+
     version_id: uuid.UUID
     content: str
 

@@ -31,7 +31,10 @@ class Section:
     chunks: list[str] = field(default_factory=list)
 
 
-def build_sections(title: str, blocks: list[Block]) -> list[Section]:
+def build_sections(
+    title: str, blocks: list[Block], *, join_titles: bool = True
+) -> list[Section]:
+    """`join_titles` is off for text a person corrected: its headings are final."""
     sections: list[Section] = []
     path: list[tuple[int, str]] = []
     group: list[Block] = []
@@ -58,7 +61,8 @@ def build_sections(title: str, blocks: list[Block]) -> list[Section]:
         if bare and path and block.level > path[-1][0]:
             bare = None
         elif (
-            bare
+            join_titles
+            and bare
             and not group
             and path
             and block.level == path[-1][0]

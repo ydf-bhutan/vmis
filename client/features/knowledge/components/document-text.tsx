@@ -1,23 +1,29 @@
 "use client"
 
-import { useState } from "react"
-import { ChevronRight } from "lucide-react"
+import { useState, type ReactNode } from "react"
+import Link from "next/link"
+import { ChevronRight, Pencil } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
 import { Skeleton } from "@/components/ui/skeleton"
 import { AssistantMarkdown } from "@/features/assistant/components/assistant-markdown"
 import { useKnowledgeSections } from "../hooks/use-knowledge"
 import { pagesLabel } from "../lib/wording"
-import type { KnowledgeVersion } from "../types/knowledge"
+import type { KnowledgeSection, KnowledgeVersion } from "../types/knowledge"
+
+/** Made from the headings by the server, so it is not edited. */
+const contents = "Contents of this document"
 
 export function SectionPath({
   headings,
   pages,
   fallback = "Introduction",
+  action,
 }: {
   headings: string[]
   pages?: string
   fallback?: string
+  action?: ReactNode
 }) {
   const path = headings.length ? headings : [fallback]
   return (
@@ -38,9 +44,10 @@ export function SectionPath({
           </span>
         ))}
       </h3>
-      {pages && (
-        <span className="text-xs text-muted-foreground tabular-nums">
+      {(pages || action) && (
+        <span className="flex items-center gap-1 text-xs text-muted-foreground tabular-nums">
           {pages}
+          {action}
         </span>
       )}
     </div>
@@ -51,9 +58,12 @@ export function SectionPath({
 export function DocumentText({
   documentId,
   version,
+  editHref,
 }: {
   documentId: string
   version: KnowledgeVersion
+  /** Where a section can be corrected, for those who may. */
+  editHref?: (section: KnowledgeSection) => string
 }) {
   const [page, setPage] = useState(1)
   const query = useKnowledgeSections(
@@ -95,6 +105,20 @@ export function DocumentText({
             <SectionPath
               headings={section.headings}
               pages={pagesLabel(section.page_start, section.page_end)}
+              action={
+                editHref &&
+                section.headings[0] !== contents && (
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    nativeButton={false}
+                    aria-label={`Edit ${section.headings.at(-1) ?? "introduction"}`}
+                    render={<Link href={editHref(section)} prefetch={false} />}
+                  >
+                    <Pencil aria-hidden="true" />
+                  </Button>
+                )
+              }
             />
             <AssistantMarkdown content={section.content} />
           </li>
