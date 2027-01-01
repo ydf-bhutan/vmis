@@ -29,6 +29,8 @@ Read [status](PROJECT_STATUS.md) for assessment classifications and verification
 
 ## Dependencies and boundaries
 
+Number cards share [one component](../client/components/stat-cards.tsx); [which pages have them and why](STAT_CARDS_PLAN.md).
+
 Authenticated data needs FastAPI/PostgreSQL and correct schema/grants. Document flows additionally need enabled authorized private storage. Queued communications need workers/broker and enabled SMTP for email transport. Public static pages do not establish those services are configured.
 
 Permission gates protect presentation, while domain services/routes enforce real permission/scope/state requirements. File IDs are not arbitrary URLs; pending affiliations/evidence do not become verified because the UI displays them. Different review/appointment policies may be disabled even when a role has a related permission.

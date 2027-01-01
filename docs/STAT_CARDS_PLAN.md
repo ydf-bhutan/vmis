@@ -117,7 +117,7 @@ Each step is finished, checked and committed before the next one starts.
 - [x] **Step 2. Review pages.** Start with Membership Requests, because it has the most complex access rules. Then the other seven.
 - [x] **Step 3. People and Organizations / Institutions.** Check which numbers are reliable for Volunteers and Coordinators, agree them, then build.
 - [x] **Step 4. Knowledge Base.** Add the "Review due" filter and the cards.
-- [ ] **Step 5. Final check.** Open every changed page for each role, update the API, feature and status guides, and record the decision in `decisions/README.md`.
+- [x] **Step 5. Final check.** Open every changed page for each role, update the API, feature and status guides, and record the decision in `decisions/README.md`.
 
 ## Checks for every step
 

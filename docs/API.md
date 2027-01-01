@@ -187,6 +187,22 @@ Most private requests send browser credentials for the refresh cookie and a bear
 
 Page lists have `data: []` and `meta` fields page/page_size/total_items/total_pages/has_next/has_previous. Page starts at 1; default 20 and maximum 100, while feature consumers may choose 10/20. Empty lists may have total_pages 0. Notifications use cursor metadata; small public catalogs can return arrays. Do not treat every list as the same contract.
 
+Most lists with number cards have a `GET …/summary` beside them; User Accounts counts the accounts it already loaded. It needs the same permission, covers the same records and ignores search and other filters. Its `data` maps a name to a number:
+
+| List | Names |
+| --- | --- |
+| `/coordinator/organization-memberships` (optional `organization_id`) | `PENDING`, `REVISION_REQUIRED`, `ACTIVE`, `REJECTED` |
+| `/admin/organization-registration-requests`, `/admin/coordinator-applications`, `/portfolio-records` (with `kind`) | `PENDING`, `REVISION_REQUIRED`, `APPROVED`, `REJECTED` |
+| `/admin/volunteer-applications` | `PENDING`, `APPROVED`, `REJECTED` |
+| `/admin/volunteer-consents`, `/coordinator/volunteer-consents` | `PENDING`, `REVISION_REQUIRED`, `VERIFIED`, `REJECTED` |
+| `/events/certificate-requests` | `PENDING`, `FAILED`, `ISSUED`, `REJECTED` |
+| `/admin/testimonials` | `PENDING`, `PUBLISHED`, `UNPUBLISHED`, `REJECTED` |
+| `/admin/organizations` | `ACTIVE`, `SUSPENDED`, `ARCHIVED` |
+| `/admin/coordinators` (optional `active`) | `INACTIVE` accounts, `ORGANIZATION` and `ADMINISTRATIVE_AREA` assignments; one person can count twice |
+| `/knowledge/documents` | `NEEDS_ATTENTION`, `READY_TO_REVIEW`, `REVIEW_DUE`, `PUBLISHED`; one document can count twice |
+
+Each name is also a value of the filter that the card sets. A new summary must start from the same conditions as its list, and a test must compare the two; see `test_review_counts.py`.
+
 Errors use `detail` strings or validation arrays, not a universal success=false envelope. Common meanings: 401 identity, 403 permission, 404 missing/isolated record, 409 duplicate/state/FK/storage conflict, 422 validation, 429 specific cooldown/lockout, 503 unavailable capability. User deletion intentionally returns 204 without JSON; other deletes may return `ApiResponse[None]`.
 
 Validate search/filter/sort at the schema boundary, parameterize queries and preserve stable ordering. Do not silently map all domain methods to one CRUD convention: existing qualification/type/profile PATCH, named-catalog PUT/status and organization lifecycle actions differ.

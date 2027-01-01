@@ -60,3 +60,15 @@ See the [plan and measurements](../docs/KNOWLEDGE_BASE_PLAN.md#what-step-0-found
 - Rewriting every page with container classes was rejected. It would touch most dashboard files, and a new page could easily miss it.
 - Opening Vimo over the page on laptops was rejected, because people ask about what is on the page.
 - Tables measure whether their columns fit, because that depends on their content. Browsers without style queries scroll the widest tables sideways instead.
+
+## Number cards filter the list below them
+
+**Accepted, 2 January 2027.** Some pages showed up to seven numbers and others none, in two designs.
+
+- A page has at most four cards, what needs action first, and only numbers that change what someone does next. Reference lists, settings and forms have none.
+- A card on a list page sets the same filter as the menu, so its number must equal that list. Each count is built from the conditions of its list, with the same permission and area, and tests compare the two.
+- The Volunteers directory has no cards. It opens filtered to people living in Bhutan, so a total would not match it.
+- Counting in the list response was rejected. The list would wait for the counts, and they would be repeated for every page and search.
+- The pattern follows the kind of card: a part of the knot on numbers, a corner on a card that asks for an action, a spaced row on one that names a person or record.
+
+See the [plan](../docs/STAT_CARDS_PLAN.md).
