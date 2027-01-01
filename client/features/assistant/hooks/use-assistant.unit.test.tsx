@@ -93,6 +93,45 @@ describe("Vimo conversation", () => {
     )
   })
 
+  it("shows when older messages are summarized, without holding the next question", async () => {
+    let change: SavedTurn["context_change"] = "compacting"
+    stream.mockImplementation(async (input, _signal, { onText }) => {
+      onText("Hi.")
+      store(input as ChatInput, "Hi.")
+    })
+    read.mockImplementation(async (id) => ({
+      items: (transcripts.get(id) ?? []).map((turn, index) =>
+        index === 0 ? { ...turn, context_change: change } : turn
+      ),
+      next_before: null,
+    }))
+    const { result } = renderAssistant()
+    act(() => void result.current.send("First"))
+    await waitFor(() =>
+      expect(result.current.contextMarks).toMatchObject([
+        { kind: "compact", status: "running" },
+      ])
+    )
+    const after = result.current.messages[1].id
+    expect(result.current.contextMarks[0].after).toBe(after)
+    expect(result.current.updatingContext).toBe(false)
+    act(() => {
+      expect(result.current.send("Second")).toBe(true)
+    })
+    change = "compacted"
+    await waitFor(
+      () =>
+        expect(result.current.contextMarks).toEqual([
+          { after, kind: "compact", status: "done" },
+        ]),
+      { timeout: 4000 }
+    )
+    // A summary that could not be made leaves no line behind.
+    change = null
+    act(() => void result.current.reload())
+    await waitFor(() => expect(result.current.contextMarks).toEqual([]))
+  })
+
   it("lists the lookups until the answer continues", async () => {
     let finish = () => {}
     let answer = () => {}

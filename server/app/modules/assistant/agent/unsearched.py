@@ -11,7 +11,6 @@ import logging
 from app.modules.assistant.agent.context import AgentContext, ToolError
 from app.modules.assistant.schemas.assistant import ChatMessage
 from app.modules.assistant.services.capability_access import Capability
-from app.modules.assistant.services.knowledge_answer import checked_draft
 from app.modules.assistant.tools import knowledge
 
 logger = logging.getLogger("uvicorn.error")
@@ -53,8 +52,3 @@ async def with_knowledge(
             ),
         ),
     ]
-
-
-def checked(draft: str, messages: list[ChatMessage], instructions: str) -> str:
-    """The reply as written, unless it states figures or addresses from nowhere."""
-    return checked_draft(draft, [instructions, *(item.content for item in messages)])

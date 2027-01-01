@@ -146,18 +146,21 @@ async def test_one_document_does_not_crowd_out_another():
     assert service.spread(found[:4], 4) == found[:4]
 
 
-async def test_only_short_documents_are_offered_as_a_whole(worker):
+async def test_the_outline_lists_sections_in_the_order_of_the_text(worker):
     sessions, actor = worker
     many = "".join(f"## Part {n}\n\nRule {n} is short.\n\n" for n in range(5))
     short = await add(sessions, actor, f"# Rules\n\n{many}", title="Rules")
     await publish(sessions, actor, short)
     async with sessions() as db:
         versions = await service.repo.published_versions(db, None)
-        (ids,) = (
-            await service.repo.whole_documents(db, versions, characters=8000)
-        ).values()
+        (entries,) = (await service.repo.outlines(db, versions)).values()
+        # The list of headings at the end is not part of the text.
+        assert [entry.headings[-1] for entry in entries] == [
+            f"Part {n}" for n in range(5)
+        ]
+        assert {entry.characters for entry in entries} == {len("Rule 0 is short.")}
+        ids = [entry.id for entry in entries]
         parts = await service.repo.load_sections(db, ids, None)
         assert [part.content for part in parts] == [
             f"Rule {n} is short." for n in range(5)
         ]
-        assert not await service.repo.whole_documents(db, versions, characters=20)

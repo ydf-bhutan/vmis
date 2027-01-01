@@ -51,6 +51,11 @@ beforeEach(() => {
       disconnect() {}
     }
   )
+  vi.stubGlobal("matchMedia", () => ({
+    matches: false,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }))
   Element.prototype.scrollIntoView = vi.fn()
   stream.mockReset()
   state.permissions = ["assistant.personal.use"]

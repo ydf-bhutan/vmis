@@ -29,11 +29,6 @@ class Evidence:
     passages: list[Passage] = field(default_factory=list)
     knowledge_missed: bool = False
 
-    @property
-    def holds_reply(self) -> bool:
-        """The reply must be checked as a whole before any of it is shown."""
-        return bool(self.passages) or self.knowledge_missed
-
     def snapshot(self) -> dict | None:
         snapshot: dict[str, Any] = {}
         if self.guides:

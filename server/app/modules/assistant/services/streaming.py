@@ -3,7 +3,6 @@
 import asyncio
 import json
 import logging
-import re
 import time
 import uuid
 from collections.abc import AsyncIterator
@@ -40,6 +39,7 @@ from app.modules.assistant.schemas.assistant import (
 )
 from app.modules.assistant.services import (
     admission,
+    background_memory,
     conversations,
     memory,
     observability,
@@ -49,6 +49,7 @@ from app.modules.assistant.services.capability_access import (
     available_capabilities,
 )
 from app.modules.assistant.services.evidence import Evidence
+from app.modules.assistant.services.live_reply import LiveReply
 from app.modules.assistant.services.spending import budget_scope
 from app.modules.assistant.services.usage import accept_operation, finish_operation
 from app.modules.permissions.repositories import get_user_permission_codes
@@ -90,25 +91,6 @@ async def load_agent_access(
 
 def _event(kind: str, payload: dict) -> str:
     return f"event: {kind}\ndata: {json.dumps(payload, ensure_ascii=True)}\n\n"
-
-
-def report_reply(
-    answer: str, sources: dict[str, str], required: set[str] | None = None
-) -> str:
-    def checked_link(match: re.Match[str]) -> str:
-        label, href = match.groups()
-        return f"[{sources[href]}]({href})" if href in sources else label
-
-    answer = re.sub(
-        r"!?\[([^\]\n]+)\]\(([^)\s]+)(?: +[^)\n]*)?\)", checked_link, answer
-    )
-    for href, label in sources.items():
-        if required and href in required and f"]({href})" not in answer:
-            answer += f"\n\n[{label}]({href})"
-    if sources and not any(f"]({href})" in answer for href in sources):
-        href, label = next(iter(sources.items()))
-        answer += f"\n\n[{label}]({href})"
-    return answer
 
 
 async def stream_events(
@@ -161,6 +143,17 @@ async def stream_events(
     saved_answer: list[str] = []
     queue: asyncio.Queue[StreamItem] = asyncio.Queue(maxsize=1)
 
+    def known_report_links() -> dict[str, str]:
+        return {
+            **evidence.report_sources,
+            **{
+                ROUTES[guide.route_key]: guide.title
+                for guide in GUIDES
+                if guide.id in evidence.guides
+            },
+            **(context.guide_links if context else {}),
+        }
+
     async def produce() -> None:
         nonlocal compacted, compaction_failed
         tracer = getattr(runtime, "observability", None)
@@ -191,8 +184,14 @@ async def stream_events(
             try:
                 if persistent and conversation is not None:
                     async with get_session_factory()() as db:
-                        batch = await memory.load_compaction_batch(db, conversation)
+                        batch = await memory.load_automatic_batch(
+                            db,
+                            conversation,
+                            conversation.last_turn - 1,
+                            memory.BEFORE_REPLY,
+                        )
                     if batch:
+                        await queue.put(ToolProgress("Summarizing older messages"))
                         compacted = await memory.compact(
                             config, runtime.http, conversation.summary, batch
                         )
@@ -223,38 +222,15 @@ async def stream_events(
                     provider_stream = stream_text(
                         config, data.messages, runtime.http, context
                     )
-                report_answer: list[str] = []
-                shown: list[str] = []
-                report_chars = 0
-                try:
-                    async for chunk in provider_stream:
-                        if span is not None:
-                            if isinstance(chunk, ThinkingDelta):
-                                thinking.append(chunk)
-                            elif isinstance(chunk, str):
-                                answer.append(chunk)
-                        if (
-                            report_context
-                            or evidence.reporting_attempted
-                            or evidence.report_scope
-                            or evidence.holds_reply
-                        ) and isinstance(chunk, str):
-                            if not isinstance(chunk, ThinkingDelta):
-                                report_chars += len(chunk)
-                                if report_chars > 48000:
-                                    raise ProviderError(
-                                        "The response exceeded the allowed length."
-                                    )
-                                report_answer.append(chunk)
-                            continue
-                        if isinstance(chunk, str) and not isinstance(
-                            chunk, ThinkingDelta
-                        ):
-                            shown.append(chunk)
-                        await queue.put(chunk)
-                finally:
-                    await provider_stream.aclose()
-                if evidence.report_scope:
+                    turns = data.messages
+                if context is not None:
+                    context.history = turns[:-1]
+                reply = LiveReply(evidence, context, known_report_links)
+                report_checked = False
+
+                async def check_report_access() -> None:
+                    if not evidence.report_scope:
+                        return
                     async with get_session_factory()() as db:
                         actor = await get_current_user(credentials, db, settings)
                         if not await report_access_is_current(
@@ -264,28 +240,29 @@ async def stream_events(
                                 403,
                                 "Report access changed. Try again with your current scope.",
                             )
-                if report_answer or evidence.holds_reply:
-                    reply = "".join(report_answer)
-                    if evidence.reporting_attempted:
-                        sources = {
-                            **evidence.report_sources,
-                            **{
-                                ROUTES[guide.route_key]: guide.title
-                                for guide in GUIDES
-                                if guide.id in evidence.guides
-                            },
-                            **(context.guide_links if context else {}),
-                        }
-                        reply = report_reply(
-                            reply, sources, evidence.required_report_sources
-                        )
-                    if evidence.holds_reply and context is not None:
-                        reply = context.checked_knowledge_reply(reply)
-                    await queue.put(reply)
-                elif context is not None and (
-                    links := context.missing_guide_links("".join(shown))
-                ):
-                    await queue.put(links)
+
+                try:
+                    async for chunk in provider_stream:
+                        if span is not None:
+                            if isinstance(chunk, ThinkingDelta):
+                                thinking.append(chunk)
+                            elif isinstance(chunk, str):
+                                answer.append(chunk)
+                        if isinstance(chunk, ThinkingDelta) or not isinstance(
+                            chunk, str
+                        ):
+                            await queue.put(chunk)
+                            continue
+                        if text := reply.add(chunk):
+                            if evidence.report_scope and not report_checked:
+                                await check_report_access()
+                                report_checked = True
+                            await queue.put(text)
+                finally:
+                    await provider_stream.aclose()
+                await check_report_access()
+                if text := reply.finish():
+                    await queue.put(text)
                 status = "complete"
             except Exception as exc:  # noqa: BLE001 - Propagate sanitized errors to the consumer.
                 status = "error"
@@ -482,6 +459,10 @@ async def stream_events(
                     raise HTTPException(
                         409, "The conversation changed. Reopen it to continue."
                     )
+            # Before "done", so the chat already shows it when it reloads the turns.
+            await background_memory.start(
+                runtime, settings, config, get_session_factory(), user_id, persistent
+            )
         outcome = "complete"
     except HTTPException as exc:
         outcome = "conversation_error"

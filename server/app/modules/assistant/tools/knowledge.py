@@ -4,6 +4,7 @@ import asyncio
 import logging
 import uuid
 from collections.abc import Collection
+from dataclasses import replace
 
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
@@ -12,13 +13,18 @@ from app.db.session import get_session_factory
 from app.modules.assistant.agent.context import AgentContext, ToolError, live_actor
 from app.modules.assistant.services import knowledge_evidence, observability
 from app.modules.assistant.services.capability_access import Capability
+from app.modules.assistant.services.contact_details import (
+    asks_for_contact,
+    without_contacts,
+)
+from app.modules.assistant.services.follow_up import complete_question
 from app.modules.assistant.services.knowledge_answer import Passage, page_label
 from app.modules.assistant.services.knowledge_evidence import Line, Source
 from app.modules.assistant.tools.common import vimo_tool
 from app.modules.assistant.tools.registry import ToolSpec
-from app.modules.knowledge.readers.blocks import NUMBERED
+from app.modules.knowledge.constants import CONTENTS
 from app.modules.knowledge.repositories import search as sections
-from app.modules.knowledge.repositories.search import FoundSection
+from app.modules.knowledge.repositories.search import FoundSection, OutlineEntry
 from app.modules.knowledge.services.guides import (
     CurrentGuide,
     search_guides,
@@ -35,9 +41,14 @@ SECONDS = 60
 # Text of documents the model answers from, in characters: about 3,500 tokens. Broad
 # questions need several sections; one is always given.
 ANSWER_CHARACTERS = 14_000
-# A document up to this long is read as a whole, so nothing is missing around a match.
+# A document up to this long is given to the model as a whole.
 SHORT_DOCUMENT = 8000
+# A document up to this long is checked for the answer as a whole, so nothing is missing
+# around a match. In a longer one the sections next to a match are checked as well.
+MEDIUM_DOCUMENT = 20_000
 MAX_GUIDES = 3
+# In characters, when only a heading was chosen as the answer.
+TEXT_BELOW_HEADING = 800
 # What the evidence step reads; each section has at most 4,000 characters.
 MAX_SECTIONS = 6
 READ_CHARACTERS = 24_000
@@ -60,34 +71,52 @@ class KnowledgeQuery(BaseModel):
     )
 
 
-def _label(section: FoundSection) -> str:
-    return " > ".join([section.title, *section.headings])
+def _headings(section: FoundSection) -> list[str]:
+    """The headings above a section, without the title of the document."""
+    headings = section.headings
+    if headings and headings[0].casefold() == section.title.casefold():
+        return headings[1:]
+    return headings
 
 
 def _evidence(section: FoundSection) -> str:
-    """The text whose lines can be chosen, with a heading that states a fact itself.
+    """The text whose lines can be chosen, with the headings above it as the first.
 
-    Posters and leaflets say things such as "90 springs by 2040" only in a title.
+    Often only a heading says what the text is about: "Languages > Dzongkha" above
+    "Mother tongue", or "90 springs by 2040" on a poster.
     """
-    title = section.headings[-1] if section.headings else ""
-    numbered = NUMBERED.match(title)
-    fact = title[numbered.end() - 1 :] if numbered else title
-    if any(character.isdigit() for character in fact) and title != section.title:
-        return f"{title}\n{section.content}"
-    return section.content
+    path = " > ".join(_headings(section))
+    return f"{path}\n{section.content}" if path else section.content
+
+
+def _quote(section: FoundSection, lines: list[Line]) -> str:
+    """The chosen lines. A heading alone means the text below it."""
+    if _headings(section) and len(lines) == 1:
+        every = knowledge_evidence.split_lines(_evidence(section))
+        if lines[0] == every[0]:
+            room = TEXT_BELOW_HEADING
+            lines = every[:1]
+            for line in every[1:]:
+                room -= len(line.text)
+                if room < 0:
+                    break
+                lines.append(line)
+    return knowledge_evidence.excerpt(lines)
 
 
 def _passage(section: FoundSection, quote: str) -> Passage:
-    headings = section.headings
-    if headings and headings[0].casefold() == section.title.casefold():
-        headings = headings[1:]
+    headings = _headings(section)
     return Passage(
         title=section.title,
-        section=headings[-1] if headings else "",
+        section=headings[-1] if headings and headings != [CONTENTS] else "",
         pages=page_label(section.page_start, section.page_end),
         text=section.content,
         quote=quote,
     )
+
+
+def _without_contacts(section: FoundSection) -> FoundSection:
+    return replace(section, content=without_contacts(section.content))
 
 
 async def _find_guides(
@@ -167,37 +196,62 @@ async def _find(
     )
 
 
-async def _with_whole_documents(
+async def _with_surroundings(
     found: list[FoundSection], role_ids: Collection[uuid.UUID]
 ) -> tuple[list[FoundSection], set[uuid.UUID]]:
-    """Replace sections of a short document by all of it, in the order of its text."""
+    """Add what stands around the matches, as far as there is room.
+
+    A list is often spread over sections under one heading, and a search returns only
+    some of them. Also returns the documents that are short enough to answer from whole.
+    """
     async with get_session_factory()() as db:
-        short = await sections.whole_documents(
-            db, {item.version_id for item in found}, characters=SHORT_DOCUMENT
-        )
-        loaded = await sections.load_sections(
-            db, [item for ids in short.values() for item in ids], role_ids
-        )
-    complete: dict[uuid.UUID, list[FoundSection]] = {}
-    for item in loaded:
-        complete.setdefault(item.version_id, []).append(item)
-    room = READ_CHARACTERS - sum(len(item.content) for item in found)
-    result: list[FoundSection] = []
-    whole: set[uuid.UUID] = set()
-    for section in found:
-        version = section.version_id
-        if version in whole:
-            continue
-        every = complete.get(version, [])
-        known = sum(len(i.content) for i in found if i.version_id == version)
-        extra = sum(len(item.content) for item in every) - known
-        if every and extra <= room:
+        outline = await sections.outlines(db, {item.version_id for item in found})
+        room = READ_CHARACTERS - sum(len(item.content) for item in found)
+        wanted = {item.id for item in found}
+        short: set[uuid.UUID] = set()
+        for version, entries in outline.items():
+            size = sum(entry.characters for entry in entries)
+            missing = [entry for entry in entries if entry.id not in wanted]
+            extra = sum(entry.characters for entry in missing)
+            if size > MEDIUM_DOCUMENT or extra > room:
+                continue
             room -= extra
-            whole.add(version)
-            result.extend(every)
-        else:
-            result.append(section)
-    return result, whole
+            wanted.update(entry.id for entry in missing)
+            if size <= SHORT_DOCUMENT:
+                short.add(version)
+        for entry in _neighbours(found, outline):
+            if entry.id not in wanted and entry.characters <= room:
+                room -= entry.characters
+                wanted.add(entry.id)
+        # Documents in the order they were found, each in the order of its text.
+        order = [
+            entry.id
+            for version in dict.fromkeys(item.version_id for item in found)
+            for entry in outline.get(version, ())
+            if entry.id in wanted
+        ]
+        rest = [item.id for item in found if item.id not in set(order)]
+        return await sections.load_sections(db, [*order, *rest], role_ids), short
+
+
+def _neighbours(
+    found: list[FoundSection], outline: dict[uuid.UUID, list[OutlineEntry]]
+) -> list[OutlineEntry]:
+    """Sections under the same heading as a match, nearest first."""
+    result: list[OutlineEntry] = []
+    for section in found:
+        entries = outline.get(section.version_id, [])
+        place = next((e.position for e in entries if e.id == section.id), None)
+        if place is None:
+            continue
+        parent = section.headings[:-1]
+        result.extend(
+            sorted(
+                (e for e in entries if e.headings[: len(parent)] == parent),
+                key=lambda entry: abs(entry.position - place),
+            )
+        )
+    return result
 
 
 def _for_answer(
@@ -206,21 +260,24 @@ def _for_answer(
     """What the model writes its reply from: the lines, with the text around them."""
     texts: dict[uuid.UUID, list[str]] = {}
     for section in whole:
-        heading = " > ".join(section.headings)
-        texts.setdefault(section.version_id, []).append(f"{heading}\n{section.content}")
+        texts.setdefault(section.version_id, []).append(_evidence(section))
     result: list[dict[str, str]] = []
     done: set[uuid.UUID] = set()
+    room = ANSWER_CHARACTERS - sum(
+        len(quotes[item.id]) for item in kept if item.version_id not in texts
+    )
     for section in kept:
         if section.version_id not in texts:
-            passage = _passage(section, quotes[section.id])
-            result.append(
-                {
-                    "title": passage.title,
-                    "section": passage.section,
-                    "lines_that_answer": passage.quote,
-                    "whole_section": passage.text,
-                }
-            )
+            entry = {
+                "title": section.title,
+                "section": " > ".join(_headings(section)),
+                "lines_that_answer": quotes[section.id],
+            }
+            # Every line is given; the text around it only while there is room.
+            if len(section.content) <= room:
+                room -= len(section.content)
+                entry["whole_section"] = section.content
+            result.append(entry)
         elif section.version_id not in done:
             done.add(section.version_id)
             result.append(
@@ -237,17 +294,14 @@ def _for_answer(
     return result
 
 
-def _within(kept: list[FoundSection], whole: set[uuid.UUID]) -> list[FoundSection]:
-    """As many sections as fit; short documents were already counted as a whole."""
-    result: list[FoundSection] = []
-    room = ANSWER_CHARACTERS
-    for section in kept:
-        size = 0 if section.version_id in whole else len(section.content)
-        if result and size > room:
-            continue
-        room -= size
-        result.append(section)
-    return result
+async def _complete(context: AgentContext, question: str) -> str:
+    """A follow-up needs the names from earlier in the chat before it can be searched."""
+    if question.casefold() != context.question.strip()[:MAX_QUESTION].casefold():
+        # The model already wrote it out.
+        return question
+    return await complete_question(
+        context.config, context.http, context.history, question, MAX_QUESTION
+    )
 
 
 async def look_up(context: AgentContext, question: str) -> dict | None:
@@ -256,6 +310,8 @@ async def look_up(context: AgentContext, question: str) -> dict | None:
     async with live_actor(context, Capability.GUIDANCE) as actor:
         permissions = set(actor.permissions)
         role_ids = await audience_role_ids(actor.db, actor.user_id)
+    question = await _complete(context, question)
+    private = not asks_for_contact(question, context.question)
     with observability.retrieval(
         question,
         semantic_requested=True,
@@ -265,9 +321,11 @@ async def look_up(context: AgentContext, question: str) -> dict | None:
             context, question, permissions, role_ids
         )
         found, whole = (
-            await _with_whole_documents(found, role_ids) if found else (found, set())
+            await _with_surroundings(found, role_ids) if found else (found, set())
         )
-        sources = [Source(_label(section), _evidence(section)) for section in found] + [
+        if private:
+            found = [_without_contacts(section) for section in found]
+        sources = [Source(section.title, _evidence(section)) for section in found] + [
             Source(f"VMIS guide: {guide.title}", guide.content) for guide in guides
         ]
         chosen = await _choose(context, question, sources) if sources else {}
@@ -275,7 +333,6 @@ async def look_up(context: AgentContext, question: str) -> dict | None:
         # Grants, roles and publishing can change while the search runs.
         async with live_actor(context, Capability.GUIDANCE) as actor:
             usable = await usable_guides(actor.db, actor.permissions)
-            kept = _within(kept, whole)
             around = whole & {section.version_id for section in kept}
             wanted = [
                 section.id
@@ -291,6 +348,8 @@ async def look_up(context: AgentContext, question: str) -> dict | None:
                 if wanted
                 else []
             )
+            if private:
+                current = [_without_contacts(section) for section in current]
             used = {section.id for section in kept}
             kept = [section for section in current if section.id in used]
         guides = [
@@ -299,7 +358,7 @@ async def look_up(context: AgentContext, question: str) -> dict | None:
             if index in chosen and guide.id in usable
         ][:MAX_GUIDES]
         quotes = {
-            section.id: knowledge_evidence.excerpt(chosen[index])
+            section.id: _quote(section, chosen[index])
             for index, section in enumerate(found)
             if index in chosen
         }

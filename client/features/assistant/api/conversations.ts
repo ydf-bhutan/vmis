@@ -11,6 +11,8 @@ export type SavedTurn = {
   answered_at?: string | null
   // Changes Vimo offered in this turn, with their current server status.
   actions?: AssistantAction[]
+  // What happened to Vimo's memory of the chat after this turn.
+  context_change?: "compacting" | "compacted" | "cleared" | null
 }
 export type TurnPage = { items: SavedTurn[]; next_before: number | null }
 type ConversationPage = { items: Conversation[]; next_cursor: string | null }

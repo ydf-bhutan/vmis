@@ -1,6 +1,7 @@
 "use client"
 
 import {
+  useCallback,
   useEffect,
   useId,
   Fragment,
@@ -56,7 +57,7 @@ import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { matchCommands, type SlashCommand } from "../lib/commands"
 import { questionCommands, suggestionsFor } from "../lib/suggestions"
 import { useAssistantSession } from "./assistant-session"
-import { AssistantMarkdown } from "./assistant-markdown"
+import { ReplyText } from "./reply-text"
 import { ActionCard } from "./action-card"
 import { VIMO_INTRODUCTION } from "./assistant-pending"
 import { SuggestionCards } from "./suggestion-cards"
@@ -126,11 +127,18 @@ export function AssistantWorkspace({
     element.scrollTop = anchor.top + element.scrollHeight - anchor.height
   }, [assistant.loadingOlder, assistant.messages.length])
 
-  useEffect(() => {
+  const followLatest = useCallback(() => {
     const element = conversation.current
     if (element && followResponse.current)
       element.scrollTop = element.scrollHeight
-  }, [assistant.messages.length, lastContent, assistant.contextMarks])
+  }, [])
+
+  useEffect(followLatest, [
+    followLatest,
+    assistant.messages.length,
+    lastContent,
+    assistant.contextMarks,
+  ])
 
   function submit(text: string) {
     // The server turns known dashboard pages into context; others are ignored.
@@ -473,12 +481,25 @@ export function AssistantWorkspace({
                         }
                         durationMs={message.durationMs}
                       >
-                        {message.content.trim() ? (
-                          <AssistantMarkdown
-                            content={message.content}
-                            className="mt-2"
-                          />
-                        ) : null}
+                        <ReplyText
+                          content={message.content}
+                          live={message.status === "streaming"}
+                          onGrow={followLatest}
+                        >
+                          {message.status === "complete" && message.content && (
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              className="mt-2"
+                              aria-label="Copy assistant response"
+                              onClick={() =>
+                                void copy(message.id, message.content)
+                              }
+                            >
+                              {copiedId === message.id ? <Check /> : <Copy />}
+                            </Button>
+                          )}
+                        </ReplyText>
                         {message.status === "streaming" &&
                           (!message.content.trim() || message.steps) && (
                             <VimoActivity
@@ -491,19 +512,6 @@ export function AssistantWorkspace({
                               }
                             />
                           )}
-                        {message.status === "complete" && message.content && (
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            className="mt-2"
-                            aria-label="Copy assistant response"
-                            onClick={() =>
-                              void copy(message.id, message.content)
-                            }
-                          >
-                            {copiedId === message.id ? <Check /> : <Copy />}
-                          </Button>
-                        )}
                         {message.actions?.map((action) => (
                           <ActionCard
                             key={action.id}

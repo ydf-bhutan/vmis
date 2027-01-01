@@ -5,7 +5,7 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 
 from sqlalchemy import Text, bindparam, func, or_, select, text
-from sqlalchemy.dialects.postgresql import ARRAY, UUID, aggregate_order_by
+from sqlalchemy.dialects.postgresql import ARRAY, UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.knowledge.constants import CONTENTS, DocumentStatus
@@ -80,6 +80,16 @@ class FoundSection:
     content: str
     page_start: int | None
     page_end: int | None
+
+
+@dataclass(frozen=True)
+class OutlineEntry:
+    """Where a section stands in its document, and how long it is."""
+
+    id: uuid.UUID
+    position: int
+    headings: list[str]
+    characters: int
 
 
 async def published_versions(
@@ -168,24 +178,29 @@ async def sections_of_chunks(
     return {chunk_id: section_id for chunk_id, section_id in rows}
 
 
-async def whole_documents(
-    db: AsyncSession, version_ids: Collection[uuid.UUID], *, characters: int
-) -> dict[uuid.UUID, list[uuid.UUID]]:
-    """Every section of the versions no longer than this, in the order of the text."""
-    # The list of headings repeats what the sections say.
-    text_only = KnowledgeSection.headings != [CONTENTS]
+async def outlines(
+    db: AsyncSession, version_ids: Collection[uuid.UUID]
+) -> dict[uuid.UUID, list[OutlineEntry]]:
+    """The sections of these versions in the order of the text, without their content."""
     rows = await db.execute(
         select(
             KnowledgeSection.version_id,
-            func.array_agg(
-                aggregate_order_by(KnowledgeSection.id, KnowledgeSection.position)
-            ),
+            KnowledgeSection.id,
+            KnowledgeSection.position,
+            KnowledgeSection.headings,
+            func.length(KnowledgeSection.content),
         )
-        .where(KnowledgeSection.version_id.in_(list(version_ids)), text_only)
-        .group_by(KnowledgeSection.version_id)
-        .having(func.sum(func.length(KnowledgeSection.content)) <= characters)
+        .where(
+            KnowledgeSection.version_id.in_(list(version_ids)),
+            # The list of headings repeats what the sections say.
+            KnowledgeSection.headings != [CONTENTS],
+        )
+        .order_by(KnowledgeSection.version_id, KnowledgeSection.position)
     )
-    return {version_id: list(ids) for version_id, ids in rows}
+    result: dict[uuid.UUID, list[OutlineEntry]] = {}
+    for version_id, *values in rows:
+        result.setdefault(version_id, []).append(OutlineEntry(*values))
+    return result
 
 
 async def load_sections(

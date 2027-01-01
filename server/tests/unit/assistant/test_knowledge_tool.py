@@ -11,8 +11,9 @@ from app.modules.assistant.agent import runner
 from app.modules.assistant.providers import ProviderConfig
 from app.modules.assistant.schemas.assistant import ChatMessage
 from app.modules.assistant.services.capability_access import Capability
+from app.modules.assistant.services.live_reply import LiveReply
 from app.modules.assistant.tools import knowledge as tool
-from app.modules.knowledge.repositories.search import FoundSection
+from app.modules.knowledge.repositories.search import FoundSection, OutlineEntry
 from app.modules.knowledge.services import guides as platform_guides
 from app.modules.knowledge.services.search import SearchResult
 from tests.support.vimo import fake_live_actor, make_context
@@ -50,11 +51,20 @@ def set_guides(monkeypatch, guides=()):
     monkeypatch.setattr(tool, "usable_guides", usable)
 
 
+def set_outline(monkeypatch, every):
+    """All sections of the documents, in the order of the text."""
+    outline = {}
+    for position, item in enumerate(every):
+        entry = OutlineEntry(item.id, position, item.headings, len(item.content))
+        outline.setdefault(item.version_id, []).append(entry)
+    monkeypatch.setattr(tool.sections, "outlines", AsyncMock(return_value=outline))
+
+
 @pytest.fixture
 def found(monkeypatch):
     """Set what the search finds, what is still allowed, and the lines chosen."""
 
-    def prepare(*, sections=(), allowed=None, guides=(), lines="NONE", whole=None):
+    def prepare(*, sections=(), allowed=None, guides=(), lines="NONE", around=()):
         ask = AsyncMock(side_effect=lines if isinstance(lines, Exception) else None)
         ask.return_value = lines
         mocks = {
@@ -70,9 +80,7 @@ def found(monkeypatch):
         monkeypatch.setattr(tool, "question_vector", AsyncMock(return_value=None))
         monkeypatch.setattr(tool, "audience_role_ids", AsyncMock(return_value={1}))
         monkeypatch.setattr(tool.sections, "load_sections", load)
-        monkeypatch.setattr(
-            tool.sections, "whole_documents", AsyncMock(return_value=whole or {})
-        )
+        set_outline(monkeypatch, around)
         set_guides(monkeypatch, guides)
         monkeypatch.setattr(tool.knowledge_evidence, "_ask", ask)
         return mocks
@@ -86,7 +94,7 @@ async def ask(context, question="What is the lunch allowance?"):
 
 async def test_a_document_answer_carries_its_lines_and_evidence(monkeypatch, found):
     item = section()
-    mocks = found(sections=[item], lines="1.1")
+    mocks = found(sections=[item], lines="1.1, 1.2")
     context = make_context()
     context.question = "lunch money?"
     authenticate = fake_live_actor(monkeypatch, context)
@@ -96,7 +104,7 @@ async def test_a_document_answer_carries_its_lines_and_evidence(monkeypatch, fou
             {
                 "title": "Meals guide",
                 "section": "Allowance",
-                "lines_that_answer": "The lunch allowance is Nu. 250.",
+                "lines_that_answer": "Allowance\n\nThe lunch allowance is Nu. 250.",
                 "whole_section": "The lunch allowance is Nu. 250.",
             }
         ]
@@ -126,7 +134,7 @@ async def test_a_guide_answers_without_a_document(monkeypatch, found):
     }
     assert context.evidence.guides == {PASSWORD.id: PASSWORD.version}
     assert not context.evidence.documents
-    assert not context.evidence.holds_reply
+    assert not context.evidence.passages and not context.evidence.knowledge_missed
 
 
 async def test_lines_that_do_not_answer_are_reported_as_not_found(monkeypatch, found):
@@ -185,7 +193,7 @@ async def test_the_evidence_step_never_appears_in_the_reply(monkeypatch):
     ):
         monkeypatch.setattr(tool, name, value)
     monkeypatch.setattr(tool.sections, "load_sections", load)
-    monkeypatch.setattr(tool.sections, "whole_documents", AsyncMock(return_value={}))
+    set_outline(monkeypatch, ())
     set_guides(monkeypatch)
     bodies = []
 
@@ -273,8 +281,8 @@ async def test_a_short_document_is_given_as_a_whole(monkeypatch, found):
     found(
         sections=[goal],
         allowed=[first, goal, help_],
-        lines="1.1, 2.1, 3.1",
-        whole={first.version_id: [first.id, goal.id, help_.id]},
+        lines="1.2, 2.2, 3.2",
+        around=[first, goal, help_],
     )
     context = make_context()
     fake_live_actor(monkeypatch, context)
@@ -285,15 +293,16 @@ async def test_a_short_document_is_given_as_a_whole(monkeypatch, found):
     )
     assert document["lines_that_answer"].count("\n\n") == 2
     assert "section" not in document
-    reply = context.checked_knowledge_reply("It plants trees.")
-    assert reply.endswith("**Source:** Meals guide, pages 1 to 3")
+    reply = LiveReply(context.evidence, context, dict)
+    reply.add("It plants trees.")
+    assert reply.finish().endswith("**Source:** Meals guide, pages 1 to 3")
 
 
 async def test_a_short_document_that_is_no_longer_allowed_stays_hidden(
     monkeypatch, found
 ):
     item = section()
-    found(sections=[item], allowed=[], lines="1.1", whole={item.version_id: [item.id]})
+    found(sections=[item], allowed=[], lines="1.1", around=[item])
     context = make_context()
     fake_live_actor(monkeypatch, context)
     assert await ask(context) == tool.MISSED
@@ -301,27 +310,79 @@ async def test_a_short_document_that_is_no_longer_allowed_stays_hidden(
 
 async def test_long_sections_are_given_while_they_fit(monkeypatch, found):
     items = [section(f"Rule {number}. " + "x" * 3990) for number in range(5)]
-    found(sections=items, lines="1.1, 2.1, 3.1, 4.1, 5.1")
+    found(sections=items, lines="1.2, 2.2, 3.2, 4.2, 5.2")
     context = make_context()
     fake_live_actor(monkeypatch, context)
     documents = json.loads(await ask(context))["documents"]
-    assert len(documents) == 3
-    assert len(context.evidence.passages) == 3
+    # Every line that answers is given, with the text around it while there is room.
+    assert len(documents) == len(context.evidence.passages) == 5
+    assert sum("whole_section" in item for item in documents) == 3
 
 
-@pytest.mark.parametrize(
-    ("heading", "first"),
-    [
-        ("Our goal: 90 springs by 2040", "Our goal: 90 springs by 2040"),
-        ("4.2 Lending tools", "The text."),
-        ("Lending tools", "The text."),
-    ],
-)
-async def test_a_heading_that_states_a_fact_can_be_the_answer(
-    monkeypatch, found, heading, first
-):
-    found(sections=[section("The text.", headings=[heading])], lines="1.1")
+async def test_a_heading_can_be_the_answer_together_with_its_text(monkeypatch, found):
+    dzongkha = section("Mother tongue", headings=["Languages", "Dzongkha"])
+    found(sections=[dzongkha], lines="1.1")
     context = make_context()
     fake_live_actor(monkeypatch, context)
     (document,) = json.loads(await ask(context))["documents"]
-    assert document["lines_that_answer"] == first
+    assert document["lines_that_answer"] == "Languages > Dzongkha\n\nMother tongue"
+
+
+async def test_sections_next_to_a_match_are_checked_too(monkeypatch, found):
+    """A list is often spread over sections, and a search finds only some of them."""
+    first = section("Ran a first aid course.", headings=["Areas", "Cedar"])
+    same = {"document_id": first.document_id, "version_id": first.version_id}
+    near = section("Ran a first aid visit.", headings=["Areas", "Gentian"], **same)
+    other = section("Money for 2026.", headings=["Budget"], **same)
+    # Too long to read as a whole.
+    long = [
+        section("y" * 3900, headings=["Annex", str(number)], **same)
+        for number in range(6)
+    ]
+    every = [first, near, other, *long]
+    mocks = found(sections=[first], allowed=every, lines="1.2, 2.2", around=every)
+    context = make_context()
+    fake_live_actor(monkeypatch, context)
+    documents = json.loads(await ask(context, "Which areas ran first aid?"))[
+        "documents"
+    ]
+    assert [item["section"] for item in documents] == [
+        "Areas > Cedar",
+        "Areas > Gentian",
+    ]
+    assert "Money for 2026" not in mocks["ask"].await_args.args[3]
+
+
+async def test_contact_details_need_a_question_about_them(monkeypatch, found):
+    text = "Dawa checks the tools. Write to dawa@example.test or call 17 000 101."
+    found(sections=[section(text)], lines="1.1, 1.2")
+    context = make_context()
+    fake_live_actor(monkeypatch, context)
+    hidden = await ask(context, "What does Dawa check?")
+    assert "checks the tools" in hidden
+    assert "dawa@" not in hidden and "17 000" not in hidden
+    assert "dawa@" not in context.evidence.passages[0].text
+    asked = await ask(context, "How can I contact Dawa?")
+    assert "dawa@example.test" in asked and "17 000 101" in asked
+
+
+async def test_a_follow_up_is_completed_before_the_search(monkeypatch, found):
+    found(sections=[section()], lines="1.2")
+    searched = []
+
+    async def search(_sessions, _settings, _http, wording, **_):
+        searched.append(wording)
+        return SearchResult([section()])
+
+    complete = AsyncMock(return_value="How much is the lunch allowance?")
+    monkeypatch.setattr(tool, "search_documents", search)
+    monkeypatch.setattr(tool, "complete_question", complete)
+    context = make_context()
+    context.question = "How much is it?"
+    context.history = [ChatMessage(role="user", content="Is lunch paid?")]
+    fake_live_actor(monkeypatch, context)
+    await ask(context, "How much is it?")
+    assert searched == ["How much is the lunch allowance?", "How much is it?"]
+    # The model already wrote this one out.
+    await ask(context, "What is the lunch allowance for volunteers?")
+    assert complete.await_count == 1

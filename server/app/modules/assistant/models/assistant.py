@@ -59,6 +59,8 @@ class AssistantConversationTurn(Base):
     submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     evidence: Mapped[dict | None] = mapped_column(JSON)
+    # What happened to Vimo's memory of the chat after this turn.
+    context_change: Mapped[str | None] = mapped_column(String(16))
     proposal_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("assistant_name_proposals.id", ondelete="SET NULL"), index=True
     )
@@ -66,6 +68,10 @@ class AssistantConversationTurn(Base):
     __table_args__ = (
         UniqueConstraint(
             "conversation_id", "position", name="uq_assistant_turn_position"
+        ),
+        CheckConstraint(
+            "context_change IN ('compacting', 'compacted', 'cleared')",
+            name="ck_assistant_turn_context_change",
         ),
     )
 

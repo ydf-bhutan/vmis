@@ -8,11 +8,13 @@ import httpx
 import pytest
 from fastapi import HTTPException
 
+from app.core.config import get_settings
 from app.modules.assistant.agent.chat_models import build_model
 from app.modules.assistant.providers import ProviderConfig
 from app.modules.assistant.schemas.assistant import ConversationCompacted
 from app.modules.assistant.services import context, conversations, memory
 from app.modules.assistant.services.conversations import Compaction
+from app.modules.assistant.services.runtime import MAX_BACKGROUND, AssistantRuntime
 
 
 @pytest.fixture
@@ -225,3 +227,42 @@ async def test_summary_does_not_spend_its_output_on_thinking(monkeypatch):
         monkeypatch.setattr(memory, "build_model", lambda *_: chat_model)
         assert await memory.compact(config, client, None, [turn(1)])
     assert seen == [False]
+
+
+@pytest.mark.parametrize(
+    ("sizes", "expected"),
+    [
+        # Newest first. Short chats stay as they are.
+        ([(3, 500), (2, 500), (1, 500)], None),
+        # Many short turns: the turn limit applies and the newest eight are kept.
+        ([(position, 100) for position in range(21, 0, -1)], 13),
+        # Long replies: the size limit applies long before the turn limit.
+        ([(position, 2_500) for position in range(7, 0, -1)], 5),
+        # The latest two are always kept, however long they are.
+        ([(3, 8_000), (2, 8_000), (1, 8_000)], 1),
+        ([(2, 8_000), (1, 9_000)], None),
+    ],
+)
+def test_only_a_chat_that_outgrew_its_room_is_summarized(sizes, expected):
+    assert memory.last_to_summarize(sizes, memory.AFTER_REPLY) == expected
+
+
+@pytest.mark.asyncio
+async def test_background_work_is_limited_and_stops_with_the_server():
+    runtime = AssistantRuntime(get_settings())
+    stopped = []
+
+    async def hang(number):
+        try:
+            await asyncio.Event().wait()
+        finally:
+            stopped.append(number)
+
+    for number in range(MAX_BACKGROUND):
+        assert runtime.has_room
+        runtime.run_in_background(hang(number))
+    assert not runtime.has_room
+    await asyncio.sleep(0)
+    await runtime.close()
+    assert sorted(stopped) == list(range(MAX_BACKGROUND))
+    assert runtime.has_room

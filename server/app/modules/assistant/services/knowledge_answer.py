@@ -1,8 +1,9 @@
 """Check a reply built on uploaded documents before the user sees it.
 
-Three rules do not depend on the model. When nothing was found the reply says so. Every
+These rules do not depend on the model. When nothing was found the reply says so. Every
 figure, web address and email address must appear in what VMIS returned, otherwise the
-reply quotes the source. A link VMIS did not return becomes plain text.
+words of the source take the place of that sentence. A link VMIS did not return becomes
+plain text, and only VMIS names the source.
 """
 
 import re
@@ -19,7 +20,22 @@ LINK = re.compile(r"\[([^\]]*)\]\(([^)\s]*)[^)]*\)")
 ADDRESS = re.compile(
     r"(?:https?://|www\.)[^\s)>\]]+|[\w.+-]+@[\w-]+\.[\w.-]+", re.IGNORECASE
 )
-LIST_NUMBER = re.compile(r"^\s*\d+[.)]\s", re.MULTILINE)
+# "1. First", "**2)** Second" and "### Step 3: Third" count the reply's own items.
+LIST_NUMBER = re.compile(
+    r"^[\s>#*_-]*(?:(?:step|part)\s+)?\d{1,2}[.):](?=[\s*_])",
+    re.MULTILINE | re.IGNORECASE,
+)
+# The first cell of a table row that only counts the rows.
+ROW_NUMBER = re.compile(r"^\s*\|[\s*#]*(\d{1,3})[\s*.)]*(?=\|)")
+# A source the model wrote itself: a whole line, or a remark in brackets.
+OWN_SOURCE = re.compile(r"^[\s>#*_-]*(?:sources?|references?)[\s*_]*:", re.IGNORECASE)
+OWN_SOURCE_REMARK = re.compile(r"\s*[(\[]\s*sources?\s*:[^)\]\n]*[)\]]", re.IGNORECASE)
+OPENING = re.compile(
+    r"^(?:based on|according to|from) (?:(?:the|our|my|all) )?"
+    r"(?:(?:available|provided|returned|retrieved|found|search|current|existing|"
+    r"documented|vmis|knowledge base)\b[\w' -]{0,60}?)[,:]\s+(?=\S)",
+    re.IGNORECASE,
+)
 SMALL_NUMBERS = (
     "zero one two three four five six seven eight nine ten eleven twelve thirteen "
     "fourteen fifteen sixteen seventeen eighteen nineteen twenty"
@@ -38,6 +54,18 @@ WORDS = {word: str(value) for value, word in enumerate(SMALL_NUMBERS.split(" "))
         "thousand": 1000,
     }.items()
 }
+
+SENTENCE = re.compile(r"(?:Nu\.|[^.!?\n]|[.!?](?=\S))+[.!?]*")
+# Words that say nothing by themselves, for comparing a reply with what the user said.
+PLAIN_WORDS = set(
+    re.findall(
+        r"\w+",
+        "about according also and are as at been chat conversation earlier for from has "
+        "have he her his i in is it its me mentioned message my of on our previously "
+        "said she that the their there they this to told was we were which will with "
+        "you your",
+    )
+)
 
 
 @dataclass(frozen=True)
@@ -92,29 +120,78 @@ def unsupported_addresses(answer: str, evidence: Iterable[str]) -> set[str]:
     return {item for item in found if item not in known}
 
 
-def _without_unknown_links(answer: str, evidence: Iterable[str]) -> str:
+def without_unknown_links(answer: str, evidence: Iterable[str]) -> str:
     known = "\n".join(evidence)
     return LINK.sub(
         lambda match: match[0] if match[2] and match[2] in known else match[1], answer
     )
 
 
-def checked_draft(answer: str, evidence: Iterable[str]) -> str:
-    """A reply written without a search may not contain details VMIS never gave."""
+def supported(text: str, evidence: Iterable[str]) -> str | None:
+    """The text without unknown links, or None when it states a detail VMIS never gave."""
     evidence = list(evidence)
-    text = _without_unknown_links(answer, evidence)
+    text = without_unknown_links(text, evidence)
     if unsupported_figures(text, evidence) or unsupported_addresses(text, evidence):
-        return NOT_FOUND
+        return None
     return text
 
 
-def _sources(passages: Sequence[Passage]) -> str:
+def _words(text: str) -> dict[str, str]:
+    """Names and longer words, by a start that plural and other forms share."""
+    return {
+        word.lower()[:5]: word
+        for word in re.findall(r"[^\W\d_]+", text)
+        if (len(word) > 3 or word[0].isupper()) and word.lower() not in PLAIN_WORDS
+    }
+
+
+def told_earlier(reply: str, told: Iterable[str], question: str) -> str:
+    """The sentences that only repeat what the user said earlier in this chat.
+
+    Every name, figure and longer word must be the user's own, and something must be new
+    compared with the question. Their earlier questions do not count as facts.
+    """
+    said = [
+        sentence
+        for text in told
+        for sentence in SENTENCE.findall(text)
+        if not sentence.rstrip().endswith("?")
+    ]
+    known = _words(" ".join(said)).keys()
+    asked = _words(question).keys()
+    kept = []
+    for sentence in SENTENCE.findall(reply):
+        words = _words(sentence).keys()
+        new = words - asked or _numbers(sentence) - _numbers(question)
+        if new and words <= known and supported(sentence, said) == sentence:
+            kept.append(sentence.strip())
+    return " ".join(kept)
+
+
+def _stems(text: str) -> set[str]:
+    return {word.lower()[:5] for word in re.findall(r"[^\W\d_]{4,}", text)}
+
+
+def closest_line(part: str, lines: Iterable[str]) -> str | None:
+    """The line of a source that this part of a reply was about, if one clearly is."""
+    words = _stems(part)
+    best, most = None, 1
+    for line in lines:
+        shared = len(words & _stems(line))
+        if shared > most and shared * 2 >= len(words) and NUMBER.search(line):
+            best, most = line, shared
+    return best
+
+
+def source_list(passages: Sequence[Passage]) -> str:
     by_title: dict[str, list[Passage]] = {}
     for passage in passages:
         by_title.setdefault(passage.title, []).append(passage)
     names = []
     for title, used in by_title.items():
         found = list(dict.fromkeys(passage.source for passage in used))
+        # The title alone adds nothing next to a section of the same document.
+        found = [name for name in found if name != title] or found
         if len(found) > 2:
             # An answer from all over a document: its title and pages say enough.
             pages = [int(page) for item in used for page in NUMBER.findall(item.pages)]
@@ -127,23 +204,8 @@ def _sources(passages: Sequence[Passage]) -> str:
     return "**Sources:**\n\n" + "\n".join(f"- {name}" for name in names)
 
 
-def _quoted(passages: Sequence[Passage]) -> str:
+def quoted(passages: Sequence[Passage]) -> str:
     parts = []
     for passage in passages[:MAX_SOURCES]:
-        parts.append(f"{passage.title} says:\n\n{passage.quote}")
+        parts.append(f"From **{passage.title}**:\n\n{passage.quote}")
     return "\n\n".join(parts)
-
-
-def checked_reply(
-    answer: str, passages: Sequence[Passage], evidence: Iterable[str]
-) -> str:
-    """The reply with its sources, or the source's own words if it adds a detail."""
-    evidence = list(evidence)
-    text = _without_unknown_links(answer.strip(), evidence)
-    if (
-        not text
-        or unsupported_figures(text, evidence)
-        or unsupported_addresses(text, evidence)
-    ):
-        text = _quoted(passages)
-    return f"{text}\n\n{_sources(passages)}"

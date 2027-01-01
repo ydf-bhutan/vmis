@@ -5,6 +5,7 @@ graph keeps no state between requests. Conversation memory is supplied by the
 caller from PostgreSQL.
 """
 
+import asyncio
 from collections.abc import AsyncGenerator, AsyncIterator
 from typing import Any, cast
 
@@ -32,15 +33,18 @@ from app.modules.assistant.agent.events import (
 from app.modules.assistant.agent.middleware import model_middleware
 from app.modules.assistant.agent.model import VimoChatModel
 from app.modules.assistant.agent.prompts import system_prompt
-from app.modules.assistant.agent.unsearched import checked, must_check, with_knowledge
+from app.modules.assistant.agent.unsearched import must_check, with_knowledge
 from app.modules.assistant.providers import ProviderConfig, ThinkingDelta
 from app.modules.assistant.schemas.assistant import ChatMessage
 from app.modules.assistant.services import observability
+from app.modules.assistant.services.live_reply import DraftReply
 from app.modules.assistant.tools.knowledge import NAME as KNOWLEDGE_TOOL
 from app.modules.assistant.tools.registry import build_tools
 
 # Each tool call uses two graph steps; this allows several lookups and an answer.
 RECURSION_LIMIT = 24
+# A model that wrote this much, in characters, is answering rather than looking up.
+SEARCH_AFTER = 80
 
 AgentOutput = str | ThinkingDelta | ActionProposed | ToolProgress | LookupsFinished
 
@@ -85,32 +89,115 @@ async def stream_agent(
                 async for output in _stream(agent, messages, callback):
                     yield output
                 return
-            # Hold the words until a lookup starts. Without one, VMIS looks first.
-            draft: list[str] = []
-            looked_up = False
-            async for output in _stream(agent, messages, callback):
-                if looked_up or isinstance(output, ThinkingDelta):
+            draft = _draft(agent, context, messages, instructions or "", callback)
+            try:
+                async for output in draft:
                     yield output
-                elif isinstance(output, str):
-                    draft.append(output)
-                else:
-                    looked_up = True
-                    if draft:
-                        yield "".join(draft)
-                    yield output
-            if looked_up:
-                return
-            yield progress_for(KNOWLEDGE_TOOL)
-            answered = await with_knowledge(context, messages)
-            yield LookupsFinished()
-            if answered is None:
-                yield checked("".join(draft), messages, instructions or "")
-                return
-            async for output in _stream(agent, answered, callback):
-                yield output
+            finally:
+                await draft.aclose()
     finally:
         if context:
             await close_model(model)
+
+
+async def _draft(
+    agent: Any,
+    context: AgentContext,
+    messages: list[ChatMessage],
+    instructions: str,
+    callback: Any,
+) -> AsyncGenerator[AgentOutput, None]:
+    """Hold the words until a lookup starts. Without one, VMIS looks first.
+
+    The Knowledge Base is searched while the model goes on writing. When it has nothing,
+    the reply appears at once and continues live; otherwise the model answers again.
+    """
+    queue: asyncio.Queue[AgentOutput | Exception | None] = asyncio.Queue()
+
+    async def write() -> None:
+        try:
+            async for output in _stream(agent, messages, callback):
+                await queue.put(output)
+            await queue.put(None)
+        except Exception as exc:  # noqa: BLE001 - Raised again for the caller below.
+            await queue.put(exc)
+
+    writer = asyncio.create_task(write())
+    waiting: asyncio.Task[AgentOutput | Exception | None] | None = None
+    search: asyncio.Task[list[ChatMessage] | None] | None = None
+    reply: DraftReply | None = None
+    held = ""
+    looked_up = finished = False
+    answered = None
+    try:
+        while True:
+            if (
+                search is None
+                and not looked_up
+                and (finished or len(held.strip()) >= SEARCH_AFTER)
+            ):
+                yield progress_for(KNOWLEDGE_TOOL)
+                search = asyncio.create_task(with_knowledge(context, messages))
+            searching = search if reply is None and not looked_up else None
+            if finished and searching is None:
+                break
+            if waiting is None and not finished:
+                waiting = asyncio.create_task(queue.get())
+            await asyncio.wait(
+                [task for task in (waiting, searching) if task is not None],
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+            if searching is not None and searching.done():
+                answered = searching.result()
+                yield LookupsFinished()
+                if answered is not None:
+                    break
+                known = [instructions, *(item.content for item in messages)]
+                reply = DraftReply(known)
+                if text := reply.add(held):
+                    yield text
+            if waiting is None or not waiting.done():
+                continue
+            output = waiting.result()
+            waiting = None
+            if isinstance(output, Exception):
+                raise output
+            if output is None:
+                finished = True
+            elif isinstance(output, ThinkingDelta):
+                yield output
+            elif not isinstance(output, str):
+                if not looked_up:
+                    # The model looks something up itself, so its words can be shown.
+                    looked_up = True
+                    if search is not None and not search.done():
+                        search.cancel()
+                    if text := reply.finish() if reply else held:
+                        yield text
+                yield output
+            elif looked_up:
+                yield output
+            elif reply is None:
+                held += output
+            else:
+                if text := reply.add(output):
+                    yield text
+                if reply.failed:
+                    break
+        if (
+            reply is not None
+            and not looked_up
+            and (text := reply.finish() + reply.ending())
+        ):
+            yield text
+    finally:
+        tasks = [task for task in (writer, waiting, search) if task is not None]
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+    if answered is not None:
+        async for output in _stream(agent, answered, callback):
+            yield output
 
 
 async def _stream(

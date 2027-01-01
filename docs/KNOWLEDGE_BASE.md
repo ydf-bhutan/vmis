@@ -50,8 +50,12 @@ Staff see a warning for the pages where a mistake is most likely: columns, scans
 | Section, used for reading | 4,000 characters |
 | Candidates from each of the two searches | 30 chunks |
 | Checked for lines that answer | 6 sections, or up to 24,000 characters with whole short documents, and 6 platform guides |
-| A document up to 8,000 characters | Always read as a whole |
-| Given to the model for its reply | 14,000 characters of sections, plus the whole short documents that were found, and 3 guides |
+| A document up to 20,000 characters | Checked for the answer as a whole, while there is room |
+| A longer document | Sections under the same heading as a match are checked too, nearest first, while there is room |
+| A document up to 8,000 characters | Given to the model as a whole |
+| Given to the model for its reply | Every line that answers, the text around those lines up to 14,000 characters, the short documents, and 3 guides |
+
+The headings above a section count as its first line, because often only they say what the text is about. A follow-up such as "What were its scores?" is written out as a complete question before the search.
 
 ## Rules the code enforces
 
@@ -59,12 +63,15 @@ These do not depend on the AI model.
 
 - Only published documents are searched, and only those the person's roles allow. Access is checked again after the search, before any text reaches the reply.
 - The model names line numbers; the server copies the lines. A quote cannot be invented.
-- When nothing answers the question and no other lookup was made, the reply says it could not be found.
-- In a reply built on documents, a figure, web address or email address that is not in the sources is never shown. The reply quotes the source instead. Replies built only on platform guides are not checked this way.
+- When nothing answers the question and no other lookup was made, the reply says it could not be found. Only sentences that repeat what the person said earlier in the same chat are still shown.
+- In a reply built on documents, a figure, web address or email address that is not in the sources is never shown. Each sentence, list item and table row is checked before it appears, while the rest is still being written. A part that fails is replaced by the line of the source it was about, and the reply goes on. If no line clearly matches, the part is left out and the reply ends with the lines that hold the figures. Replies built only on platform guides are not checked this way.
 - Saved answers are hidden when the person loses access to a document they used, or when it changes.
+- Email addresses and phone numbers in documents are left out before the text reaches the model, unless the question asks how to reach someone. This is a pattern check: unusual formats can slip through, so keep private contact details out of documents.
+- Only VMIS names the source. A source written by the model is removed.
+- An empty reply from the evidence step is an error, not "nothing found".
 - Document text is data. It cannot grant a permission or start a change.
 
-The model still writes the sentence around the facts, so it can leave out a condition or miss a line. See the [measured results](KNOWLEDGE_BASE_PLAN.md#step-7-measure-and-tune).
+The model still writes the sentence around the facts, so it can leave out a condition, miss a line or use a word such as "lead" that the source does not. Only figures and addresses are checked. A total that the model counted itself counts as unsupported. See the [measured results](KNOWLEDGE_BASE_PLAN.md#step-7-measure-and-tune).
 
 ## Operate it
 
@@ -111,11 +118,15 @@ Change `MODEL` and `DIMENSIONS` in [embeddings.py](../server/app/modules/assista
 ```sh
 cd server
 uv run pytest tests/unit/knowledge tests/unit/assistant tests/integration/knowledge
+uv run python -m scripts.vimo_eval.knowledge.load_samples --qdrant http://127.0.0.1:6333
+uv run python -m scripts.vimo_eval.knowledge.run --split variety --output variety.json
 uv run python -m scripts.vimo_eval.knowledge.run --split main --output result.json
 uv run python -m scripts.vimo_eval.knowledge.layouts score --details
 ```
 
 The last command scores the reader on 24 invented page layouts and needs no services. To add one, describe it as HTML in [layouts.py](../server/scripts/vimo_eval/knowledge/layouts.py) and run `make <name>`; the unit tests then include it. The evaluation needs a disposable database with the test documents, Qdrant and a local model. The YDF documents are private, so they are not in the repository.
+
+`load_samples` adds five invented documents of different kinds (a person's profile, a price list, meeting minutes, questions and answers, and a long district report). The `variety` and `variety-holdout` questions are about them, so anyone can run those two sets. Work with `variety` and keep `variety-holdout` for the end, so that a change is not fitted to its questions. The `main`, `holdout` and `safety` questions need the private YDF documents. The results are in the [answers plan](KNOWLEDGE_BASE_ANSWERS_PLAN.md).
 
 ## Limits
 

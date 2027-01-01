@@ -164,6 +164,7 @@ class ConversationPage(BaseModel):
 
 
 SavedTurnStatus = Literal["complete", "interrupted", "responding", "restricted"]
+ContextChange = Literal["compacting", "compacted", "cleared"]
 
 
 class SavedTurn(BaseModel):
@@ -174,6 +175,8 @@ class SavedTurn(BaseModel):
     submitted_at: datetime | None = None
     answered_at: datetime | None = None
     actions: list[ActionRead] = Field(default_factory=list)
+    # What happened to Vimo's memory of the chat after this turn.
+    context_change: ContextChange | None = None
 
 
 class TurnPage(BaseModel):

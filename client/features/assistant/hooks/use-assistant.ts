@@ -30,7 +30,7 @@ export type ChatMessage = ChatTurn & {
   actions?: AssistantAction[]
 }
 
-/** A change to what Vimo remembers, shown in the chat for this session. */
+/** A change to what Vimo remembers, shown as a line in the chat. */
 export type ContextMark = {
   // The message it follows.
   after: string
@@ -84,6 +84,20 @@ function toMessages(turn: SavedTurn): [ChatMessage, ChatMessage] {
   ]
 }
 
+function toContextMark(turn: SavedTurn): ContextMark[] {
+  const after = `${turn.id}-reply`
+  switch (turn.context_change) {
+    case "compacting":
+      return [{ after, kind: "compact", status: "running" }]
+    case "compacted":
+      return [{ after, kind: "compact", status: "done" }]
+    case "cleared":
+      return [{ after, kind: "clear", status: "done" }]
+    default:
+      return []
+  }
+}
+
 export function useAssistant(ownerId?: string) {
   const client = useQueryClient()
   const [conversationId, setConversationId] = useState(() =>
@@ -95,7 +109,8 @@ export function useAssistant(ownerId?: string) {
   // Vimo's memory of this chat is being summarized or cleared.
   const [updatingContext, setUpdatingContext] = useState(false)
   const contextUpdate = useRef<AbortController | null>(null)
-  const [contextMarks, setContextMarks] = useState<ContextMark[]>([])
+  // Commands from this window; the server keeps the lasting ones with the turns.
+  const [commandMarks, setCommandMarks] = useState<ContextMark[]>([])
   const [notice, setNotice] = useState("")
   const [failed, setFailed] = useState<{
     content: string
@@ -113,10 +128,13 @@ export function useAssistant(ownerId?: string) {
     initialPageParam: null as number | null,
     getNextPageParam: (page) => page.next_before,
     retry: false,
-    refetchInterval: (query) =>
-      !busy && query.state.data?.pages[0]?.items.at(-1)?.status === "responding"
+    refetchInterval: (query) => {
+      const latest = query.state.data?.pages[0]?.items ?? []
+      return (!busy && latest.at(-1)?.status === "responding") ||
+        latest.some((turn) => turn.context_change === "compacting")
         ? 2000
-        : false,
+        : false
+    },
   })
   const records =
     turns.data?.pages
@@ -135,6 +153,12 @@ export function useAssistant(ownerId?: string) {
     .filter((turn) => !showOverlay || turn.id !== overlayId)
     .flatMap<ChatMessage>(toMessages)
   if (showOverlay) messages.push(...overlay)
+  const contextMarks = [
+    ...records
+      .flatMap(toContextMark)
+      .filter((saved) => !commandMarks.some((m) => m.after === saved.after)),
+    ...commandMarks,
+  ]
   const respondingElsewhere = !busy && records.at(-1)?.status === "responding"
   const loading = saved && turns.isPending
   const loadError = saved && turns.isError && !turns.isFetchNextPageError
@@ -338,7 +362,7 @@ export function useAssistant(ownerId?: string) {
     setOverlay([])
     setNotice("")
     setFailed(null)
-    setContextMarks([])
+    setCommandMarks([])
   }
 
   // Runs a memory command and shows its progress after the latest message.
@@ -346,7 +370,7 @@ export function useAssistant(ownerId?: string) {
     const after = messages.at(-1)?.id
     if (!after || active.current || contextUpdate.current) return
     const mark = (status: ContextMark["status"], message?: string) =>
-      setContextMarks((previous) => [
+      setCommandMarks((previous) => [
         ...previous.filter((item) => item.after !== after),
         { after, kind, status, message },
       ])

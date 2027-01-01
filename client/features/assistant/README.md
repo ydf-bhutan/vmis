@@ -15,7 +15,7 @@ Type `/` in an empty message, or use **Show commands**, to list the chat command
 | `/copy` | Copies Vimo's last reply. |
 | `/brief`, `/schedule`, `/find`, `/hours`, `/events`, `/compare` | Ask a common question. Each appears only with the matching permission. |
 
-The names live in [suggestions.ts](lib/suggestions.ts) and [assistant-workspace.tsx](components/assistant-workspace.tsx). Other text starting with a slash is sent as an ordinary message. `/compact` and `/clear` show their progress and result as a wavy divider in the chat. The divider lasts until the chat is reopened; the change to Vimo's memory stays.
+The names live in [suggestions.ts](lib/suggestions.ts) and [assistant-workspace.tsx](components/assistant-workspace.tsx). Other text starting with a slash is sent as an ordinary message. `/compact` and `/clear` show their progress and result as a wavy divider in the chat. Automatic summaries show the same divider. It is saved with the chat, so it is still there after a reload.
 
 While a reply is on its way, a status line names what Vimo is doing, such as “Checking your events”, beside the elapsed time. Finished lookups are ticked off above it, then “Putting your answer together” shows until the answer starts and replaces the list. With no lookup to name, the wording changes as the wait grows. The labels are written by the server in [events.py](../../../server/app/modules/assistant/agent/events.py), so they never carry record text. You can type the next question while a reply arrives and send it afterwards. A new chat centers the message box above suggestion cards: one large card for the most relevant question and smaller ones beside it, decorated with the pelyab pattern. Once a chat has messages, the box becomes one slim line at the bottom and grows as you type. The welcome screen suggests up to four questions that match your permissions and the open page.
 
@@ -120,6 +120,15 @@ Protocol references: [OpenAI](https://developers.openai.com/api/docs/guides/stre
 
 ## Streaming and boundaries
 
+### How a reply appears
+
+Replies are shown while they are written. Text with nothing to check is passed on as it arrives. Replies built on documents or reports are released one sentence, list item or table row at a time, after `services/live_reply.py` has checked it. A part that fails is replaced by the line of the source it was about, and the reply goes on. Two cases wait:
+
+- A lookup found nothing. The text is held, because it is replaced unless it repeats what the user said earlier.
+- The model answers without a lookup. VMIS searches the Knowledge Base while the model writes. If nothing is found, the text appears and continues live. Otherwise the model answers again with what was found.
+
+`hooks/use-typed-text.ts` reveals each piece at a steady pace, so a sentence that arrives at once does not pop in. Saved replies, and all replies under reduced motion, appear at once. Time before the first words is model thinking and lookups; the chat shows the lookup in progress.
+
 ### Usage limits
 
 **Vimo Settings → Usage limits** supports a daily request allowance per user and a deployment-wide monthly paid inference budget in USD. Both fields start blank after migration so the administrator can choose values for the pilot. A blank field disables that cap. A monthly budget of zero pauses paid inference. Changes apply immediately to new admissions and reservations. Existing usage stays in the current period and an already-reserved call can finish. Daily and monthly periods reset at midnight Bhutan time.
@@ -138,7 +147,16 @@ With a monthly cap enabled, paid inference currently supports direct OpenAI Resp
 
 The conversation list and turn list are paginated and owner-only. Reopening a chat rechecks permissions for the underlying records. Vimo also checks its capability switches and grants before reusing saved guide content, report filters or event summaries in a model request. Answers that depended on events the user can no longer see are shown as restricted. Saved turns list their confirmation cards with the current status. Answers built on tool results are excluded from compaction; for answers that used only platform guides, the user's question is kept. Deleting a conversation also deletes its offers; changes already confirmed stay in place.
 
-Vimo includes up to six recent turn pairs with bounded excerpts and a rolling summary of earlier turns when available. Before answering, the compactor processes up to six older turns at a time through the configured provider, with a 20-second timeout. It uses completed turns without tool-derived evidence, plus the questions from guide-only turns. Summary calls to Ollama run without thinking, which would otherwise use up the output limit, and an overlong summary is shortened. The complete transcript remains available through pagination. `/compact` works through every older turn in the same batches, with up to 90 seconds per batch and 150 seconds in total, and saves after each batch. If time runs out or a later batch fails, the finished part is kept and the response says some turns remain. Stopping, reloading or leaving the page cancels the provider call and frees the chat. A deployed proxy needs a read timeout above 150 seconds on this route. If automatic compaction fails, Vimo preserves the previous summary and cursor, uses recent turns, and waits at least one minute before trying again on that conversation. Interrupted turns retain the user's prompt in the transcript. Partial replies and provider thinking are excluded from saved history and future model context.
+Vimo receives the recent turns word for word, each text up to 4,000 bytes, and a rolling summary of the earlier ones. A long chat is summarized automatically:
+
+| When | Limit | What happens |
+| --- | --- | --- |
+| After a reply | 16,000 bytes of unsummarized text (about 4,000 tokens) or 20 turns | A background task makes the summary within 90 seconds. Nobody waits, and the next question can be sent at once. |
+| Before a reply | 24,000 bytes or 30 turns | Only if the background summary did not happen. The reply waits up to 20 seconds. |
+
+The latest turns stay word for word: up to 6,000 bytes or eight turns, and always at least two. The limits are in [memory.py](../../../server/app/modules/assistant/services/memory.py) and the background task is in [background_memory.py](../../../server/app/modules/assistant/services/background_memory.py). A worker runs at most four at a time. If the chat is cleared or compacted meanwhile, the older result is dropped. If the server stops, the summary is made after a later reply.
+
+A summary uses completed turns without tool-derived evidence, plus the questions from guide-only turns. Summary calls to Ollama run without thinking, which would otherwise use up the output limit, and an overlong summary is shortened. The complete transcript remains available through pagination. `/compact` works through every older turn in the same batches, with up to 90 seconds per batch and 150 seconds in total, and saves after each batch. If time runs out or a later batch fails, the finished part is kept and the response says some turns remain. Stopping, reloading or leaving the page cancels the provider call and frees the chat. A deployed proxy needs a read timeout above 150 seconds on this route. If automatic compaction fails, Vimo shows no divider, preserves the previous summary and cursor, uses recent turns, and waits at least one minute before trying again on that conversation. Interrupted turns retain the user's prompt in the transcript. Partial replies and provider thinking are excluded from saved history and future model context.
 
 The backend closes its authentication database session before contacting a provider, rechecks the bearer session and active settings during long streams, bounds output and time, and closes upstream work on cancellation. A PostgreSQL-backed per-user request limit defaults to 20 per minute. A Redis lease permits one active Vimo request per user and up to `VIMO_MAX_ACTIVE_STREAMS` (default 50) across workers sharing the same Redis, `VIMO_STREAM_NAMESPACE`, and limit value. Chat and Y-VIA drafting share this budget. Compaction uses the parent chat lease. Standalone generation retains its existing two-call per-worker limits for each feature. Admission fails closed when Redis is unavailable. OpenAI, Groq, OpenRouter and compatible integrations reuse the worker HTTP pool. Anthropic, Gemini and Ollama currently use request-scoped SDK clients.
 

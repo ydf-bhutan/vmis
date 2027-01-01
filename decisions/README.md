@@ -22,3 +22,24 @@ See the [rollout tracker](../docs/AUDIT_COVERAGE_PLAN.md) and [deployment and re
 - Only PostgreSQL and the file storage are backed up. The Qdrant index is rebuilt from PostgreSQL with one command.
 
 See the [plan and measurements](../docs/KNOWLEDGE_BASE_PLAN.md#what-step-0-found).
+
+## Vimo replies appear while they are written
+
+**Accepted, 1 January 2027.** Replies from documents and reports are checked and released one sentence, list item or table row at a time. Checking the whole reply first made people wait for all of it. Streaming without a check was rejected, because an invented figure would be seen before it could be removed.
+
+## Vimo repairs a reply instead of ending it
+
+**Accepted, 1 January 2027.** A sentence or row with a figure or address that the source does not hold is replaced by the line of the source. Ending the reply there and pasting the source gave half an answer and raw text. See the [plan and measurements](../docs/KNOWLEDGE_BASE_ANSWERS_PLAN.md).
+
+- Steps that only pick lines or complete a question run at temperature 0 without a presence penalty. The defaults of `qwen3.5` discourage repeated words, which dropped items from lists of line numbers.
+- Models that think get more output tokens, because thinking counts towards the limit. An empty reply from the evidence step is an error, not "nothing found".
+- Checking every sentence with a second model call was not added: on the current server it would hold back each part of the reply. It is the next step if invented words, rather than figures, remain a problem.
+
+## Vimo chat memory
+
+**Accepted, 1 January 2027.** Vimo summarizes a chat by its size, in the background after a reply, and keeps the latest turns word for word.
+
+- Size decides, with the number of messages only as a backstop. [Claude](https://platform.claude.com/docs/en/build-with-claude/compaction.md) and [OpenAI](https://developers.openai.com/api/docs/guides/compaction.md) start by tokens. [LangChain](https://docs.langchain.com/oss/python/langchain/middleware/built-in) and [Google ADK](https://adk.dev/context/compaction/) can use tokens or a count. The limit is about 4,000 tokens, as in the LangChain and ADK examples. Each provider's own feature was not used, because VMIS supports several providers and leaves access-controlled answers out of summaries.
+- It runs after the reply. Anthropic's [session memory example](https://platform.claude.com/cookbook/misc-session-memory-compaction) also works in the background so that users do not wait.
+- It runs in the API process, not in Celery. Losing one is harmless, because it is made again after a later reply, and the chat is checked before saving.
+- A structured summary prompt and a longer limit were tested on `qwen3.5:4b` and kept no more facts than the present prompt. Telling the model plainly to answer from the summary did help.

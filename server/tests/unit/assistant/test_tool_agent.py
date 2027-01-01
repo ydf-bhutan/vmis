@@ -26,7 +26,6 @@ from app.modules.assistant.agent.prompts import report_month_references
 from app.modules.assistant.providers import ProviderConfig
 from app.modules.assistant.schemas.assistant import ChatMessage
 from app.modules.assistant.services.capability_access import Capability
-from app.modules.assistant.services.streaming import report_reply
 from app.modules.assistant.tools import actions as action_tools
 from app.modules.assistant.tools import common
 from app.modules.assistant.tools import reporting as reporting_tool
@@ -298,11 +297,7 @@ async def test_model_maps_reporting_question_to_scoped_tool(monkeypatch):
     assert not read.await_args.kwargs["include_excerpt"]
     evidence = context.evidence
     assert evidence.snapshot()["report_scope"] == "fixture-scope"
-    assert report_reply(
-        answer + " [Invalid](/dashboard/users)", evidence.report_sources
-    ) == (
-        "Four unique participants. Invalid\n\n[Activity reports](/dashboard/reports/events)"
-    )
+    assert evidence.report_sources == {"/dashboard/reports/events": "Activity reports"}
 
 
 @pytest.mark.asyncio
@@ -341,21 +336,3 @@ def test_report_month_references_use_actual_leap_year_and_keep_mention_order():
         {"date_from": "2024-02-01", "date_to": "2024-02-29"},
     ]
     assert report_month_references("Count attendance on February 4, 2025.") == []
-
-
-def test_report_comparison_keeps_links_to_both_periods():
-    current = "/dashboard/reports/events?date_from=2026-01-01"
-    previous = "/dashboard/reports/events?date_from=2025-12-01"
-    unrelated = "/dashboard/events/other"
-    assert report_reply(
-        f"Attendance rose by two. [Current]({current})",
-        {
-            current: "Activity reports",
-            previous: "Comparison activity reports",
-            unrelated: "Other record",
-        },
-        {current, previous},
-    ) == (
-        f"Attendance rose by two. [Activity reports]({current})\n\n"
-        f"[Comparison activity reports]({previous})"
-    )

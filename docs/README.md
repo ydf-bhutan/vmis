@@ -58,6 +58,7 @@ Guides for building, operating and understanding VMIS. New contributors should s
 | [Knowledge Base for staff](KNOWLEDGE_BASE_STAFF_GUIDE.md) | One page on adding, checking and publishing documents |
 | [Knowledge Base](KNOWLEDGE_BASE.md) | How it works, operation and recovery |
 | [Knowledge Base plan](KNOWLEDGE_BASE_PLAN.md) | Research, decisions and measured results |
+| [Better answers plan](KNOWLEDGE_BASE_ANSWERS_PLAN.md) | Why replies were messy or incomplete, the fixes and the measurements |
 | [Document reading plan](KNOWLEDGE_BASE_READING_PLAN.md) | How other products read documents, and how VMIS reads any PDF layout |
 | [Presentation guide](VIMO_PRESENTATION.md) | How Vimo works, for a general audience |
 | [Latest evaluation (v4)](VIMO_EVALUATION_V4.md) | Current measured results |

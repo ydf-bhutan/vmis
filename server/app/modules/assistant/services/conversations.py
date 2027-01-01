@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 from typing import cast
 
 from fastapi import HTTPException
-from sqlalchemy import func, select, tuple_
+from sqlalchemy import func, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,6 +19,7 @@ from app.modules.assistant.models import (
     AssistantConversationTurn as Turn,
 )
 from app.modules.assistant.schemas.assistant import (
+    ContextChange,
     ConversationPage,
     ConversationRead,
     PersistentChatRequest,
@@ -37,6 +38,8 @@ from app.modules.users.services.management_scope import allowed_user_ids
 
 LEASE_DURATION = timedelta(seconds=240)
 COMPACTION_RETRY_COOLDOWN = timedelta(minutes=1)
+# Longer than one background summary may take; after that its worker has stopped.
+COMPACTING_DURATION = timedelta(seconds=120)
 
 
 @dataclass(frozen=True)
@@ -74,6 +77,30 @@ def _responding(conversation: Conversation, now: datetime) -> bool:
         and conversation.lease_expires_at
         and conversation.lease_expires_at > now
     )
+
+
+async def _mark_context(
+    db: AsyncSession,
+    conversation_id: uuid.UUID,
+    position: int,
+    change: ContextChange | None,
+) -> None:
+    """Show in the chat, after this turn, that Vimo's memory of it changed."""
+    await db.execute(
+        update(Turn)
+        .where(Turn.conversation_id == conversation_id, Turn.position == position)
+        .values(context_change=change)
+    )
+
+
+def _apply(conversation: Conversation, compaction: Compaction) -> bool:
+    """Never go back to a summary of fewer turns."""
+    if compaction.through <= conversation.summarized_through:
+        return False
+    conversation.summary = compaction.summary
+    conversation.summarized_through = compaction.through
+    conversation.compaction_retry_after = None
+    return True
 
 
 async def begin_turn(
@@ -143,10 +170,15 @@ async def finish_turn(
         turn.answered_at = now
         turn.evidence = evidence
         conversation.updated_at = now
-    if compaction and compaction.through > conversation.summarized_through:
-        conversation.summary = compaction.summary
-        conversation.summarized_through = compaction.through
-        conversation.compaction_retry_after = None
+    if compaction and _apply(conversation, compaction):
+        # It was summarized before this reply, so the line goes above it.
+        position = await db.scalar(
+            select(Turn.position).where(
+                Turn.conversation_id == conversation.id, Turn.id == data.turn_id
+            )
+        )
+        if position:
+            await _mark_context(db, conversation.id, position - 1, "compacted")
     elif compaction_failed:
         conversation.compaction_retry_after = now + COMPACTION_RETRY_COOLDOWN
     conversation.active_turn_id = None
@@ -187,12 +219,55 @@ async def save_compaction(
     """Store progress; False when the claim was lost and nothing was written."""
     conversation = await owned_conversation(db, owner_id, conversation_id, lock=True)
     held = conversation.active_turn_id == claim
-    if held:
-        conversation.summary = compaction.summary
-        conversation.summarized_through = compaction.through
-        conversation.compaction_retry_after = None
+    # A background summary may have saved more in the meantime; continue from it.
+    if held and _apply(conversation, compaction):
+        await _mark_context(db, conversation.id, conversation.last_turn, "compacted")
     await db.commit()
     return held
+
+
+async def begin_background_compaction(db: AsyncSession, turn: Turn) -> None:
+    """Record, under the conversation lock, that a worker is summarizing it."""
+    turn.context_change = "compacting"
+    await db.commit()
+
+
+async def is_compacting(db: AsyncSession, conversation_id: uuid.UUID) -> bool:
+    now = await _now(db)
+    return bool(
+        await db.scalar(
+            select(Turn.id)
+            .where(
+                Turn.conversation_id == conversation_id,
+                Turn.context_change == "compacting",
+                Turn.answered_at > now - COMPACTING_DURATION,
+            )
+            .limit(1)
+        )
+    )
+
+
+async def finish_background_compaction(
+    db: AsyncSession,
+    owner_id: uuid.UUID,
+    conversation_id: uuid.UUID,
+    turn_id: uuid.UUID,
+    started_from: int,
+    compaction: Compaction | None,
+) -> bool:
+    """Save a summary made beside the chat, unless the memory changed meanwhile."""
+    conversation = await owned_conversation(db, owner_id, conversation_id, lock=True)
+    saved = False
+    if compaction is None:
+        conversation.compaction_retry_after = await _now(db) + COMPACTION_RETRY_COOLDOWN
+    elif conversation.summarized_through == started_from:
+        saved = _apply(conversation, compaction)
+    turn = await db.get(Turn, (conversation_id, turn_id), populate_existing=True)
+    # Another window may have cleared the chat after this turn.
+    if turn is not None and turn.context_change == "compacting":
+        turn.context_change = "compacted" if saved else None
+    await db.commit()
+    return saved
 
 
 async def release_context(
@@ -216,6 +291,7 @@ async def clear_context(
     conversation.summary = None
     conversation.summarized_through = conversation.last_turn
     conversation.compaction_retry_after = None
+    await _mark_context(db, conversation.id, conversation.last_turn, "cleared")
     await db.commit()
 
 
@@ -485,6 +561,11 @@ async def read_turns(
                 and _responding(conversation, now)
                 else "interrupted"
             )
+        change = turn.context_change
+        if change == "compacting" and (
+            turn.answered_at is None or turn.answered_at <= now - COMPACTING_DURATION
+        ):
+            change = None
         items.append(
             SavedTurn(
                 id=turn.id,
@@ -494,6 +575,7 @@ async def read_turns(
                 submitted_at=turn.submitted_at,
                 answered_at=turn.answered_at,
                 actions=[] if restricted else actions.get(turn.id, []),
+                context_change=cast("ContextChange | None", change),
             )
         )
     return TurnPage(

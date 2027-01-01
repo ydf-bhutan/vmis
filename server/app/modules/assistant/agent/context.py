@@ -13,16 +13,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.db.session import get_session_factory
 from app.modules.assistant.providers import ProviderConfig
+from app.modules.assistant.schemas.assistant import ChatMessage
 from app.modules.assistant.services.capability_access import (
     Capability,
     require_capability,
 )
 from app.modules.assistant.services.evidence import MANAGED_EVENT_LIMIT, Evidence
-from app.modules.assistant.services.knowledge_answer import (
-    NOT_FOUND,
-    Passage,
-    checked_reply,
-)
+from app.modules.assistant.services.knowledge_answer import Passage
 from app.modules.permissions.repositories import get_user_permission_codes
 from app.modules.permissions.services.authorization import get_current_user
 from app.modules.reports.schemas.assistant import ReportContext
@@ -69,6 +66,8 @@ class AgentContext:
     page: PageContext | None = None
     # The user's latest message, for checking what was found against it.
     question: str = ""
+    # The chat before it, which can start with a summary in the user's words.
+    history: list[ChatMessage] = field(default_factory=list)
     # Everything the tools returned in this reply, for checking its figures.
     returned: list[str] = field(default_factory=list)
     tool_calls: int = 0
@@ -76,6 +75,11 @@ class AgentContext:
     # Pages of the guides used in this reply, by address.
     guide_links: dict[str, str] = field(default_factory=dict)
     turn_events: set[uuid.UUID] = field(default_factory=set)
+
+    @property
+    def told(self) -> list[str]:
+        """What the user said earlier in this chat."""
+        return [item.content for item in self.history if item.role == "user"]
 
     def can(self, capability: Capability) -> bool:
         return capability in self.capabilities
@@ -95,17 +99,6 @@ class AgentContext:
     def record_knowledge_miss(self) -> None:
         self.knowledge_misses += 1
         self.evidence.knowledge_missed = True
-
-    def checked_knowledge_reply(self, reply: str) -> str:
-        """Apply the rules a reply about documents must meet, whatever the model wrote."""
-        if self.evidence.passages:
-            reply = checked_reply(
-                reply, self.evidence.passages, [*self.returned, self.question]
-            )
-            return reply + self.missing_guide_links(reply)
-        # Another lookup may have answered; only a reply with nothing behind it is
-        # replaced.
-        return NOT_FOUND if self.knowledge_misses == self.tool_calls else reply
 
     def missing_guide_links(self, reply: str) -> str:
         """Links to the pages a guide describes, when the reply names none of them."""
