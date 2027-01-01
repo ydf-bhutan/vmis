@@ -12,10 +12,12 @@ from app.modules.files.routers.dependencies import (
 )
 from app.modules.files.services.files import FileService
 from app.modules.knowledge.schemas.search import (
+    GuideFound,
     QuestionInput,
     QuestionResult,
     SectionFound,
 )
+from app.modules.knowledge.services.guides import current_guides, search_guides
 from app.modules.knowledge.services.search import question_vector, search
 from app.shared import ApiResponse
 
@@ -29,6 +31,7 @@ async def try_question(
     files: FileService = Depends(get_file_service),
 ):
     async with httpx.AsyncClient(follow_redirects=False) as client:
+        vector = await question_vector(files.settings, client, data.question)
         result = await search(
             lambda: nullcontext(files.db),
             files.settings,
@@ -36,13 +39,24 @@ async def try_question(
             data.question,
             # Everyone who may read the Knowledge Base sees every published document.
             role_ids=None,
-            vector=await question_vector(files.settings, client, data.question),
+            vector=vector,
         )
+    guides = await search_guides(
+        files.db,
+        [guide for guide in await current_guides(files.db) if guide.is_active],
+        data.question,
+        vector,
+        limit=3,
+    )
     return ApiResponse(
         data=QuestionResult(
             sections=[
                 SectionFound.model_validate(item, from_attributes=True)
                 for item in result.sections
+            ],
+            guides=[
+                GuideFound(id=guide.id, title=guide.title, content=guide.content)
+                for guide in guides
             ],
             by_meaning=result.by_meaning,
         )

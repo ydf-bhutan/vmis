@@ -74,27 +74,21 @@ The separate [Vimo evaluation](../../../docs/VIMO_EVALUATION.md) runs a versione
 
 ## Platform guidance
 
-Vimo searches a reviewed, version-controlled [VMIS platform guide catalog](../../../server/app/modules/assistant/guidance/catalog.py). The catalog covers accounts, onboarding and participation setup, profiles and portfolios, events and attendance, service hours and recognition, people and Organizations / Institutions, reporting, communication, resources, feedback, Categories & Frameworks and administration.
+Vimo explains VMIS from a reviewed [guide catalog](../../../server/app/modules/assistant/guidance/catalog.py) that ships with the code. It covers accounts, onboarding, profiles and portfolios, events and attendance, service hours and recognition, people and Organizations / Institutions, reporting, communication, resources, feedback, Categories & Frameworks and administration.
 
-Vimo combines Qdrant semantic search with keyword search and returns up to three matching guides. It checks live permissions before and after retrieval, restricts Qdrant to eligible point IDs, and returns text and allowlisted routes from the deployed catalog. The linked pages apply their own role, record-scope and state checks. Content and question text go to the configured Ollama embedding service. Returned guides and conversation messages go to the selected chat provider. Keep passwords and verification codes out of chat. Check generated steps against the cited guide and linked page.
+Administrators change a guide's title and steps, or switch it off, on **Knowledge Base > Platform guides**. Only the change is stored in PostgreSQL. The linked page and the permissions a guide needs stay in the code. See the [Knowledge Base](../knowledge/README.md).
 
-When a workflow changes, update the matching guide's steps and version. Use a stable guide ID and an allowlisted route, and match its permission requirements to the workflow.
+One search covers guides and uploaded documents, by words and by meaning. Live permissions are checked before and after it. The question and guide text go to the configured Ollama embedding service; the guides that match go to the selected chat provider. Keep passwords and verification codes out of chat. Check generated steps against the cited guide and linked page.
 
-No PostgreSQL migration or pgvector extension is needed for guidance. To run a private local Qdrant instance with Docker, from `server/`:
+When a workflow changes, update the matching guide's steps and version in the code. Use a stable guide ID and an allowlisted route, and match its permissions to the workflow. An edited guide then shows **Newer text available**, and keeps the administrator's text until someone decides.
+
+Nothing needs to be published by hand: the worker computes the meaning of new texts within about a minute, and until then a guide is found by its words. To set up search by meaning locally, install [Ollama](https://ollama.com), pull `nomic-embed-text:v1.5` and, for uploaded documents, start Qdrant from `server/`:
 
 ```powershell
 docker compose -f compose.vimo.yml up -d
 ```
 
-This binds Qdrant to `127.0.0.1:6333` and persists its data in a Docker volume. Alternatively, configure an existing instance with `VIMO_QDRANT_URL` and, if needed, `VIMO_QDRANT_API_KEY`; remote instances require HTTPS and an API key. Keep Qdrant private and protect its credentials. Install and run Ollama, pull `nomic-embed-text:v1.5` (`ollama pull nomic-embed-text:v1.5`), and set `VIMO_OLLAMA_BASE_URL` for a different origin. The production Compose stack supplies private Ollama and Qdrant services and initializes this index through a one-shot job. The configured chat provider remains independent. See the [deployment guide](../../../docs/DEPLOYMENT.md).
-
-For local setup, publish the catalog from `server/`:
-
-```powershell
-uv run python -m app.modules.assistant.guidance.index --apply
-```
-
-The command upserts only the dedicated catalog-versioned `vmis_guides_*` collection; it does not delete other collections. Run it again after changing the catalog or embedding model. Older collections are retained for rollback and need an explicit operator retention policy. Keep the same model version across workers and indexing. If the current index, Qdrant or embeddings are unavailable, Vimo can search the reviewed local catalog by keyword, but semantic matching is unavailable. The similarity threshold is a starting point, not an evaluated accuracy guarantee. Only use chat models that support tool calling. No indexing or migration is run automatically.
+This binds Qdrant to `127.0.0.1:6333` and keeps its data in a Docker volume. Alternatively, set `VIMO_QDRANT_URL` and `VIMO_QDRANT_API_KEY`; remote instances require HTTPS and a key. Set `VIMO_OLLAMA_BASE_URL` for a different Ollama address. The production Compose stack runs both privately and downloads the model with a one-shot job. Only use chat models that support tool calling. See the [deployment guide](../../../docs/DEPLOYMENT.md).
 
 ## Configure
 

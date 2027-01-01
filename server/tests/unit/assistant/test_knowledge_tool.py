@@ -13,16 +13,15 @@ from app.modules.assistant.schemas.assistant import ChatMessage
 from app.modules.assistant.services.capability_access import Capability
 from app.modules.assistant.tools import knowledge as tool
 from app.modules.knowledge.repositories.search import FoundSection
+from app.modules.knowledge.services import guides as platform_guides
 from app.modules.knowledge.services.search import SearchResult
 from tests.support.vimo import fake_live_actor, make_context
 
 pytestmark = pytest.mark.asyncio
-PASSWORD = {
-    "id": "account.change_password",
-    "title": "Change your password",
-    "content": "Open Security and choose Change password.",
-    "url": "/dashboard/settings/security",
-}
+PASSWORD = platform_guides.combine(
+    platform_guides.BY_ID["account.change_password"], None
+)
+PHOTO = platform_guides.combine(platform_guides.BY_ID["profile.edit_photo"], None)
 
 
 def section(content="The lunch allowance is Nu. 250.", **changes):
@@ -37,6 +36,18 @@ def section(content="The lunch allowance is Nu. 250.", **changes):
         "page_end": 4,
     }
     return FoundSection(**(values | changes))
+
+
+def set_guides(monkeypatch, guides=()):
+    async def usable(_db, permissions):
+        return {
+            guide.id: guide
+            for guide in guides
+            if platform_guides.allowed(guide.original, permissions)
+        }
+
+    monkeypatch.setattr(tool, "_find_guides", AsyncMock(return_value=list(guides)))
+    monkeypatch.setattr(tool, "usable_guides", usable)
 
 
 @pytest.fixture
@@ -59,9 +70,7 @@ def found(monkeypatch):
         monkeypatch.setattr(tool, "question_vector", AsyncMock(return_value=None))
         monkeypatch.setattr(tool, "audience_role_ids", AsyncMock(return_value={1}))
         monkeypatch.setattr(tool.sections, "load_sections", load)
-        monkeypatch.setattr(
-            tool.search, "search_guides", AsyncMock(return_value=list(guides))
-        )
+        set_guides(monkeypatch, guides)
         monkeypatch.setattr(tool.knowledge_evidence, "_ask", ask)
         return mocks
 
@@ -103,8 +112,17 @@ async def test_a_guide_answers_without_a_document(monkeypatch, found):
     context = make_context()
     fake_live_actor(monkeypatch, context)
     output = json.loads(await ask(context, "change my password"))
-    assert output == {"guides": [PASSWORD]}
-    assert context.evidence.guides and not context.evidence.documents
+    assert output == {
+        "guides": [
+            {
+                "title": PASSWORD.title,
+                "content": PASSWORD.content,
+                "url": "/dashboard/settings/security",
+            }
+        ]
+    }
+    assert context.evidence.guides == {PASSWORD.id: PASSWORD.version}
+    assert not context.evidence.documents
     assert not context.evidence.holds_reply
 
 
@@ -126,8 +144,7 @@ async def test_nothing_found_skips_the_evidence_step(monkeypatch, found):
 
 
 async def test_access_removed_during_the_search_reveals_nothing(monkeypatch, found):
-    photo = PASSWORD | {"id": "profile.edit_photo"}
-    found(sections=[section()], allowed=[], guides=[photo], lines="1.1, 2.1")
+    found(sections=[section()], allowed=[], guides=[PHOTO], lines="1.1, 2.1")
     context = make_context()
     fake_live_actor(
         monkeypatch,
@@ -165,7 +182,7 @@ async def test_the_evidence_step_never_appears_in_the_reply(monkeypatch):
     ):
         monkeypatch.setattr(tool, name, value)
     monkeypatch.setattr(tool.sections, "load_sections", load)
-    monkeypatch.setattr(tool.search, "search_guides", AsyncMock(return_value=[]))
+    set_guides(monkeypatch)
     bodies = []
 
     def handle(request):

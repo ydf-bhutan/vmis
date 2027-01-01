@@ -109,25 +109,23 @@ preview uses the uploaded banner or the eventâ€™s built-in design.
 ## 3. Initialize Vimo guidance
 
 The Compose stack runs Ollama and Qdrant as private services with persistent
-model and index volumes. `guide-index` downloads `nomic-embed-text:v1.5` on
-first use and publishes the checked-in guide catalog to Qdrant. On later
-deploys it reuses the downloaded model and updates the versioned collection.
-Check the job logs for the number of published guides. An index failure
-leaves the API running, with keyword search available in place of semantic
-guidance.
+model and index volumes. `guide-index` downloads the embedding model
+`nomic-embed-text:v1.5` on first use. The workers then compute the meaning of
+the platform guides and of published documents by themselves. Without the
+model, the API keeps running and searches by words.
 
 Keep Ollama on CPU unless your Coolify host has a configured GPU runtime.
 Allow model downloads from the Ollama registry and budget disk for the
-image and model. To defer indexing, set `VMIS_INDEX_GUIDES=false`. To retry
+image and model. To skip the download, set `VMIS_INDEX_GUIDES=false`. To retry
 the job after fixing its service or registry access, recreate `guide-index`
 or execute this command in the API container:
 
 ```sh
-python -m app.modules.assistant.guidance.index --apply --pull-private-model
+python -m app.modules.assistant.guidance.install_model
 ```
 
 Select the online chat provider and model in **Assistant Settings** after
-provider approval. The embedding service is dedicated to guidance and the
+provider approval. The embedding service is used only for search, and the
 existing chat provider choice is independent.
 
 ## 4. Verify and operate

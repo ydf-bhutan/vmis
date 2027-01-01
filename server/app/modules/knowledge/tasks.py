@@ -6,6 +6,7 @@ from app.core.config import get_settings
 from app.db.session import get_session_factory
 from app.integrations.celery import celery_app
 from app.integrations.object_storage import get_object_storage
+from app.modules.knowledge.services import guide_index
 from app.modules.knowledge.services.jobs import TASK_NAME
 from app.modules.knowledge.services.reader import TIMEOUT_SECONDS
 from app.modules.knowledge.services.worker import run_job
@@ -36,3 +37,8 @@ def run_knowledge_job(job_id: str, token: str) -> None:
         raise RuntimeError(
             f"Knowledge job failed ({type(error).__name__}); it will run again"
         ) from None
+
+
+@celery_app.task(name=guide_index.TASK_NAME, soft_time_limit=600, time_limit=660)
+def index_guides() -> None:
+    run(guide_index.index_guides(get_session_factory(), get_settings()))

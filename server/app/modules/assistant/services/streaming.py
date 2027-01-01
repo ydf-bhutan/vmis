@@ -266,8 +266,9 @@ async def stream_events(
                             **{
                                 ROUTES[guide.route_key]: guide.title
                                 for guide in GUIDES
-                                if evidence.guides.get(guide.id) == guide.version
+                                if guide.id in evidence.guides
                             },
+                            **(context.guide_links if context else {}),
                         }
                         reply = report_reply(
                             reply, sources, evidence.required_report_sources

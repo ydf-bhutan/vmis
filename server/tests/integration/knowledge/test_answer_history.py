@@ -11,7 +11,8 @@ from app.modules.assistant.models import AssistantSettings
 from app.modules.assistant.services import conversations, memory
 from app.modules.assistant.services.evidence import Evidence
 from app.modules.knowledge.schemas.document import DocumentUpdate, VersionCreate
-from app.modules.knowledge.services import documents
+from app.modules.knowledge.schemas.guide import GuideUpdate
+from app.modules.knowledge.services import documents, guide_editing
 from app.modules.roles.models import Role, UserRole
 from app.modules.users.models import User
 from tests.integration.knowledge.test_search import LOANS, publish
@@ -100,3 +101,44 @@ async def test_an_answer_follows_its_document(worker, vimo_enabled):
         )
     shown, sent, _ = await replay(sessions, actor.user_id, turn)
     assert not shown and "Two days." not in sent
+
+
+async def test_an_answer_follows_its_guide(worker, vimo_enabled):
+    sessions, actor = worker
+    turn = Turn(
+        id=uuid.uuid4(),
+        position=1,
+        prompt="How do I change my password?",
+        answer="Open Security.",
+        evidence={"guides": {"account.change_password": 1}},
+    )
+
+    async def save(*, revision, content="Open Security and follow the steps.", on=True):
+        async with sessions() as db:
+            await guide_editing.update_guide(
+                db,
+                actor,
+                "account.change_password",
+                GuideUpdate(
+                    title="Change your password",
+                    content=content,
+                    is_active=on,
+                    revision=revision,
+                ),
+            )
+
+    async with sessions() as db:
+        guide = await guide_editing.read_guide(db, "account.change_password")
+        turn.evidence["guides"][guide.id] = guide_editing.BY_ID[guide.id].version
+    shown, sent, evidence = await replay(sessions, actor.user_id, turn)
+    assert shown and "Open Security." in sent
+    assert evidence.guides == turn.evidence["guides"]
+
+    # The text changed: still readable, but the model searches again.
+    await save(revision=0)
+    shown, sent, evidence = await replay(sessions, actor.user_id, turn)
+    assert shown and "Open Security." not in sent and not evidence.guides
+
+    await save(revision=1, on=False)
+    shown, _, _ = await replay(sessions, actor.user_id, turn)
+    assert not shown

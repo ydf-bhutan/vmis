@@ -60,6 +60,7 @@ TARGETS = {
     "profile_setup_draft": ("profile_setup_drafts", None),
     "resource": ("resources", "name"),
     "knowledge_document": ("knowledge_documents", "title"),
+    "knowledge_guide": ("knowledge_guides", "title"),
     "resource_category": ("resource_categories", "name"),
     "testimonial": ("testimonials", "title"),
     "programme_report": ("programme_reports", "title"),

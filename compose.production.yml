@@ -342,7 +342,7 @@ services:
     command:
       - |
         if [ "$$VMIS_INDEX_GUIDES" = "true" ]; then
-          exec python -m app.modules.assistant.guidance.index --apply --pull-private-model
+          exec python -m app.modules.assistant.guidance.install_model
         fi
     environment:
       <<: *runtime

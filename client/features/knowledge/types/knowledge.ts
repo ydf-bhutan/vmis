@@ -86,4 +86,10 @@ export type FoundSection = Omit<KnowledgeSection, "position"> & {
   title: string
 }
 
-export type QuestionResult = { sections: FoundSection[]; by_meaning: boolean }
+export type FoundGuide = { id: string; title: string; content: string }
+
+export type QuestionResult = {
+  sections: FoundSection[]
+  guides: FoundGuide[]
+  by_meaning: boolean
+}

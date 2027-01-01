@@ -51,7 +51,8 @@ export function TryQuestionPage() {
           Try a question
         </PageTitle>
         <p className="mt-1 text-sm text-muted-foreground">
-          See which parts of your published documents Vimo finds for a question.
+          See which published documents and platform guides Vimo finds for a
+          question.
         </p>
 
         <form className="mt-8 grid gap-2" onSubmit={submit}>
@@ -109,12 +110,12 @@ export function TryQuestionPage() {
 }
 
 function Results({ result }: { result: QuestionResult }) {
-  if (!result.sections.length)
+  if (!result.sections.length && !result.guides.length)
     return (
       <EmptyState
         icon={SearchX}
         title="Nothing found"
-        description="No published document mentions this. Vimo would say that it does not know."
+        description="No published document or guide mentions this. Vimo would say that it does not know."
       />
     )
   return (
@@ -122,8 +123,8 @@ function Results({ result }: { result: QuestionResult }) {
       <div>
         <h2 className="text-base font-semibold">What Vimo finds</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          The best match comes first. A part listed here may still not answer
-          the question.
+          Documents come first, then platform guides. A part listed here may
+          still not answer the question.
         </p>
       </div>
       {!result.by_meaning && (
@@ -135,7 +136,7 @@ function Results({ result }: { result: QuestionResult }) {
         </Alert>
       )}
       <Accordion
-        defaultValue={[result.sections[0].id]}
+        defaultValue={[(result.sections.at(0) ?? result.guides[0]).id]}
         className="overflow-hidden rounded-lg border bg-card"
       >
         {result.sections.map((section) => {
@@ -166,6 +167,33 @@ function Results({ result }: { result: QuestionResult }) {
             </AccordionItem>
           )
         })}
+        {result.guides.map((guide) => (
+          <AccordionItem key={guide.id} value={guide.id}>
+            <AccordionTrigger className="px-4 hover:no-underline sm:px-6">
+              <span className="min-w-0 [overflow-wrap:anywhere]">
+                <span className="block">{guide.title}</span>
+                <span className="mt-0.5 block text-xs font-normal text-muted-foreground">
+                  Platform guide
+                </span>
+              </span>
+            </AccordionTrigger>
+            <AccordionContent className="space-y-4 px-4 sm:px-6">
+              <AssistantMarkdown content={guide.content} />
+              <Button
+                variant="outline"
+                size="sm"
+                nativeButton={false}
+                render={
+                  <Link
+                    href={`${base}/guides/${encodeURIComponent(guide.id)}`}
+                  />
+                }
+              >
+                Open guide
+              </Button>
+            </AccordionContent>
+          </AccordionItem>
+        ))}
       </Accordion>
     </div>
   )

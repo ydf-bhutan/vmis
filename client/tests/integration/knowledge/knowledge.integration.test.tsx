@@ -406,6 +406,15 @@ describe("Try a question", () => {
           return HttpResponse.json({
             data: {
               by_meaning: false,
+              guides: question.includes("report")
+                ? [
+                    {
+                      id: "reports.overview",
+                      title: "Read reports",
+                      content: "Open Reports and choose a period.",
+                    },
+                  ]
+                : [],
               sections: question.includes("report")
                 ? [
                     {
@@ -433,6 +442,10 @@ describe("Try a question", () => {
     ).toBeInTheDocument()
     expect(screen.getByText("Volunteer handbook · Page 4")).toBeInTheDocument()
     expect(screen.getByText(/Only matching words/)).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: /Read reports/ }))
+    expect(
+      await screen.findByText("Open Reports and choose a period.")
+    ).toBeInTheDocument()
 
     await user.clear(input)
     await user.type(input, "Who won the match?{Enter}")

@@ -19,6 +19,7 @@ from app.modules.assistant.schemas.assistant import ChatMessage
 from app.modules.assistant.services import observability, streaming
 from app.modules.assistant.services.capability_access import Capability
 from app.modules.assistant.tools import knowledge as knowledge_tool
+from app.modules.knowledge.services.guides import BY_ID, combine
 from app.modules.knowledge.services.search import SearchResult
 from tests.support.vimo import fake_live_actor, make_context
 
@@ -155,6 +156,11 @@ async def test_guide_retrieval_is_nested_under_actual_agent_tool(monkeypatch):
     )
     monkeypatch.setattr(
         knowledge_tool, "audience_role_ids", AsyncMock(return_value=set())
+    )
+    guide = combine(BY_ID["account.change_password"], None)
+    monkeypatch.setattr(knowledge_tool, "_find_guides", AsyncMock(return_value=[guide]))
+    monkeypatch.setattr(
+        knowledge_tool, "usable_guides", AsyncMock(return_value={guide.id: guide})
     )
     monkeypatch.setattr(
         knowledge_tool.knowledge_evidence, "_ask", AsyncMock(return_value="1.1")

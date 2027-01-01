@@ -4301,6 +4301,50 @@
     "policy": "permission-and-domain-scope"
   },
   {
+    "method": "GET",
+    "path": "/api/v1/knowledge/guides",
+    "authenticated": true,
+    "all": [
+      "knowledge.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.knowledge.routers.guides.list_guides",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/knowledge/guides/{guide_id}",
+    "authenticated": true,
+    "all": [
+      "knowledge.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.knowledge.routers.guides.get_guide",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/knowledge/guides/{guide_id}",
+    "authenticated": true,
+    "all": [
+      "knowledge.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.knowledge.routers.guides.update_guide",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/knowledge/guides/{guide_id}/restore",
+    "authenticated": true,
+    "all": [
+      "knowledge.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.knowledge.routers.guides.restore_guide",
+    "policy": "permission-and-domain-scope"
+  },
+  {
     "method": "POST",
     "path": "/api/v1/knowledge/search",
     "authenticated": true,

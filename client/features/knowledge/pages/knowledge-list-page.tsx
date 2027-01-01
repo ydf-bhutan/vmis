@@ -6,7 +6,6 @@ import { BookOpenText, MessageCircleQuestion, Plus } from "lucide-react"
 import { DataTableSkeletonRows } from "@/components/data-table-skeleton"
 import { ListEmptyState } from "@/components/empty-state"
 import { ListToolbar } from "@/components/list-toolbar"
-import { PageTitle } from "@/components/page-title"
 import { SearchField } from "@/components/search-field"
 import { ToolbarFilter } from "@/components/toolbar-filter"
 import { Button } from "@/components/ui/button"
@@ -25,6 +24,7 @@ import { SortableTableHead } from "@/components/ui/table-sort"
 import { useDebouncedSearch } from "@/features/catalog-management/hooks/use-catalog"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { nextSortDirection } from "@/lib/table-sort"
+import { KnowledgeHeader } from "../components/knowledge-header"
 import { useKnowledgeList, useKnowledgeOptions } from "../hooks/use-knowledge"
 import {
   audienceLabel,
@@ -89,12 +89,9 @@ export function KnowledgeListPage() {
 
   return (
     <main className="mx-auto w-full max-w-[1500px] min-w-0 p-5 sm:p-7 lg:p-8">
-      <PageTitle icon={BookOpenText}>Knowledge Base</PageTitle>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Documents and articles Vimo uses to answer questions.
-      </p>
+      <KnowledgeHeader current="documents" />
       <ListToolbar
-        className="mt-7 mb-4"
+        className="mt-4 mb-4"
         onRefresh={() => void query.refetch()}
         refreshing={query.isFetching && !query.isPending}
         activeCount={

@@ -1,10 +1,10 @@
 """Find sections by their words. PostgreSQL decides what a person may use."""
 
 import uuid
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 
-from sqlalchemy import bindparam, or_, select, text
+from sqlalchemy import Text, bindparam, or_, select, text
 from sqlalchemy.dialects.postgresql import ARRAY, UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,16 +16,14 @@ from app.modules.knowledge.models import (
     KnowledgeSection,
 )
 
-# BM25 with the usual constants (1.2 and 0.75), counted over the permitted versions
-# only. The built-in ranking ignores how rare a word is and found far fewer answers:
+# BM25 with the usual constants (1.2 and 0.75), counted over the permitted text only.
+# The built-in ranking ignores how rare a word is and found far fewer answers:
 # see decisions/README.md.
-BM25 = text(
-    """
+BM25 = """
     WITH terms AS MATERIALIZED (
         SELECT lexeme FROM unnest(to_tsvector('english', :question))
     ), permitted AS MATERIALIZED (
-        SELECT id, search, word_count FROM knowledge_chunks
-        WHERE version_id = ANY(:version_ids)
+        {permitted}
     ), size AS MATERIALIZED (
         SELECT count(*)::float8 AS chunks, avg(word_count)::float8 AS words
         FROM permitted
@@ -50,8 +48,24 @@ BM25 = text(
         / (found.times + 1.2 * (0.25 + 0.75 * found.word_count / size.words))
     ) DESC, found.id
     LIMIT :limit
-    """
+"""
+CHUNKS_BY_WORDS = text(
+    BM25.format(
+        permitted="""
+        SELECT id, search, word_count FROM knowledge_chunks
+        WHERE version_id = ANY(:version_ids)
+        """
+    )
 ).bindparams(bindparam("version_ids", type_=ARRAY(UUID(as_uuid=True))))
+TEXTS_BY_WORDS = text(
+    BM25.format(
+        permitted="""
+        SELECT id, search, length(search) AS word_count
+        FROM unnest(:ids, :texts) AS item(id, content)
+        CROSS JOIN LATERAL to_tsvector('english', content) AS search
+        """
+    )
+).bindparams(bindparam("ids", type_=ARRAY(Text)), bindparam("texts", type_=ARRAY(Text)))
 
 
 @dataclass(frozen=True)
@@ -116,8 +130,27 @@ async def chunks_by_words(
         return []
     return list(
         await db.scalars(
-            BM25,
+            CHUNKS_BY_WORDS,
             {"question": question, "version_ids": list(version_ids), "limit": limit},
+        )
+    )
+
+
+async def texts_by_words(
+    db: AsyncSession, question: str, texts: Mapping[str, str], *, limit: int
+) -> list[str]:
+    """Keys of a few short texts that are not stored as chunks, best first."""
+    if not texts:
+        return []
+    return list(
+        await db.scalars(
+            TEXTS_BY_WORDS,
+            {
+                "question": question,
+                "ids": list(texts),
+                "texts": list(texts.values()),
+                "limit": limit,
+            },
         )
     )
 

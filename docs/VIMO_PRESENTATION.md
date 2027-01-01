@@ -22,7 +22,7 @@ flowchart TD
     api --> agent["LangChain and LangGraph · Conversational agent"]
     api --> workflow["Action confirmation and Y-VIA draft endpoints"]
     agent <-->|"Model calls and tool requests"| model["Configured language model"]
-    agent --> guides["Reviewed guidance search"]
+    agent --> guides["Knowledge Base search"]
     guides --> catalog["VMIS guide catalog · Keyword fallback"]
     guides <--> retrieval["Ollama embeddings and Qdrant search"]
     agent --> reports["Scoped report evidence"]
@@ -59,7 +59,7 @@ flowchart LR
     results --> answer["Model explains steps and links to VMIS"]
 ```
 
-Ollama receives the search phrase as text. Qdrant receives its numerical embedding and a filter of eligible guide IDs. VMIS returns up to three approved guides from its own catalog, including their text and navigation links, to the language model. If semantic search fails, the tool can still use keyword results. If neither search finds an allowed guide, the model is instructed to say so. [Guide tool](../server/app/modules/assistant/tools/guidance.py) · [Guide search](../server/app/modules/assistant/guidance/search.py)
+Ollama receives the question as text and turns it into numbers that describe its meaning. VMIS compares them with the guides, and Qdrant compares them with the uploaded documents this person may use. PostgreSQL also compares the words, so search still works when Ollama or Qdrant is down. The model then names the lines that answer the question, and VMIS copies them. If no line does, VMIS says it could not find the answer. [Search tool](../server/app/modules/assistant/tools/knowledge.py) · [Guide search](../server/app/modules/knowledge/services/guides.py) · [Document search](../server/app/modules/knowledge/services/search.py)
 
 ### Personal assistance and coordination
 
@@ -98,7 +98,7 @@ The model can request a dataset, dates, and filters. VMIS sends evidence within 
 ## Implementation details to know
 
 - **Provider configuration.** Vimo Settings selects one active provider and model. Adapters cover OpenAI, Anthropic, Gemini, Ollama, and OpenAI-compatible options including Groq and OpenRouter. Model support for tools and structured outputs varies. Ollama can also serve a local chat model. [Provider setup](../client/features/assistant/README.md#configure)
-- **Retrieval.** Ollama turns guide text and questions into numeric representations called embeddings. Qdrant searches the authorized guide index by similarity. Vimo combines these matches with keyword results from its reviewed catalog. Keyword search remains available when embeddings or Qdrant are unavailable. [Guidance search](../server/app/modules/assistant/guidance/search.py)
+- **Retrieval.** Ollama turns guide text and questions into numeric representations called embeddings. Qdrant finds similar document text, limited to what the person may see, and VMIS compares the guides itself. Both are combined with keyword results from PostgreSQL. Keyword search remains available when embeddings or Qdrant are unavailable. [Knowledge search](../server/app/modules/knowledge/services/search.py)
 - **History and memory.** PostgreSQL stores each user's private conversations. For a reply, Vimo uses bounded excerpts from up to six recent turn pairs and, when available, a rolling summary. Compaction summarizes older completed turns without tool-derived evidence. Answers built on tool results stay out of compaction summaries. Saved answers remain subject to current record access, and enabled capabilities govern reuse of saved guide content and report filters. [Conversation access](../server/app/modules/assistant/services/conversations.py) · [Memory and compaction](../server/app/modules/assistant/services/memory.py)
 
 ## Security and usage limits

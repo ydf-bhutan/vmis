@@ -8,7 +8,6 @@ from pydantic import BaseModel, Field
 
 from app.db.session import get_session_factory
 from app.modules.assistant.agent.context import AgentContext, ToolError, live_actor
-from app.modules.assistant.guidance import search
 from app.modules.assistant.services import knowledge_evidence, observability
 from app.modules.assistant.services.capability_access import Capability
 from app.modules.assistant.services.knowledge_answer import Passage, page_label
@@ -17,6 +16,11 @@ from app.modules.assistant.tools.common import vimo_tool
 from app.modules.assistant.tools.registry import ToolSpec
 from app.modules.knowledge.repositories import search as sections
 from app.modules.knowledge.repositories.search import FoundSection
+from app.modules.knowledge.services.guides import (
+    CurrentGuide,
+    search_guides,
+    usable_guides,
+)
 from app.modules.knowledge.services.search import question_vector
 from app.modules.knowledge.services.search import search as search_documents
 from app.modules.roles.repositories.roles import audience_role_ids
@@ -26,6 +30,7 @@ NAME = "search_knowledge_base"
 # Searching and the evidence check together; a slow model needs most of it.
 SECONDS = 60
 MAX_PASSAGES = 3
+MAX_GUIDES = 3
 MISSED = (
     "Nothing in the Knowledge Base answers this. Say that you could not find it. Do "
     "not answer from what you remember, and do not guess."
@@ -58,6 +63,14 @@ def _passage(section: FoundSection, lines: list[Line]) -> Passage:
         text=section.content,
         quote=knowledge_evidence.excerpt(lines),
     )
+
+
+async def _find_guides(
+    question: str, permissions: set[str], vector: list[float] | None
+) -> list[CurrentGuide]:
+    async with get_session_factory()() as db:
+        guides = await usable_guides(db, permissions)
+        return await search_guides(db, guides.values(), question, vector)
 
 
 async def _choose(
@@ -97,16 +110,8 @@ def build(context: AgentContext):
             parent_run_id=observability.tool_parent_run_id(),
         ) as span:
             vector = await question_vector(context.settings, context.http, question)
-            diagnostics: dict = {}
             guides, found = await asyncio.gather(
-                search.search_guides(
-                    context.http,
-                    context.settings,
-                    question,
-                    permissions,
-                    vector,
-                    diagnostics=diagnostics,
-                ),
+                _find_guides(question, permissions, vector),
                 search_documents(
                     get_session_factory(),
                     context.settings,
@@ -119,8 +124,7 @@ def build(context: AgentContext):
             sources = [
                 Source(_label(section), section.content) for section in found.sections
             ] + [
-                Source(f"VMIS guide: {guide['title']}", guide["content"])
-                for guide in guides
+                Source(f"VMIS guide: {guide.title}", guide.content) for guide in guides
             ]
             chosen = await _choose(context, question, sources) if sources else {}
             kept = [
@@ -130,7 +134,7 @@ def build(context: AgentContext):
             ][:MAX_PASSAGES]
             # Grants, roles and publishing can change while the search runs.
             async with live_actor(context, Capability.GUIDANCE) as actor:
-                current = set(actor.permissions)
+                usable = await usable_guides(actor.db, actor.permissions)
                 kept = (
                     await sections.load_sections(
                         actor.db,
@@ -140,42 +144,31 @@ def build(context: AgentContext):
                     if kept
                     else []
                 )
-            allowed = {
-                guide.id: guide
-                for guide in search.GUIDES
-                if search.allowed(guide, current)
-            }
             guides = [
-                guide
+                usable[guide.id]
                 for index, guide in enumerate(guides, start=len(found.sections))
-                if index in chosen and guide["id"] in allowed
-            ]
+                if index in chosen and guide.id in usable
+            ][:MAX_GUIDES]
             position = {section.id: i for i, section in enumerate(found.sections)}
             passages = [
                 _passage(section, chosen[position[section.id]]) for section in kept
             ]
             context.evidence.guides.update(
-                (guide["id"], allowed[guide["id"]].version) for guide in guides
+                (guide.id, guide.version) for guide in guides
             )
             context.evidence.documents.update(
                 (str(section.document_id), str(section.version_id)) for section in kept
             )
             context.record_knowledge(
-                passages, {guide["url"]: guide["title"] for guide in guides}
+                passages, {guide.url: guide.title for guide in guides}
             )
-            for key in ("semantic_scores", "keyword_ranks"):
-                if key in diagnostics:
-                    diagnostics[key] = {
-                        k: v for k, v in diagnostics[key].items() if k in allowed
-                    }
             observability.update(
                 span,
                 output={
-                    "guides": [guide["id"] for guide in guides],
+                    "guides": [guide.id for guide in guides],
                     "documents": [passage.source for passage in passages],
                 },
                 metadata={
-                    **diagnostics,
                     "embedding_available": vector is not None,
                     "sections_found": len(found.sections),
                     "documents_by_meaning": found.by_meaning,
@@ -195,7 +188,10 @@ def build(context: AgentContext):
                 for passage in passages
             ]
         if guides:
-            result["guides"] = guides
+            result["guides"] = [
+                {"title": guide.title, "content": guide.content, "url": guide.url}
+                for guide in guides
+            ]
         return result
 
     return vimo_tool(

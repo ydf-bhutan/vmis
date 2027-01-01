@@ -22,7 +22,7 @@ export const knowledgeKeys = { all: ["knowledge"] as const }
 /** Reading usually takes seconds, so the page looks again soon. */
 const WATCH_MS = 3000
 
-function retry(count: number, error: Error) {
+export function retry(count: number, error: Error) {
   return (
     !(
       error instanceof ApiError &&

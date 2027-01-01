@@ -35,9 +35,9 @@ class SearchResult:
     by_meaning: bool = True
 
 
-def fuse(*rankings: Sequence[uuid.UUID]) -> list[uuid.UUID]:
+def fuse[T](*rankings: Sequence[T]) -> list[T]:
     """Reciprocal rank fusion: agreement counts, incomparable scores do not."""
-    scores: dict[uuid.UUID, float] = {}
+    scores: dict[T, float] = {}
     for ranking in rankings:
         for position, item in enumerate(ranking, start=1):
             scores[item] = scores.get(item, 0) + 1 / (RANK_CONSTANT + position)

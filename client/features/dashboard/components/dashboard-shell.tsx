@@ -417,6 +417,9 @@ function DashboardHeader({
     (pathname === "/dashboard/knowledge-base/try"
       ? "Try a question"
       : undefined) ??
+    (pathname.startsWith("/dashboard/knowledge-base/guides")
+      ? "Platform guides"
+      : undefined) ??
     profileEditorTitle ??
     (eventSubpage?.[2] === "participants"
       ? eventSubpage[3]

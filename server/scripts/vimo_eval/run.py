@@ -28,6 +28,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.core.config import get_settings
 from app.db.models import register_models
 from app.modules.assistant.agent import runner
+from app.modules.assistant.guidance.catalog import GUIDES
 from app.modules.assistant.schemas.assistant import PersistentChatRequest
 from app.modules.assistant.services import admission, streaming
 from app.modules.assistant.services.knowledge_answer import NOT_FOUND
@@ -54,6 +55,7 @@ DATA = Path(__file__).with_name("cases.v5.json")
 OLLAMA = "http://127.0.0.1:11434"
 MOCK_ORIGIN = "https://provider.example.test/v1"
 KNOWLEDGE_TOOL = "search_knowledge_base"
+GUIDE_IDS = {guide.title: guide.id for guide in GUIDES}
 LINK = re.compile(r"\]\(([^)\s]+)\)")
 
 
@@ -236,7 +238,8 @@ async def chat(case, factory, settings, runtime, fixtures, capture):
     links = LINK.findall(answer)
     if "guide" in expect:
         docs = tool_json(capture, KNOWLEDGE_TOOL).get("guides", [])
-        ids = [item["id"] for item in docs]
+        # The model never sees guide IDs, so they are looked up by title.
+        ids = [GUIDE_IDS[item["title"]] for item in docs]
         expected_guide = expect["guide"]
         metrics["guidance_retrieval"] = (
             expected_guide in ids[:3] if expected_guide else bool(names) and not ids
@@ -247,10 +250,8 @@ async def chat(case, factory, settings, runtime, fixtures, capture):
             and set(links) <= {doc["url"] for doc in docs}
         )
         if case["id"] == "certificate-fallback":
-            metrics["guidance_retrieval"] &= capture.retrieval_calls == [
-                "embed",
-                "qdrant_unavailable",
-            ]
+            # Guides are found without Qdrant, which only holds documents.
+            metrics["guidance_retrieval"] &= capture.retrieval_calls == ["embed"]
     else:
         ids = []
     facts = {}

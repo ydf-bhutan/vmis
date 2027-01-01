@@ -237,17 +237,18 @@ def messages_for_model(
         ):
             continue
         documents = recorded.get("documents", {})
-        if (
-            recorded.get("guides") or documents
-        ) and Capability.GUIDANCE not in access.capabilities:
+        guides = recorded.get("guides", {})
+        if (guides or documents) and Capability.GUIDANCE not in access.capabilities:
             continue
         # A newer version may say something else, so the model must search again.
-        if any(access.documents[key] != version for key, version in documents.items()):
+        if any(
+            access.documents[key] != version for key, version in documents.items()
+        ) or any(access.guides[key] != version for key, version in guides.items()):
             continue
         answer = (turn.answer or "").strip()
         notes = _action_notes(actions.get(turn.id, []))
         if answer or notes:
-            evidence.guides.update(recorded.get("guides", {}))
+            evidence.guides.update(guides)
             evidence.documents.update(documents)
             # A reply built on managed events keeps depending on them.
             evidence.managed_events.update(

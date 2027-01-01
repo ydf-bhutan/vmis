@@ -17,7 +17,7 @@ from app.db.session import get_db
 from app.main import app
 from app.modules.assistant.actions import service as action_service
 from app.modules.assistant.agent import context as agent_context
-from app.modules.assistant.guidance import search
+from app.modules.assistant.guidance.catalog import GUIDES
 from app.modules.assistant.models import (
     AssistantConversation,
     AssistantConversationTurn,
@@ -406,7 +406,7 @@ async def test_saved_stream_reopens_compacts_and_revokes_evidence(
     monkeypatch.setattr(streaming.admission, "release", AsyncMock())
     granted = True
     other_capability = False
-    guide = next(guide for guide in search.GUIDES if guide.permissions)
+    guide = next(guide for guide in GUIDES if guide.permissions)
 
     async def permissions(*_):
         if granted:

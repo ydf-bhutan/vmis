@@ -8,7 +8,12 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.modules.audit.models import AuditOutbox
 from app.modules.files.policies.access import FileActor
-from app.modules.knowledge.models import KnowledgeDocument, KnowledgeJob
+from app.modules.knowledge.models import (
+    KnowledgeDocument,
+    KnowledgeGuide,
+    KnowledgeGuideVector,
+    KnowledgeJob,
+)
 from app.modules.users.models import User, UserStatus
 
 
@@ -38,6 +43,8 @@ async def worker(test_database_url):
         async with sessions() as db:
             await db.execute(delete(KnowledgeJob))
             await db.execute(delete(KnowledgeDocument))
+            await db.execute(delete(KnowledgeGuide))
+            await db.execute(delete(KnowledgeGuideVector))
             await db.execute(
                 delete(AuditOutbox).where(
                     AuditOutbox.payload["actor_user_id"].astext == str(user_id)

@@ -24,7 +24,14 @@ class SectionFound(BaseModel):
     page_end: int | None
 
 
+class GuideFound(BaseModel):
+    id: str
+    title: str
+    content: str
+
+
 class QuestionResult(BaseModel):
     sections: list[SectionFound]
+    guides: list[GuideFound]
     # False when search by meaning was not available, so results may be weaker.
     by_meaning: bool

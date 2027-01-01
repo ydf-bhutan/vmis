@@ -3,8 +3,8 @@
 A page where authorised staff upload documents, and Vimo answers from them, names its source, or says it does not know. The built-in platform guidance is managed from the same page.
 
 **Last updated:** 1 January 2027
-**Now:** steps 0 to 5 are done. The measurements in step 0 changed three choices; see [what step 0 found](#what-step-0-found).
-**Next:** step 6.
+**Now:** steps 0 to 6 are done. The measurements in step 0 changed three choices; see [what step 0 found](#what-step-0-found).
+**Next:** step 7.
 
 | Step | Work | Status |
 | --- | --- | --- |
@@ -14,7 +14,7 @@ A page where authorised staff upload documents, and Vimo answers from them, name
 | 3 | Knowledge Base page | **Done** |
 | 4 | Vimo answers from the knowledge, or says it does not know | **Done** |
 | 5 | PDF files, including tables and scans | **Done** |
-| 6 | Platform guidance managed from the page | To do |
+| 6 | Platform guidance managed from the page | **Done** |
 | 7 | Measure and tune | To do |
 | 8 | Production release | To do |
 
@@ -203,9 +203,9 @@ Statuses: *Processing*, *Ready to review*, *Published*, *Needs attention* and *A
 
 The 91 guides stay in the code as defaults, because developers update them along with the screens. An edit on the page is saved as an override:
 
-- **Restore original** removes the override.
-- If a VMIS update changes a guide someone has edited, the page shows both versions and asks which to keep.
-- Each guide keeps its permission rules and its page link. Links can only be chosen from the approved list.
+- **Use the VMIS text** removes the edit.
+- If a VMIS update changes a guide someone has edited, the page shows both texts and asks which to keep.
+- Each guide keeps its permission rules and its page link. Neither can be changed on the page.
 
 ## Technical design
 
@@ -221,12 +221,14 @@ The 91 guides stay in the code as defaults, because developers update them along
 
 | Table | Holds |
 | --- | --- |
-| `knowledge_documents` | Title, category, kind (file, article or guide), status, audience, published version, review date, owner |
+| `knowledge_documents` | Title, category, kind (file or article), status, audience, published version, review date, owner |
 | `knowledge_document_roles` | Roles allowed to use a restricted document |
 | `knowledge_versions` | File, checksum, parser and embedding versions, page count, warnings |
 | `knowledge_sections` | Full section text, heading path and pages |
 | `knowledge_chunks` | Searchable text, its section, position, whether it is a table, content hash |
 | `knowledge_jobs` | Stage, attempts, lease and next retry time |
+| `knowledge_guides` | What an administrator changed about a built-in guide |
+| `knowledge_guide_vectors` | The meaning of each guide text, which can be computed again |
 
 ### Existing parts to reuse
 
@@ -344,11 +346,14 @@ In a later run, two questions were answered without a search first. One got a wr
 
 ### Step 6. Platform guidance on the page
 
-- [ ] Load the built-in guides into the Knowledge Base, with overrides, on/off and restore.
-- [ ] Keep each guide's permission rules and approved links.
-- [ ] Remove the old search and manual index command after results match.
+- [x] Show the built-in guides on the page, where their title and steps can be edited, switched off and restored.
+- [x] Keep each guide's permission rules and link. They stay in the code and cannot be edited on the page, so an edit can never open a page to the wrong person.
+- [x] Say when VMIS has a newer text for an edited guide, and let staff compare and choose.
+- [x] Remove the old search and the manual index command.
 
 **Done when** all guide questions score at least as well as before, and an edited guide changes Vimo's answer without a deployment.
+
+**Result.** The new search finds the right guide in its first three results for all 30 guide questions, like the old one, also when only words are compared. An edit counts from the next question. Guides no longer need Qdrant: their vectors are in PostgreSQL, and the worker updates them within about a minute of an edit.
 
 ### Step 7. Measure and tune
 
