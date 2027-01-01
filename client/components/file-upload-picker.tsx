@@ -83,7 +83,7 @@ export function FileUploadPicker({
       >
         <Upload className="mb-2 size-5" />
         <p className="text-sm">
-          <span className="font-medium text-primary-button">
+          <span className="font-medium text-primary-button dark:text-primary-text">
             {single ? "Upload a file" : "Upload files"}
           </span>{" "}
           or drag and drop
