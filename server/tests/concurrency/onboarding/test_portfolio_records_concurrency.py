@@ -141,7 +141,7 @@ async def test_quota_and_review_decisions_are_atomic_across_sessions():
     owner, reviewer, category_id, file_id = [uuid.uuid4() for _ in range(4)]
     actor = WorkflowActor(
         owner,
-        frozenset({"profile.update", "files.view_own"}),
+        frozenset({"portfolio_records.manage_own", "files.view_own"}),
         frozenset({"VOLUNTEER"}),
         True,
     )

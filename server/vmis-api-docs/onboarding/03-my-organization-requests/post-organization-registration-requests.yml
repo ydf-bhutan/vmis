@@ -16,6 +16,7 @@ http:
     data: |-
       {
         "organization_type_id": "{{organization_type_id}}",
+        "location_id": "{{location_id}}",
         "organization_name": "Example", "registration_status": "NOT_REGISTERED"
       }
 runtime:
@@ -24,9 +25,9 @@ runtime:
       code: |
         bru.deleteVar("organization_request_id");
         const lookup = name => bru.getVar(name) ?? bru.getEnvVar(name);
-        for (const name of ["base_url", "organization_type_id", "user_token"]) { const value = lookup(name); if (value === undefined || value === null || String(value).trim() === "") throw new Error("Missing variable " + name + "; configure the environment or run the prerequisite request."); }
+        for (const name of ["base_url", "organization_type_id", "location_id", "user_token"]) { const value = lookup(name); if (value === undefined || value === null || String(value).trim() === "") throw new Error("Missing variable " + name + "; configure the environment or run the prerequisite request."); }
         function resolveBody(value) { if (typeof value === "string") return value.replace(/\{\{([^}]+)\}\}/g, (_, name) => String(lookup(name))); if (Array.isArray(value)) return value.map(resolveBody); if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([name, entry]) => [name, resolveBody(entry)])); return value; }
-        req.setBody(resolveBody({"organization_type_id": "{{organization_type_id}}", "organization_name": "Example", "registration_status": "NOT_REGISTERED"}));
+        req.setBody(resolveBody({"organization_type_id": "{{organization_type_id}}", "location_id": "{{location_id}}", "organization_name": "Example", "registration_status": "NOT_REGISTERED"}));
     - type: tests
       code: |
         test("Expected HTTP 201", function () { expect(res.getStatus()).to.equal(201); });
@@ -56,8 +57,7 @@ docs: |
   | `registration_number` | False | string; minLength=1; maxLength=100 or null |
   | `email` | False | email; maxLength=255 or null |
   | `phone` | False | string; minLength=1; maxLength=30 or null |
-  | `location_id` | False | uuid or null |
-  | `country_id` | False | uuid or null |
+  | `location_id` | True | uuid |
   | `logo_file_id` | False | uuid or null |
   | `organization_name` | True | string; minLength=1; maxLength=255 |
 
@@ -102,7 +102,6 @@ docs: |
       "email": null,
       "phone": null,
       "location_id": null,
-      "address_text": null,
       "supporting_file_id": null,
       "status": "Example",
       "submitted_at": "2026-10-06T00:00:00Z",

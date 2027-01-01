@@ -15,7 +15,6 @@ from app.modules.events.schemas import (
     EventDraftInput,
     EventSubmissionPolicy,
 )
-from app.modules.locations.models.country import Country
 from app.modules.locations.models.location import Location
 from app.modules.locations.models.location_type import LocationType
 from app.modules.organizations.models.organization import Organization
@@ -35,12 +34,10 @@ async def get_submission_policy(
             await db.execute(
                 select(Location.id, Location.name)
                 .join(LocationType, LocationType.id == Location.location_type_id)
-                .join(Country, Country.id == Location.country_id)
                 .where(
                     Location.id.in_(area_scope(actor_id)),
                     Location.is_active.is_(True),
                     LocationType.code == "DZONGKHAG",
-                    Country.is_bhutan.is_(True),
                 )
                 .order_by(Location.name, Location.id)
             )

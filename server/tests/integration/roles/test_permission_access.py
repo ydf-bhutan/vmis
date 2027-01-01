@@ -220,7 +220,8 @@ KNOWN_DEEPER_REQUIREMENTS = {
     "events.run": {"GET /events/submission-policy"},
     # Area review of requests is off in the default settings.
     "organizations.requests_assigned": {
-        "GET /admin/organization-registration-requests"
+        "GET /admin/organization-registration-requests",
+        "GET /admin/organization-registration-requests/summary",
     },
     # Other roles view the programme overview only, and only with all areas.
     "reports.view": {

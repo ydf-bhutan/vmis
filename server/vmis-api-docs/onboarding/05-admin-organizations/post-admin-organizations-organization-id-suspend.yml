@@ -62,7 +62,6 @@ docs: |
       "email": null,
       "phone": null,
       "location_id": null,
-      "address_text": null,
       "latitude": null,
       "longitude": null,
       "status": "Example",

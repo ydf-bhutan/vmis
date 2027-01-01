@@ -3,7 +3,7 @@ import uuid
 from sqlalchemy import func, literal, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.locations.models import Country, Location, LocationType
+from app.modules.locations.models import Location, LocationType
 from app.shared import PaginationParams, paginate_statement
 
 MAX_HIERARCHY_DEPTH = 64
@@ -11,15 +11,12 @@ MAX_TREE_NODES = 1000
 
 
 def lookup_statement(*, active_only: bool = False):
-    statement = (
-        select(Location)
-        .join(Country, Location.country_id == Country.id)
-        .join(LocationType, Location.location_type_id == LocationType.id)
+    statement = select(Location).join(
+        LocationType, Location.location_type_id == LocationType.id
     )
     if active_only:
         statement = statement.where(
             Location.is_active.is_(True),
-            Country.is_active.is_(True),
             LocationType.is_active.is_(True),
         )
     return statement
@@ -39,7 +36,6 @@ async def list_filtered(
     session: AsyncSession,
     pagination: PaginationParams,
     *,
-    country_id: uuid.UUID | None = None,
     location_type_id: uuid.UUID | None = None,
     type_code: str | None = None,
     parent_id: uuid.UUID | None = None,
@@ -50,7 +46,6 @@ async def list_filtered(
 ):
     statement = lookup_statement(active_only=is_active is True)
     for column, value in [
-        (Location.country_id, country_id),
         (Location.location_type_id, location_type_id),
         (Location.parent_id, parent_id),
         (Location.is_active, is_active),
@@ -82,14 +77,12 @@ async def list_filtered(
 
 async def duplicate(
     session: AsyncSession,
-    country_id: uuid.UUID,
     parent_id: uuid.UUID | None,
     type_id: uuid.UUID,
     name: str,
     exclude_id: uuid.UUID | None = None,
 ) -> bool:
     statement = select(Location.id).where(
-        Location.country_id == country_id,
         Location.parent_id == parent_id,
         Location.location_type_id == type_id,
         func.lower(func.btrim(Location.name)) == name.strip().lower(),
@@ -102,13 +95,11 @@ async def duplicate(
 async def active_exists(
     session: AsyncSession,
     *,
-    country_id: uuid.UUID | None = None,
     type_id: uuid.UUID | None = None,
     parent_id: uuid.UUID | None = None,
 ) -> bool:
     statement = select(Location.id).where(Location.is_active.is_(True))
     for column, value in [
-        (Location.country_id, country_id),
         (Location.location_type_id, type_id),
         (Location.parent_id, parent_id),
     ]:
@@ -185,14 +176,11 @@ async def cascade_deactivate(session: AsyncSession, location_id: uuid.UUID) -> i
 
 async def tree_roots(
     session: AsyncSession,
-    country_id: uuid.UUID,
     *,
     root_id: uuid.UUID | None,
     active_only: bool,
 ) -> list[Location]:
-    statement = lookup_statement(active_only=active_only).where(
-        Location.country_id == country_id
-    )
+    statement = lookup_statement(active_only=active_only)
     statement = (
         statement.where(Location.id == root_id)
         if root_id

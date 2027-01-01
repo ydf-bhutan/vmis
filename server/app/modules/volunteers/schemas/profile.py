@@ -37,12 +37,9 @@ class PersonalProfileUpdate(PatchInput):
             "gender",
             "phone",
             "location_id",
-            "country_id",
             "marital_status",
-            "address_text",
             "bio",
             "cid",
-            "nationality_country_id",
             "cid_status",
         }
     )
@@ -52,14 +49,12 @@ class PersonalProfileUpdate(PatchInput):
     last_name: str | None = Field(None, max_length=100)
     date_of_birth: date | None = None
     cid: str | None = Field(None, pattern=r"^[0-9]{11}$")
-    nationality_country_id: uuid.UUID | None = None
     cid_status: Literal["HAS_CID", "NO_CID"] | None = None
     gender: GenderCode | None = None
     phone: RegistrationPhone | None = None
     location_id: uuid.UUID | None = Field(
         None, description="Deepest selected current-address location"
     )
-    country_id: uuid.UUID | None = Field(None, description="Current-address country")
     marital_status: (
         Literal[
             "Single",
@@ -72,9 +67,6 @@ class PersonalProfileUpdate(PatchInput):
         ]
         | None
     ) = None
-    address_text: str | None = Field(
-        None, max_length=2000, description="Supplementary current-address details"
-    )
     bio: str | None = Field(None, max_length=2000)
 
     @field_validator("last_name", mode="before")
@@ -104,15 +96,12 @@ class PersonalProfileResponse(Input):
     gender: GenderCode | None
     phone: str | None
     location_id: uuid.UUID | None
-    country_id: uuid.UUID | None
     marital_status: str | None
-    address_text: str | None
     bio: str | None
 
 
 class OwnPersonalProfileResponse(PersonalProfileResponse):
     cid: str | None = None
-    nationality_country_id: uuid.UUID | None = None
     cid_status: str | None = None
 
 

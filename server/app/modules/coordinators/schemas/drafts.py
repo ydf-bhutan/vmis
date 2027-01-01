@@ -23,8 +23,6 @@ class CoordinatorDraftFields(BaseModel):
     qualification: str = Field("", max_length=36)
     designation: str = Field("", max_length=255)
     organizationAffiliationConfirmed: bool = False
-    country: str = Field("", max_length=36)
-    countryCode: str = Field("", max_length=2)
     dzongkhag: str = Field("", max_length=36)
     gewog: str = Field("", max_length=36)
     chiwog: str = Field("", max_length=36)

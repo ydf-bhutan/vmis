@@ -15,7 +15,6 @@ class PersonalDraftFields(Input):
     firstName: str = Field("", max_length=100)
     lastName: str = Field("", max_length=100)
     cid: str = Field("", max_length=11)
-    nationalityCountryId: str = Field("", max_length=36)
     cidStatus: Literal["", "HAS_CID", "NO_CID"] = ""
     dateOfBirth: str = Field("", max_length=10)
     gender: str = Field("", max_length=30)
@@ -24,9 +23,7 @@ class PersonalDraftFields(Input):
     highestQualificationId: str = Field("", max_length=36)
     highestQualificationName: str = Field("", max_length=150)
     maritalStatus: str = Field("", max_length=30)
-    country: str = Field("", max_length=36)
     locationId: str = Field("", max_length=36)
-    address: str = Field("", max_length=2000)
     bio: str = Field("", max_length=2000)
 
     @field_validator("phoneCountry")
@@ -39,8 +36,6 @@ class PersonalDraftFields(Input):
 
 class OrganizationRequestLocation(Input):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=False)
-    country: str = Field("", max_length=36)
-    countryCode: str = Field("", max_length=2)
     dzongkhag: str = Field("", max_length=36)
     gewog: str = Field("", max_length=36)
     chiwog: str = Field("", max_length=36)

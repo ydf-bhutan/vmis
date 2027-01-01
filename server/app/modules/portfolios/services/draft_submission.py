@@ -10,7 +10,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.modules.files.services import FileService
-from app.modules.locations.models import Country
 from app.modules.onboarding.services.common import (
     WorkflowActor,
     found,
@@ -99,9 +98,6 @@ async def finish(
             validated = PortfolioSetupPersonal.model_validate(
                 {
                     "first_name": personal.firstName,
-                    "nationality_country_id": identifier(
-                        personal.nationalityCountryId, "country of nationality"
-                    ),
                     "cid_status": personal.cidStatus or None,
                     "last_name": personal.lastName.strip() or None,
                     **(
@@ -113,13 +109,9 @@ async def finish(
                     "gender": personal.gender.upper().replace(" ", "_"),
                     "phone": personal.phone,
                     "marital_status": personal.maritalStatus or None,
-                    "country_id": identifier(
-                        personal.country, "current-address country"
-                    ),
                     "location_id": identifier(
                         personal.locationId, "current-address location"
                     ),
-                    "address_text": personal.address.strip() or None,
                     "bio": personal.bio.strip() or None,
                 }
             )
@@ -170,17 +162,7 @@ async def finish(
                 consent_organization_id = organization_id
             elif org.mode == "request":
                 location = org.requestLocation
-                country_id = identifier(
-                    location.country if location else "", "organization country"
-                )
-                if country_id is None:
-                    raise HTTPException(422, "Select the new organization's country")
-                country = await db.get(Country, country_id)
-                if country is None or not country.is_active:
-                    raise HTTPException(
-                        422, "Selected organization country is unavailable"
-                    )
-                if country.is_bhutan and (location is None or not location.dzongkhag):
+                if location is None or not location.dzongkhag:
                     raise HTTPException(422, "Select the new organization's Dzongkhag")
                 proposal = OrganizationRequestCreate.model_validate(
                     {
@@ -188,11 +170,8 @@ async def finish(
                         "organization_type_id": identifier(
                             org.organizationType, "organization type"
                         ),
-                        "country_id": country_id,
                         "location_id": identifier(
-                            (location.chiwog or location.gewog or location.dzongkhag)
-                            if location and country.is_bhutan
-                            else "",
+                            location.chiwog or location.gewog or location.dzongkhag,
                             "organization location",
                         ),
                         "logo_file_id": row.organization_logo_file_id,

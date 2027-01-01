@@ -54,8 +54,7 @@ docs: |
       "phone": null,
       "location_id": null,
       "marital_status": null,
-      "qualification": null,
-      "address_text": null
+      "qualification": null
     }
   }
   ```

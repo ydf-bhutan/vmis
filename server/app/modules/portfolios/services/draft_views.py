@@ -26,13 +26,8 @@ async def own(
 async def detail(db: AsyncSession, row: Draft) -> ProfileDraftRead:
     raw_data = dict(row.data)
     raw_personal = dict(raw_data.get("personal", {}))
-    if "nationalityCountryId" not in raw_personal:
+    if "cidStatus" not in raw_personal:
         identity = await db.get(UserProfile, row.user_id)
-        raw_personal["nationalityCountryId"] = (
-            str(identity.nationality_country_id)
-            if identity and identity.nationality_country_id
-            else ""
-        )
         raw_personal["cidStatus"] = (
             identity.cid_status if identity and identity.cid_status else ""
         )

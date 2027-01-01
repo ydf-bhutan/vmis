@@ -23,7 +23,6 @@ REPORT_SLOTS = asyncio.Semaphore(2)
 REPORT_TIMEZONE = ZoneInfo("Asia/Thimphu")
 LOGO_PATH = Path(__file__).resolve().parents[2] / "events" / "vmis-logo.png"
 CRITERIA_NAMES = {
-    "country_id": "Country",
     "location_id": "Location",
     "organization_id": "Organization / Institution",
     "qualification_id": "Qualification",

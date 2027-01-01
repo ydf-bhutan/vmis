@@ -577,83 +577,6 @@
   },
   {
     "method": "GET",
-    "path": "/api/v1/admin/locations/countries",
-    "authenticated": true,
-    "all": [
-      "locations.read"
-    ],
-    "any": [],
-    "endpoint": "app.modules.locations.routers.admin.list_countries",
-    "policy": "permission-and-domain-scope"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/admin/locations/countries",
-    "authenticated": true,
-    "all": [
-      "locations.countries.create"
-    ],
-    "any": [],
-    "endpoint": "app.modules.locations.routers.admin.create_country",
-    "policy": "permission-and-domain-scope"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/admin/locations/countries/{country_id}",
-    "authenticated": true,
-    "all": [
-      "locations.countries.delete"
-    ],
-    "any": [],
-    "endpoint": "app.modules.locations.routers.admin.delete_country",
-    "policy": "permission-and-domain-scope"
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/admin/locations/countries/{country_id}",
-    "authenticated": true,
-    "all": [
-      "locations.read"
-    ],
-    "any": [],
-    "endpoint": "app.modules.locations.routers.admin.get_country",
-    "policy": "permission-and-domain-scope"
-  },
-  {
-    "method": "PATCH",
-    "path": "/api/v1/admin/locations/countries/{country_id}",
-    "authenticated": true,
-    "all": [
-      "locations.countries.update"
-    ],
-    "any": [],
-    "endpoint": "app.modules.locations.routers.admin.update_country",
-    "policy": "permission-and-domain-scope"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/admin/locations/countries/{country_id}/activate",
-    "authenticated": true,
-    "all": [
-      "locations.countries.activate"
-    ],
-    "any": [],
-    "endpoint": "app.modules.locations.routers.admin.activate_country",
-    "policy": "permission-and-domain-scope"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/admin/locations/countries/{country_id}/deactivate",
-    "authenticated": true,
-    "all": [
-      "locations.countries.deactivate"
-    ],
-    "any": [],
-    "endpoint": "app.modules.locations.routers.admin.deactivate_country",
-    "policy": "permission-and-domain-scope"
-  },
-  {
-    "method": "GET",
     "path": "/api/v1/admin/locations/parent-rules",
     "authenticated": true,
     "all": [
@@ -4528,38 +4451,11 @@
   },
   {
     "method": "GET",
-    "path": "/api/v1/locations/countries",
-    "authenticated": false,
-    "all": [],
-    "any": [],
-    "endpoint": "app.modules.locations.routers.public.list_countries",
-    "policy": "public-auth-or-reference"
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/locations/countries/{country_id}",
-    "authenticated": false,
-    "all": [],
-    "any": [],
-    "endpoint": "app.modules.locations.routers.public.get_country",
-    "policy": "public-auth-or-reference"
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/locations/countries/{country_id}/hierarchy",
+    "path": "/api/v1/locations/hierarchy",
     "authenticated": false,
     "all": [],
     "any": [],
     "endpoint": "app.modules.locations.routers.public.hierarchy",
-    "policy": "public-auth-or-reference"
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/locations/countries/{country_id}/types",
-    "authenticated": false,
-    "all": [],
-    "any": [],
-    "endpoint": "app.modules.locations.routers.public.country_types",
     "policy": "public-auth-or-reference"
   },
   {

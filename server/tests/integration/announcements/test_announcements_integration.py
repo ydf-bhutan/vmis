@@ -179,7 +179,6 @@ async def test_location_target_matches_profile_ancestor(announcements):
     assert child is not None
     profile = await w["db"].get(UserProfile, w["users"]["volunteer"])
     profile.location_id = child.id
-    profile.country_id = child.country_id
     await w["db"].commit()
 
     row = await flows.call(

@@ -1,4 +1,4 @@
-"""Audit evidence for country, location type, parent rule and location changes."""
+"""Audit evidence for location type, parent rule and location changes."""
 
 import uuid
 from typing import Any
@@ -8,19 +8,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.audit.services.capture import capture
 from app.modules.audit.services.snapshots import changed_values
-from app.modules.locations.models import Country, Location, LocationType
+from app.modules.locations.models import Location, LocationType
 
-type GeographyRow = Country | LocationType | Location
+type GeographyRow = LocationType | Location
 
 GEOGRAPHY_SEED = "Geography seed"
 GEOGRAPHY_IMPORT_ID = uuid.UUID(int=1)
 ENTITY_TYPES: dict[type[GeographyRow], str] = {
-    Country: "country",
     LocationType: "location_type",
     Location: "location",
 }
 FIELDS: dict[type[GeographyRow], tuple[str, ...]] = {
-    Country: ("name", "official_name", "structured_locations_enabled", "is_active"),
     LocationType: (
         "name",
         "code",
@@ -38,7 +36,7 @@ async def describe(session: AsyncSession, row: GeographyRow) -> dict[str, Any]:
     """Read the auditable values, naming a location's type and parent."""
     state = {key: getattr(row, key) for key in FIELDS[type(row)]}
     if isinstance(row, Location):
-        # Codes are unique within a country; type names are not.
+        # Codes are unique; type names are not.
         name, code = (
             await session.execute(
                 select(LocationType.name, LocationType.code).where(
@@ -112,7 +110,7 @@ async def record_deleted(
     """Call before the delete, while the names can still be read."""
     before = await describe(session, row)
     # The references cannot be looked up later, so keep their IDs as well.
-    for key in ("country_id", "location_type_id", "parent_id"):
+    for key in ("location_type_id", "parent_id"):
         if value := getattr(row, key, None):
             before[key] = str(value)
     await _capture(

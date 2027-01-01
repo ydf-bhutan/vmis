@@ -36,12 +36,10 @@ docs: |-
   | `phone` | 1–30 characters or null. |
   | `qualification_id` | Active qualification UUID from GET /api/v1/public/qualifications; null clears. |
   | `qualification` | Compatibility field: a configured active qualification name or null. When supplied with its ID, they must match. Prefer qualification_id. |
-  | `country_id` | Active country UUID from GET /api/v1/locations/countries; null clears. |
-  | `location_id` | Active location UUID or null, belonging to country_id. Omitting country_id infers it from the location. Changing only country_id clears the old location. |
-  | `address_text` | Up to 2,000 characters or null. |
+  | `location_id` | Active location UUID; null clears the address. |
 
   200 returns the PersonalProfileResponse in the standard success envelope. Split-name edits update the cached full name. Updates are audited using changed-field names; personal values are not copied into audit metadata.
 
-  Profile edits do not change sign-in email, username, roles, organization membership, account status, or password. Organization changes remain in the established membership workflow. The frontend shows Bhutan's configured location hierarchy when Bhutan is selected; other countries use the current-address field.
+  Profile edits do not change sign-in email, username, roles, organization membership, account status, or password. Organization changes remain in the established membership workflow. Addresses are Bhutan locations.
 
   Errors: 401 authentication; 403 missing profile.update; 409 database/reference conflict; 422 invalid/null required fields, future birth date, inactive or mismatched catalog/location references, unknown fields, or missing first name when creating a profile. Existing values remain unchanged on failure.

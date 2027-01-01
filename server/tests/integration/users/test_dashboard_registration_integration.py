@@ -81,10 +81,9 @@ async def test_dashboard_invitation_registration_profile_and_recovery_use_one_ac
         "qualification",
         "organization",
         "volunteer_term",
-        "country",
     }.intersection(data)
     profile = await w["db"].get(UserProfile, user_id)
-    assert profile.country_id is None and profile.location_id is None
+    assert profile.location_id is None
     assert profile.programme_id is None
     assert (
         await w["db"].scalar(

@@ -191,7 +191,6 @@ def filtered_candidates(
     max_hours=None,
     kind="volunteer",
     assignment_type=None,
-    country_id=None,
     location_id=None,
     organization_id=None,
     qualification_id=None,
@@ -204,8 +203,6 @@ def filtered_candidates(
     stmt = candidates(actor, kind, assignment_type).outerjoin(
         UserProfile, UserProfile.user_id == User.id
     )
-    if country_id:
-        stmt = stmt.where(UserProfile.country_id == country_id)
     if gender is not None:
         stmt = stmt.where(UserProfile.gender == gender)
     if min_events is not None:
@@ -283,7 +280,6 @@ async def list_candidates(
     max_hours=None,
     kind="volunteer",
     assignment_type=None,
-    country_id=None,
     location_id=None,
     organization_id=None,
     qualification_id=None,
@@ -304,7 +300,6 @@ async def list_candidates(
         max_hours=max_hours,
         kind=kind,
         assignment_type=assignment_type,
-        country_id=country_id,
         location_id=location_id,
         organization_id=organization_id,
         qualification_id=qualification_id,

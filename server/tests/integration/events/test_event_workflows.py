@@ -947,7 +947,6 @@ async def test_event_audience_and_onboarding_gate(events):
     role = await db.scalar(select(Role).where(Role.code == "CLUSTER_COORDINATOR"))
     creator = w["users"]["other_applicant"]
     profile = await db.get(UserProfile, w["users"]["volunteer"])
-    profile.nationality_country_id = None
     profile.cid_status = None
     await assign_account_role(db, creator, role)
     db.add(
@@ -1038,7 +1037,6 @@ async def test_event_audience_and_onboarding_gate(events):
     )
 
     area_id = uuid.UUID(w["area"])
-    country_id = (await db.get(Location, area_id)).country_id
     district_role = await db.scalar(
         select(Role).where(Role.code == "DZONGKHAG_COORDINATOR")
     )
@@ -1053,9 +1051,7 @@ async def test_event_audience_and_onboarding_gate(events):
             source="ADMIN_MANUAL",
         )
     )
-    profile.country_id = country_id
     profile.location_id = area_id
-    profile.nationality_country_id = country_id
     profile.cid_status = "NO_CID"
     await db.commit()
 
@@ -1106,7 +1102,6 @@ async def test_waitlist_promotes_after_confirmed_volunteer_withdraws(events):
     w["settings"].onboarding_consent_policy = "NONE"
     w["settings"].onboarding_allow_independent_volunteers = True
     profile = await db.get(UserProfile, w["users"]["other_volunteer"])
-    profile.nationality_country_id = uuid.UUID(w["country"])
     profile.cid_status = "NO_CID"
     await db.commit()
 
@@ -1766,7 +1761,6 @@ async def test_shortlist_filters_current_location_and_active_membership(events):
     )
     assert child is not None
     profile = await db.get(UserProfile, w["users"]["volunteer"])
-    profile.country_id = child.country_id
     profile.location_id = child.id
     org = await flows.organization(w)
     db.add(
@@ -1793,12 +1787,12 @@ async def test_shortlist_filters_current_location_and_active_membership(events):
     rows = await flows.call(
         w,
         "GET",
-        f"{path}?country_id={child.country_id}&location_id={area_id}&organization_id={org['id']}&page_size=1",
+        f"{path}?location_id={area_id}&organization_id={org['id']}&page_size=1",
     )
     assert [row["user_id"] for row in rows] == [str(w["users"]["volunteer"])]
     rows = await flows.call(w, "GET", f"{path}?organization_id={org['id']}")
     assert str(w["users"]["other_volunteer"]) not in [row["user_id"] for row in rows]
-    assert not await flows.call(w, "GET", f"{path}?country_id={uuid.uuid4()}")
+    assert not await flows.call(w, "GET", f"{path}?location_id={w['other_area']}")
 
 
 async def test_shortlist_age_and_qualification_filters(events, monkeypatch):
@@ -3001,7 +2995,6 @@ async def test_certificate_generation_retries_preserve_approved_recipients_and_b
     w["settings"].onboarding_consent_policy = "NONE"
     w["settings"].onboarding_allow_independent_volunteers = True
     other = await db.get(UserProfile, w["users"]["other_volunteer"])
-    other.nationality_country_id = uuid.UUID(w["country"])
     other.cid_status = "NO_CID"
     await db.commit()
     now = datetime.now(UTC)
@@ -3288,7 +3281,6 @@ async def test_daily_attendance_review_correction_and_badge_threshold(
     w["settings"].onboarding_consent_policy = "NONE"
     w["settings"].onboarding_allow_independent_volunteers = True
     other_profile = await db.get(UserProfile, w["users"]["other_volunteer"])
-    other_profile.nationality_country_id = uuid.UUID(w["country"])
     other_profile.cid_status = "NO_CID"
     await db.commit()
     start = (datetime.now(ZoneInfo("Asia/Thimphu")) + timedelta(days=2)).replace(

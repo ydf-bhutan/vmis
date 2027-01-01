@@ -1,0 +1,71 @@
+info:
+  name: Move into itself
+  type: http
+  seq: 7
+http:
+  method: POST
+  url: '{{base_url}}/admin/locations/{{location_id}}/move'
+  headers:
+    - name: Accept
+      value: application/json
+    - name: Content-Type
+      value: application/json
+  auth:
+    type: bearer
+    token: '{{access_token}}'
+  body:
+    type: json
+    data: |-
+      {
+        "parent_id": "{{location_id}}"
+      }
+runtime:
+  scripts:
+    - type: before-request
+      code: |
+        for (const name of ["access_token", "location_id"]) {
+          const value = bru.getVar(name) ?? bru.getEnvVar(name);
+          if (typeof value !== "string" || value.trim().length === 0) {
+            throw new Error("Missing " + name + ". Run the preceding request first or set it in the environment.");
+          }
+        }
+    - type: tests
+      code: |
+        test("Expected HTTP 409", function () {
+          expect(res.getStatus()).to.equal(409);
+        });
+        test("Error detail", function () {
+          expect(res.getBody()).to.have.property("detail");
+        });
+settings:
+  encodeUrl: true
+  timeout: 30000
+  followRedirects: false
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+docs: |
+  # Move into itself
+
+  `POST /api/v1/admin/locations/{location_id}/move`
+
+  A location cannot be its own parent or move below its own locations.
+
+  ## Authentication
+
+  Bearer access JWT; requires `locations.areas.move`.
+
+  Required variables: `access_token`, `location_id`.
+
+  ## JSON body
+
+  Unknown fields are rejected.
+
+  ```json
+  {
+    "parent_id": "{{location_id}}"
+  }
+  ```
+
+  ## Response
+
+  This example expects **HTTP 409**.

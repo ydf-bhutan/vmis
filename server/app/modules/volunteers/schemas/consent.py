@@ -67,7 +67,6 @@ class ConsentResponse(RelatedRead, ConsentSummary):
 class ReviewApplicant(VolunteerDirectoryDetail):
     avatar_file_id: uuid.UUID | None = None
     email: str
-    country_name: str | None = None
     address_path: list[str] = Field(default_factory=list)
 
 

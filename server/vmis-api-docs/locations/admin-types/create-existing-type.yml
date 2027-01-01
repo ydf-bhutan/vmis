@@ -1,0 +1,77 @@
+info:
+  name: Create existing type
+  type: http
+  seq: 6
+http:
+  method: POST
+  url: '{{base_url}}/admin/locations/types'
+  headers:
+    - name: Accept
+      value: application/json
+    - name: Content-Type
+      value: application/json
+  auth:
+    type: bearer
+    token: '{{access_token}}'
+  body:
+    type: json
+    data: |-
+      {
+        "code": "GEWOG",
+        "name": "Gewog",
+        "category": "ADMINISTRATIVE",
+        "level_order": 20
+      }
+runtime:
+  scripts:
+    - type: before-request
+      code: |
+        for (const name of ["access_token"]) {
+          const value = bru.getVar(name) ?? bru.getEnvVar(name);
+          if (typeof value !== "string" || value.trim().length === 0) {
+            throw new Error("Missing " + name + ". Run the preceding request first or set it in the environment.");
+          }
+        }
+    - type: tests
+      code: |
+        test("Expected HTTP 409", function () {
+          expect(res.getStatus()).to.equal(409);
+        });
+        test("Error detail", function () {
+          expect(res.getBody()).to.have.property("detail");
+        });
+settings:
+  encodeUrl: true
+  timeout: 30000
+  followRedirects: false
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+docs: |
+  # Create existing type
+
+  `POST /api/v1/admin/locations/types`
+
+  Type codes are unique, so this is rejected.
+
+  ## Authentication
+
+  Bearer access JWT; requires `locations.types.create`.
+
+  Required variables: `access_token`.
+
+  ## JSON body
+
+  Unknown fields are rejected.
+
+  ```json
+  {
+    "code": "GEWOG",
+    "name": "Gewog",
+    "category": "ADMINISTRATIVE",
+    "level_order": 20
+  }
+  ```
+
+  ## Response
+
+  This example expects **HTTP 409**.

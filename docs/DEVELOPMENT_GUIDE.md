@@ -44,13 +44,12 @@ Install/run command names come from manifests/entry points and existing guides. 
 
 ## Database and initial reference data
 
-On an explicitly approved development/test target, follow [DATABASE.md](DATABASE.md): inspect Alembic graph, upgrade to head, then idempotent RBAC/country/Bhutan/organization-type seeds where required. Seeders mutate records; they are not read-only repository checks. Protect bootstrap credentials and never use the database superuser as the application account merely for convenience.
+On an explicitly approved development/test target, follow [DATABASE.md](DATABASE.md): inspect Alembic graph, upgrade to head, then idempotent RBAC/Bhutan/organization-type seeds where required. Seeders mutate records; they are not read-only repository checks. Protect bootstrap credentials and never use the database superuser as the application account merely for convenience.
 
 ```sh
 uv run alembic heads
 uv run alembic upgrade head
 uv run python -m app.seeders.seed_rbac
-uv run python -m app.seeders.seed_countries
 uv run python -m app.seeders.seed_bhutan_locations
 uv run python -m app.seeders.seed_organization_types
 ```

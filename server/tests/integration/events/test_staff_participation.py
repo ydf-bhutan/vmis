@@ -31,7 +31,6 @@ async def staff(files_api, monkeypatch):
         # Adults with complete profiles; consent is not the subject here.
         for label in ("admin", "applicant"):
             profile = await db.get(UserProfile, w["users"][label])
-            profile.nationality_country_id = uuid.UUID(w["country"])
             profile.cid_status = "NO_CID"
             profile.date_of_birth = profile.date_of_birth.replace(year=1990)
         await db.commit()

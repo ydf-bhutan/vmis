@@ -168,12 +168,8 @@ async def target_snapshot(
         scopes = {**SCOPE_TABLES, **ORGANIZATION_SCOPE_TABLES}
         scope_columns.update(
             location_id="address_location_id",
-            country_id="address_country_id",
             organization_type_id="organization_type_id",
         )
-    elif table_name in {"locations", "location_types"}:
-        scopes = {**SCOPE_TABLES, "country_id": ("countries", "name")}
-        scope_columns["country_id"] = "country_id"
     columns: list[ColumnElement[Any]] = [
         table.c[key] for key in (label, subject) if key is not None and key in table.c
     ]

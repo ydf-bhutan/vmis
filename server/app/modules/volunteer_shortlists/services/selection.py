@@ -270,8 +270,6 @@ async def preview(db, actor, shortlist_id, data: SelectionInput):
         missing.append(verified_participation_hours().is_(None))
     if criteria.min_age is not None or criteria.max_age is not None:
         missing.append(UserProfile.date_of_birth.is_(None))
-    if criteria.country_id is not None:
-        missing.append(UserProfile.country_id.is_(None))
     if criteria.location_id is not None:
         missing.append(UserProfile.location_id.is_(None))
     if criteria.qualification_id is not None:

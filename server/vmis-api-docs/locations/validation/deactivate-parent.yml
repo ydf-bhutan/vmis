@@ -1,0 +1,53 @@
+info:
+  name: Deactivate parent with active locations
+  type: http
+  seq: 8
+http:
+  method: POST
+  url: '{{base_url}}/admin/locations/{{thimphu_id}}/deactivate'
+  headers:
+    - name: Accept
+      value: application/json
+  auth:
+    type: bearer
+    token: '{{access_token}}'
+runtime:
+  scripts:
+    - type: before-request
+      code: |
+        for (const name of ["access_token", "thimphu_id"]) {
+          const value = bru.getVar(name) ?? bru.getEnvVar(name);
+          if (typeof value !== "string" || value.trim().length === 0) {
+            throw new Error("Missing " + name + ". Run the preceding request first or set it in the environment.");
+          }
+        }
+    - type: tests
+      code: |
+        test("Expected HTTP 409", function () {
+          expect(res.getStatus()).to.equal(409);
+        });
+        test("Error detail", function () {
+          expect(res.getBody()).to.have.property("detail");
+        });
+settings:
+  encodeUrl: true
+  timeout: 30000
+  followRedirects: false
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+docs: |
+  # Deactivate parent with active locations
+
+  `POST /api/v1/admin/locations/{thimphu_id}/deactivate`
+
+  Needs `cascade=true`.
+
+  ## Authentication
+
+  Bearer access JWT; requires `locations.areas.deactivate`.
+
+  Required variables: `access_token`, `thimphu_id`.
+
+  ## Response
+
+  This example expects **HTTP 409**.

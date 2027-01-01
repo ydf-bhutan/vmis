@@ -86,6 +86,7 @@ def test_registration_declaration_and_evidence_must_agree(
         if schema is OrganizationCreate
         else "organization_name": "Synthetic institution",
         "organization_type_id": uuid.uuid4(),
+        "location_id": uuid.uuid4(),
         "registration_status": status,
         "registration_certificate_file_id": uuid.uuid4() if certificate else None,
         "registration_exemption_reason": reason,
@@ -195,6 +196,7 @@ def test_registration_errors_identify_the_input_field(schema, status, field):
     values = {
         "name" if schema is OrganizationCreate else "organization_name": "Institution",
         "organization_type_id": uuid.uuid4(),
+        "location_id": uuid.uuid4(),
         "registration_status": status,
     }
     with pytest.raises(ValidationError) as error:

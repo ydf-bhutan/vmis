@@ -1,14 +1,11 @@
-import uuid
 from contextlib import asynccontextmanager
 from typing import Any, NoReturn
 
 from fastapi import HTTPException
 from pydantic import BaseModel
+from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-
-from app.modules.locations.models import Country
-from app.modules.locations.repositories import country_repository as countries
 
 
 def conflict(detail: str) -> NoReturn:
@@ -37,10 +34,13 @@ async def mutation(session: AsyncSession):
         raise
 
 
-async def lock_country(session: AsyncSession, country_id: uuid.UUID) -> Country:
-    # One country row lock serializes moves, rule edits, and lifecycle changes.
-    # Every geography writer (including seeders) takes this lock first.
-    return found(await countries.get_by_id(session, country_id, lock=True), "Country")
+async def lock_locations(session: AsyncSession) -> None:
+    """Serialize moves, rule edits and status changes until the transaction ends.
+
+    Every location writer, including the seeders, takes this lock first. Two moves
+    checked at the same time could otherwise create a loop together.
+    """
+    await session.execute(text("SELECT pg_advisory_xact_lock(hashtext('locations'))"))
 
 
 def apply_changes(row: Any, data: BaseModel) -> None:

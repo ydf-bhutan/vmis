@@ -2,10 +2,7 @@
 
 import uuid
 
-from sqlalchemy import select
-
 from app.modules.files.models import File, FileUploadSession
-from app.modules.locations.models import Location
 from app.modules.organizations.models import Organization
 from tests.support import onboarding as flows
 from tests.support.images import image_bytes
@@ -54,14 +51,10 @@ async def test_structured_address_logo_request_approval_and_access(workflow):
     logo = await upload(w)
     file = await w["db"].get(File, uuid.UUID(logo))
     assert file.attributes["organization_logo_validated"] is True
-    country = await w["db"].scalar(
-        select(Location.country_id).where(Location.id == uuid.UUID(w["area"]))
-    )
     body = {
         "registration_status": "NOT_REGISTERED",
         "organization_name": "Logo School",
         "organization_type_id": w["type"],
-        "country_id": str(country),
         "location_id": w["area"],
         "logo_file_id": logo,
     }
@@ -151,6 +144,7 @@ async def test_logo_limits_content_and_ownership(workflow):
             "registration_status": "NOT_REGISTERED",
             "organization_name": "Foreign logo school",
             "organization_type_id": w["type"],
+            "location_id": w["area"],
             "logo_file_id": foreign,
         },
         as_user="applicant",
@@ -175,9 +169,6 @@ async def test_logo_limits_content_and_ownership(workflow):
 async def test_profile_draft_saves_and_finishes_with_a_logo(workflow):
     w = workflow
     logo = await upload(w)
-    country = await w["db"].scalar(
-        select(Location.country_id).where(Location.id == uuid.UUID(w["area"]))
-    )
     body = {
         "version": 0,
         "step": "organization",
@@ -185,7 +176,6 @@ async def test_profile_draft_saves_and_finishes_with_a_logo(workflow):
         "data": {
             "personal": {
                 "firstName": "Logo",
-                "nationalityCountryId": w["country"],
                 "cidStatus": "NO_CID",
                 "dateOfBirth": "2000-01-01",
                 "gender": "Other",
@@ -198,8 +188,6 @@ async def test_profile_draft_saves_and_finishes_with_a_logo(workflow):
                 "organizationType": w["type"],
                 "organizationLogoFileId": logo,
                 "requestLocation": {
-                    "country": str(country),
-                    "countryCode": "BT",
                     "dzongkhag": w["area"],
                 },
             },

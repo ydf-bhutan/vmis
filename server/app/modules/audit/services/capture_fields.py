@@ -45,7 +45,6 @@ TARGETS = {
     "volunteer_consent": ("volunteer_consents", None),
     "qualification": ("qualifications", "name"),
     "portfolio_record": ("portfolio_records", "title"),
-    "country": ("countries", "name"),
     "location": ("locations", "name"),
     "location_type": ("location_types", "name"),
     "skill": ("skills", "name"),
@@ -112,7 +111,6 @@ SCOPE_TABLES = {
 
 
 ORGANIZATION_SCOPE_TABLES = {
-    "country_id": ("countries", "name"),
     "organization_type_id": ("organization_types", "name"),
 }
 
@@ -134,7 +132,6 @@ SAFE_FIELDS = frozenset(
         "code",
         "consent_confirmed",
         "count",
-        "country_id",
         "deleted_at",
         "deleted_count",
         "enabled",
@@ -261,7 +258,6 @@ ENTITY_FIELDS = {
             "display_order",
         }
     ),
-    "country": frozenset({"official_name", "structured_locations_enabled"}),
     "location_type": frozenset(
         {"is_required", "sort_order", "parent_type", "child_type"}
     ),
@@ -278,7 +274,6 @@ ENTITY_FIELDS = {
     ),
     "geography_import": frozenset(
         {
-            "countries_created",
             "types_created",
             "types_deleted",
             "rules_created",

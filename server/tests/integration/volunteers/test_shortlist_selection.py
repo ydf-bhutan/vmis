@@ -5,7 +5,7 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy import select
 
-from app.modules.locations.models import Country, Location, LocationType
+from app.modules.locations.models import Location, LocationType
 from app.modules.onboarding.services.common import WorkflowActor
 from app.modules.organizations.models import Organization, OrganizationType
 from app.modules.qualifications.models import Qualification
@@ -119,11 +119,9 @@ async def test_ranked_selection_resolves_a_cutoff_tie_and_exports_live_members(
     owner = make_user()
     preferred = [make_user(enrolled=True), make_user(enrolled=True)]
     other = make_user(enrolled=True)
-    country = Country(name="Ranking fixture")
-    db_session.add_all([owner, *preferred, other, country])
+    db_session.add_all([owner, *preferred, other])
     await db_session.flush()
     location_type = LocationType(
-        country_id=country.id,
         code="TEST_RANK",
         name="District",
         category="ADMINISTRATIVE",
@@ -132,17 +130,13 @@ async def test_ranked_selection_resolves_a_cutoff_tie_and_exports_live_members(
     db_session.add(location_type)
     await db_session.flush()
     location = Location(
-        country_id=country.id,
         location_type_id=location_type.id,
         name="Preferred district",
     )
     db_session.add(location)
     await db_session.flush()
     db_session.add_all(
-        [
-            UserProfile(user_id=user.id, country_id=country.id, location_id=location.id)
-            for user in preferred
-        ]
+        [UserProfile(user_id=user.id, location_id=location.id) for user in preferred]
     )
     await db_session.commit()
     owner_id, first_id, second_id, other_id, location_id = (
@@ -249,14 +243,12 @@ async def test_selection_preview_labels_every_filter_from_live_catalogs(
     db_session,
 ):
     owner = make_user()
-    country = Country(name="Fixture Country", structured_locations_enabled=True)
     institution_type = OrganizationType(name="Fixture School", code="FIXTURE_SCHOOL")
     qualification = Qualification(name="Fixture Diploma")
     skill = Skill(name="Fixture Coding")
-    db_session.add_all([owner, country, institution_type, qualification, skill])
+    db_session.add_all([owner, institution_type, qualification, skill])
     await db_session.flush()
     location_type = LocationType(
-        country_id=country.id,
         code="FIXTURE_DISTRICT",
         name="District",
         category="ADMINISTRATIVE",
@@ -270,7 +262,6 @@ async def test_selection_preview_labels_every_filter_from_live_catalogs(
     db_session.add_all([location_type, institution])
     await db_session.flush()
     location = Location(
-        country_id=country.id,
         location_type_id=location_type.id,
         name="Fixture District",
     )
@@ -286,7 +277,6 @@ async def test_selection_preview_labels_every_filter_from_live_catalogs(
         db_session, actor, ShortlistCreate(name="Combined filters")
     )
     criteria = SelectionCriteria(
-        country_id=country.id,
         location_id=location.id,
         organization_id=institution.id,
         qualification_id=qualification.id,

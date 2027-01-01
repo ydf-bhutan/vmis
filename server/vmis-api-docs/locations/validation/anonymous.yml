@@ -1,0 +1,60 @@
+info:
+  name: Anonymous request
+  type: http
+  seq: 1
+http:
+  method: POST
+  url: '{{base_url}}/admin/locations'
+  headers:
+    - name: Accept
+      value: application/json
+    - name: Content-Type
+      value: application/json
+  body:
+    type: json
+    data: |-
+      {
+        "location_type_id": "00000000-0000-4000-8000-000000000000",
+        "name": "VMIS REJECTED"
+      }
+runtime:
+  scripts:
+    - type: tests
+      code: |
+        test("Expected HTTP 401", function () {
+          expect(res.getStatus()).to.equal(401);
+        });
+        test("Error detail", function () {
+          expect(res.getBody()).to.have.property("detail");
+        });
+settings:
+  encodeUrl: true
+  timeout: 30000
+  followRedirects: false
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+docs: |
+  # Anonymous request
+
+  `POST /api/v1/admin/locations`
+
+  Admin requests need a bearer token.
+
+  ## Authentication
+
+  No bearer token is sent.
+
+  ## JSON body
+
+  Unknown fields are rejected.
+
+  ```json
+  {
+    "location_type_id": "00000000-0000-4000-8000-000000000000",
+    "name": "VMIS REJECTED"
+  }
+  ```
+
+  ## Response
+
+  This example expects **HTTP 401**.

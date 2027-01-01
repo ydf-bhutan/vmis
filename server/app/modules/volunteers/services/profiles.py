@@ -6,7 +6,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.audit.services.capture import capture
 from app.modules.audit.services.snapshots import account_snapshot
-from app.modules.locations.models import Country
 from app.modules.locations.repositories.location_repository import (
     get_by_id as get_location,
 )
@@ -70,25 +69,16 @@ async def apply_personal_update(
             last_name=data.last_name,
         )
         db.add(row)
-    location = None
     if data.location_id:
-        location = found(
+        found(
             await get_location(db, data.location_id, active_only=True),
             "Active location",
         )
     values = data.model_dump(exclude_unset=True)
-    if {"nationality_country_id", "cid_status", "cid"} & values.keys():
-        nationality_id = values.get(
-            "nationality_country_id", getattr(row, "nationality_country_id", None)
-        )
-        nationality = await db.get(Country, nationality_id) if nationality_id else None
-        if nationality is None or not nationality.is_active:
-            raise HTTPException(422, "Select your nationality.")
+    if {"cid_status", "cid"} & values.keys():
         status = values.get("cid_status", getattr(row, "cid_status", None))
         cid = values.get("cid", getattr(row, "cid", None))
-        if not nationality.is_bhutan:
-            values.update(cid=None, cid_status=None)
-        elif status == "NO_CID":
+        if status == "NO_CID":
             values["cid"] = None
         elif status != "HAS_CID" or not cid:
             raise HTTPException(422, "Enter your CID or select I don't have a CID.")
@@ -111,42 +101,22 @@ async def apply_personal_update(
             if is_username_conflict(error):
                 raise username_conflict() from error
             raise
-    country_id = data.country_id if "country_id" in values else row.country_id
-    if location is not None:
-        if "country_id" in values and country_id != location.country_id:
-            raise HTTPException(422, "Location does not belong to the selected country")
-        country_id = location.country_id
-    elif (
-        "country_id" in values
-        and country_id != row.country_id
-        and "location_id" not in values
-    ):
-        # Changing countries cannot retain another country's geography.
-        values["location_id"] = None
-    if country_id:
-        country = await db.get(Country, country_id)
-        if country is None or not country.is_active:
-            raise HTTPException(422, "Selected country is unavailable")
     changed_fields = {
         key
         for key, value in values.items()
-        if key not in {"username", "qualification", "qualification_id", "country_id"}
+        if key not in {"username", "qualification", "qualification_id"}
         and (creating or getattr(row, key) != value)
     }
     if username_changed:
         changed_fields.add("username")
-    if country_id != row.country_id:
-        changed_fields.add("country_id")
     changes(
         row,
         {
             key: value
             for key, value in values.items()
-            if key
-            not in {"qualification", "qualification_id", "country_id", "username"}
+            if key not in {"qualification", "qualification_id", "username"}
         },
     )
-    row.country_id = country_id
     if "cid" in values:
         try:
             await db.flush()

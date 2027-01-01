@@ -42,7 +42,7 @@ from app.modules.events.services import (
 from app.modules.events.services import certificate_signatures as certificate_issuance
 from app.modules.events.services import event_drafts as event_drafts_service
 from app.modules.events.services import registrations as registrations_service
-from app.modules.locations.models import Country, Location, LocationType
+from app.modules.locations.models import Location, LocationType
 from app.modules.roles.models import Role, UserRole
 from app.modules.service_hours.models import (
     CoordinatorServiceContribution,
@@ -156,10 +156,6 @@ async def test_capacity_checkout_awards_and_issuance_serialize(
 
     try:
         async with AsyncSession(integration_engine) as db:
-            nationality = await db.scalar(
-                select(Country.id).where(Country.is_bhutan.is_(True))
-            )
-            assert nationality is not None
             db.add_all(
                 [
                     User(
@@ -228,7 +224,6 @@ async def test_capacity_checkout_awards_and_issuance_serialize(
                         date_of_birth=date(2000, 1, 1),
                         phone="+97517123456",
                         gender="OTHER",
-                        nationality_country_id=nationality,
                         cid_status="NO_CID",
                     )
                     for user_id in user_ids

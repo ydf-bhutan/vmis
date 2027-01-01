@@ -12,7 +12,7 @@ from app.modules.coordinators.models import OrganizationCoordinatorAssignment as
 from app.modules.coordinators.services.scope import live_assignment, role_exists
 from app.modules.files.constants import FileStatus
 from app.modules.files.models import File
-from app.modules.locations.models import Country, Location, LocationType
+from app.modules.locations.models import Location, LocationType
 from app.modules.organizations.models import Organization
 from app.modules.public_coordinators.models import PublicCoordinatorProfile as Profile
 from app.modules.public_coordinators.models import PublicCoordinatorRevision as Revision
@@ -69,14 +69,11 @@ def area_assignments(user_id=None):
             LocationType,
             LocationType.id == Location.location_type_id,
         )
-        .join(Country, Country.id == Location.country_id)
         .where(
             live_assignment(ACA),
             Location.is_active.is_(True),
             LocationType.is_active.is_(True),
             LocationType.code == "DZONGKHAG",
-            Country.is_active.is_(True),
-            Country.is_bhutan.is_(True),
             role_exists(ACA.user_id, "DZONGKHAG_COORDINATOR"),
         )
     )
@@ -228,13 +225,10 @@ async def dzongkhags_for_locations(db, locations) -> dict:
         select(tree.c.origin, Location.name)
         .join(Location, Location.id == tree.c.id)
         .join(LocationType, LocationType.id == Location.location_type_id)
-        .join(Country, Country.id == Location.country_id)
         .where(
             LocationType.code == "DZONGKHAG",
             Location.is_active.is_(True),
             LocationType.is_active.is_(True),
-            Country.is_bhutan.is_(True),
-            Country.is_active.is_(True),
         )
         .distinct(tree.c.origin)
         .order_by(tree.c.origin, tree.c.depth)

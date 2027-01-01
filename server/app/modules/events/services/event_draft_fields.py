@@ -30,7 +30,6 @@ from app.modules.files.models.file import File
 from app.modules.files.services.common import capture_file
 from app.modules.focus_areas.models.focus_area import FocusArea
 from app.modules.gnh_pillars.models.gnh_pillar import GnhPillar
-from app.modules.locations.models.country import Country
 from app.modules.locations.models.location import Location
 from app.modules.locations.models.location_type import LocationType
 from app.modules.organizations.models.organization import Organization
@@ -89,13 +88,11 @@ async def _require_active_places(
                 await db.scalars(
                     select(Location.id)
                     .join(LocationType, LocationType.id == Location.location_type_id)
-                    .join(Country, Country.id == Location.country_id)
                     .where(
                         Location.id.in_(data.dzongkhag_ids),
                         Location.is_active.is_(True),
                         LocationType.is_active.is_(True),
                         LocationType.code == "DZONGKHAG",
-                        Country.is_bhutan.is_(True),
                     )
                 )
             ).all()

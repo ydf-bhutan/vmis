@@ -10,7 +10,6 @@ from app.modules.coordinators.schemas.assignment import AssignmentRecord
 from app.modules.portfolio_records.schemas.portfolio_record import ApprovedRecord
 from app.modules.users.models import GenderCode
 from app.modules.users.schemas.account import (
-    AccountCountry,
     AccountLocation,
     AccountMembership,
 )
@@ -56,7 +55,6 @@ class PortfolioRead(Input):
     roles: list[UserRoleRead]
     profile: OwnPersonalProfileResponse | None
     participation: VolunteerProfileResponse | None
-    country: AccountCountry | None
     location_path: list[AccountLocation]
     membership: AccountMembership | None
     organization_setup: ProfileOrganizationSetup
@@ -75,22 +73,17 @@ class PortfolioPersonalUpdate(PatchInput):
             "gender",
             "phone",
             "location_id",
-            "country_id",
             "marital_status",
-            "address_text",
             "bio",
             "cid",
-            "nationality_country_id",
             "cid_status",
         }
     )
     date_of_birth: date | None = None
     cid: str | None = Field(None, pattern=r"^[0-9]{11}$")
-    nationality_country_id: uuid.UUID | None = None
     cid_status: Literal["HAS_CID", "NO_CID"] | None = None
     gender: GenderCode | None = None
     phone: RegistrationPhone | None = None
-    country_id: uuid.UUID | None = Field(None, description="Current-address country")
     location_id: uuid.UUID | None = Field(
         None, description="Deepest selected current-address location"
     )
@@ -106,9 +99,6 @@ class PortfolioPersonalUpdate(PatchInput):
         ]
         | None
     ) = None
-    address_text: str | None = Field(
-        None, max_length=2000, description="Supplementary current-address details"
-    )
     bio: str | None = Field(None, max_length=2000)
 
     @field_validator("date_of_birth")
@@ -125,7 +115,7 @@ class PortfolioPersonalUpdate(PatchInput):
 
 
 class PortfolioSetupPersonal(PortfolioPersonalUpdate):
-    nationality_country_id: uuid.UUID
+    cid_status: Literal["HAS_CID", "NO_CID"]
     first_name: str = Field(min_length=1, max_length=100)
     last_name: str | None = Field(None, max_length=100)
     date_of_birth: date

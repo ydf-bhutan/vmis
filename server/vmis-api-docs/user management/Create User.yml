@@ -23,7 +23,6 @@ http:
         "marital_status": "SINGLE",
         "phone": "+97517123456",
         "qualification": "College Degree/Diploma",
-        "country": "Bhutan",
         "organization": "GCIT",
         "dzongkhag": "Sarpang",
         "gewog": "Samtenling",
@@ -77,7 +76,6 @@ docs: |-
   | `marital_status` | Yes | `SINGLE`, `MARRIED`, `DIVORCED`, `WIDOWED`, `SEPARATED`, or `PREFER_NOT_TO_SAY`. |
   | `phone` | Yes | Non-blank, maximum 30 characters. |
   | `qualification` | No | Maximum 150 characters; send `null` when empty. |
-  | `country` | Yes | Selected country label, maximum 100 characters. |
   | `organization` | No | Maximum 200 characters; send `null` when not applicable. |
   | `dzongkhag`, `gewog` | Yes | Selected location labels, maximum 100 characters each. |
   | `chiwog` | No | Optional selected Chiwog label, maximum 200 characters. Omit or send null to retain the selected Gewog as the deepest location. |
@@ -118,5 +116,5 @@ docs: |-
 
   ## Integrated registration contract
 
-  Dashboard labels resolve to canonical country/location records and organization memberships. Ambiguous organization names are rejected. Declaring an organization does not bypass affiliation review.
+  Dashboard labels resolve to canonical location records and organization memberships. Ambiguous organization names are rejected. Declaring an organization does not bypass affiliation review.
   Dzongkhag coordinators need a current role and a live assignment, can manage users only inside that area, and can assign only VOLUNTEER/APPLICANT. Administrator appointments use the coordinator approval/assignment workflows.

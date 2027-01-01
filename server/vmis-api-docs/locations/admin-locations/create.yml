@@ -1,0 +1,96 @@
+info:
+  name: Create
+  type: http
+  seq: 1
+http:
+  method: POST
+  url: '{{base_url}}/admin/locations'
+  headers:
+    - name: Accept
+      value: application/json
+    - name: Content-Type
+      value: application/json
+  auth:
+    type: bearer
+    token: '{{access_token}}'
+  body:
+    type: json
+    data: |-
+      {
+        "location_type_id": "{{gewog_type_id}}",
+        "parent_id": "{{thimphu_id}}",
+        "name": "VMIS TEST GEWOG",
+        "local_name": null,
+        "latitude": "27.472800",
+        "longitude": "89.639000",
+        "sort_order": 0,
+        "is_active": true
+      }
+runtime:
+  scripts:
+    - type: before-request
+      code: |
+        for (const name of ["access_token", "gewog_type_id", "thimphu_id"]) {
+          const value = bru.getVar(name) ?? bru.getEnvVar(name);
+          if (typeof value !== "string" || value.trim().length === 0) {
+            throw new Error("Missing " + name + ". Run the preceding request first or set it in the environment.");
+          }
+        }
+    - type: after-response
+      code: |
+        const data = res.getBody()?.data;
+        bru.deleteVar("location_id");
+        {
+          const value = data?.id;
+          if (typeof value !== "string") throw new Error("location_id was not found. Check the response and the location seed.");
+          bru.setVar("location_id", value);
+        }
+    - type: tests
+      code: |
+        test("Expected HTTP 201", function () {
+          expect(res.getStatus()).to.equal(201);
+        });
+        test("VMIS success envelope", function () {
+          expect(res.getBody().success).to.equal(true);
+          expect(res.getBody()).to.have.property("data");
+        });
+settings:
+  encodeUrl: true
+  timeout: 30000
+  followRedirects: false
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+docs: |
+  # Create
+
+  `POST /api/v1/admin/locations`
+
+  Create a Gewog below Thimphu. `parent_id` is null only for a Dzongkhag.
+
+  ## Authentication
+
+  Bearer access JWT; requires `locations.areas.create`.
+
+  Required variables: `access_token`, `gewog_type_id`, `thimphu_id`.
+  On success saves `location_id`.
+
+  ## JSON body
+
+  Unknown fields are rejected.
+
+  ```json
+  {
+    "location_type_id": "{{gewog_type_id}}",
+    "parent_id": "{{thimphu_id}}",
+    "name": "VMIS TEST GEWOG",
+    "local_name": null,
+    "latitude": "27.472800",
+    "longitude": "89.639000",
+    "sort_order": 0,
+    "is_active": true
+  }
+  ```
+
+  ## Response
+
+  This example expects **HTTP 201**.

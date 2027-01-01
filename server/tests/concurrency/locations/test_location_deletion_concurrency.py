@@ -1,4 +1,4 @@
-"""Independent-session race with a writer outside the geography country lock."""
+"""Independent-session race with a writer outside the location lock."""
 
 import asyncio
 import os
@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app.db.models import register_models
 from app.modules.audit.models import AuditOutbox
-from app.modules.locations.models import Country, Location, LocationType
+from app.modules.locations.models import Location, LocationType
 from app.modules.locations.services.deletion import remove
 from app.modules.users.models import User, UserProfile, UserStatus
 
@@ -30,9 +30,13 @@ async def test_concurrent_reference_and_delete_cannot_both_commit():
     )
     register_models()
     engine = create_async_engine(TEST_URL)
-    user_id, country_id, type_id, location_id = [uuid.uuid4() for _ in range(4)]
+    user_id, location_id = uuid.uuid4(), uuid.uuid4()
     try:
         async with AsyncSession(engine) as db:
+            type_id = await db.scalar(
+                select(LocationType.id).where(LocationType.code == "DZONGKHAG")
+            )
+            assert type_id, "Seed the Bhutan locations in the test database"
             db.add_all(
                 [
                     User(
@@ -42,28 +46,12 @@ async def test_concurrent_reference_and_delete_cannot_both_commit():
                         password_hash="unused-test-only",
                         status=UserStatus.ACTIVE,
                     ),
-                    Country(id=country_id, name="Deletion race test"),
+                    Location(
+                        id=location_id,
+                        location_type_id=type_id,
+                        name=f"Deletion race {location_id.hex}",
+                    ),
                 ]
-            )
-            await db.flush()
-            db.add(
-                LocationType(
-                    id=type_id,
-                    country_id=country_id,
-                    code="ROOT",
-                    name="Root",
-                    category="OTHER",
-                    level_order=10,
-                )
-            )
-            await db.flush()
-            db.add(
-                Location(
-                    id=location_id,
-                    country_id=country_id,
-                    location_type_id=type_id,
-                    name="Deletion race root",
-                )
             )
             await db.commit()
 
@@ -78,11 +66,7 @@ async def test_concurrent_reference_and_delete_cannot_both_commit():
 
         async def referencing():
             async with AsyncSession(engine) as db:
-                db.add(
-                    UserProfile(
-                        user_id=user_id, country_id=country_id, location_id=location_id
-                    )
-                )
+                db.add(UserProfile(user_id=user_id, location_id=location_id))
                 try:
                     await db.commit()
                     return True
@@ -121,8 +105,6 @@ async def test_concurrent_reference_and_delete_cannot_both_commit():
                 )
             )
             await db.execute(delete(Location).where(Location.id == location_id))
-            await db.execute(delete(LocationType).where(LocationType.id == type_id))
-            await db.execute(delete(Country).where(Country.id == country_id))
             await db.execute(delete(User).where(User.id == user_id))
             await db.commit()
         await engine.dispose()

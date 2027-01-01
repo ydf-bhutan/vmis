@@ -73,7 +73,6 @@ class ShortlistRead(BaseModel):
 
 class SelectionCriteria(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    country_id: uuid.UUID | None = None
     location_id: uuid.UUID | None = None
     organization_id: uuid.UUID | None = None
     qualification_id: uuid.UUID | None = None

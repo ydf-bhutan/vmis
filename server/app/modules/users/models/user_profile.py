@@ -8,7 +8,6 @@ from sqlalchemy import (
     DateTime,
     Enum,
     ForeignKey,
-    ForeignKeyConstraint,
     Index,
     String,
     Text,
@@ -35,9 +34,6 @@ class UserProfile(Base):
     )
     full_name: Mapped[str | None] = mapped_column(String(200))
     cid: Mapped[str | None] = mapped_column(String(11))
-    nationality_country_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("countries.id", ondelete="RESTRICT")
-    )
     cid_status: Mapped[str | None] = mapped_column(String(20))
     first_name: Mapped[str | None] = mapped_column(String(100))
     last_name: Mapped[str | None] = mapped_column(String(100))
@@ -47,14 +43,6 @@ class UserProfile(Base):
     )
     marital_status: Mapped[str | None] = mapped_column(String(30))
     phone: Mapped[str | None] = mapped_column(String(30))
-    # Keep API/Python attribute names compatible with existing profile consumers.
-    # The structured country/location pair is the canonical current address.
-    address_text: Mapped[str | None] = mapped_column("current_address_details", Text)
-    country_id: Mapped[uuid.UUID | None] = mapped_column(
-        "current_country_id",
-        ForeignKey("countries.id", ondelete="RESTRICT"),
-        index=True,
-    )
     bio: Mapped[str | None] = mapped_column(Text)
     profile_image_file_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey(
@@ -62,6 +50,7 @@ class UserProfile(Base):
         ),
         index=True,
     )
+    # The deepest selected location is the current address.
     location_id: Mapped[uuid.UUID | None] = mapped_column(
         "current_location_id",
         ForeignKey("locations.id", ondelete="RESTRICT"),
@@ -132,11 +121,5 @@ class UserProfile(Base):
         CheckConstraint(
             "((cid_status IS NULL AND cid IS NULL) OR (cid_status = 'HAS_CID' AND cid IS NOT NULL AND cid ~ '^[0-9]{11}$') OR (cid_status = 'NO_CID' AND cid IS NULL)) IS TRUE",
             name="ck_user_profile_cid_state",
-        ),
-        ForeignKeyConstraint(
-            ["current_location_id", "current_country_id"],
-            ["locations.id", "locations.country_id"],
-            name="fk_user_profiles_location_country",
-            ondelete="RESTRICT",
         ),
     )

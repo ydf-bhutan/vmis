@@ -49,7 +49,7 @@ async def seed_scenarios(run_id: str, password: str, projects: list[str]) -> Non
     from app.modules.emails.models import EmailJob
     from app.modules.event_types.models import EventType
     from app.modules.events.models import Event, EventRegistration, EventSession
-    from app.modules.locations.models import Country
+    from app.modules.locations.models import Location, LocationType
     from app.modules.notifications.models import (
         NotificationMessage,
         NotificationReceipt,
@@ -80,8 +80,12 @@ async def seed_scenarios(run_id: str, password: str, projects: list[str]) -> Non
             await seed_catalog(db)
             roles = {role.code: role.id for role in await db.scalars(select(Role))}
             custom_roles = await seed_custom_roles(db)
-            country = (
-                await db.scalars(select(Country).where(Country.is_bhutan.is_(True)))
+            thimphu = (
+                await db.scalars(
+                    select(Location)
+                    .join(LocationType, LocationType.id == Location.location_type_id)
+                    .where(LocationType.code == "DZONGKHAG", Location.name == "Thimphu")
+                )
             ).one()
             school = (
                 await db.scalars(
@@ -91,7 +95,7 @@ async def seed_scenarios(run_id: str, password: str, projects: list[str]) -> Non
             org = Organization(
                 name=f"E2E Community School {run_id}",
                 organization_type_id=school.id,
-                country_id=country.id,
+                location_id=thimphu.id,
                 status="ACTIVE",
             )
             event_type = EventType(name="E2E Community Service", is_active=True)
@@ -165,8 +169,7 @@ async def seed_scenarios(run_id: str, password: str, projects: list[str]) -> Non
                                 ),
                                 gender="OTHER",
                                 phone="+97517123456",
-                                country_id=country.id if name == "volunteer" else None,
-                                nationality_country_id=country.id,
+                                location_id=thimphu.id if name == "volunteer" else None,
                                 cid_status="NO_CID",
                             ),
                         ]
@@ -190,7 +193,7 @@ async def seed_scenarios(run_id: str, password: str, projects: list[str]) -> Non
                         id=appointment_org_id,
                         name=f"E2E Appointment School {project} {run_id}",
                         organization_type_id=school.id,
-                        country_id=country.id,
+                        location_id=thimphu.id,
                         status="ACTIVE",
                     )
                 )
@@ -210,7 +213,7 @@ async def seed_scenarios(run_id: str, password: str, projects: list[str]) -> Non
                         id=coordinator_org_id,
                         name=f"E2E Certificate School {project} {run_id}",
                         organization_type_id=school.id,
-                        country_id=country.id,
+                        location_id=thimphu.id,
                         status="ACTIVE",
                     )
                 )

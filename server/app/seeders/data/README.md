@@ -3,9 +3,11 @@
 Retrieved/reviewed on **2026-10-04**. Seed commands read committed files only;
 they never fetch the internet or run on application startup.
 
-## Countries
+## Country list for old migrations
 
-`countries.json` contains 249 ISO 3166-1 entries, including territories. Source:
+VMIS works in Bhutan only and has no countries table. `countries.json` stays because
+an early migration reads it while it builds a database from the first revision; no
+seed command uses it. It contains 249 ISO 3166-1 entries. Source:
 the pycountry project's bundled Debian ISO database, at
 <https://raw.githubusercontent.com/pycountry/pycountry/main/src/pycountry/databases/iso3166-1.json>.
 Original publisher: Debian `iso-codes`, <https://salsa.debian.org/iso-codes-team/iso-codes>.
@@ -18,10 +20,7 @@ Raw source SHA-256:
 Transformation: map `alpha_2`, `alpha_3`, `numeric` to `iso2`, `iso3`,
 `numeric_code`; retain name and optional official_name, omit flags/common names,
 sort by ISO2. Numeric codes remain strings with leading zeros. Names are preserved.
-Bhutan is initially marked structured; other countries default to unstructured.
-Reruns preserve administrator edits and activation. Upstream `main` may change;
-the committed snapshot is fixed. Explicit refresh helper:
-`scripts/download_location_sources.py`; review changes and update the hash.
+Do not edit or refresh the file: migrations that already ran depend on it.
 
 ## Bhutan rural hierarchy
 
@@ -52,14 +51,14 @@ The five VMIS types and four parent rules are:
 - `THROMDE` -> `DEMKHONG` (ELECTORAL, level 30; Thromde Tshogpa Demkhong).
 
 Only Dzongkhag is marked required, preserving the existing optional lower-level
-address selection. Bhutan receives only these five types and four rules. The explicit seeder removes
+address selection. VMIS has only these five types and four rules. The explicit seeder removes
 unused legacy Village nodes, obsolete parent rules and the Village type,
 inside the same transaction. It does not reinterpret a Village name as a Chiwog.
 Every mapped foreign key, including inactive and historical references, blocks
 legacy-node removal; a conflict rolls back the entire seed. Resolve references
 explicitly before retrying. Unknown extra Bhutan types also require manual review.
 Deletion leaves a system audit snapshot; `normalization` reports locations, rules
-and types removed. No other country hierarchy is changed.
+and types removed.
 
 Two-character Dzongkhag source keys link rows within the checked-in snapshot.
 `Trashiyangtse` uses key `16`, with `Trashi Yangtse` recorded as a matching alias.
@@ -113,7 +112,7 @@ The rename updates the matched location in place. Its UUID, parent and
 existing references are preserved.
 
 The dry run performs the same validation/import inside a transaction and rolls
-back all changes. A real run holds the country lock and commits all levels once.
+back all changes. A real run holds the location lock and commits all levels once.
 Invalid or ambiguous mappings, extras or incompatible type ordering roll back
 the entire import. The default run preserves matched names. Both modes preserve
 activity flags, UUIDs and references on the retained rural hierarchy. The
@@ -134,5 +133,5 @@ matches previous names and aliases to retain the reviewed English spellings,
 seed identifiers and PDF provenance. This adapter uses the
 `openpyxl` development dependency; routine seeding only reads committed JSON and
 needs neither Excel nor network access. No database migration is required: the
-existing country/type/parent foreign keys and sibling uniqueness constraints
+existing type/parent foreign keys and sibling uniqueness constraints
 already support this hierarchy. Public children/path APIs expose the new records.

@@ -5,7 +5,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.modules.locations.models import (
-    Country,
     Location,
     LocationType,
     LocationTypeParentRule,
@@ -21,13 +20,9 @@ async def get_by_id(session: AsyncSession, type_id: uuid.UUID) -> LocationType |
     )
 
 
-async def get_by_code(
-    session: AsyncSession, country_id: uuid.UUID, code: str
-) -> LocationType | None:
+async def get_by_code(session: AsyncSession, code: str) -> LocationType | None:
     return await session.scalar(
-        select(LocationType).where(
-            LocationType.country_id == country_id, LocationType.code == code.upper()
-        )
+        select(LocationType).where(LocationType.code == code.upper())
     )
 
 
@@ -35,18 +30,14 @@ async def list_filtered(
     session: AsyncSession,
     pagination: PaginationParams,
     *,
-    country_id: uuid.UUID | None = None,
     category: str | None = None,
     level_order: int | None = None,
     is_active: bool | None = True,
     search: str | None = None,
     sort: str | None = None,
 ):
-    statement = select(LocationType).join(Country)
-    if is_active is True:
-        statement = statement.where(Country.is_active.is_(True))
+    statement = select(LocationType)
     for column, value in [
-        (LocationType.country_id, country_id),
         (LocationType.category, category),
         (LocationType.level_order, level_order),
         (LocationType.is_active, is_active),
@@ -80,10 +71,11 @@ async def list_filtered(
     )
 
 
-async def for_country(
-    session: AsyncSession, country_id: uuid.UUID, *, active_only: bool = True
+async def ordered(
+    session: AsyncSession, *, active_only: bool = True
 ) -> list[LocationType]:
-    statement = select(LocationType).where(LocationType.country_id == country_id)
+    """Every location type, from Dzongkhag down."""
+    statement = select(LocationType)
     if active_only:
         statement = statement.where(LocationType.is_active.is_(True))
     return list(
@@ -98,7 +90,7 @@ async def for_country(
 
 
 async def rules(
-    session: AsyncSession, country_id: uuid.UUID, *, active_only: bool = False
+    session: AsyncSession, *, active_only: bool = False
 ) -> list[LocationTypeParentRule]:
     parent = aliased(LocationType)
     child = aliased(LocationType)
@@ -106,7 +98,6 @@ async def rules(
         select(LocationTypeParentRule)
         .join(parent, parent.id == LocationTypeParentRule.parent_type_id)
         .join(child, child.id == LocationTypeParentRule.child_type_id)
-        .where(parent.country_id == country_id)
     )
     if active_only:
         statement = statement.where(
@@ -121,14 +112,11 @@ async def rules(
     )
 
 
-async def edges(
-    session: AsyncSession, country_id: uuid.UUID
-) -> set[tuple[uuid.UUID, uuid.UUID]]:
+async def edges(session: AsyncSession) -> set[tuple[uuid.UUID, uuid.UUID]]:
     parent = aliased(Location)
     rows = await session.execute(
         select(parent.location_type_id, Location.location_type_id)
         .join(parent, Location.parent_id == parent.id)
-        .where(Location.country_id == country_id)
         .distinct()
     )
     return {(parent_id, child_id) for parent_id, child_id in rows.all()}

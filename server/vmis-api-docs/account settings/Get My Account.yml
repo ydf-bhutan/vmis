@@ -27,8 +27,7 @@ docs: |-
   | `roles` | Active, unexpired role records: id, code, name. |
   | `profile` | Personal-profile response or null if absent or profile.read is missing. |
   | `volunteer_profile` | Volunteer fields or null; requires an effective VOLUNTEER role and profile.read. Includes skills, interests, education_details, motivation. |
-  | `country` | Canonical id, name, iso2, or null. |
-  | `location_path` | Ordered root-to-leaf array with id, name, type_code, type_name; empty when unset or withheld. Uses configured country types, not a fixed district chain. |
+  | `location_path` | Ordered root-to-leaf array with id, name, type_code, type_name; empty when unset or withheld. Dzongkhag first. |
   | `membership` | Primary ACTIVE or PENDING affiliation: organization_id, organization_name, status; null when absent or withheld. Pending affiliations are not approved memberships. |
   | `email_verified_at`, `last_login_at`, `password_changed_at` | ISO timestamps or null. Null password_changed_at means no password-change timestamp was recorded; it does not indicate a passwordless account. |
   | `created_at` | Account creation timestamp. |

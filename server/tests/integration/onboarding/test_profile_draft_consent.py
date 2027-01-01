@@ -5,7 +5,6 @@ import uuid
 from sqlalchemy import func, select
 
 from app.modules.files.models import File
-from app.modules.locations.models import Location
 from app.modules.onboarding.models import WorkflowEvent
 from app.modules.organizations.models import OrganizationMembership
 from app.modules.users.models import UserProfile
@@ -216,10 +215,7 @@ async def test_join_volunteer_submits_for_review_only_after_valid_final_submissi
 ):
     w = workflow
     _org, body = await prepared(w)
-    area = await w["db"].get(Location, uuid.UUID(w["area"]))
-    body["data"]["personal"].update(
-        nationalityCountryId=str(area.country_id), cidStatus="NO_CID"
-    )
+    body["data"]["personal"]["cidStatus"] = "NO_CID"
     body["join_volunteer"] = True
     owner = "applicant"
     saved = await flows.call(w, "PUT", BASE, body, as_user=owner)

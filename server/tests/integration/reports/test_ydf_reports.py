@@ -25,7 +25,7 @@ from app.modules.events.models.session import EventSession, EventSessionAttendan
 from app.modules.files.constants import FileStatus, FileVisibility, ScanStatus
 from app.modules.files.models import File
 from app.modules.files.routers.dependencies import get_file_service
-from app.modules.locations.models import Country, Location, LocationType
+from app.modules.locations.models import Location, LocationType
 from app.modules.onboarding.services.common import WorkflowActor, get_actor
 from app.modules.organizations.models import (
     Organization,
@@ -70,12 +70,10 @@ async def test_ydf_report_endpoints_work_with_live_assignments_and_disposable_po
     admin = user("administrator")
     volunteer = user("volunteer", event_time)
     previous = user("previous", before)
-    country = Country(name=f"Country {token}", structured_locations_enabled=True)
     org_type = OrganizationType(name=f"School {token}", code=f"SCHOOL_{token.upper()}")
     event_type = EventType(name=f"Activity {token}")
     db_session.add_all(
         [
-            country,
             org_type,
             event_type,
             school_coordinator,
@@ -87,7 +85,6 @@ async def test_ydf_report_endpoints_work_with_live_assignments_and_disposable_po
     )
     await db_session.flush()
     loc_type = LocationType(
-        country_id=country.id,
         code="FIXTURE_AREA",
         name="Area",
         category="ADMINISTRATIVE",
@@ -95,15 +92,12 @@ async def test_ydf_report_endpoints_work_with_live_assignments_and_disposable_po
     )
     db_session.add(loc_type)
     await db_session.flush()
-    district = Location(
-        country_id=country.id, location_type_id=loc_type.id, name=f"District {token}"
-    )
+    district = Location(location_type_id=loc_type.id, name=f"District {token}")
     db_session.add(district)
     await db_session.flush()
     school = Organization(
         name=f"School {token}",
         organization_type_id=org_type.id,
-        country_id=country.id,
         location_id=district.id,
     )
     outside = Organization(

@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.coordinators.services.scope import authorized_volunteers as authorized
 from app.modules.coordinators.services.scope import managed_organization_scope
-from app.modules.locations.models import Country, Location, LocationType
+from app.modules.locations.models import Location, LocationType
 from app.modules.onboarding.services.common import WorkflowActor
 from app.modules.organizations.models import Organization, OrganizationMembership
 from app.modules.users.models import User, UserProfile, UserStatus
@@ -25,7 +25,6 @@ async def search_volunteers(
     search: str | None,
     organization_id: uuid.UUID | None,
     account_status: UserStatus | None,
-    country_id: uuid.UUID | None,
     location_id: uuid.UUID | None,
     qualification_id: uuid.UUID | None,
     skill_id: uuid.UUID | None,
@@ -52,8 +51,6 @@ async def search_volunteers(
     )
     if account_status:
         statement = statement.where(User.status == account_status)
-    if country_id:
-        statement = statement.where(UserProfile.country_id == country_id)
     if location_id:
         descendants = (
             select(Location.id).where(Location.id == location_id).cte(recursive=True)
@@ -156,10 +153,9 @@ async def directory_organizations(
 async def directory_locations(
     db: AsyncSession, profiles: list[UserProfile]
 ) -> dict[uuid.UUID, str]:
-    """Label current addresses as "place, Dzongkhag", adding countries abroad."""
+    """Label current addresses as "place, Dzongkhag"."""
     location_ids = {p.location_id for p in profiles if p.location_id}
     paths: dict[uuid.UUID, list[tuple[str, str]]] = {}
-    location_countries: dict[uuid.UUID, uuid.UUID] = {}
     if location_ids:
         tree = (
             select(
@@ -177,49 +173,20 @@ async def directory_locations(
             .where(tree.c.depth < MAX_LOCATION_DEPTH)
         )
         rows = await db.execute(
-            select(
-                tree.c.origin_id, Location.name, LocationType.code, Location.country_id
-            )
+            select(tree.c.origin_id, Location.name, LocationType.code)
             .join(Location, Location.id == tree.c.id)
             .join(LocationType, LocationType.id == Location.location_type_id)
             .order_by(tree.c.origin_id, tree.c.depth)
         )
-        for origin_id, name, code, country_id in rows:
+        for origin_id, name, code in rows:
             paths.setdefault(origin_id, []).append((name, code))
-            location_countries[origin_id] = country_id
 
-    country_ids = {p.country_id for p in profiles if p.country_id}
-    country_ids.update(location_countries.values())
-    countries = (
-        {
-            country.id: country
-            for country in await db.scalars(
-                select(Country).where(Country.id.in_(country_ids))
-            )
-        }
-        if country_ids
-        else {}
-    )
     labels = {}
     for profile in profiles:
-        path = paths.get(profile.location_id, []) if profile.location_id else []
-        country_id = profile.country_id or (
-            location_countries.get(profile.location_id) if profile.location_id else None
-        )
-        country = countries.get(country_id) if country_id else None
-        parts = []
-        if path:
-            parts.append(path[0][0])
-            parents = path[1:]
-            if parents:
-                parts.append(
-                    next(
-                        (name for name, code in parents if code == "DZONGKHAG"),
-                        parents[-1][0],
-                    )
-                )
-        if country and (not parts or not country.is_bhutan):
-            parts.append(country.name)
-        if parts:
-            labels[profile.user_id] = ", ".join(parts)
+        path = paths.get(profile.location_id) if profile.location_id else None
+        if not path:
+            continue
+        (place, _), *parents = path
+        district = next((name for name, code in parents if code == "DZONGKHAG"), None)
+        labels[profile.user_id] = f"{place}, {district}" if district else place
     return labels

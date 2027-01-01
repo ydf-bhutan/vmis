@@ -17,7 +17,7 @@ from app.modules.coordinators.models import CoordinatorApplication
 from app.modules.files.models import File
 from app.modules.files.routers.dependencies import get_file_service
 from app.modules.files.services import FileService
-from app.modules.locations.models import Country, Location, LocationType
+from app.modules.locations.models import Location, LocationType
 from app.modules.organizations.models import (
     Organization,
     OrganizationMembership,
@@ -206,10 +206,8 @@ async def prepare():
         district = await db.scalar(
             select(Location)
             .join(LocationType, LocationType.id == Location.location_type_id)
-            .join(Country, Country.id == Location.country_id)
             .where(
                 LocationType.code == "DZONGKHAG",
-                Country.iso2 == "BT",
                 Location.name == "Thimphu",
             )
         )
@@ -220,7 +218,6 @@ async def prepare():
             name=f"Registration QA school {prefix}",
             organization_type_id=school.id,
             location_id=district.id,
-            country_id=district.country_id,
             status="ACTIVE",
         )
         db.add(row)

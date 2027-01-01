@@ -1,0 +1,84 @@
+info:
+  name: Children
+  type: http
+  seq: 4
+http:
+  method: GET
+  url: '{{base_url}}/locations/{{thimphu_id}}/children'
+  headers:
+    - name: Accept
+      value: application/json
+  params:
+    - name: location_type_code
+      value: 'GEWOG'
+      type: query
+      description: 'Optional type code'
+      disabled: true
+    - name: search
+      value: ''
+      type: query
+      description: 'Literal, case-insensitive name search'
+      disabled: true
+    - name: page
+      value: '1'
+      type: query
+      description: 'Page number; default 1'
+      disabled: true
+    - name: page_size
+      value: '20'
+      type: query
+      description: '1 to 100; default 20'
+      disabled: true
+runtime:
+  scripts:
+    - type: before-request
+      code: |
+        for (const name of ["thimphu_id"]) {
+          const value = bru.getVar(name) ?? bru.getEnvVar(name);
+          if (typeof value !== "string" || value.trim().length === 0) {
+            throw new Error("Missing " + name + ". Run the preceding request first or set it in the environment.");
+          }
+        }
+    - type: tests
+      code: |
+        test("Expected HTTP 200", function () {
+          expect(res.getStatus()).to.equal(200);
+        });
+        test("VMIS success envelope", function () {
+          expect(res.getBody().success).to.equal(true);
+          expect(res.getBody()).to.have.property("data");
+        });
+        test("Pagination metadata", function () {
+          expect(res.getBody().meta).to.have.all.keys("page", "page_size", "total_items", "total_pages", "has_next", "has_previous");
+        });
+settings:
+  encodeUrl: true
+  timeout: 30000
+  followRedirects: false
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+docs: |
+  # Children
+
+  `GET /api/v1/locations/{thimphu_id}/children`
+
+  List the active locations directly below one location.
+
+  ## Authentication
+
+  No bearer token is sent.
+
+  Required variables: `thimphu_id`.
+
+  ## Parameters
+
+  | Name | Limits and default |
+  | --- | --- |
+  | `location_type_code` | Optional type code |
+  | `search` | Literal, case-insensitive name search |
+  | `page` | Page number; default 1 |
+  | `page_size` | 1 to 100; default 20 |
+
+  ## Response
+
+  This example expects **HTTP 200**.

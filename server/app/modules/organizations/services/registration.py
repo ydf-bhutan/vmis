@@ -206,15 +206,12 @@ async def apply_submission(
 ) -> Request:
     """Apply a proposal inside the caller-owned transaction."""
     await lock_users(db, actor.user_id)
-    country_id = await validate_fields(
-        db, data.organization_type_id, data.location_id, data.country_id
-    )
+    await validate_fields(db, data.organization_type_id, data.location_id)
     if await repo.duplicate(
         db,
         data.organization_name,
         data.organization_type_id,
         data.location_id,
-        country_id=country_id,
     ):
         raise HTTPException(
             409, "An organization matching this proposal already exists"
@@ -222,7 +219,6 @@ async def apply_submission(
     await attach_certificate(files, actor, data.registration_certificate_file_id)
     await attach_logo(files, actor, data.logo_file_id)
     values = data.model_dump()
-    values["country_id"] = country_id
     if values["email"]:
         values["email"] = str(values["email"])
     row = Request(**values, applicant_user_id=actor.user_id, submitted_at=now())
@@ -257,16 +253,8 @@ async def edit(
         validate_details(row, require_status=True)
         if row.registration_certificate_file_id != previous_certificate:
             await attach_certificate(files, actor, row.registration_certificate_file_id)
-        if (
-            "location_id" in data.model_fields_set
-            and "country_id" not in data.model_fields_set
-            and row.location_id
-        ):
-            row.country_id = None
         with db.no_autoflush:
-            row.country_id = await validate_fields(
-                db, row.organization_type_id, row.location_id, row.country_id
-            )
+            await validate_fields(db, row.organization_type_id, row.location_id)
         after = audit_identity(row, row.organization_name)
         changed_identity = [key for key in before if before[key] != after[key]]
         await history(
@@ -300,9 +288,7 @@ async def owner_action(
         )
         if action == "RESUBMITTED":
             validate_details(row, require_status=True)
-            await validate_fields(
-                db, row.organization_type_id, row.location_id, row.country_id
-            )
+            await validate_fields(db, row.organization_type_id, row.location_id)
             row.submitted_at = now()
             row.reviewed_by_user_id = row.reviewed_at = row.review_comment = None
         await history(db, actor, row, action, previous=previous)
@@ -339,15 +325,12 @@ async def review(
         previous = row.status
         if target == "APPROVED":
             validate_details(row, require_status=True)
-            await validate_fields(
-                db, row.organization_type_id, row.location_id, row.country_id
-            )
+            await validate_fields(db, row.organization_type_id, row.location_id)
             duplicate = await repo.duplicate(
                 db,
                 row.organization_name,
                 row.organization_type_id,
                 row.location_id,
-                country_id=row.country_id,
             )
             if approval and approval.existing_organization_id:
                 org = await active_organization(
@@ -369,7 +352,6 @@ async def review(
                     name=row.organization_name,
                     organization_type_id=row.organization_type_id,
                     location_id=row.location_id,
-                    country_id=row.country_id,
                     email=row.email,
                     phone=row.phone,
                     logo_file_id=row.logo_file_id,

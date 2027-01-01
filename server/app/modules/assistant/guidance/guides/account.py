@@ -46,7 +46,7 @@ GUIDES = (
     Guide(
         "profile.edit_personal",
         "Edit personal details, phone and address",
-        "Open My profile. In Personal details, select Edit. Update your personal information, phone number or current address and save your changes. Location options depend on the selected country.",
+        "Open My profile. In Personal details, select Edit. Update your personal information, phone number or current address and save your changes. For the address, choose the Dzongkhag first, then the smaller places within it.",
         "personal",
         ("profile.read", "profile.update"),
     ),

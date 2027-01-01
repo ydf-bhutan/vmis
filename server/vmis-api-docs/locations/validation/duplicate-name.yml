@@ -1,0 +1,75 @@
+info:
+  name: Duplicate name
+  type: http
+  seq: 4
+http:
+  method: POST
+  url: '{{base_url}}/admin/locations'
+  headers:
+    - name: Accept
+      value: application/json
+    - name: Content-Type
+      value: application/json
+  auth:
+    type: bearer
+    token: '{{access_token}}'
+  body:
+    type: json
+    data: |-
+      {
+        "location_type_id": "{{gewog_type_id}}",
+        "parent_id": "{{thimphu_id}}",
+        "name": " vmis test gewog 2 "
+      }
+runtime:
+  scripts:
+    - type: before-request
+      code: |
+        for (const name of ["access_token", "gewog_type_id", "thimphu_id", "location_id"]) {
+          const value = bru.getVar(name) ?? bru.getEnvVar(name);
+          if (typeof value !== "string" || value.trim().length === 0) {
+            throw new Error("Missing " + name + ". Run the preceding request first or set it in the environment.");
+          }
+        }
+    - type: tests
+      code: |
+        test("Expected HTTP 409", function () {
+          expect(res.getStatus()).to.equal(409);
+        });
+        test("Error detail", function () {
+          expect(res.getBody()).to.have.property("detail");
+        });
+settings:
+  encodeUrl: true
+  timeout: 30000
+  followRedirects: false
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+docs: |
+  # Duplicate name
+
+  `POST /api/v1/admin/locations`
+
+  Names are unique within a parent and type, ignoring case and outer spaces.
+
+  ## Authentication
+
+  Bearer access JWT; requires `locations.areas.create`.
+
+  Required variables: `access_token`, `gewog_type_id`, `thimphu_id`, `location_id`.
+
+  ## JSON body
+
+  Unknown fields are rejected.
+
+  ```json
+  {
+    "location_type_id": "{{gewog_type_id}}",
+    "parent_id": "{{thimphu_id}}",
+    "name": " vmis test gewog 2 "
+  }
+  ```
+
+  ## Response
+
+  This example expects **HTTP 409**.

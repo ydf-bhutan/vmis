@@ -7,11 +7,9 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
-    ForeignKeyConstraint,
     Index,
     Numeric,
     String,
-    UniqueConstraint,
     func,
     text,
 )
@@ -21,7 +19,6 @@ from app.db.base import Base
 from app.shared.catalog_limits import CATALOG_NAME_MAX_LENGTH
 
 if TYPE_CHECKING:
-    from app.modules.locations.models.country import Country
     from app.modules.locations.models.location_type import LocationType
 
 
@@ -30,11 +27,14 @@ class Location(Base):
     __mapper_args__: ClassVar[dict] = {"eager_defaults": True}  # type: ignore[misc]
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
-    country_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("countries.id", ondelete="RESTRICT"), index=True
+    location_type_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("location_types.id", name="fk_locations_type", ondelete="RESTRICT"),
+        index=True,
     )
-    location_type_id: Mapped[uuid.UUID] = mapped_column(index=True)
-    parent_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
+    parent_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("locations.id", name="fk_locations_parent", ondelete="RESTRICT"),
+        index=True,
+    )
     name: Mapped[str] = mapped_column(String(CATALOG_NAME_MAX_LENGTH))
     local_name: Mapped[str | None] = mapped_column(String(CATALOG_NAME_MAX_LENGTH))
     latitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
@@ -50,9 +50,6 @@ class Location(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
 
-    country: Mapped["Country"] = relationship(
-        back_populates="locations", foreign_keys=[country_id]
-    )
     location_type: Mapped["LocationType"] = relationship(
         back_populates="locations", foreign_keys=[location_type_id]
     )
@@ -64,19 +61,6 @@ class Location(Base):
     )
 
     __table_args__ = (
-        UniqueConstraint("id", "country_id", name="uq_locations_id_country"),
-        ForeignKeyConstraint(
-            ["location_type_id", "country_id"],
-            ["location_types.id", "location_types.country_id"],
-            ondelete="RESTRICT",
-            name="fk_locations_type_country",
-        ),
-        ForeignKeyConstraint(
-            ["parent_id", "country_id"],
-            ["locations.id", "locations.country_id"],
-            ondelete="RESTRICT",
-            name="fk_locations_parent_country",
-        ),
         CheckConstraint(
             "parent_id IS NULL OR parent_id <> id", name="ck_locations_not_self"
         ),
@@ -85,13 +69,10 @@ class Location(Base):
             "longitude BETWEEN -180 AND 180", name="ck_locations_longitude"
         ),
         CheckConstraint("length(btrim(name)) > 0", name="ck_locations_name"),
-        Index("ix_locations_country_type", "country_id", "location_type_id"),
         Index("ix_locations_parent_active", "parent_id", "is_active"),
-        Index("ix_locations_country_active", "country_id", "is_active"),
         Index("ix_locations_name_lower", func.lower(name)),
         Index(
             "uq_locations_root_name",
-            "country_id",
             "location_type_id",
             func.lower(func.btrim(name)),
             unique=True,
@@ -99,7 +80,6 @@ class Location(Base):
         ),
         Index(
             "uq_locations_sibling_name",
-            "country_id",
             "parent_id",
             "location_type_id",
             func.lower(func.btrim(name)),

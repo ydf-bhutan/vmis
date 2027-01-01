@@ -16,9 +16,6 @@ async def test_volunteer_application_requires_review_and_grants_one_role(workflo
     w = workflow
     applicant = w["users"]["applicant"]
     profile = await w["db"].get(UserProfile, applicant)
-    profile.nationality_country_id = (
-        await w["db"].get(UserProfile, w["users"]["volunteer"])
-    ).nationality_country_id
     profile.cid_status = "NO_CID"
     await w["db"].commit()
     count = await w["db"].scalar(select(func.count()).select_from(User))
@@ -159,12 +156,12 @@ async def test_profile_registration_fields_are_saved_and_status_is_protected(wor
         "/me/profile",
         {
             "marital_status": "Single",
-            "address_text": "QA address",
+            "location_id": w["area"],
         },
         as_user="volunteer",
     )
     assert profile["marital_status"] == "Single"
-    assert profile["address_text"] == "QA address"
+    assert profile["location_id"] == w["area"]
     await flows.call(
         w,
         "PATCH",

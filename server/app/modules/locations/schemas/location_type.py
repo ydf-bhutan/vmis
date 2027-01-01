@@ -5,7 +5,6 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.modules.locations.schemas.common import Code, Input, Read, UpdateInput
-from app.modules.locations.schemas.country import CountryResponse
 from app.shared.catalog_limits import CATALOG_NAME_MAX_LENGTH
 
 Category = Literal["ADMINISTRATIVE", "ELECTORAL", "URBAN", "LOCALITY", "OTHER"]
@@ -18,7 +17,6 @@ TypeName = Annotated[
 
 
 class LocationTypeCreate(Input):
-    country_id: uuid.UUID
     code: Code
     name: TypeName
     category: Category
@@ -38,7 +36,6 @@ class LocationTypeUpdate(UpdateInput):
 
 
 class LocationTypeResponse(Read):
-    country_id: uuid.UUID
     code: str
     name: str
     category: Category
@@ -60,7 +57,6 @@ class ParentRuleResponse(BaseModel):
     created_at: datetime
 
 
-class CountryHierarchy(BaseModel):
-    country: CountryResponse
+class LocationHierarchy(BaseModel):
     types: list[LocationTypeResponse]
     parent_rules: list[ParentRuleResponse]

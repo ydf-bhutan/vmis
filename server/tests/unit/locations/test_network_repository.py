@@ -12,12 +12,11 @@ from app.modules.users.models.enums import GenderCode
 
 @pytest.mark.asyncio
 async def test_network_rolls_up_geography_and_deduplicates_coordinators():
-    country_id = uuid.uuid4()
     district_a, district_b, gewog_a, chiwog_a = (uuid.uuid4() for _ in range(4))
     coordinator_a, coordinator_b, coordinator_c = (uuid.uuid4() for _ in range(3))
     AreaRow = namedtuple("AreaRow", "id parent_id name type_code")
     db = AsyncMock()
-    db.scalar.side_effect = [country_id, 2]
+    db.scalar.return_value = 2
     db.execute.side_effect = [
         [
             AreaRow(district_a, None, "Alpha", "DZONGKHAG"),
@@ -68,11 +67,10 @@ async def test_network_rolls_up_geography_and_deduplicates_coordinators():
 
 @pytest.mark.asyncio
 async def test_network_rolls_up_thromde_and_demkhong_volunteers():
-    country_id = uuid.uuid4()
     district, gewog, thromde, demkhong = (uuid.uuid4() for _ in range(4))
     AreaRow = namedtuple("AreaRow", "id parent_id name type_code")
     db = AsyncMock()
-    db.scalar.side_effect = [country_id, 0]
+    db.scalar.return_value = 0
     db.execute.side_effect = [
         [
             AreaRow(district, None, "Thimphu", "DZONGKHAG"),
@@ -101,13 +99,13 @@ async def test_network_rolls_up_thromde_and_demkhong_volunteers():
 
 
 @pytest.mark.asyncio
-async def test_network_returns_empty_when_bhutan_is_not_configured():
+async def test_network_is_empty_before_the_locations_are_seeded():
     db = AsyncMock()
-    db.scalar.return_value = None
+    db.scalar.return_value = 0
+    db.execute.return_value = []
 
     summary, details = await overview(db)
 
     assert summary.national.volunteers == 0
     assert summary.dzongkhags == []
     assert details == {}
-    db.execute.assert_not_awaited()

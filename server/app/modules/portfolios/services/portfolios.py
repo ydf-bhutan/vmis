@@ -14,7 +14,7 @@ from app.modules.coordinators.models import (
 from app.modules.coordinators.models import OrganizationCoordinatorAssignment as OCA
 from app.modules.coordinators.repositories.eligibility import effective_account_roles
 from app.modules.events.models import Event, EventRegistration
-from app.modules.locations.models import Country, Location, LocationType
+from app.modules.locations.models import Location, LocationType
 from app.modules.locations.repositories.location_repository import ancestors
 from app.modules.onboarding.services.common import WorkflowActor, found, mutation, now
 from app.modules.organizations.models import (
@@ -41,7 +41,6 @@ from app.modules.service_hours.services.coordinator_credit import (
 )
 from app.modules.users.models import User, UserProfile
 from app.modules.users.schemas.account import (
-    AccountCountry,
     AccountLocation,
     AccountMembership,
 )
@@ -172,10 +171,8 @@ async def load_volunteer_hours(
 
 
 async def load_location_path(
-    db: AsyncSession,
-    country: Country | None,
-    profile: UserProfile | None,
-) -> tuple[Country | None, list[dict[str, object]]]:
+    db: AsyncSession, profile: UserProfile | None
+) -> list[dict[str, object]]:
     path = []
     if profile and profile.location_id:
         nodes = await ancestors(db, profile.location_id)
@@ -198,9 +195,7 @@ async def load_location_path(
             }
             for node in nodes
         ]
-        if country is None and nodes:
-            country = await db.get(Country, nodes[0].country_id)
-    return country, path
+    return path
 
 
 async def load_membership(
@@ -312,12 +307,7 @@ async def portfolio_view(
         .mappings()
         .all()
     )
-    country = (
-        await db.get(Country, profile.country_id)
-        if profile and profile.country_id
-        else None
-    )
-    country, path = await load_location_path(db, country, profile)
+    path = await load_location_path(db, profile)
     membership = await load_membership(db, user)
     orgs = await db.execute(
         select(OCA, Organization.name)
@@ -377,7 +367,6 @@ async def portfolio_view(
         participation=VolunteerProfileResponse.model_validate(profile)
         if profile and profile.programme_id is not None
         else None,
-        country=AccountCountry.model_validate(country) if country else None,
         location_path=[AccountLocation.model_validate(node) for node in path],
         membership=AccountMembership.model_validate(membership) if membership else None,
         organization_setup=ProfileOrganizationSetup(

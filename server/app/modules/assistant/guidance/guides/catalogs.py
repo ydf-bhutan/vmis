@@ -95,10 +95,10 @@ GUIDES = (
     ),
     Guide(
         "catalog.locations",
-        "Manage countries, location types and geographic hierarchy",
+        "Manage Dzongkhags and other locations",
         "Open Locations under Categories & Frameworks. Browse the hierarchy and expand "
-        "areas to see their children. Authorized managers can configure countries, location "
-        "types, allowed parent relationships and area records. Review linked records and "
+        "areas to see their children. Authorized managers can configure location types, "
+        "allowed parent relationships and area records. Review linked records and "
         "downstream impact before moving, deactivating or deleting a location.",
         "catalog.locations",
         permissions=("locations.read",),

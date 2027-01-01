@@ -5,7 +5,6 @@ from typing import Annotated, ClassVar
 from pydantic import BaseModel, Field
 
 from app.modules.locations.schemas.common import Input, Name255, Read, UpdateInput
-from app.modules.locations.schemas.country import CountryResponse
 
 Latitude = Annotated[
     Decimal, Field(ge=-90, le=90, decimal_places=6, allow_inf_nan=False)
@@ -16,7 +15,6 @@ Longitude = Annotated[
 
 
 class LocationCreate(Input):
-    country_id: uuid.UUID
     location_type_id: uuid.UUID
     parent_id: uuid.UUID | None = None
     name: Name255
@@ -45,7 +43,6 @@ class LocationMove(Input):
 
 
 class LocationResponse(Read):
-    country_id: uuid.UUID
     location_type_id: uuid.UUID
     parent_id: uuid.UUID | None
     name: str
@@ -59,7 +56,6 @@ class LocationResponse(Read):
 class LocationSummary(BaseModel):
     model_config = {"from_attributes": True}
     id: uuid.UUID
-    country_id: uuid.UUID
     location_type_id: uuid.UUID
     parent_id: uuid.UUID | None
     name: str
@@ -71,5 +67,4 @@ class LocationTreeNode(LocationSummary):
 
 
 class LocationPathResponse(BaseModel):
-    country: CountryResponse
     locations: list[LocationSummary]

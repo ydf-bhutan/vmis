@@ -71,6 +71,7 @@ def test_invalid_country_patterns_lengths_and_extensions_are_rejected(value):
                 "organization_name": "Synthetic organization",
                 "registration_status": "NOT_REGISTERED",
                 "organization_type_id": uuid.uuid4(),
+                "location_id": uuid.uuid4(),
             },
         ),
         (OrganizationRequestUpdate, "phone", {}),

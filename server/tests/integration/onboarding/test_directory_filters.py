@@ -69,13 +69,12 @@ async def test_volunteer_filters_apply_to_scoped_results(directory_workflow):
         select(Location).where(Location.parent_id == uuid.UUID(w["area"])).limit(1)
     )
     profile = await db.get(UserProfile, w["users"]["volunteer"])
-    profile.country_id = uuid.UUID(w["country"])
     profile.location_id = child.id
     other_user = await db.get(User, w["users"]["other_volunteer"])
     other_user.status = UserStatus.SUSPENDED
     await db.commit()
 
-    root = f"/coordinator/volunteers?country_id={w['country']}&location_id={w['area']}&account_status=ACTIVE"
+    root = f"/coordinator/volunteers?location_id={w['area']}&account_status=ACTIVE"
     result = await flows.call(w, "GET", root, as_user="applicant")
     assert [row["user_id"] for row in result] == [str(w["users"]["volunteer"])]
     assert result[0]["verified_volunteer_hours"] == "0"
@@ -164,7 +163,6 @@ async def test_volunteer_rows_name_affiliation_and_place(directory_workflow):
         select(Location).where(Location.parent_id == area.id).limit(1)
     )
     profile = await db.get(UserProfile, volunteer)
-    profile.country_id = uuid.UUID(w["country"])
     profile.location_id = child.id
     await db.commit()
 
@@ -182,8 +180,7 @@ async def test_volunteer_rows_name_affiliation_and_place(directory_workflow):
 
     profile.location_id = None
     await db.commit()
-    country = (await rows())[str(volunteer)]["location_name"]
-    assert country == "Bhutan"
+    assert (await rows())[str(volunteer)]["location_name"] is None
 
 
 async def test_coordinator_rows_list_matching_assignments(directory_workflow):

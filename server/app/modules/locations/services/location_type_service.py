@@ -21,7 +21,7 @@ from app.modules.locations.services.common import (
     apply_changes,
     conflict,
     found,
-    lock_country,
+    lock_locations,
     mutation,
 )
 from app.modules.locations.services.evidence import (
@@ -43,32 +43,25 @@ async def validate_edge(
     *,
     configured_rules: set[tuple[uuid.UUID, uuid.UUID]] | None = None,
 ) -> None:
-    if parent.country_id != child.country_id:
-        conflict("Parent and child types must belong to the same country")
     if parent.id == child.id or parent.level_order >= child.level_order:
         conflict("Parent type must have a lower level_order than child type")
     if configured_rules is None:
         configured_rules = {
-            (r.parent_type_id, r.child_type_id)
-            for r in await repo.rules(session, child.country_id)
+            (r.parent_type_id, r.child_type_id) for r in await repo.rules(session)
         }
     if configured_rules and (parent.id, child.id) not in configured_rules:
-        conflict(
-            "Parent/child location types are not permitted by this country's rules"
-        )
+        conflict("Parent/child location types are not permitted by the parent rules")
 
 
 async def create(
     session: AsyncSession, data: LocationTypeCreate, *, actor_id: uuid.UUID
 ) -> LocationType:
     async with mutation(session):
-        country = await lock_country(session, data.country_id)
-        if country.is_bhutan and data.code not in BHUTAN_TYPE_CODES:
+        await lock_locations(session)
+        if data.code not in BHUTAN_TYPE_CODES:
             conflict(UNSUPPORTED_TYPE_MESSAGE)
-        if data.is_active and not country.is_active:
-            conflict("Cannot create an active type in an inactive country")
-        if await repo.get_by_code(session, data.country_id, data.code):
-            conflict("Location type code already exists in this country")
+        if await repo.get_by_code(session, data.code):
+            conflict("Location type code already exists")
         row = LocationType(**data.model_dump())
         session.add(row)
         await session.flush()
@@ -84,26 +77,22 @@ async def update(
     actor_id: uuid.UUID,
 ) -> LocationType:
     async with mutation(session):
-        country_id = (await get(session, type_id)).country_id
-        country = await lock_country(session, country_id)
+        await lock_locations(session)
         row = await get(session, type_id)
-        if country.is_bhutan and (data.code or row.code) not in BHUTAN_TYPE_CODES:
+        if (data.code or row.code) not in BHUTAN_TYPE_CODES:
             conflict(UNSUPPORTED_TYPE_MESSAGE)
         if data.code:
-            duplicate = await repo.get_by_code(session, country_id, data.code)
+            duplicate = await repo.get_by_code(session, data.code)
             if duplicate and duplicate.id != row.id:
-                conflict("Location type code already exists in this country")
+                conflict("Location type code already exists")
         before = await describe(session, row)
         apply_changes(row, data)
         await session.flush()
-        types = {
-            t.id: t
-            for t in await repo.for_country(session, country_id, active_only=False)
-        }
-        rules = await repo.rules(session, country_id)
+        types = {t.id: t for t in await repo.ordered(session, active_only=False)}
+        rules = await repo.rules(session)
         for parent_id, child_id in {
             (r.parent_type_id, r.child_type_id) for r in rules
-        } | await repo.edges(session, country_id):
+        } | await repo.edges(session):
             if types[parent_id].level_order >= types[child_id].level_order:
                 conflict(
                     "Updated level_order conflicts with existing rules or locations"
@@ -116,10 +105,8 @@ async def set_active(
     session: AsyncSession, type_id: uuid.UUID, active: bool, *, actor_id: uuid.UUID
 ) -> LocationType:
     async with mutation(session):
-        country = await lock_country(session, (await get(session, type_id)).country_id)
+        await lock_locations(session)
         row = await get(session, type_id)
-        if active and not country.is_active:
-            conflict("Country must be active before activating its type")
         if not active and await active_exists(session, type_id=type_id):
             conflict("Location type is in use by active locations")
         before = await describe(session, row)
@@ -133,24 +120,21 @@ async def create_rule(
     session: AsyncSession, data: ParentRuleCreate, *, actor_id: uuid.UUID
 ) -> LocationTypeParentRule:
     async with mutation(session):
-        country = await lock_country(
-            session, (await get(session, data.parent_type_id)).country_id
-        )
+        await lock_locations(session)
         parent = await get(session, data.parent_type_id)
         child = await get(session, data.child_type_id)
-        if not country.is_active or not parent.is_active or not child.is_active:
-            conflict("Parent rules require an active country and active location types")
-        if country.is_bhutan and (parent.code, child.code) not in BHUTAN_PARENT_RULES:
+        if not parent.is_active or not child.is_active:
+            conflict("Parent rules require active location types")
+        if (parent.code, child.code) not in BHUTAN_PARENT_RULES:
             conflict(HIERARCHY_MESSAGE)
         await validate_edge(session, parent, child, configured_rules=set())
         if await session.get(LocationTypeParentRule, (parent.id, child.id)):
             conflict("Parent rule already exists")
         existing = {
-            (r.parent_type_id, r.child_type_id)
-            for r in await repo.rules(session, parent.country_id)
+            (r.parent_type_id, r.child_type_id) for r in await repo.rules(session)
         }
         proposed = existing | {(parent.id, child.id)}
-        if not (await repo.edges(session, parent.country_id)).issubset(proposed):
+        if not (await repo.edges(session)).issubset(proposed):
             conflict(
                 "Rules would invalidate existing location edges; configure rules before importing nodes"
             )
@@ -175,13 +159,13 @@ async def remove_rule(
     actor_id: uuid.UUID,
 ) -> None:
     async with mutation(session):
-        await lock_country(session, (await get(session, parent_id)).country_id)
+        await lock_locations(session)
         row = found(
             await session.get(LocationTypeParentRule, (parent_id, child_id)),
             "Parent rule",
         )
         parent, child = await get(session, parent_id), await get(session, child_id)
-        if (parent_id, child_id) in await repo.edges(session, parent.country_id):
+        if (parent_id, child_id) in await repo.edges(session):
             conflict(
                 "Parent rule is used by existing locations (including inactive records)"
             )

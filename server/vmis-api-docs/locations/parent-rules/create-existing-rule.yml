@@ -1,0 +1,73 @@
+info:
+  name: Create existing rule
+  type: http
+  seq: 2
+http:
+  method: POST
+  url: '{{base_url}}/admin/locations/parent-rules'
+  headers:
+    - name: Accept
+      value: application/json
+    - name: Content-Type
+      value: application/json
+  auth:
+    type: bearer
+    token: '{{access_token}}'
+  body:
+    type: json
+    data: |-
+      {
+        "parent_type_id": "{{dzongkhag_type_id}}",
+        "child_type_id": "{{gewog_type_id}}"
+      }
+runtime:
+  scripts:
+    - type: before-request
+      code: |
+        for (const name of ["access_token", "dzongkhag_type_id", "gewog_type_id"]) {
+          const value = bru.getVar(name) ?? bru.getEnvVar(name);
+          if (typeof value !== "string" || value.trim().length === 0) {
+            throw new Error("Missing " + name + ". Run the preceding request first or set it in the environment.");
+          }
+        }
+    - type: tests
+      code: |
+        test("Expected HTTP 409", function () {
+          expect(res.getStatus()).to.equal(409);
+        });
+        test("Error detail", function () {
+          expect(res.getBody()).to.have.property("detail");
+        });
+settings:
+  encodeUrl: true
+  timeout: 30000
+  followRedirects: false
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+docs: |
+  # Create existing rule
+
+  `POST /api/v1/admin/locations/parent-rules`
+
+  The rule is seeded, so this is rejected.
+
+  ## Authentication
+
+  Bearer access JWT; requires `locations.parent_rules.manage`.
+
+  Required variables: `access_token`, `dzongkhag_type_id`, `gewog_type_id`.
+
+  ## JSON body
+
+  Unknown fields are rejected.
+
+  ```json
+  {
+    "parent_type_id": "{{dzongkhag_type_id}}",
+    "child_type_id": "{{gewog_type_id}}"
+  }
+  ```
+
+  ## Response
+
+  This example expects **HTTP 409**.

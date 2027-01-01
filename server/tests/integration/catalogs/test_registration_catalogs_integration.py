@@ -2,18 +2,13 @@
 
 import uuid
 
-from sqlalchemy import select, update
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import select
 
-from app.modules.locations.models import Country, Location, LocationType
-from app.modules.users.models import UserProfile
+from app.modules.locations.models import Location, LocationType
+from app.modules.organizations.models import Organization
 from tests.support import onboarding as flows
 
 pytestmark = flows.pytestmark
-
-
-async def country_id(w, name):
-    return str(await w["db"].scalar(select(Country.id).where(Country.name == name)))
 
 
 async def test_qualifications_require_permission_and_public_list_is_active_only(
@@ -79,64 +74,18 @@ async def test_qualifications_require_permission_and_public_list_is_active_only(
     )
 
 
-async def test_country_switch_clears_geography_and_rejects_country_location_mismatch(
-    workflow,
-):
-    w = workflow
-    bhutan = await country_id(w, "Bhutan")
-    india = await country_id(w, "India")
-    profile = await flows.call(
-        w,
-        "PATCH",
-        "/me/profile",
-        {"country_id": bhutan, "location_id": w["area"]},
-        as_user="volunteer",
-    )
-    assert profile["country_id"] == bhutan
-    await flows.call(
-        w,
-        "PATCH",
-        "/me/profile",
-        {"country_id": india, "location_id": w["area"]},
-        as_user="volunteer",
-        expected=422,
-    )
-    profile = await flows.call(
-        w, "PATCH", "/me/profile", {"country_id": india}, as_user="volunteer"
-    )
-    assert profile["country_id"] == india
-    assert profile["location_id"] is None
-    # The database also prevents a bypass of service validation.
-    try:
-        async with w["db"].begin_nested():
-            await w["db"].execute(
-                update(UserProfile)
-                .where(UserProfile.user_id == w["users"]["volunteer"])
-                .values(location_id=uuid.UUID(w["area"]))
-            )
-    except IntegrityError as error:
-        assert "fk_user_profiles_location_country" in str(error)
-    else:
-        raise AssertionError("Cross-country geography bypassed the database constraint")
-
-
 async def test_public_organization_search_includes_descendants_and_legacy_unknowns(
     workflow,
 ):
     w = workflow
-    bhutan, india = await country_id(w, "Bhutan"), await country_id(w, "India")
     district_org = await flows.organization(w, "QA catalog district organization")
-    unknown = await flows.call(
-        w,
-        "POST",
-        "/admin/organizations",
-        {
-            "name": "QA catalog unknown organization",
-            "organization_type_id": w["type"],
-            "registration_status": "NOT_REGISTERED",
-        },
-        expected=201,
+    # Administrators may leave the location empty.
+    unknown = Organization(
+        name="QA catalog unknown organization",
+        organization_type_id=uuid.UUID(w["type"]),
     )
+    w["db"].add(unknown)
+    await w["db"].commit()
     child = await w["db"].scalar(
         select(Location)
         .join(LocationType, LocationType.id == Location.location_type_id)
@@ -145,14 +94,10 @@ async def test_public_organization_search_includes_descendants_and_legacy_unknow
     )
     if child is None:
         kind = await w["db"].scalar(
-            select(LocationType).where(
-                LocationType.country_id == uuid.UUID(bhutan),
-                LocationType.code == "GEWOG",
-            )
+            select(LocationType).where(LocationType.code == "GEWOG")
         )
         child = Location(
             name="QA child Gewog",
-            country_id=uuid.UUID(bhutan),
             location_type_id=kind.id,
             parent_id=uuid.UUID(w["area"]),
         )
@@ -170,24 +115,14 @@ async def test_public_organization_search_includes_descendants_and_legacy_unknow
         },
         expected=201,
     )
-    foreign = await flows.call(
-        w,
-        "POST",
-        "/admin/organizations",
-        {
-            "name": "QA catalog foreign organization",
-            "organization_type_id": w["type"],
-            "country_id": india,
-            "registration_status": "NOT_REGISTERED",
-        },
-        expected=201,
+    elsewhere = await flows.organization(
+        w, "QA catalog organization elsewhere", location_id=w["other_area"]
     )
-    assert district_org["country_id"] == bhutan
-    path = f"/organizations?country_id={bhutan}&location_id={w['area']}&include_descendants=true&include_unlocated=true&page_size=100"
+    path = f"/organizations?location_id={w['area']}&include_descendants=true&include_unlocated=true&page_size=100"
     records = await flows.call(w, "GET", path, as_user="anonymous")
     ids = {row["id"] for row in records}
-    assert {district_org["id"], child_org["id"], unknown["id"]} <= ids
-    assert foreign["id"] not in ids
+    assert {district_org["id"], child_org["id"], str(unknown.id)} <= ids
+    assert elsewhere["id"] not in ids
     exact = await flows.call(
         w,
         "GET",
@@ -195,50 +130,47 @@ async def test_public_organization_search_includes_descendants_and_legacy_unknow
         as_user="anonymous",
     )
     assert child_org["id"] not in {row["id"] for row in exact}
-    await flows.call(
-        w,
-        "PATCH",
-        f"/admin/organizations/{district_org['id']}",
-        {"country_id": india},
-        expected=422,
-    )
     districts = await flows.call(
         w,
         "GET",
-        f"/locations/areas?country_id={bhutan}&location_type_code=DZONGKHAG&page_size=100",
+        "/locations/areas?location_type_code=DZONGKHAG&page_size=100",
         as_user="anonymous",
     )
     assert w["area"] in {row["id"] for row in districts}
-    assert all(row["country_id"] == bhutan for row in districts)
+    assert all(row["parent_id"] is None for row in districts)
 
 
-async def test_foreign_organization_identity_and_proposal_country_are_retained(
-    workflow,
-):
+async def test_organization_identity_includes_its_location(workflow):
     w = workflow
-    bhutan, india = await country_id(w, "Bhutan"), await country_id(w, "India")
     base = {
         "name": "QA same organization name",
         "organization_type_id": w["type"],
-        "country_id": india,
+        "location_id": w["area"],
         "registration_status": "NOT_REGISTERED",
     }
-    first = await flows.call(w, "POST", "/admin/organizations", base, expected=201)
-    await flows.call(w, "POST", "/admin/organizations", base, expected=409)
+    path = "/admin/organizations"
+    first = await flows.call(w, "POST", path, base, expected=201)
+    await flows.call(w, "POST", path, base, expected=409)
     second = await flows.call(
-        w, "POST", "/admin/organizations", {**base, "country_id": bhutan}, expected=201
+        w, "POST", path, {**base, "location_id": w["other_area"]}, expected=201
     )
     assert first["id"] != second["id"]
+
+
+async def test_proposal_needs_a_location_and_keeps_it_when_approved(workflow):
+    w = workflow
+    path = "/organization-registration-requests"
+    body = {
+        "organization_name": "QA proposal",
+        "organization_type_id": w["type"],
+        "registration_status": "NOT_REGISTERED",
+    }
+    await flows.call(w, "POST", path, body, as_user="applicant", expected=422)
     request = await flows.call(
         w,
         "POST",
-        "/organization-registration-requests",
-        {
-            "organization_name": "QA foreign proposal",
-            "organization_type_id": w["type"],
-            "country_id": india,
-            "registration_status": "NOT_REGISTERED",
-        },
+        path,
+        {**body, "location_id": w["other_area"]},
         as_user="applicant",
         expected=201,
     )
@@ -251,5 +183,4 @@ async def test_foreign_organization_identity_and_proposal_country_are_retained(
     org = await flows.call(
         w, "GET", f"/admin/organizations/{approved['approved_organization_id']}"
     )
-    assert org["country_id"] == india
-    assert org["location_id"] is None
+    assert org["location_id"] == w["other_area"]

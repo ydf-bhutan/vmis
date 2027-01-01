@@ -984,7 +984,7 @@
     {
       "code": "locations.read",
       "name": "View geography",
-      "description": "View active countries, location types, and geographic areas in the management workspace.",
+      "description": "View active location types and areas in the management workspace.",
       "module": "locations",
       "module_name": "Geography",
       "category": "Categories & Frameworks",
@@ -994,62 +994,12 @@
     {
       "code": "locations.read_inactive",
       "name": "View inactive geography",
-      "description": "Include inactive countries, location types, and areas in geography results.",
+      "description": "Include inactive location types and areas.",
       "module": "locations",
       "module_name": "Geography",
       "category": "Categories & Frameworks",
       "active": true,
       "risk": "standard"
-    },
-    {
-      "code": "locations.countries.create",
-      "name": "Add countries",
-      "description": "Create location countries.",
-      "module": "locations.countries",
-      "module_name": "Countries",
-      "category": "Categories & Frameworks",
-      "active": true,
-      "risk": "standard"
-    },
-    {
-      "code": "locations.countries.update",
-      "name": "Edit countries",
-      "description": "Update location countries.",
-      "module": "locations.countries",
-      "module_name": "Countries",
-      "category": "Categories & Frameworks",
-      "active": true,
-      "risk": "standard"
-    },
-    {
-      "code": "locations.countries.activate",
-      "name": "Activate countries",
-      "description": "Activate location countries.",
-      "module": "locations.countries",
-      "module_name": "Countries",
-      "category": "Categories & Frameworks",
-      "active": true,
-      "risk": "standard"
-    },
-    {
-      "code": "locations.countries.deactivate",
-      "name": "Deactivate countries",
-      "description": "Deactivate location countries.",
-      "module": "locations.countries",
-      "module_name": "Countries",
-      "category": "Categories & Frameworks",
-      "active": true,
-      "risk": "standard"
-    },
-    {
-      "code": "locations.countries.delete",
-      "name": "Delete countries",
-      "description": "Delete location countries.",
-      "module": "locations.countries",
-      "module_name": "Countries",
-      "category": "Categories & Frameworks",
-      "active": true,
-      "risk": "destructive"
     },
     {
       "code": "locations.types.create",
@@ -1154,7 +1104,7 @@
     {
       "code": "locations.parent_rules.manage",
       "name": "Manage location hierarchy",
-      "description": "Configure country hierarchy rules.",
+      "description": "Choose which location types can sit inside others.",
       "module": "locations.parent_rules",
       "module_name": "Location hierarchy",
       "category": "Categories & Frameworks",
@@ -1164,7 +1114,7 @@
     {
       "code": "locations.areas.move",
       "name": "Move locations",
-      "description": "Move a location within its country hierarchy.",
+      "description": "Move a location to another parent.",
       "module": "locations.areas",
       "module_name": "Locations",
       "category": "Categories & Frameworks",
@@ -2548,18 +2498,6 @@
       "risk": "sensitive"
     },
     {
-      "id": "locations.countries.manage",
-      "name": "Manage countries",
-      "codes": [
-        "locations.countries.create",
-        "locations.countries.update",
-        "locations.countries.activate",
-        "locations.countries.deactivate"
-      ],
-      "description": "Add, edit, activate and deactivate countries. Geography viewing and deletion are separate.",
-      "risk": "standard"
-    },
-    {
       "id": "locations.types.manage",
       "name": "Manage location types",
       "codes": [
@@ -2710,14 +2648,18 @@
     {
       "id": "audit_logs.export",
       "name": "Export audit logs",
-      "codes": ["audit_logs.export"],
+      "codes": [
+        "audit_logs.export"
+      ],
       "description": "Export a filtered page of restricted audit records. Requires audit history access.",
       "risk": "sensitive"
     },
     {
       "id": "audit_logs.retention.manage",
       "name": "Manage audit log retention",
-      "codes": ["audit_logs.retention.manage"],
+      "codes": [
+        "audit_logs.retention.manage"
+      ],
       "description": "Preview and manage scheduled audit log deletion.",
       "risk": "destructive"
     },
@@ -2818,7 +2760,7 @@
       "codes": [
         "locations.read"
       ],
-      "description": "View active countries, location types, and geographic areas in the management workspace.",
+      "description": "View active location types and areas in the management workspace.",
       "risk": "standard"
     },
     {
@@ -2827,17 +2769,8 @@
       "codes": [
         "locations.read_inactive"
       ],
-      "description": "Include inactive countries, location types, and areas in geography results.",
+      "description": "Include inactive location types and areas.",
       "risk": "standard"
-    },
-    {
-      "id": "locations.countries.delete",
-      "name": "Delete countries",
-      "codes": [
-        "locations.countries.delete"
-      ],
-      "description": "Delete location countries.",
-      "risk": "destructive"
     },
     {
       "id": "locations.types.delete",
@@ -2863,7 +2796,7 @@
       "codes": [
         "locations.parent_rules.manage"
       ],
-      "description": "Configure country hierarchy rules.",
+      "description": "Choose which location types can sit inside others.",
       "risk": "standard"
     },
     {
@@ -2872,7 +2805,7 @@
       "codes": [
         "locations.areas.move"
       ],
-      "description": "Move a location within its country hierarchy.",
+      "description": "Move a location to another parent.",
       "risk": "standard"
     },
     {
@@ -3166,7 +3099,9 @@
     {
       "id": "email_delivery.manage",
       "name": "Manage email delivery settings",
-      "codes": ["email_delivery.manage"],
+      "codes": [
+        "email_delivery.manage"
+      ],
       "description": "View sender quotas and configure application-wide SMTP credentials and delivery settings.",
       "risk": "sensitive"
     },

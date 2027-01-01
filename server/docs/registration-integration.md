@@ -13,7 +13,6 @@ From `server/`:
 ```powershell
 uv sync
 uv run alembic upgrade head
-uv run python -m app.seeders.seed_countries
 uv run python -m app.seeders.seed_bhutan_locations
 uv run python -m app.seeders.seed_rbac
 uv run python -m app.seeders.seed_organization_types

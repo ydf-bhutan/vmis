@@ -9,15 +9,9 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app.modules.audit.models import AuditOutbox
-from app.modules.locations.models import Country, Location, LocationType
-from app.modules.locations.schemas.country import CountryCreate
+from app.modules.locations.models import Location, LocationType
 from app.modules.locations.schemas.location import LocationCreate
-from app.modules.locations.schemas.location_type import LocationTypeCreate
-from app.modules.locations.services import (
-    country_service,
-    location_service,
-    location_type_service,
-)
+from app.modules.locations.services import location_service
 from tests.support.geography import TEST_URL
 
 
@@ -26,51 +20,30 @@ async def test_concurrent_creation_and_deactivation_cannot_leave_active_child():
 
     assert TEST_URL
     engine = create_async_engine(TEST_URL)
-    country_id = None
+    root_id = None
     actor_id = uuid.uuid4()
     try:
         async with AsyncSession(engine, expire_on_commit=False) as session:
-            c = await country_service.create(
-                session,
-                CountryCreate(name="Concurrent validation"),
-                actor_id=actor_id,
-            )
-            country_id = c.id
-            rt = await location_type_service.create(
-                session,
-                LocationTypeCreate(
-                    country_id=c.id,
-                    code="ROOT",
-                    name="Root",
-                    category="OTHER",
-                    level_order=10,
-                ),
-                actor_id=actor_id,
-            )
-            ct = await location_type_service.create(
-                session,
-                LocationTypeCreate(
-                    country_id=c.id,
-                    code="CHILD",
-                    name="Child",
-                    category="OTHER",
-                    level_order=20,
-                ),
-                actor_id=actor_id,
+            types = dict(
+                (
+                    await session.execute(select(LocationType.code, LocationType.id))
+                ).all()
             )
             root = await location_service.create(
                 session,
-                LocationCreate(country_id=c.id, location_type_id=rt.id, name="Root"),
+                LocationCreate(
+                    location_type_id=types["DZONGKHAG"], name=f"Race {actor_id.hex}"
+                ),
                 actor_id=actor_id,
             )
+            root_id = root.id
 
         async def child_create():
             async with AsyncSession(engine, expire_on_commit=False) as session:
                 return await location_service.create(
                     session,
                     LocationCreate(
-                        country_id=c.id,
-                        location_type_id=ct.id,
+                        location_type_id=types["GEWOG"],
                         parent_id=root.id,
                         name="Race child",
                     ),
@@ -100,25 +73,57 @@ async def test_concurrent_creation_and_deactivation_cannot_leave_active_child():
             )
             assert child is None or not child.is_active or parent.is_active
     finally:
-        if country_id:
+        if root_id:
             async with AsyncSession(engine) as session:
                 await session.execute(
-                    delete(Location).where(
-                        Location.country_id == country_id,
-                        Location.parent_id.is_not(None),
-                    )
+                    delete(Location).where(Location.parent_id == root_id)
                 )
-                await session.execute(
-                    delete(Location).where(Location.country_id == country_id)
-                )
-                await session.execute(
-                    delete(LocationType).where(LocationType.country_id == country_id)
-                )
-                await session.execute(delete(Country).where(Country.id == country_id))
+                await session.execute(delete(Location).where(Location.id == root_id))
                 await session.execute(
                     delete(AuditOutbox).where(
                         AuditOutbox.payload["actor_user_id"].astext == str(actor_id)
                     )
                 )
                 await session.commit()
+        await engine.dispose()
+
+
+async def test_location_writers_wait_for_each_other():
+    """Two moves checked at the same time could otherwise create a loop together."""
+    from fastapi import HTTPException
+
+    from app.modules.locations.schemas.location import LocationMove
+    from app.modules.locations.services.common import lock_locations
+
+    assert TEST_URL
+    engine = create_async_engine(TEST_URL)
+    first_has_lock = asyncio.Event()
+    order = []
+
+    async def first():
+        async with AsyncSession(engine) as session:
+            await lock_locations(session)
+            first_has_lock.set()
+            await asyncio.sleep(0.3)
+            order.append("first")
+            await session.rollback()
+
+    async def second():
+        await first_has_lock.wait()
+        async with AsyncSession(engine) as session:
+            try:
+                await location_service.move(
+                    session,
+                    uuid.uuid4(),
+                    LocationMove(parent_id=None),
+                    actor_id=uuid.uuid4(),
+                )
+            except HTTPException as error:
+                assert error.status_code == 404
+            order.append("second")
+
+    try:
+        await asyncio.wait_for(asyncio.gather(first(), second()), timeout=15)
+        assert order == ["first", "second"]
+    finally:
         await engine.dispose()

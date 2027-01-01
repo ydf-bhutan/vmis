@@ -1,17 +1,10 @@
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel
 
 from app.modules.auth.schemas.current_user import CurrentUserRead
 from app.modules.users.schemas.management import UserRoleRead
-
-
-class AccountCountry(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-    id: uuid.UUID
-    name: str
-    is_bhutan: bool
 
 
 class AccountLocation(BaseModel):

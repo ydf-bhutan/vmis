@@ -7,7 +7,6 @@ import pytest
 from sqlalchemy import func, select
 
 from app.modules.files.models import File
-from app.modules.locations.models import Location
 from app.modules.onboarding.models import WorkflowEvent
 from app.modules.organizations.models import (
     OrganizationMembership,
@@ -30,7 +29,6 @@ def payload(workflow, organization_id=""):
             "personal": {
                 "firstName": "Draft",
                 "lastName": "Owner",
-                "nationalityCountryId": workflow["country"],
                 "cidStatus": "NO_CID",
                 "dateOfBirth": "2000-01-01",
                 "gender": "Other",
@@ -322,14 +320,6 @@ async def test_saved_documents_are_owned_and_ready_and_retained_with_submitted_p
         "registrationStatus": "REGISTERED",
         "organizationType": w["type"],
         "requestLocation": {
-            "country": str(
-                await w["db"].scalar(
-                    select(Location.country_id).where(
-                        Location.id == uuid.UUID(w["area"])
-                    )
-                )
-            ),
-            "countryCode": "BT",
             "dzongkhag": w["area"],
         },
     }
@@ -346,10 +336,6 @@ async def test_saved_documents_are_owned_and_ready_and_retained_with_submitted_p
         uuid.UUID(saved["organization_setup"]["pending_request_id"]),
     )
     assert str(request.registration_certificate_file_id) == own_file
-    assert (
-        str(request.country_id)
-        == body["data"]["organization"]["requestLocation"]["country"]
-    )
     assert str(request.location_id) == w["area"]
     await flows.call(
         w, "POST", BASE + "/finish", {"version": draft["version"]}, as_user="applicant"
@@ -367,24 +353,28 @@ async def test_profile_organization_draft_rejects_removed_geography(workflow):
         body = payload(workflow)
         body["data"]["organization"][key] = "legacy filter"
         await flows.call(workflow, "PUT", BASE, body, as_user="applicant", expected=422)
+    for key in ("nationalityCountryId", "country", "address"):
+        body = payload(workflow)
+        body["data"]["personal"][key] = "removed"
+        await flows.call(workflow, "PUT", BASE, body, as_user="applicant", expected=422)
     body = payload(workflow)
-    body["data"]["personal"]["country"] = ""  # Personal address remains supported.
+    body["data"]["personal"]["locationId"] = ""  # Personal address remains supported.
     saved = await flows.call(workflow, "PUT", BASE, body, as_user="applicant")
-    assert "country" in saved["data"]["personal"]
-    assert not {"country", "countryCode", "dzongkhag", "gewog", "chiwog"}.intersection(
+    assert "locationId" in saved["data"]["personal"]
+    assert not {"dzongkhag", "gewog", "chiwog"}.intersection(
         saved["data"]["organization"]
     )
     body["version"] = saved["version"]
-    body["data"]["organization"]["requestLocation"] = {"country": "in progress"}
+    body["data"]["organization"]["requestLocation"] = {"dzongkhag": "in progress"}
     await flows.call(workflow, "PUT", BASE, body, as_user="applicant", expected=422)
     body["data"]["organization"]["mode"] = "request"
     saved = await flows.call(workflow, "PUT", BASE, body, as_user="applicant")
-    assert saved["data"]["organization"]["requestLocation"]["country"] == "in progress"
+    assert (
+        saved["data"]["organization"]["requestLocation"]["dzongkhag"] == "in progress"
+    )
 
 
-async def test_request_finish_requires_organization_location_and_uses_the_real_country(
-    workflow,
-):
+async def test_request_finish_requires_the_organization_dzongkhag(workflow):
     w = workflow
     body = payload(w)
     body["data"]["organization"] = {
@@ -397,16 +387,11 @@ async def test_request_finish_requires_organization_location_and_uses_the_real_c
     await flows.call(
         w, "POST", BASE + "/finish", {"version": 1}, as_user="applicant", expected=422
     )
-    country = await w["db"].scalar(
-        select(Location.country_id).where(Location.id == uuid.UUID(w["area"]))
-    )
     body["version"] = 1
     body["data"]["organization"]["requestLocation"] = {
-        "country": str(country),
-        "countryCode": "IN",
+        "gewog": "",
     }
     await flows.call(w, "PUT", BASE, body, as_user="applicant")
-    # Forged client countryCode cannot bypass Bhutan's required district.
     await flows.call(
         w, "POST", BASE + "/finish", {"version": 2}, as_user="applicant", expected=422
     )
@@ -422,11 +407,6 @@ async def test_finish_errors_identify_section_and_retain_the_correctable_draft(
     if section == "personal":
         body["data"]["personal"]["phone"] = "12"
     else:
-        country = str(
-            await w["db"].scalar(
-                select(Location.country_id).where(Location.id == uuid.UUID(w["area"]))
-            )
-        )
         body["data"]["organization"] = {
             "mode": "request",
             "organizationName": "Validation institution",
@@ -434,8 +414,6 @@ async def test_finish_errors_identify_section_and_retain_the_correctable_draft(
             "registrationStatus": "NOT_REGISTERED",
             "organizationPhone": "12",
             "requestLocation": {
-                "country": country,
-                "countryCode": "BT",
                 "dzongkhag": w["area"],
             },
         }

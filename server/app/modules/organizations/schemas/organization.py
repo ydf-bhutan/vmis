@@ -18,7 +18,6 @@ from app.shared.workflow_schemas import Name255, PatchInput, Read, RelatedRead
 
 class OrganizationFields(OrganizationDetailsInput):
     registration_status: RegistrationStatus
-    country_id: uuid.UUID | None = None
     organization_type_id: uuid.UUID
     email: EmailStr | None = Field(None, max_length=255)
     phone: RegistrationPhone | None = None
@@ -46,7 +45,6 @@ class OrganizationUpdate(OrganizationDetailsPatch):
             "email",
             "phone",
             "location_id",
-            "country_id",
             "logo_file_id",
             "latitude",
             "longitude",
@@ -57,7 +55,6 @@ class OrganizationUpdate(OrganizationDetailsPatch):
     email: EmailStr | None = Field(None, max_length=255)
     phone: RegistrationPhone | None = None
     location_id: uuid.UUID | None = None
-    country_id: uuid.UUID | None = None
     logo_file_id: uuid.UUID | None = None
     latitude: Latitude | None = None
     longitude: Longitude | None = None
@@ -70,7 +67,6 @@ class OrganizationOption(BaseModel):
 
 
 class OrganizationSummary(OrganizationDirectoryDetailsRead, Read):
-    country_id: uuid.UUID | None
     organization_type_id: uuid.UUID
     name: str
     email: str | None

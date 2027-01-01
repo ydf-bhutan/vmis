@@ -19,6 +19,7 @@ from app.shared.workflow_schemas import ActionRead, Input, Name255, Read, Relate
 class OrganizationRequestCreate(OrganizationFields):
     organization_name: Name255
     phone: RegistrationPhone | None = None
+    location_id: uuid.UUID
 
 
 class OrganizationRequestUpdate(OrganizationDetailsPatch):
@@ -27,8 +28,6 @@ class OrganizationRequestUpdate(OrganizationDetailsPatch):
             *(set(DETAIL_FIELDS) - {"registration_status"}),
             "email",
             "phone",
-            "location_id",
-            "country_id",
             "logo_file_id",
         }
     )
@@ -37,14 +36,12 @@ class OrganizationRequestUpdate(OrganizationDetailsPatch):
     email: EmailStr | None = Field(None, max_length=255)
     phone: RegistrationPhone | None = None
     location_id: uuid.UUID | None = None
-    country_id: uuid.UUID | None = None
     logo_file_id: uuid.UUID | None = None
 
 
 class OrganizationRequestResponse(RelatedRead, OrganizationDetailsRead, Read):
     registration_exemption_reason: str | None = None
     registration_certificate_file_id: uuid.UUID | None = None
-    country_id: uuid.UUID | None
     applicant_user_id: uuid.UUID | None
     organization_name: str
     organization_type_id: uuid.UUID

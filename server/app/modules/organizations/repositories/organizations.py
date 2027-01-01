@@ -49,15 +49,12 @@ async def duplicate(
     location_id: uuid.UUID | None,
     *,
     exclude: uuid.UUID | None = None,
-    country_id: uuid.UUID | None = None,
 ) -> Organization | None:
-    conditions: list[ColumnElement[bool]] = [
-        (Organization.organization_type_id == type_id)
-        & (Organization.country_id == country_id)
-        & (Organization.location_id == location_id)
-        & (func.lower(func.btrim(Organization.name)) == name.strip().lower())
-    ]
-    stmt = select(Organization).where(or_(*conditions))
+    stmt = select(Organization).where(
+        Organization.organization_type_id == type_id,
+        Organization.location_id == location_id,
+        func.lower(func.btrim(Organization.name)) == name.strip().lower(),
+    )
     if exclude:
         stmt = stmt.where(Organization.id != exclude)
     return await db.scalar(stmt)
@@ -71,7 +68,6 @@ def organization_statement(
     type_code: str | None = None,
     location_id: uuid.UUID | None = None,
     status: str | None = None,
-    country_id: uuid.UUID | None = None,
     include_descendants: bool = False,
     include_unlocated: bool = False,
     scope: ColumnElement[bool] | None = None,
@@ -92,16 +88,14 @@ def organization_statement(
     ]:
         if value is not None:
             stmt = stmt.where(column == value)
-    unknown = (Organization.location_id.is_(None)) & (Organization.country_id.is_(None))
-    if country_id is not None:
-        condition = Organization.country_id == country_id
-        stmt = stmt.where(or_(condition, unknown) if include_unlocated else condition)
     if location_id is not None:
         condition = Organization.location_id == location_id
         if include_descendants:
             tree = hierarchy_cte(location_id)
             condition = Organization.location_id.in_(select(tree.c.id))
-        stmt = stmt.where(or_(condition, unknown) if include_unlocated else condition)
+        if include_unlocated:
+            condition = or_(condition, Organization.location_id.is_(None))
+        stmt = stmt.where(condition)
     if type_code:
         stmt = stmt.where(OrganizationType.code == type_code.upper())
     term = search.strip().lower() if search else ""

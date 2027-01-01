@@ -14,7 +14,6 @@ from app.modules.focus_areas.models import FocusArea
 from app.modules.focus_areas.schemas.focus_area import FocusAreaCreate
 from app.modules.gnh_pillars.models import GnhPillar
 from app.modules.gnh_pillars.schemas.gnh_pillar import GnhPillarCreate
-from app.modules.locations.schemas.country import CountryCreate, CountryUpdate
 from app.modules.locations.schemas.location import LocationCreate, LocationUpdate
 from app.modules.locations.schemas.location_type import (
     LocationTypeCreate,
@@ -60,12 +59,9 @@ CATALOGS = [
     (BadgeRuleUpdate, payload()),
 ]
 GEOGRAPHY = [
-    (CountryCreate, {}),
-    (CountryUpdate, {}),
     (
         LocationTypeCreate,
         {
-            "country_id": str(uuid.uuid4()),
             "code": "TEST",
             "category": "OTHER",
             "level_order": 1,
@@ -74,7 +70,7 @@ GEOGRAPHY = [
     (LocationTypeUpdate, {}),
     (
         LocationCreate,
-        {"country_id": str(uuid.uuid4()), "location_type_id": str(uuid.uuid4())},
+        {"location_type_id": str(uuid.uuid4())},
     ),
     (LocationUpdate, {}),
 ]
@@ -113,9 +109,7 @@ def test_shared_description_boundary(schema, extra):
         schema(**(extra | {"name": "Valid", "description": value + "D"}))
 
 
-@pytest.mark.parametrize(
-    "table", DESCRIPTION_TABLES + ["countries", "location_types", "locations"]
-)
+@pytest.mark.parametrize("table", DESCRIPTION_TABLES + ["location_types", "locations"])
 def test_storage_name_bounds_match_request_schemas(table):
     assert Base.metadata.tables[table].c.name.type.length == CATALOG_NAME_MAX_LENGTH
     if table == "locations":

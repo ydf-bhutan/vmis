@@ -158,7 +158,7 @@ Existing `/admin/emails` retry/cancel remains authoritative for email jobs. Insp
 
 Native API contracts/examples are in [Notifications API](../vmis-api-docs/notifications/README.md).
 
-Regression tests run against a migrated disposable local PostgreSQL database with Countries/Bhutan fixtures. Coverage includes channel combinations, idempotency/rollback, owner-only APIs, preferences, late suppression, broker claims, workflow fanout, existing invitation/recovery/verification, email concurrency/quota, managed lifecycle, and actual local TLS SMTP.
+Regression tests run against a migrated disposable local PostgreSQL database with Bhutan location fixtures. Coverage includes channel combinations, idempotency/rollback, owner-only APIs, preferences, late suppression, broker claims, workflow fanout, existing invitation/recovery/verification, email concurrency/quota, managed lifecycle, and actual local TLS SMTP.
 
 `python -m scripts.verify_notification_celery` uses real Redis/Celery, an isolated API/database, synthetic recipients and an opt-in capture transport. It verifies both/in-app/email-only, duplicate protection, five rendered email deliveries, account recovery/verification/workflow templates and live authenticated SSE. Captured MIME/preview and process logs are ignored under `server/tmp/notification-celery/`; no real mail is sent.
 

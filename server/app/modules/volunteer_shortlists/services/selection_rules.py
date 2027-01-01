@@ -4,7 +4,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 
 from app.modules.coordinators.services.scope import managed_organization_scope
-from app.modules.locations.models import Country, Location
+from app.modules.locations.models import Location
 from app.modules.organizations.models import Organization
 from app.modules.qualifications.models import Qualification
 from app.modules.skills.models import Skill
@@ -13,7 +13,6 @@ from app.modules.volunteer_shortlists.services import shortlists as services
 from app.modules.volunteers.repositories.person_filters import validate_person_filters
 
 CATALOGS = {
-    "country_id": (Country.id, Country.name),
     "location_id": (Location.id, Location.name),
     "organization_id": (Organization.id, Organization.name),
     "qualification_id": (Qualification.id, Qualification.name),

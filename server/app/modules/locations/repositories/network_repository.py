@@ -16,7 +16,6 @@ from app.modules.coordinators.models.organization_assignment import (
 from app.modules.events.models.audience import EventDzongkhag
 from app.modules.events.models.event import Event
 from app.modules.locations.bhutan import BHUTAN_TYPE_CODES
-from app.modules.locations.models.country import Country
 from app.modules.locations.models.location import Location
 from app.modules.locations.models.location_type import LocationType
 from app.modules.locations.schemas.network import (
@@ -47,10 +46,6 @@ class Area:
 async def overview(
     db: AsyncSession,
 ) -> tuple[NetworkOverview, dict[uuid.UUID, DzongkhagNetworkDetail]]:
-    country_id = await db.scalar(select(Country.id).where(Country.is_bhutan.is_(True)))
-    if country_id is None:
-        return NetworkOverview(national=NetworkCounts(), dzongkhags=[]), {}
-
     area_rows = await db.execute(
         select(
             Location.id,
@@ -60,7 +55,6 @@ async def overview(
         )
         .join(LocationType, LocationType.id == Location.location_type_id)
         .where(
-            Location.country_id == country_id,
             Location.is_active.is_(True),
             LocationType.code.in_(tuple(BHUTAN_TYPE_CODES)),
         )
@@ -98,7 +92,6 @@ async def overview(
         .join(User, User.id == UserProfile.user_id)
         .where(
             UserProfile.programme_id.is_not(None),
-            UserProfile.country_id == country_id,
             User.status == UserStatus.ACTIVE,
             User.deleted_at.is_(None),
         )
@@ -131,7 +124,7 @@ async def overview(
             OrganizationType,
             OrganizationType.id == Organization.organization_type_id,
         )
-        .where(Organization.country_id == country_id, Organization.status == "ACTIVE")
+        .where(Organization.status == "ACTIVE")
         .group_by(Organization.location_id, OrganizationType.code)
     )
     for location_id, type_code, count in organization_rows:
@@ -154,7 +147,6 @@ async def overview(
         )
         .join(User, User.id == OrganizationCoordinatorAssignment.user_id)
         .where(
-            Organization.country_id == country_id,
             Organization.status == "ACTIVE",
             OrganizationCoordinatorAssignment.is_active.is_(True),
             OrganizationCoordinatorAssignment.ended_at.is_(None),
@@ -181,7 +173,6 @@ async def overview(
         )
         .join(User, User.id == OrganizationCoordinatorAssignment.user_id)
         .where(
-            Organization.country_id == country_id,
             Organization.status == "ACTIVE",
             OrganizationCoordinatorAssignment.is_active.is_(True),
             OrganizationCoordinatorAssignment.ended_at.is_(None),
@@ -200,14 +191,8 @@ async def overview(
             AdministrativeAreaCoordinatorAssignment.user_id,
             AdministrativeAreaCoordinatorAssignment.administrative_area_id,
         )
-        .join(
-            Location,
-            Location.id
-            == AdministrativeAreaCoordinatorAssignment.administrative_area_id,
-        )
         .join(User, User.id == AdministrativeAreaCoordinatorAssignment.user_id)
         .where(
-            Location.country_id == country_id,
             AdministrativeAreaCoordinatorAssignment.is_active.is_(True),
             AdministrativeAreaCoordinatorAssignment.ended_at.is_(None),
             User.status == UserStatus.ACTIVE,
