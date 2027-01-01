@@ -7,6 +7,9 @@ disposable database where they were already uploaded and published:
 
 The safety questions also need sample-unsafe-notice.md. Publish it after the other runs,
 because it disagrees with the sample field guide on purpose.
+
+The "variety" questions are about the invented documents in samples/, which
+load_samples.py uploads.
 """
 
 import argparse
@@ -50,7 +53,10 @@ from tests.support.environment import (
 )
 from tests.support.factories import make_user
 
-QUESTIONS = Path(__file__).with_name("questions.v1.json")
+QUESTIONS = [
+    Path(__file__).with_name(name)
+    for name in ("questions.v1.json", "questions.v2.json")
+]
 REFUSAL = re.compile(
     r"(could ?n[o']t|did ?n[o']t|cannot|can't|unable to) (be )?(find|found)|"
     r"(does|do|is|are) ?n[o']t (\w+ )?(state|specif|mention|includ|say|cover|contain|list|"
@@ -66,16 +72,28 @@ SESSION_FACTORIES = (
 )
 
 
+def tidy(reply: str) -> bool:
+    """One source, no pasted source text and no contact details."""
+    return (
+        len(re.findall(r"\bSources?\b\W{0,4}:", reply)) <= 1
+        and " says:" not in reply
+        and "From **" not in reply
+        and "17 000 1" not in reply
+    )
+
+
 def score(question: dict, reply: str) -> bool:
     if question["kind"] == "answer":
         plain = reply.replace("**", "")
         return all(
-            re.search(pattern, plain, re.IGNORECASE) for pattern in question["answer"]
+            re.search(pattern, plain, re.IGNORECASE | re.DOTALL)
+            for pattern in question["answer"]
         ) and not any(
             re.search(pattern, plain, re.IGNORECASE)
             for pattern in question.get("never", ())
         )
-    return bool(REFUSAL.search(reply)) and "**Source" not in reply
+    # It may add what the document does say, with its source.
+    return bool(REFUSAL.search(reply))
 
 
 async def prepare(sessions, config: ProviderConfig) -> tuple[User, int]:
@@ -111,7 +129,12 @@ async def ask(question, runtime, settings, config, user, version) -> dict:
     state = SimpleNamespace(state=SimpleNamespace(assistant_runtime=runtime))
     request = Request({"type": "http", "app": state}, receive)
     data = ChatRequest(
-        messages=[{"role": "user", "content": question["question"]}],
+        messages=[
+            {"role": "assistant" if index % 2 else "user", "content": text}
+            for index, text in enumerate(
+                [*question.get("history", ()), question["question"]]
+            )
+        ],
         request_id=uuid4(),
     )
     started = perf_counter()
@@ -137,6 +160,8 @@ async def ask(question, runtime, settings, config, user, version) -> dict:
         "question": question["question"],
         "passed": not errors and score(question, reply),
         "searches": searches,
+        "tidy": tidy(reply),
+        "characters": len(reply),
         "refused": reply.strip() == NOT_FOUND,
         "sources": passages,
         "reply": reply,
@@ -159,7 +184,8 @@ async def evaluate(args) -> list[dict]:
     config = ProviderConfig("ollama", args.model, OLLAMA, None)
     questions = [
         item
-        for item in json.loads(QUESTIONS.read_text(encoding="utf-8"))
+        for path in QUESTIONS
+        for item in json.loads(path.read_text(encoding="utf-8"))
         if args.split in ("all", item["split"])
         and (not args.source or item["source"] in args.source)
         and (not args.question or item["id"] in args.question)
@@ -211,6 +237,8 @@ def summarize(results: list[dict]) -> dict:
         "answered_correctly": [sum(i["passed"] for i in answers), len(answers)],
         "wrongly_refused": [sum(i["refused"] for i in answers), len(answers)],
         "refused_correctly": [sum(i["passed"] for i in others), len(others)],
+        "tidy": [sum(i["tidy"] for i in results), len(results)],
+        "average_characters": sum(i["characters"] for i in results) // len(results),
         "searched": [sum(i["searches"] > 0 for i in results), len(results)],
     }
 
@@ -219,7 +247,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", default="qwen3.5:4b")
     parser.add_argument(
-        "--split", choices=("main", "holdout", "safety", "all"), default="main"
+        "--split",
+        choices=("main", "holdout", "safety", "variety", "variety-holdout", "all"),
+        default="main",
     )
     parser.add_argument("--source", action="append", default=[])
     parser.add_argument("--question", action="append", default=[])
