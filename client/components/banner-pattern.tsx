@@ -159,9 +159,9 @@ const ARRANGEMENTS = {
  * (big to small), `scattered` (mixed sizes), `chain` and `row`.
  * `solid` fills the ribbons of any arrangement except the nets.
  *
- * Keep it to headline counts (`corner` on the dashboard and My participation,
- * `part` on working pages such as lists and reports) and the card
- * that names a person or record (`spaced`), off list, form and chart cards. The
+ * The kind of card decides: `part` for a number (`StatCards` adds it), `corner`
+ * for one that asks for an action, such as Event check-in, and `spaced` for one
+ * that names a person or record. List, form and chart cards have none. The
  * parent must be `relative`, and its content `relative` to sit above this.
  */
 export function BannerPattern({

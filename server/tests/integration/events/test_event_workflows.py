@@ -1939,6 +1939,14 @@ async def test_cluster_report_corrections_and_periodic_handoff(events):
         assert summary["total"] == sum(
             summary[k] for k in ("not_submitted", "draft", "returned", "submitted")
         )
+        for key in ("not_submitted", "draft", "returned", "submitted"):
+            listed = await flows.call(
+                w,
+                "GET",
+                f"/events/reports?page_size=100&report_status={key.upper()}",
+                as_user=user,
+            )
+            assert summary[key] == len(listed)
 
     draft = await flows.call(
         w,

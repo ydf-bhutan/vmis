@@ -1,6 +1,6 @@
 "use client"
 
-import { BannerPattern } from "@/components/banner-pattern"
+import { StatCards } from "@/components/stat-cards"
 import { ListToolbar, RefreshButton } from "@/components/list-toolbar"
 import { SearchField } from "@/components/search-field"
 import { useRef, useState } from "react"
@@ -30,7 +30,6 @@ import { useDebouncedValue } from "@/features/locations/hooks/use-debounced-valu
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent } from "@/components/ui/card"
 import {
   ChartContainer,
   ChartTooltip,
@@ -645,21 +644,7 @@ export function EventFeedbackTab({
                   </div>
                 ) : (
                   <>
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      {metrics.map(({ label, value }) => (
-                        <Card key={label} className="relative">
-                          <BannerPattern variant="part" />
-                          <CardContent className="relative">
-                            <p className="text-sm text-muted-foreground">
-                              {label}
-                            </p>
-                            <p className="mt-1 text-2xl font-semibold tabular-nums">
-                              {value}
-                            </p>
-                          </CardContent>
-                        </Card>
-                      ))}
-                    </div>
+                    <StatCards label="Feedback totals" cards={metrics} />
                     <div className="max-w-sm">
                       <SearchField
                         label="Search questions"

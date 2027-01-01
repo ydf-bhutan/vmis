@@ -1,6 +1,6 @@
 ﻿"use client"
 
-import { BannerPattern } from "@/components/banner-pattern"
+import { StatCards } from "@/components/stat-cards"
 import Link from "next/link"
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts"
 import {
@@ -160,58 +160,40 @@ export function ProgrammeAnalyticsPanel({
 }) {
   const isAdmin = data.role === "ADMIN"
   const district = data.role === "DZONGKHAG_COORDINATOR"
-  const metrics = [
-    ["Completed events", data.completed_events.toLocaleString()],
-    [
-      isAdmin && data.active_volunteers !== null
-        ? "Active volunteers"
-        : "Unique volunteers who attended",
-      (data.active_volunteers ?? data.unique_volunteers).toLocaleString(),
-    ],
-    ["Attendance rate", turnoutRate(data)],
-    ["Verified volunteer hours", data.verified_hours.toLocaleString()],
-  ]
-  if (data.new_volunteers !== null)
-    metrics.push([
-      "New volunteer registrations",
-      data.new_volunteers.toLocaleString(),
-    ])
-  if (district)
-    metrics.push([
-      "Organizations / Institutions with activity",
-      data.comparison
-        .filter((owner) => owner.events > 0)
-        .length.toLocaleString(),
-    ])
+  const overall = isAdmin && data.active_volunteers !== null
+  const activePlaces = data.comparison.filter(
+    (owner) => owner.events > 0
+  ).length
   return (
     <div className="space-y-6">
-      <section aria-label="Reporting totals" className="space-y-2">
+      <div className="space-y-2">
         <p className="text-sm text-muted-foreground">
           {programmeDate(dateFrom)} – {programmeDate(dateTo)}
+          {district &&
+            ` · ${activePlaces.toLocaleString()} ${activePlaces === 1 ? "Organization / Institution" : "Organizations / Institutions"} with activity`}
         </p>
-        <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
-          {metrics.map(([label, value]) => (
-            <Card key={label} className="relative">
-              <BannerPattern variant="part" />
-              <CardContent className="relative space-y-2">
-                <p className="text-sm text-muted-foreground">{label}</p>
-                <p className="text-2xl font-semibold tabular-nums">{value}</p>
-                {label === "Attendance rate" && (
-                  <p className="text-xs text-muted-foreground">
-                    {data.present} present of {data.present + data.absent}{" "}
-                    marked
-                  </p>
-                )}
-                {label === "Active volunteers" && (
-                  <p className="text-xs text-muted-foreground">
-                    Current total across VMIS
-                  </p>
-                )}
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      </section>
+        <StatCards
+          label="Reporting totals"
+          cards={[
+            { label: "Completed events", value: data.completed_events },
+            {
+              label: overall
+                ? "Active volunteers"
+                : "Unique volunteers who attended",
+              value: data.active_volunteers ?? data.unique_volunteers,
+              note: overall
+                ? `Current total across VMIS${data.new_volunteers === null ? "" : `, ${data.new_volunteers.toLocaleString()} registered in this period`}`
+                : undefined,
+            },
+            {
+              label: "Attendance rate",
+              value: turnoutRate(data),
+              note: `${data.present.toLocaleString()} present of ${(data.present + data.absent).toLocaleString()} marked`,
+            },
+            { label: "Verified volunteer hours", value: data.verified_hours },
+          ]}
+        />
+      </div>
       <Card>
         <CardHeader>
           <CardTitle>Monthly attendance</CardTitle>

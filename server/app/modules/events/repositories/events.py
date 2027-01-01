@@ -47,6 +47,30 @@ async def get_event(db: AsyncSession, event_id: uuid.UUID, *, lock: bool = False
     return await db.scalar(query)
 
 
+def _listed(
+    actor_id: uuid.UUID, *, is_admin: bool, can_review: bool, mine: bool
+) -> list:
+    """The events a person sees in the list. Its counts use the same conditions."""
+    own_events = managed_event(actor_id, read_only=True)
+    conditions = [own_events] if mine else []
+    if is_admin:
+        conditions.append(draft_visible(actor_id))
+    elif can_review and not mine:
+        conditions.append(
+            or_(
+                own_events,
+                Event.status == "PENDING_APPROVAL",
+                Event.approval_requests.any(
+                    (EventApprovalRequest.request_type == "CHANGE")
+                    & (EventApprovalRequest.status == "PENDING")
+                ),
+            )
+        )
+    elif not mine:
+        conditions.append(own_events)
+    return conditions
+
+
 async def list_events(
     db: AsyncSession,
     pagination: PaginationParams,
@@ -72,25 +96,7 @@ async def list_events(
     query = (
         select(Event).join(EventType).join(User, Event.created_by_user_id == User.id)
     )
-    conditions = []
-    if mine:
-        conditions.append(managed_event(actor_id, read_only=True))
-    if is_admin:
-        conditions.append(draft_visible(actor_id))
-    else:
-        own_events = managed_event(actor_id, read_only=True)
-        conditions.append(
-            or_(
-                own_events,
-                Event.status == "PENDING_APPROVAL",
-                Event.approval_requests.any(
-                    (EventApprovalRequest.request_type == "CHANGE")
-                    & (EventApprovalRequest.status == "PENDING")
-                ),
-            )
-            if can_review
-            else own_events
-        )
+    conditions = _listed(actor_id, is_admin=is_admin, can_review=can_review, mine=mine)
     if status == "COMPLETED":
         conditions.append(
             or_(
@@ -233,23 +239,16 @@ async def summary(
         | ((Event.status == "OPEN") & (Event.end_at <= now))
     )
     cancelled = func.count(Event.id).filter(Event.status == "CANCELLED")
-    statement = select(total, opened, full, awaiting, completed, cancelled)
+    statement = select(total, opened, full, awaiting, completed, cancelled).where(
+        *_listed(actor_id, is_admin=is_admin, can_review=can_review, mine=mine)
+    )
+    values = (await db.execute(statement)).one()
+    # Attendance is reviewed only by the people who run the event.
     scope = (
         managed_event(actor_id, read_only=True)
         if mine or not is_admin
         else draft_visible(actor_id)
     )
-    statement = statement.where(scope)
-    values = (await db.execute(statement)).one()
-    awaiting_approval = values[3]
-    if can_review and not is_admin and not mine:
-        # Reviewers see every event awaiting review in the list, so count them all.
-        awaiting_approval = (
-            await db.scalar(
-                select(func.count(Event.id)).where(Event.status == "PENDING_APPROVAL")
-            )
-            or 0
-        )
     attendance_query = (
         select(func.count(EventRegistration.id))
         .select_from(EventRegistration)
@@ -266,7 +265,7 @@ async def summary(
         total=values[0],
         open=values[1],
         full=values[2],
-        awaiting_approval=awaiting_approval,
+        awaiting_approval=values[3],
         completed=values[4],
         cancelled=values[5],
         attendance_to_review=attendance_to_review or 0,

@@ -1,26 +1,12 @@
 import { ClipboardList, HeartHandshake, LayoutDashboard } from "lucide-react"
 import { ListToolbar } from "@/components/list-toolbar"
+import { StatCardsPending } from "@/components/stat-cards"
 import { PageTitle } from "@/components/page-title"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { AssistantPending } from "@/features/assistant/components/assistant-pending"
 import { RecordsTable } from "@/features/management/components/management-layout"
 import { cn } from "@/lib/utils"
-
-function MetricsPending() {
-  return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
-      {[0, 1, 2].map((metric) => (
-        <Card key={metric}>
-          <CardContent className="space-y-2">
-            <Skeleton className="h-5 w-32 max-w-full" />
-            <Skeleton className="h-7 w-12" />
-          </CardContent>
-        </Card>
-      ))}
-    </div>
-  )
-}
 
 function ListPending({ volunteers }: { volunteers: boolean }) {
   return (
@@ -126,7 +112,7 @@ export function DashboardSessionPending({
       </div>
       {home ? null : report ? (
         <div className="space-y-5">
-          <MetricsPending />
+          <StatCardsPending count={4} />
           <div className="grid gap-5 lg:grid-cols-[3fr_2fr]">
             {[0, 1].map((panel) => (
               <Card key={panel}>

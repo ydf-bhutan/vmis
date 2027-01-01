@@ -1,6 +1,6 @@
 "use client"
 
-import { BannerPattern } from "@/components/banner-pattern"
+import { StatCards, StatCardsPending } from "@/components/stat-cards"
 import { SearchField } from "@/components/search-field"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
@@ -675,11 +675,7 @@ function ReportsContent({
       )}
       {overview.isPending ? (
         kind === "overview" || kind === "system" ? (
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            {Array.from({ length: 4 }, (_, i) => (
-              <Skeleton key={i} className="h-28" />
-            ))}
-          </div>
+          <StatCardsPending count={4} />
         ) : (
           <Skeleton className="h-56 w-full" />
         )
@@ -700,23 +696,13 @@ function ReportsContent({
           {kind === "overview" && (
             <ReportInsights data={overview.data} role={role} />
           )}
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            {metrics.map((metric) => (
-              <Card key={metric.key} className="relative">
-                <BannerPattern variant="part" />
-                <CardHeader className="relative">
-                  <CardTitle className="text-sm font-medium text-muted-foreground">
-                    {metric.label}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="relative">
-                  <p className="text-2xl font-semibold tabular-nums">
-                    {formatMetric(metric)}
-                  </p>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
+          <StatCards
+            label="Report totals"
+            cards={metrics.map((metric) => ({
+              label: metric.label,
+              value: formatMetric(metric),
+            }))}
+          />
           {kind === "overview" && role === "DZONGKHAG_COORDINATOR" ? (
             <Tabs defaultValue="system" className="space-y-4">
               <TabsList>
@@ -1066,21 +1052,10 @@ function CumulativeClusterOverview({
   ] as const
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {stats.map(([label, value]) => (
-          <Card key={label} className="relative">
-            <BannerPattern variant="part" />
-            <CardHeader className="relative pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">
-                {label}
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="relative text-2xl font-semibold tabular-nums">
-              {value.toLocaleString()}
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+      <StatCards
+        label="Cumulative report totals"
+        cards={stats.map(([label, value]) => ({ label, value }))}
+      />
       <p className="text-sm text-muted-foreground">
         Only cluster submissions eligible for consolidation are included.
         Reporting period: {filters.date_from} to {filters.date_to}.

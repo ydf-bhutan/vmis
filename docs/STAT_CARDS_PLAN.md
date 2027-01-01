@@ -2,7 +2,7 @@
 
 Some pages show number cards at the top and most do not. Their number, order and look also differ. This plan gives them one design and one set of rules, and adds them where they help people decide what to do next.
 
-Agreed on 1 January 2027. Nothing below is built yet.
+Agreed on 1 January 2027. The steps at the end show what is built.
 
 ## Rules
 
@@ -30,9 +30,9 @@ Agreed on 1 January 2027. Nothing below is built yet.
 | Page | Now | Cards after this work | Server work |
 | --- | --- | --- | --- |
 | Manage Events | 7 | Awaiting review, Attendance to review, Open, Completed | See note 1 |
-| Event reports | 5 | Not submitted, Returned, Draft, Submitted | None |
+| Event reports | 5 | Not submitted, Returned for corrections, Draft, Submitted | None |
 | Participants, one day | 5 | Needs review, Not marked, Present, Absent | None; see note 2 |
-| Participants, whole event | 5 | Needing review, Attended at least one day, Absent all days, Withdrawn | None; see note 2 |
+| Participants, whole event | 5 | Needing review, Attended at least one day, Absent all days, Withdrawn | None; see notes 2 and 4 |
 | Programme reports | 5 or 6 | Completed events, Active volunteers (with new registrations as its note), Attendance rate, Verified volunteer hours | None; see note 3 |
 | Other report pages | 2 to 4 | The same numbers in the shared design | None |
 | Feedback responses, event Feedback tab | 3 and 2 | The same numbers in the shared design | None |
@@ -41,6 +41,7 @@ Agreed on 1 January 2027. Nothing below is built yet.
 1. Cancelled and full events stay available in the filter menu. "Attendance to review" counts attendance records, not events, and the list has no such filter. It stays plain text unless a filter is added.
 2. The number of registered volunteers moves to the line above the cards.
 3. Dzongkhag coordinators also see "Organizations / Institutions with activity" now. It becomes a line above the cards.
+4. The cards for one day filter the roster. Those for the whole event do not: they keep volunteers whose account was deleted, and the roster leaves them out.
 
 ## Pages that get cards
 
@@ -100,8 +101,8 @@ Needs attention, Ready to review, Review date passed, Published. The first, seco
 
 Each step is finished, checked and committed before the next one starts.
 
-- [ ] **Step 0. Save the finished work.** Commit the current changes, because this plan touches the same files.
-- [ ] **Step 1. One design.** Build the shared component and move every page that has cards now to it. Reduce Manage Events, Event reports, Participants and Programme reports to four cards. Make the Event reports cards filter; they are described as filters today but do nothing. Apply the pattern rule. Write the rules in `client/AGENTS.md`.
+- [x] **Step 0. Save the finished work.** Commit the current changes, because this plan touches the same files.
+- [x] **Step 1. One design.** Build the shared component and move every page that has cards now to it. Reduce Manage Events, Event reports, Participants and Programme reports to four cards. Make the Event reports cards filter; they are described as filters today but do nothing. Apply the pattern rule. Write the rules in `client/AGENTS.md`.
 - [ ] **Step 2. Review pages.** Start with Membership Requests, because it has the most complex access rules. Then the other seven.
 - [ ] **Step 3. People and Organizations / Institutions.** Check which numbers are reliable for Volunteers and Coordinators, agree them, then build.
 - [ ] **Step 4. Knowledge Base.** Add the "Review date passed" filter and the cards.

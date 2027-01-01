@@ -1,6 +1,6 @@
 "use client"
 
-import { BannerPattern } from "@/components/banner-pattern"
+import { StatCards } from "@/components/stat-cards"
 import { SearchField } from "@/components/search-field"
 import { StatusBadge } from "@/components/ui/status-badge"
 
@@ -16,7 +16,6 @@ import {
   FileText,
   Undo2,
   Pencil,
-  CalendarCheck,
   FilePlus,
   FilePen,
   FileCheck,
@@ -25,7 +24,6 @@ import { ListEmptyState } from "@/components/empty-state"
 import { ListToolbar } from "@/components/list-toolbar"
 import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
 import {
   DropdownMenu,
@@ -68,26 +66,10 @@ const reportStatusLabels = new Map([
 ])
 
 const cards = [
-  {
-    status: "ALL",
-    key: "total",
-    label: "Completed events",
-    icon: CalendarCheck,
-  },
-  {
-    status: "NOT_SUBMITTED",
-    key: "not_submitted",
-    label: "Not submitted",
-    icon: FilePlus,
-  },
-  { status: "DRAFT", key: "draft", label: "Draft", icon: FilePen },
-  {
-    status: "SUBMITTED",
-    key: "submitted",
-    label: "Submitted",
-    icon: FileCheck,
-  },
-  { status: "RETURNED", key: "returned", label: "Returned", icon: Undo2 },
+  { status: "NOT_SUBMITTED", key: "not_submitted", icon: FilePlus },
+  { status: "RETURNED", key: "returned", icon: Undo2 },
+  { status: "DRAFT", key: "draft", icon: FilePen },
+  { status: "SUBMITTED", key: "submitted", icon: FileCheck },
 ] as const
 
 const statusStyles = new Map([
@@ -124,7 +106,7 @@ function EventReportsContent() {
   const [scopeChoice, setScopeChoice] = useState<EventReportScope>("mine")
   const scope: EventReportScope = canSeeOtherEvents ? scopeChoice : "all"
   const query = useEventReports(page, search, status, scope)
-  const summary = useEventReportSummary(search, scope, true)
+  const summary = useEventReportSummary("", scope)
   function filterStatus(value: string) {
     setStatus(value)
     setPage(1)
@@ -157,37 +139,18 @@ function EventReportsContent() {
           </TabsList>
         </Tabs>
       )}
-      <section
-        aria-label="Filter reports by status"
-        className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5"
-      >
-        {cards.map(({ key, label, icon: Icon }) => (
-          <Card
-            key={key}
-            className="relative min-h-28 gap-2 rounded-xl border border-border bg-card p-3 shadow-none ring-0"
-          >
-            <BannerPattern variant="part" />
-            <CardHeader className="relative flex flex-row items-start gap-2 p-0">
-              <Icon
-                aria-hidden
-                className="mt-0.5 size-4 shrink-0 text-muted-foreground"
-              />
-              <CardTitle className="text-sm font-normal text-muted-foreground">
-                {label}
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="relative min-h-7 p-0">
-              {summary.isPending ? (
-                <Skeleton className="mt-1 h-6 w-10" />
-              ) : (
-                <p className="mt-1 min-w-10 text-xl font-semibold tabular-nums">
-                  {summary.data?.[key] ?? "\u2014"}
-                </p>
-              )}
-            </CardContent>
-          </Card>
-        ))}
-      </section>
+      <StatCards
+        label="Filter reports by status"
+        pending={summary.isPending}
+        cards={cards.map((card) => ({
+          label: reportStatusLabels.get(card.status) ?? "",
+          value: summary.data?.[card.key],
+          icon: card.icon,
+          pressed: status === card.status,
+          onPress: () =>
+            filterStatus(status === card.status ? "ALL" : card.status),
+        }))}
+      />
 
       <ListToolbar
         onRefresh={() => {

@@ -1,6 +1,6 @@
 "use client"
 
-import { BannerPattern } from "@/components/banner-pattern"
+import { StatCards } from "@/components/stat-cards"
 import { SearchField } from "@/components/search-field"
 import { ListToolbar } from "@/components/list-toolbar"
 import { useState, type ComponentProps } from "react"
@@ -264,23 +264,14 @@ function SummaryTab({
     )
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {[
-          ["Submissions", query.data.total_submissions],
-          ["Respondents", query.data.respondents],
-          ["Active questions", query.data.active_questions],
-        ].map(([label, value]) => (
-          <Card key={label} className="relative">
-            <BannerPattern variant="part" />
-            <CardContent className="relative">
-              <p className="text-sm text-muted-foreground">{label}</p>
-              <p className="mt-1 text-2xl font-semibold tabular-nums">
-                {value}
-              </p>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+      <StatCards
+        label="Feedback totals"
+        cards={[
+          { label: "Submissions", value: query.data.total_submissions },
+          { label: "Respondents", value: query.data.respondents },
+          { label: "Active questions", value: query.data.active_questions },
+        ]}
+      />
       <ListToolbar
         onRefresh={() => void query.refetch()}
         refreshing={query.isFetching}
