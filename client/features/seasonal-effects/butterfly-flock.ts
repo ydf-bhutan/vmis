@@ -7,6 +7,8 @@ export const BUTTERFLY_SIZE = 20
 const SHY_OF_POINTER = 45
 const REST_MS = 20_000
 const STEPS = 14
+/** A flight turns to its moved card once the page has come to rest. */
+const RETARGET_MS = 200
 
 type Spot = Point & { turn: number }
 type Butterfly = {
@@ -17,6 +19,7 @@ type Butterfly = {
   flight: Animation | null
   flying: boolean
   timer: ReturnType<typeof setTimeout> | undefined
+  retarget: ReturnType<typeof setTimeout> | undefined
 }
 
 export type Flock = { follow: () => void; stop: () => void }
@@ -42,6 +45,7 @@ export function createFlock(layer: HTMLElement, ledges: () => Ledge[]): Flock {
     flight: null,
     flying: false,
     timer: undefined,
+    retarget: undefined,
   }))
 
   function spotOf({ perch }: Butterfly): Spot | null {
@@ -142,6 +146,7 @@ export function createFlock(layer: HTMLElement, ledges: () => Ledge[]): Flock {
     )
 
     clearTimeout(butterfly.timer)
+    clearTimeout(butterfly.retarget)
     butterfly.flight?.cancel()
     element.style.transform = place(to)
     element.setAttribute("data-flying", "")
@@ -154,6 +159,9 @@ export function createFlock(layer: HTMLElement, ledges: () => Ledge[]): Flock {
         : "cubic-bezier(0.4, 0, 0.4, 1)",
     })
     butterfly.timer = setTimeout(() => {
+      // Its card moved during the last moments of the flight.
+      const now = perched && spotOf(butterfly)
+      if (now && distance(now, to) >= 1) return fly(butterfly)
       butterfly.flying = false
       butterfly.flight = null
       element.removeAttribute("data-flying")
@@ -180,7 +188,11 @@ export function createFlock(layer: HTMLElement, ledges: () => Ledge[]): Flock {
       const spot = spotOf(butterfly)
       if (spot && butterfly.spot) {
         if (distance(spot, butterfly.spot) < 1) return
-        if (butterfly.flying) return fly(butterfly)
+        if (butterfly.flying) {
+          clearTimeout(butterfly.retarget)
+          butterfly.retarget = setTimeout(() => fly(butterfly), RETARGET_MS)
+          return
+        }
         butterfly.spot = spot
         butterfly.element.style.transform = place(spot)
       } else if (butterfly.spot) {
@@ -211,8 +223,9 @@ export function createFlock(layer: HTMLElement, ledges: () => Ledge[]): Flock {
     follow,
     stop() {
       stopTracking()
-      for (const { timer, flight } of flock) {
+      for (const { timer, retarget, flight } of flock) {
         clearTimeout(timer)
+        clearTimeout(retarget)
         flight?.cancel()
       }
     },

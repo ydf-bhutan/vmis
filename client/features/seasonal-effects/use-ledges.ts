@@ -17,6 +17,18 @@ const LEDGES =
 const MAX_LEDGES = 40
 const SETTLE_MS = 200
 
+const sameLedges = (before: Ledge[], after: Ledge[]) =>
+  before.length === after.length &&
+  before.every((ledge, index) => {
+    const { id, left, top, width } = after[index]
+    return (
+      ledge.id === id &&
+      ledge.left === left &&
+      ledge.top === top &&
+      ledge.width === width
+    )
+  })
+
 /** Decorations move with the page, so skip parts that scroll or stick alone. */
 function movesWithPage(element: Element, content: Element) {
   for (
@@ -33,7 +45,7 @@ function movesWithPage(element: Element, content: Element) {
 
 /**
  * Finds the edges that decorations can rest on. Positions are read only when the
- * page content changes or resizes, never on scroll or per frame. The layer's
+ * page content changes or resizes, never on scroll. The layer's
  * parent must be `relative` and contain the content. `interact` runs once per
  * layer and returns its cleanup; pass a function that never changes.
  */
@@ -65,7 +77,6 @@ export function useLedges(
         watched = content
       }
       const next: Ledge[] = []
-      current = next
       elements = []
       for (const element of content?.querySelectorAll(LEDGES) ?? []) {
         if (next.length === MAX_LEDGES) break
@@ -83,27 +94,51 @@ export function useLedges(
           button: element.matches('[data-slot="button"]'),
         })
       }
+      if (sameLedges(current, next)) return
+      current = next
       setLedges(next)
     }
     const schedule = () => {
       clearTimeout(timer)
       timer = setTimeout(measure, SETTLE_MS)
     }
-    const resizes = new ResizeObserver(schedule)
+    // This also runs before the next paint, so nothing is left hanging beside
+    // its card while the page gets narrower, for example next to Vimo.
+    const resizes = new ResizeObserver(() => flushSync(measure))
     const changes = new MutationObserver((records) => {
-      // Ignore what the decorations draw themselves.
-      if (records.every(({ target }) => surface.contains(target))) return
+      // Ignore the decorations themselves and everything beside the page, such
+      // as a reply that Vimo is writing.
+      const matters = ({ target }: MutationRecord) =>
+        !surface.contains(target) &&
+        (!watched?.isConnected ||
+          watched.contains(target) ||
+          target.contains(watched))
+      if (!records.some(matters)) return
       // This runs before the next paint, so a decoration never outlives its
       // card, for example when another page opens.
       if (elements.some((element) => !element.isConnected)) flushSync(measure)
       schedule()
     })
-    changes.observe(parent, { childList: true, subtree: true })
+    changes.observe(parent, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributeFilter: ["class", "hidden", "open", "aria-expanded"],
+    })
+    // A card can also move while the page keeps its size, for example when a
+    // picture loads or a part opens in the shorter of two columns.
+    const settled = ({ target }: Event) => {
+      if (target instanceof Node && watched?.contains(target)) schedule()
+    }
+    const moments = ["load", "transitionend", "animationend"]
+    for (const moment of moments) parent.addEventListener(moment, settled, true)
     schedule()
     return () => {
       clearTimeout(timer)
       resizes.disconnect()
       changes.disconnect()
+      for (const moment of moments)
+        parent.removeEventListener(moment, settled, true)
       stopInteraction()
     }
   }, [layer, interact])

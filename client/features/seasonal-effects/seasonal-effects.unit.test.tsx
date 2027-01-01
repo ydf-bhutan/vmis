@@ -234,6 +234,179 @@ it("drops the snow of the previous page at once", async () => {
   expect(document.querySelectorAll(".snow-drift")).toHaveLength(0)
 })
 
+it("keeps snow on its card while the page gets narrower", async () => {
+  let resize = () => {}
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(callback: () => void) {
+        resize = callback
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  )
+  vi.useFakeTimers({ now: new Date("2026-12-31T06:00:00Z") })
+  let width = 700
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+    () => new DOMRect(20, 100, width, 90)
+  )
+  render(
+    <main>
+      <SeasonalEffects />
+      <div data-slot="dashboard-content">
+        <div data-slot="card" />
+      </div>
+    </main>
+  )
+  await act(() => vi.advanceTimersByTimeAsync(300))
+  const drift = document.querySelector(".snow-drift")!
+  expect(drift).toHaveAttribute("width", "700")
+  width = 400
+  act(resize)
+  // No timer has fired, so the wide snow is never painted over Vimo.
+  expect(document.querySelector(".snow-drift")).toBe(drift)
+  expect(drift).toHaveAttribute("width", "400")
+})
+
+it("grows brushed snow back at the width its card has now", async () => {
+  let resize = () => {}
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(callback: () => void) {
+        resize = callback
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  )
+  vi.useFakeTimers({ now: new Date("2026-12-31T06:00:00Z") })
+  Element.prototype.animate = vi.fn(() => ({}) as Animation)
+  let width = 700
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+    function (this: Element) {
+      return this.matches('[data-slot="card"]')
+        ? new DOMRect(20, 100, width, 90)
+        : new DOMRect(0, 0, 800, 600)
+    }
+  )
+  render(
+    <main>
+      <SeasonalEffects />
+      <div data-slot="dashboard-content">
+        <div data-slot="card" />
+      </div>
+    </main>
+  )
+  await act(() => vi.advanceTimersByTimeAsync(300))
+  const reach = () => {
+    const path = document.querySelector("[data-drift] path")!.getAttribute("d")!
+    return Math.max(
+      ...path
+        .slice(1, -1)
+        .split("L")
+        .map((point) => parseFloat(point))
+    )
+  }
+  for (const clientY of [300, 20]) {
+    fireEvent.pointerMove(window, { clientX: 150, clientY })
+    await act(() => vi.advanceTimersByTimeAsync(20))
+  }
+  expect(reach()).toBeGreaterThan(600)
+  width = 400
+  act(resize)
+  expect(reach()).toBeLessThanOrEqual(400)
+  for (let second = 0; second < 90; second += 5) {
+    await act(() => vi.advanceTimersByTimeAsync(5_000))
+    expect(reach()).toBeLessThanOrEqual(400)
+  }
+})
+
+it("follows a card that a text moved, also while Vimo is writing", async () => {
+  vi.useFakeTimers({ now: new Date("2026-12-31T06:00:00Z") })
+  let top = 100
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+    function (this: Element) {
+      return this.matches('[data-slot="card"]')
+        ? new DOMRect(20, top, 300, 90)
+        : new DOMRect(0, 0, 800, 600)
+    }
+  )
+  const page = (text: string, reply: number) => (
+    <main>
+      <SeasonalEffects />
+      <div data-slot="dashboard-content">
+        <p>{text}</p>
+        <div data-slot="card" />
+      </div>
+      <aside>
+        {Array.from({ length: reply }, (_, index) => (
+          <p key={index} />
+        ))}
+      </aside>
+    </main>
+  )
+  const { rerender } = render(page("short", 0))
+  await act(() => vi.advanceTimersByTimeAsync(300))
+  const edge = () =>
+    parseFloat(document.querySelector<HTMLElement>(".snow-drift")!.style.top)
+  const before = edge()
+  top = 160
+  for (let reply = 1; reply <= 6; reply++) {
+    rerender(page("a longer text", reply))
+    await act(() => vi.advanceTimersByTimeAsync(100))
+  }
+  expect(edge()).toBe(before + 60)
+})
+
+it("turns a flying butterfly once the page rests, not on every step", async () => {
+  let resize = () => {}
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(callback: () => void) {
+        resize = callback
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  )
+  vi.useFakeTimers({ now: new Date("2027-07-01T06:00:00Z") })
+  const animate = vi.fn(() => ({ cancel: vi.fn() }) as unknown as Animation)
+  Element.prototype.animate = animate
+  let width = 700
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+    function (this: Element) {
+      return this.matches('[data-slot="card"]')
+        ? new DOMRect(20, 300, width, 90)
+        : new DOMRect(0, 0, 800, 600)
+    }
+  )
+  render(
+    <main>
+      <SeasonalEffects />
+      <div data-slot="dashboard-content">
+        <div data-slot="card" />
+      </div>
+    </main>
+  )
+  // The first butterfly is on its way.
+  await act(() => vi.advanceTimersByTimeAsync(300))
+  await act(() => vi.advanceTimersByTimeAsync(400))
+  expect(animate).toHaveBeenCalledOnce()
+  for (width = 680; width > 400; width -= 20) {
+    act(resize)
+    await act(() => vi.advanceTimersByTimeAsync(16))
+  }
+  expect(animate).toHaveBeenCalledOnce()
+  await act(() => vi.advanceTimersByTimeAsync(220))
+  expect(animate).toHaveBeenCalledTimes(2)
+})
+
 it.each([
   ["spring", "2027-04-01T06:00:00Z"],
   ["autumn", "2027-10-01T06:00:00Z"],

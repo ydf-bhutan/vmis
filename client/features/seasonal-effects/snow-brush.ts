@@ -74,8 +74,12 @@ export function createSnowBrush(layer: HTMLElement, drifts: () => Ledge[]) {
   }
 
   function regrow() {
+    const widths = new Map(drifts().map(({ id, width }) => [id, width]))
     for (const [id, state] of brushed) {
-      if (!state.path.isConnected) brushed.delete(id)
+      // A card that changed its width already has a new, full drift. Drawing the
+      // old one again would reach past the card.
+      if (!state.path.isConnected || widths.get(id) !== state.drift.width)
+        brushed.delete(id)
       else if (Date.now() - state.at >= REGROW_DELAY_MS) {
         state.levels = state.levels.map((level) =>
           Math.min(1, level + REGROW_TICK_MS / REGROW_MS)
