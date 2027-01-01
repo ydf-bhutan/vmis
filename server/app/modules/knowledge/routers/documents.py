@@ -12,7 +12,7 @@ from app.modules.files.routers.dependencies import (
 )
 from app.modules.files.schemas.file import DownloadResponse
 from app.modules.files.services.files import FileService
-from app.modules.knowledge.constants import Category, Kind, ListStatus
+from app.modules.knowledge.constants import Category, Kind, ListFilter
 from app.modules.knowledge.repositories import documents as repo
 from app.modules.knowledge.schemas.document import (
     CorrectionCreate,
@@ -51,7 +51,7 @@ async def get_options(
 async def list_documents(
     pagination: PaginationParams = Depends(pagination_params),
     search: str | None = Query(None, max_length=200),
-    status: ListStatus | None = None,
+    status: ListFilter | None = None,
     category: Category | None = None,
     kind: Kind | None = None,
     sort_by: Literal["title", "updated_at", "review_date"] = "updated_at",
@@ -70,6 +70,13 @@ async def list_documents(
         descending=sort_order == "desc",
     )
     return PaginatedApiResponse(data=await reading.summaries(files.db, rows), meta=meta)
+
+
+@router.get("/summary", response_model=ApiResponse[dict[str, int]])
+async def get_summary(
+    actor: FileActor = Depends(reader), files: FileService = Depends(get_file_service)
+):
+    return ApiResponse(data=await repo.document_counts(files.db))
 
 
 @router.post("", status_code=201, response_model=ApiResponse[DocumentRead])

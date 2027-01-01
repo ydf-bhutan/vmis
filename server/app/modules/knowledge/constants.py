@@ -60,6 +60,17 @@ class ListStatus(StrEnum):
     ARCHIVED = "ARCHIVED"
 
 
+class ListFilter(StrEnum):
+    """What the page can be filtered by. A document can match more than one."""
+
+    PROCESSING = "PROCESSING"
+    READY_TO_REVIEW = "READY_TO_REVIEW"
+    NEEDS_ATTENTION = "NEEDS_ATTENTION"
+    REVIEW_DUE = "REVIEW_DUE"
+    PUBLISHED = "PUBLISHED"
+    ARCHIVED = "ARCHIVED"
+
+
 class JobKind(StrEnum):
     # Read a version and split it into sections.
     PROCESS = "PROCESS"

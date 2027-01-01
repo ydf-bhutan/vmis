@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { useQueryClient } from "@tanstack/react-query"
 import {
@@ -37,6 +37,10 @@ import {
   type BulkAction,
 } from "@/features/catalog-management/components/catalog-bulk-actions"
 import { useDebouncedSearch } from "@/features/catalog-management/hooks/use-catalog"
+import {
+  StatusCards,
+  useStatusCounts,
+} from "@/features/management/components/status-cards"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { nextSortDirection } from "@/lib/table-sort"
 import { deleteKnowledge, knowledgeAction } from "../api/knowledge-api"
@@ -64,6 +68,12 @@ const start: Omit<KnowledgeFilters, "search"> = {
   sort_by: "updated_at",
   sort_order: "desc",
 }
+
+const statusOptions = [
+  { value: "ALL", label: "All statuses" },
+  ...Object.entries(statusLabels).map(([value, label]) => ({ value, label })),
+  { value: "REVIEW_DUE", label: "Review due" },
+]
 
 /** Publishing is left out, because each text must be checked first. */
 function bulkOperations(rows: KnowledgeSummary[]): BulkAction[] {
@@ -112,6 +122,20 @@ export function KnowledgeListPage() {
   const debounced = useDebouncedSearch(search.trim())
   const [filters, setFilters] = useState(start)
   const query = useKnowledgeList({ ...filters, search: debounced })
+  const counts = useStatusCounts(
+    knowledgeKeys.all,
+    "/api/v1/knowledge/documents/summary"
+  )
+  // The list looks again while a document is read; the numbers follow it.
+  const reading = (query.data?.data ?? []).filter(
+    (row) => row.latest_version.status === "PROCESSING"
+  ).length
+  const wasReading = useRef(reading)
+  const refetchCounts = counts.refetch
+  useEffect(() => {
+    if (reading < wasReading.current) void refetchCounts()
+    wasReading.current = reading
+  }, [reading, refetchCounts])
   const categories = useKnowledgeOptions().data?.categories ?? []
   const change = (next: Partial<typeof start>) =>
     setFilters((current) => ({ ...current, page: 1, ...next }))
@@ -153,9 +177,29 @@ export function KnowledgeListPage() {
   const content = (
     <main className="mx-auto w-full max-w-[1500px] min-w-0 p-5 sm:p-7 lg:p-8">
       <KnowledgeHeader current="documents" />
+      <StatusCards
+        label="Documents by status"
+        className="mt-4 mb-6"
+        counts={counts}
+        statuses={[
+          "NEEDS_ATTENTION",
+          "READY_TO_REVIEW",
+          "REVIEW_DUE",
+          "PUBLISHED",
+        ]}
+        options={statusOptions}
+        value={filters.status}
+        cleared="ALL"
+        onChange={(status) =>
+          change({ status: status as KnowledgeFilters["status"] })
+        }
+      />
       <ListToolbar
         className="mt-4 mb-4"
-        onRefresh={() => void query.refetch()}
+        onRefresh={() => {
+          void query.refetch()
+          void counts.refetch()
+        }}
         refreshing={query.isFetching && !query.isPending}
         activeCount={
           Number(filters.status !== "ALL") + Number(filters.category !== "ALL")
@@ -190,13 +234,7 @@ export function KnowledgeListPage() {
           onChange={(value) =>
             change({ status: value as KnowledgeFilters["status"] })
           }
-          options={[
-            { value: "ALL", label: "All statuses" },
-            ...Object.entries(statusLabels).map(([value, label]) => ({
-              value,
-              label,
-            })),
-          ]}
+          options={statusOptions}
         />
         <ToolbarFilter
           label="Category"

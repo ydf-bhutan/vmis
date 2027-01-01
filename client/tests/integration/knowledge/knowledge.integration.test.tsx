@@ -92,6 +92,16 @@ beforeEach(() => {
   navigation.replace.mockReset()
   signIn(manage)
   server.use(
+    http.get(`${documents}/summary`, () =>
+      HttpResponse.json({
+        data: {
+          NEEDS_ATTENTION: 0,
+          READY_TO_REVIEW: 0,
+          REVIEW_DUE: 0,
+          PUBLISHED: 0,
+        },
+      })
+    ),
     http.get(`${documents}/options`, () =>
       HttpResponse.json({
         data: {
@@ -186,6 +196,65 @@ describe("Knowledge Base list", () => {
     expect(
       screen.queryByRole("button", { name: /^Actions for/ })
     ).not.toBeInTheDocument()
+  }, 10_000)
+
+  it("filters by a number card, and counts again after a document was read", async () => {
+    let reading = true
+    const lists: URLSearchParams[] = []
+    server.use(
+      http.get(`${documents}/summary`, () =>
+        HttpResponse.json({
+          data: {
+            NEEDS_ATTENTION: 1,
+            READY_TO_REVIEW: reading ? 2 : 3,
+            REVIEW_DUE: 4,
+            PUBLISHED: 12,
+          },
+        })
+      ),
+      http.get(documents, ({ request }) => {
+        lists.push(new URL(request.url).searchParams)
+        return HttpResponse.json({
+          data: [
+            record(
+              reading
+                ? {
+                    status: "PROCESSING",
+                    versions: [version(1, { status: "PROCESSING" })],
+                  }
+                : {}
+            ),
+          ],
+          meta: meta(1),
+        })
+      })
+    )
+    const user = userEvent.setup()
+    renderWithProviders(<KnowledgeListPage />)
+    const cards = within(
+      await screen.findByRole("group", { name: "Documents by status" })
+    ).getAllByRole("button")
+    await waitFor(() => expect(cards[3]).toHaveTextContent("12"))
+    expect(cards.map((card) => card.textContent)).toEqual([
+      "Needs attention1",
+      "Ready to check2",
+      "Review due4",
+      "Published12",
+    ])
+    await user.click(cards[2])
+    await waitFor(() => expect(lists.at(-1)?.get("status")).toBe("REVIEW_DUE"))
+    expect(cards[2]).toHaveAttribute("aria-pressed", "true")
+    // The card, and the menu that now names the same choice.
+    expect(screen.getAllByRole("button", { name: /Review due/ })).toHaveLength(
+      2
+    )
+    await user.click(cards[2])
+    await waitFor(() => expect(lists.at(-1)?.has("status")).toBe(false))
+
+    reading = false
+    await waitFor(() => expect(cards[1]).toHaveTextContent("Ready to check3"), {
+      timeout: 4500,
+    })
   }, 10_000)
 
   describe("for a manager", () => {

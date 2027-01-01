@@ -1,7 +1,7 @@
 import uuid
 from collections.abc import Iterable, Sequence
 
-from sqlalchemy import and_, case, func, or_, select
+from sqlalchemy import ColumnElement, Select, and_, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -10,6 +10,7 @@ from app.modules.knowledge.constants import (
     Category,
     DocumentStatus,
     Kind,
+    ListFilter,
     ListStatus,
     VersionStatus,
 )
@@ -24,6 +25,7 @@ from app.modules.roles.repositories.roles import audience_role_available
 from app.modules.users.models import User, UserProfile
 from app.modules.users.repositories.users import display_name
 from app.shared import PaginationMeta, PaginationParams, paginate_statement
+from app.shared.dates import business_today
 
 Latest = aliased(KnowledgeVersion)
 LATEST_ID = (
@@ -65,6 +67,64 @@ def list_status(document: KnowledgeDocument, latest: KnowledgeVersion) -> ListSt
     }[VersionStatus(latest.status)]
 
 
+# The numbers above the list, what needs action first.
+COUNTED = (
+    ListFilter.NEEDS_ATTENTION,
+    ListFilter.READY_TO_REVIEW,
+    ListFilter.REVIEW_DUE,
+    ListFilter.PUBLISHED,
+)
+
+
+def _listed() -> Select[tuple[KnowledgeDocument]]:
+    return (
+        select(KnowledgeDocument)
+        .join(KnowledgeVersion, KnowledgeVersion.id == LATEST_ID)
+        .where(KnowledgeDocument.deleted_at.is_(None))
+    )
+
+
+def _matches(wanted: ListFilter) -> ColumnElement[bool]:
+    """A published document also matches what waits in its newer version."""
+    if wanted == ListFilter.REVIEW_DUE:
+        return and_(
+            KnowledgeDocument.status != DocumentStatus.ARCHIVED,
+            KnowledgeDocument.review_date <= business_today(),
+        )
+    waiting = {
+        ListFilter.NEEDS_ATTENTION: VersionStatus.FAILED,
+        ListFilter.READY_TO_REVIEW: VersionStatus.READY,
+    }.get(wanted)
+    status = LIST_STATUS == wanted.value
+    if waiting is None:
+        return status
+    return or_(
+        status,
+        and_(
+            KnowledgeDocument.status == DocumentStatus.PUBLISHED,
+            KnowledgeVersion.status == waiting,
+            KnowledgeVersion.id.is_distinct_from(
+                KnowledgeDocument.published_version_id
+            ),
+        ),
+    )
+
+
+async def document_counts(db: AsyncSession) -> dict[str, int]:
+    row = (
+        await db.execute(
+            _listed().with_only_columns(
+                *(
+                    func.count().filter(_matches(wanted)).label(wanted.value)
+                    for wanted in COUNTED
+                ),
+                maintain_column_froms=True,
+            )
+        )
+    ).one()
+    return dict(row._mapping)
+
+
 async def get(
     db: AsyncSession, document_id: uuid.UUID, *, lock: bool = False
 ) -> KnowledgeDocument | None:
@@ -83,17 +143,13 @@ async def list_documents(
     pagination: PaginationParams,
     *,
     search: str | None,
-    status: ListStatus | None,
+    status: ListFilter | None,
     category: Category | None,
     kind: Kind | None,
     sort_by: str,
     descending: bool,
 ) -> tuple[list[KnowledgeDocument], PaginationMeta]:
-    statement = (
-        select(KnowledgeDocument)
-        .join(KnowledgeVersion, KnowledgeVersion.id == LATEST_ID)
-        .where(KnowledgeDocument.deleted_at.is_(None))
-    )
+    statement = _listed()
     if search and search.strip():
         escaped = (
             search.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
@@ -101,19 +157,8 @@ async def list_documents(
         statement = statement.where(
             KnowledgeDocument.title.ilike(f"%{escaped}%", escape="\\")
         )
-    if status == ListStatus.NEEDS_ATTENTION:
-        # Also a published document whose replacement could not be read.
-        statement = statement.where(
-            or_(
-                LIST_STATUS == status.value,
-                and_(
-                    KnowledgeDocument.status == DocumentStatus.PUBLISHED,
-                    KnowledgeVersion.status == VersionStatus.FAILED,
-                ),
-            )
-        )
-    elif status:
-        statement = statement.where(LIST_STATUS == status.value)
+    if status:
+        statement = statement.where(_matches(status))
     if category:
         statement = statement.where(KnowledgeDocument.category == category)
     if kind:

@@ -66,7 +66,8 @@ export type KnowledgeOptions = {
 export type KnowledgeFilters = {
   page: number
   search: string
-  status: KnowledgeStatus | "ALL"
+  /** "REVIEW_DUE" finds documents by their review date, whatever their status. */
+  status: KnowledgeStatus | "REVIEW_DUE" | "ALL"
   category: string
   sort_by: "title" | "updated_at" | "review_date"
   sort_order: "asc" | "desc"

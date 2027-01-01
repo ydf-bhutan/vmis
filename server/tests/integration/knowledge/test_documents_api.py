@@ -1,4 +1,5 @@
 import uuid
+from datetime import timedelta
 
 import pytest
 from sqlalchemy import func, select, update
@@ -14,6 +15,7 @@ from app.modules.knowledge.models import (
 from app.modules.knowledge.repositories.search import FoundSection
 from app.modules.knowledge.services.search import SearchResult
 from app.modules.roles.models import Role
+from app.shared.dates import business_today
 from tests.support import onboarding as flows
 from tests.support.knowledge import TEXT, body, call, mark_ready, upload
 
@@ -373,6 +375,61 @@ async def test_list_filters_match_what_the_page_shows(workflow):
     assert await titles("status=NEEDS_ATTENTION") == ["Volunteer handbook"]
 
 
+async def test_counts_equal_the_list(workflow):
+    w = workflow
+    today = business_today()
+
+    async def check(**expected):
+        counts = await call(w, "GET", "/summary")
+        assert list(counts) == [
+            "NEEDS_ATTENTION",
+            "READY_TO_REVIEW",
+            "REVIEW_DUE",
+            "PUBLISHED",
+        ]
+        for status, total in counts.items():
+            listed = await call(w, "GET", f"?status={status}")
+            assert len(listed) == total, status
+        assert counts == dict.fromkeys(counts, 0) | expected
+
+    await check()
+    due = await call(
+        w, "POST", "", body(content=TEXT, review_date=str(today)), expected=201
+    )
+    later = await call(
+        w,
+        "POST",
+        "",
+        body(content=TEXT + "B", review_date=str(today + timedelta(days=1))),
+        expected=201,
+    )
+    # A document that is still being read is not ready, but its review can be due.
+    await check(REVIEW_DUE=1)
+    version = await mark_ready(w, due)
+    await mark_ready(w, later)
+    await check(REVIEW_DUE=1, READY_TO_REVIEW=2)
+    path = f"/{due['id']}"
+    await call(w, "POST", path + "/publish", {"version_id": version})
+    await check(REVIEW_DUE=1, READY_TO_REVIEW=1, PUBLISHED=1)
+
+    # A published document also counts for what waits in its newer version.
+    newer = await call(
+        w, "POST", path + "/versions", {"content": TEXT + "C"}, expected=201
+    )
+    await check(REVIEW_DUE=1, READY_TO_REVIEW=1, PUBLISHED=1)
+    await mark_ready(w, newer)
+    await check(REVIEW_DUE=1, READY_TO_REVIEW=2, PUBLISHED=1)
+    row = await w["db"].get(KnowledgeVersion, uuid.UUID(newer["latest_version"]["id"]))
+    row.status, row.error_code = "FAILED", "NO_TEXT"
+    await w["db"].commit()
+    await check(NEEDS_ATTENTION=1, REVIEW_DUE=1, READY_TO_REVIEW=1, PUBLISHED=1)
+
+    # Archived and deleted documents need no review.
+    await call(w, "POST", path + "/archive")
+    await call(w, "DELETE", f"/{later['id']}", expected=204)
+    await check()
+
+
 async def test_only_people_with_the_permission_can_see_or_change_it(workflow):
     w = workflow
     document = await call(w, "POST", "", body(content=TEXT), expected=201)
@@ -382,6 +439,7 @@ async def test_only_people_with_the_permission_can_see_or_change_it(workflow):
         for method, target, json in (
             ("GET", "", None),
             ("GET", "/options", None),
+            ("GET", "/summary", None),
             ("GET", path, None),
             ("GET", f"{path}/versions/{version}/sections", None),
             ("GET", f"{path}/versions/{version}/text", None),

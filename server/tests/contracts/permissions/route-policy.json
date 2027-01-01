@@ -4320,6 +4320,17 @@
     "policy": "permission-and-domain-scope"
   },
   {
+    "method": "GET",
+    "path": "/api/v1/knowledge/documents/summary",
+    "authenticated": true,
+    "all": [
+      "knowledge.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.knowledge.routers.documents.get_summary",
+    "policy": "permission-and-domain-scope"
+  },
+  {
     "method": "DELETE",
     "path": "/api/v1/knowledge/documents/{document_id}",
     "authenticated": true,

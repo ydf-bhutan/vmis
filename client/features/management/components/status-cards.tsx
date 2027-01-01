@@ -2,11 +2,13 @@
 import { useQuery, type QueryKey } from "@tanstack/react-query"
 import {
   Archive,
+  CalendarClock,
   CircleCheck,
   CirclePause,
   CircleX,
   Clock3,
   EyeOff,
+  FileCheck,
   TriangleAlert,
   Undo2,
   type LucideIcon,
@@ -31,6 +33,9 @@ const icons: Record<string, LucideIcon> = {
   SUSPENDED: CirclePause,
   INACTIVE: CirclePause,
   ARCHIVED: Archive,
+  NEEDS_ATTENTION: TriangleAlert,
+  READY_TO_REVIEW: FileCheck,
+  REVIEW_DUE: CalendarClock,
 }
 
 /**

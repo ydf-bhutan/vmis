@@ -21,6 +21,8 @@ Vimo answers questions about YDF, Y-VIA and VMIS from the **Knowledge Base**. Yo
 
 ## Keep it correct
 
+The numbers at the top of the page show what needs you. Press **Needs attention**, **Ready to check** or **Review due** to see only those documents, and press it again to see all.
+
 | You want to | Do this |
 | --- | --- |
 | Update a document | Edit it and upload the new file. The old version keeps answering until you publish the new one. |

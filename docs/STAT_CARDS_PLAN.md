@@ -80,7 +80,11 @@ What the check of Volunteers and Coordinators found:
 
 ### Knowledge Base
 
-Needs attention, Ready to review, Review date passed, Published. The first, second and fourth have a filter. "Review date passed" needs a new one.
+Needs attention, Ready to check, Review due, Published. Built.
+
+- "Ready to check" is the name the page already used for `READY_TO_REVIEW`.
+- "Review due" is a new filter. It starts on the review date itself, as the note in the list does, and leaves out archived documents.
+- A published document also counts under "Ready to check" or "Needs attention" when its newer version waits for a check or could not be read. The filter for "Ready to check" missed those before.
 
 ## Pages without cards
 
@@ -112,7 +116,7 @@ Each step is finished, checked and committed before the next one starts.
 - [x] **Step 1. One design.** Build the shared component and move every page that has cards now to it. Reduce Manage Events, Event reports, Participants and Programme reports to four cards. Make the Event reports cards filter; they are described as filters today but do nothing. Apply the pattern rule. Write the rules in `client/AGENTS.md`.
 - [x] **Step 2. Review pages.** Start with Membership Requests, because it has the most complex access rules. Then the other seven.
 - [x] **Step 3. People and Organizations / Institutions.** Check which numbers are reliable for Volunteers and Coordinators, agree them, then build.
-- [ ] **Step 4. Knowledge Base.** Add the "Review date passed" filter and the cards.
+- [x] **Step 4. Knowledge Base.** Add the "Review due" filter and the cards.
 - [ ] **Step 5. Final check.** Open every changed page for each role, update the API, feature and status guides, and record the decision in `decisions/README.md`.
 
 ## Checks for every step
