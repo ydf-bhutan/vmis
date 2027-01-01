@@ -1,4 +1,5 @@
 "use client"
+import { testimonialStatusLabel } from "../lib/status"
 
 import { StatusBadge } from "@/components/ui/status-badge"
 import { useState, type ReactNode } from "react"
@@ -46,10 +47,6 @@ function formatDateTime(value: string | null) {
     hour: "2-digit",
     minute: "2-digit",
   }).format(new Date(value))
-}
-
-function statusLabel(status: TestimonialStatus) {
-  return status.charAt(0) + status.slice(1).toLowerCase()
 }
 
 function Field({ label, value }: { label: string; value: ReactNode }) {
@@ -324,7 +321,9 @@ export function TestimonialDetailPage({
             <header>
               <div className="flex flex-wrap items-center gap-2">
                 <StatusBadge>
-                  {record.deleted_at ? "Deleted" : statusLabel(record.status)}
+                  {record.deleted_at
+                    ? "Deleted"
+                    : testimonialStatusLabel(record.status)}
                 </StatusBadge>
                 <span className="text-xs text-muted-foreground">
                   {record.user_type}
@@ -386,7 +385,7 @@ export function TestimonialDetailPage({
                   />
                   <Field
                     label="Status before deletion"
-                    value={statusLabel(record.status)}
+                    value={testimonialStatusLabel(record.status)}
                   />
                 </>
               )}
@@ -412,12 +411,14 @@ export function TestimonialDetailPage({
                       {event.from_status && (
                         <>
                           <StatusBadge>
-                            {statusLabel(event.from_status)}
+                            {testimonialStatusLabel(event.from_status)}
                           </StatusBadge>
                           <span>to</span>
                         </>
                       )}
-                      <StatusBadge>{statusLabel(event.to_status)}</StatusBadge>
+                      <StatusBadge>
+                        {testimonialStatusLabel(event.to_status)}
+                      </StatusBadge>
                     </div>
                     <time
                       dateTime={event.created_at}

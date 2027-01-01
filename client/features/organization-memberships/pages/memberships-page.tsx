@@ -8,7 +8,11 @@ import { UsersRound } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
 import { useDebouncedSearch } from "@/features/catalog-management/hooks/use-catalog"
-import { useMemberships } from "../hooks/use-memberships"
+import { membershipKeys, useMemberships } from "../hooks/use-memberships"
+import {
+  StatusCards,
+  useStatusCounts,
+} from "@/features/management/components/status-cards"
 import { OrganizationChoice } from "@/features/management/components/management-selectors"
 import {
   ManagementPage,
@@ -21,10 +25,20 @@ import {
   TableCell,
   SearchField,
 } from "@/features/management/components/workflow-ui"
-import { formatDate } from "@/features/management/lib/workflow"
+import { formatDate, listQuery } from "@/features/management/lib/workflow"
 import { ReviewRecordLink } from "@/features/management/components/review-record-link"
-import { membershipLabel } from "../api/owner-api"
+import { reviewedMembershipLabel } from "../api/owner-api"
 import { isTransientApiError } from "@/lib/api/http"
+
+const statusOptions = [
+  { value: "PENDING", label: "Awaiting review" },
+  { value: "REVISION_REQUIRED", label: "Changes requested" },
+  { value: "REJECTED", label: "Rejected" },
+  { value: "ACTIVE", label: "Active" },
+  { value: "LEFT", label: "Withdrawn / left" },
+  { value: "INACTIVE", label: "Inactive" },
+  { value: "REMOVED", label: "Removed" },
+]
 
 export function MembershipsPage({
   organizationId,
@@ -78,6 +92,10 @@ function MembershipList({
     },
     !searchPending
   )
+  const counts = useStatusCounts(
+    membershipKeys.all,
+    `/api/v1/coordinator/organization-memberships/summary${listQuery({ organization_id: organizationId })}`
+  )
   const loading = searchPending || query.isPending
   const refreshError = query.isRefetchError && isTransientApiError(query.error)
   const organizationChanged = organization?.id !== defaultOrganization?.id
@@ -103,6 +121,19 @@ function MembershipList({
           : "Review and decide on Organization / Institution affiliation requests."
       }
     >
+      <StatusCards
+        label="Memberships by status"
+        className="mb-6"
+        counts={counts}
+        statuses={["PENDING", "REVISION_REQUIRED", "ACTIVE", "REJECTED"]}
+        options={statusOptions}
+        value={status}
+        cleared={defaultStatus}
+        onChange={(value) => {
+          setStatus(value)
+          setPage(1)
+        }}
+      />
       <FilterBar
         activeCount={
           [search.trim(), status !== defaultStatus, organizationChanged].filter(
@@ -110,8 +141,11 @@ function MembershipList({
           ).length
         }
         onClear={clear}
-        onRefresh={() => void query.refetch()}
-        refreshing={searchPending || query.isFetching}
+        onRefresh={() => {
+          void query.refetch()
+          void counts.refetch()
+        }}
+        refreshing={searchPending || query.isFetching || counts.isFetching}
         advanced={
           <OrganizationChoice
             searchInDropdown
@@ -140,15 +174,7 @@ function MembershipList({
             setStatus(value)
             setPage(1)
           }}
-          options={[
-            { value: "PENDING", label: "Awaiting review" },
-            { value: "REVISION_REQUIRED", label: "Changes requested" },
-            { value: "REJECTED", label: "Rejected" },
-            { value: "ACTIVE", label: "Active memberships" },
-            { value: "LEFT", label: "Withdrawn / left" },
-            { value: "INACTIVE", label: "Inactive" },
-            { value: "REMOVED", label: "Removed" },
-          ]}
+          options={statusOptions}
         />
       </FilterBar>
       <QueryState
@@ -221,7 +247,7 @@ function MembershipList({
               <TableCell>{row.organization_name}</TableCell>
               <TableCell>{formatDate(row.created_at)}</TableCell>
               <TableCell>
-                <StatusBadge>{membershipLabel(row)}</StatusBadge>
+                <StatusBadge>{reviewedMembershipLabel(row)}</StatusBadge>
               </TableCell>
               <TableCell>
                 <ReviewRecordLink

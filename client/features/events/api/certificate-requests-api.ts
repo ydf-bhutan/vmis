@@ -2,7 +2,7 @@ import { authenticatedApiRequest } from "@/lib/api/authenticated-request"
 import type { ApiResponse, PaginatedApiResponse } from "@/lib/api/types"
 
 export const certificateRequestLabels = {
-  PENDING: "Pending review",
+  PENDING: "Awaiting review",
   REJECTED: "Rejected",
   ISSUING: "Approved · issuing",
   ISSUED: "Issued",

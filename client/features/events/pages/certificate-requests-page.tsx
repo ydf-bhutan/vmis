@@ -1,4 +1,8 @@
 "use client"
+import {
+  StatusCards,
+  useStatusCounts,
+} from "@/features/management/components/status-cards"
 
 import { useState } from "react"
 import Link from "next/link"
@@ -49,6 +53,14 @@ const statuses = Object.keys(
   certificateRequestLabels
 ) as CertificateRequestStatus[]
 
+const statusOptions = [
+  { value: "all", label: "All statuses" },
+  ...statuses.map((value) => ({
+    value,
+    label: certificateRequestLabels[value],
+  })),
+]
+
 export function CertificateRequestsPage({ id }: { id?: string }) {
   const actor = useCurrentUser().data?.id
   return (
@@ -72,33 +84,45 @@ function CertificateQueue({ actor }: { actor: string }) {
     queryKey: [...certificateRequestKeys.actor(actor), "queue", status, page],
     queryFn: ({ signal }) => listCertificateRequests(status, page, signal),
   })
+  const counts = useStatusCounts(
+    certificateRequestKeys.actor(actor),
+    "/api/v1/events/certificate-requests/summary"
+  )
+  function chooseStatus(value: string) {
+    setStatus(value as CertificateRequestStatus | "all")
+    setPage(1)
+  }
   return (
     <ManagementPage
       title="Certificate Requests"
       description="Review requests to award certificates for completed events."
     >
+      <StatusCards
+        label="Requests by status"
+        className="mb-6"
+        counts={counts}
+        statuses={["PENDING", "FAILED", "ISSUED", "REJECTED"]}
+        options={statusOptions}
+        value={status}
+        cleared="all"
+        onChange={chooseStatus}
+      />
       <FilterBar
         onClear={() => {
           setStatus("PENDING")
           setPage(1)
         }}
-        onRefresh={() => void query.refetch()}
-        refreshing={query.isFetching}
+        onRefresh={() => {
+          void query.refetch()
+          void counts.refetch()
+        }}
+        refreshing={query.isFetching || counts.isFetching}
       >
         <Choice
           label="Status"
           value={status}
-          onChange={(value) => {
-            setStatus(value as CertificateRequestStatus | "all")
-            setPage(1)
-          }}
-          options={[
-            { value: "all", label: "All statuses" },
-            ...statuses.map((value) => ({
-              value,
-              label: certificateRequestLabels[value],
-            })),
-          ]}
+          onChange={chooseStatus}
+          options={statusOptions}
         />
       </FilterBar>
       <QueryState

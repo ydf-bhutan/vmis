@@ -35,7 +35,7 @@ from app.modules.service_hours.models import ServiceHourRecord
 from app.modules.users.models import User, UserProfile
 from app.modules.users.repositories.users import undeleted_user_exists
 from app.shared import PaginationParams
-from app.shared.responses import paginate_mappings
+from app.shared.responses import paginate_mappings, status_counts
 
 Recipient = EventCertificateRecipient
 
@@ -283,6 +283,19 @@ async def event_certificate_requests(
     )
 
 
+def _queue_status():
+    return func.coalesce(Request.generation_status, Request.decision)
+
+
+async def review_queue_counts(db: AsyncSession) -> dict[str, int]:
+    return await status_counts(
+        db,
+        _summary_statement(),
+        _queue_status(),
+        ("PENDING", "FAILED", "ISSUED", "REJECTED"),
+    )
+
+
 async def review_queue(
     db: AsyncSession,
     pagination: PaginationParams,
@@ -290,9 +303,7 @@ async def review_queue(
 ):
     query = _summary_statement()
     if status is not None:
-        query = query.where(
-            func.coalesce(Request.generation_status, Request.decision) == status
-        )
+        query = query.where(_queue_status() == status)
     rows, meta = await paginate_mappings(db, query, pagination)
     return [_summary(row) for row in rows], meta
 

@@ -244,7 +244,9 @@ describe("separate membership and consent review pages", () => {
     expect(
       screen.getAllByText("Community institution", { exact: true })
     ).toHaveLength(1)
-    expect(screen.getAllByText("Pending", { exact: true })).toHaveLength(1)
+    expect(
+      screen.getAllByText("Awaiting review", { exact: true })
+    ).toHaveLength(1)
     expect(
       screen.queryByText("Full name", { exact: true })
     ).not.toBeInTheDocument()

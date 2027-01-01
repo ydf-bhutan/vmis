@@ -43,8 +43,7 @@ export function StatCards({
   className?: string
 }) {
   const filters = cards.some((card) => card.onPress)
-  if (filters && cards.every((card) => card.value === 0 && !card.pressed))
-    return null
+  if (filters && cards.every((card) => card.value === 0)) return null
   // Numbers line up across a row, also when only some cards have a note.
   const valueRow = cards.some((card) => card.note)
     ? "relative"

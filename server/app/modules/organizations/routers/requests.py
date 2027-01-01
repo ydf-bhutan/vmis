@@ -168,6 +168,41 @@ async def cancel(
     }
 
 
+async def _review_locations(
+    db: AsyncSession, actor: WorkflowActor, settings: Settings
+) -> list[uuid.UUID] | None:
+    """The places whose requests a person reviews; None means everywhere."""
+    if "organizations.requests.read_all" in actor.permissions:
+        return None
+    actor.require("organizations.requests.read_scoped")
+    if not settings.onboarding_area_can_review_organizations:
+        raise HTTPException(403, "Administrative-area organization review is disabled")
+    return list(
+        (await db.scalars(area_descendants(actor.user_id, read_only=True))).all()
+    )
+
+
+@router.get(
+    "/admin/organization-registration-requests/summary",
+    response_model=ApiResponse[dict[str, int]],
+    summary="GET admin/organization-registration-requests/summary",
+    description=operation_description(
+        "/api/v1/admin/organization-registration-requests/summary", "GET"
+    ),
+)
+async def admin_request_summary(
+    actor: WorkflowActor = Depends(
+        require_any_actor_permission(
+            "organizations.requests.read_all", "organizations.requests.read_scoped"
+        )
+    ),
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_programme_settings),
+):
+    locations = await _review_locations(db, actor, settings)
+    return {"data": await repo.request_counts(db, locations)}
+
+
 @router.get(
     "/admin/organization-registration-requests",
     response_model=PaginatedApiResponse[OrganizationRequestResponse],
@@ -203,16 +238,10 @@ async def admin_requests(
         "submitted_to": submitted_to,
         "search": search,
     }
-    if "organizations.requests.read_all" not in actor.permissions:
-        actor.require("organizations.requests.read_scoped")
-        if not settings.onboarding_area_can_review_organizations:
-            raise HTTPException(
-                403, "Administrative-area organization review is disabled"
-            )
-        filters["allowed_locations"] = list(
-            (await db.scalars(area_descendants(actor.user_id, read_only=True))).all()
-        )
-    rows, meta = await repo.requests_list(db, pagination, **filters)
+    locations = await _review_locations(db, actor, settings)
+    rows, meta = await repo.requests_list(
+        db, pagination, allowed_locations=locations, **filters
+    )
     return {
         "data": await with_related(db, OrganizationRequestResponse, rows),
         "meta": meta,

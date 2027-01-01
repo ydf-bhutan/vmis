@@ -12,7 +12,7 @@ from app.modules.organizations.models import (
     OrganizationType,
 )
 from app.modules.users.repositories.users import undeleted_user_exists
-from app.shared import PaginationParams, paginate_statement
+from app.shared import PaginationParams, paginate_statement, status_counts
 from app.shared.workflow_models import IdentityTimestamps
 
 
@@ -122,10 +122,36 @@ def organization_statement(
     return stmt.order_by(*ordering, name, Organization.id)
 
 
-async def requests_list(db: AsyncSession, pagination: PaginationParams, **filters: Any):
+def _visible_requests(allowed_locations: list[uuid.UUID] | None):
     stmt = select(OrganizationRegistrationRequest).where(
         undeleted_user_exists(OrganizationRegistrationRequest.applicant_user_id)
     )
+    if allowed_locations is not None:
+        stmt = stmt.where(
+            OrganizationRegistrationRequest.location_id.in_(allowed_locations)
+        )
+    return stmt
+
+
+async def request_counts(
+    db: AsyncSession, allowed_locations: list[uuid.UUID] | None
+) -> dict[str, int]:
+    return await status_counts(
+        db,
+        _visible_requests(allowed_locations),
+        OrganizationRegistrationRequest.status,
+        ("PENDING", "REVISION_REQUIRED", "APPROVED", "REJECTED"),
+    )
+
+
+async def requests_list(
+    db: AsyncSession,
+    pagination: PaginationParams,
+    *,
+    allowed_locations: list[uuid.UUID] | None = None,
+    **filters: Any,
+):
+    stmt = _visible_requests(allowed_locations)
     for name in ("status", "organization_type_id", "location_id", "applicant_user_id"):
         if filters.get(name) is not None:
             stmt = stmt.where(
@@ -148,12 +174,6 @@ async def requests_list(db: AsyncSession, pagination: PaginationParams, **filter
                 func.lower(OrganizationRegistrationRequest.acronym).contains(
                     filters["search"].lower(), autoescape=True
                 ),
-            )
-        )
-    if "allowed_locations" in filters:
-        stmt = stmt.where(
-            OrganizationRegistrationRequest.location_id.in_(
-                filters["allowed_locations"]
             )
         )
     return await paginate_statement(

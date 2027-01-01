@@ -227,6 +227,24 @@ async def admin_list(
 
 
 @router.get(
+    "/admin/coordinator-applications/summary",
+    response_model=ApiResponse[dict[str, int]],
+    summary="GET admin/coordinator-applications/summary",
+    description=operation_description(
+        "/api/v1/admin/coordinator-applications/summary", "GET"
+    ),
+)
+async def admin_summary(
+    actor: WorkflowActor = Depends(
+        require_actor_permission("coordinators.applications.read_all")
+    ),
+    db: AsyncSession = Depends(get_db),
+):
+    actor.require("coordinators.applications.read_all")
+    return {"data": await repo.application_counts(db)}
+
+
+@router.get(
     "/admin/coordinator-applications/{application_id}",
     response_model=ApiResponse[CoordinatorApplicationResponse],
     summary="GET admin/coordinator-applications/{application_id}",

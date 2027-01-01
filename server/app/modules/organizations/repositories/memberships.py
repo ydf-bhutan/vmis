@@ -20,7 +20,7 @@ from app.modules.organizations.models import (
 )
 from app.modules.organizations.models import OrganizationMembership as Membership
 from app.modules.users.models import User, UserProfile
-from app.shared import PaginationParams, paginate_statement
+from app.shared import PaginationParams, paginate_statement, status_counts
 from app.shared.responses import PaginationMeta
 
 
@@ -43,6 +43,10 @@ async def coordinator_areas(
 
 # Memberships a person still sees on their own page.
 CURRENT_STATUSES = ("PENDING", "REVISION_REQUIRED", "REJECTED", "ACTIVE")
+
+
+# Statuses of people who have been members, unlike requests still under review.
+MEMBER_STATUSES = frozenset({"ACTIVE", "INACTIVE", "LEFT", "REMOVED"})
 
 
 async def has_own_organizations(db: AsyncSession, user_id: uuid.UUID) -> bool:
@@ -213,6 +217,51 @@ async def find_own_memberships(
     return rows, names, meta
 
 
+def _scoped_memberships(
+    actor: WorkflowActor,
+    settings: Settings,
+    statuses: tuple[str, ...],
+    organization_id: uuid.UUID | None = None,
+):
+    """What a reviewer sees. Requests and members have different rules."""
+    members = [status for status in statuses if status in MEMBER_STATUSES]
+    requests = [status for status in statuses if status not in MEMBER_STATUSES]
+    visible = []
+    if members:
+        visible.append(
+            Membership.status.in_(members)
+            & managed_membership_scope(actor, read_only=True)
+        )
+    if requests:
+        visible.append(
+            Membership.status.in_(requests)
+            & membership_scope(actor, settings, read_only=True)
+        )
+    stmt = (
+        select(Membership)
+        .join(User, User.id == Membership.user_id)
+        .where(User.deleted_at.is_(None), or_(*visible))
+    )
+    if organization_id:
+        stmt = stmt.where(Membership.organization_id == organization_id)
+    return stmt
+
+
+async def scoped_membership_counts(
+    organization_id: uuid.UUID | None,
+    actor: WorkflowActor,
+    db: AsyncSession,
+    settings: Settings,
+) -> dict[str, int]:
+    statuses = ("PENDING", "REVISION_REQUIRED", "ACTIVE", "REJECTED")
+    return await status_counts(
+        db,
+        _scoped_memberships(actor, settings, statuses, organization_id),
+        Membership.status,
+        statuses,
+    )
+
+
 async def find_scoped_memberships(
     organization_id: uuid.UUID | None,
     search: str | None,
@@ -230,19 +279,7 @@ async def find_scoped_memberships(
     settings: Settings,
     pagination: PaginationParams,
 ) -> tuple[list[Membership], PaginationMeta]:
-    stmt = (
-        select(Membership)
-        .join(User, User.id == Membership.user_id)
-        .where(
-            User.deleted_at.is_(None),
-            Membership.status == status,
-            managed_membership_scope(actor, read_only=True)
-            if status in {"ACTIVE", "INACTIVE", "LEFT", "REMOVED"}
-            else membership_scope(actor, settings, read_only=True),
-        )
-    )
-    if organization_id:
-        stmt = stmt.where(Membership.organization_id == organization_id)
+    stmt = _scoped_memberships(actor, settings, (status,), organization_id)
     if search and search.strip():
         term = (
             search.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")

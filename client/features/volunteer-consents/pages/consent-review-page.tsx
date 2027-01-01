@@ -14,7 +14,7 @@ import { ReviewApplicantDetails } from "@/features/management/components/review-
 import { ReviewActions } from "@/features/management/components/workflow-ui"
 import {
   formatDate,
-  workflowLabel,
+  reviewLabel,
   type ConsentMode,
 } from "@/features/management/lib/workflow"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
@@ -117,7 +117,7 @@ export function ConsentReviewPage({
                       </div>
                     </div>
                     <StatusBadge className="w-fit self-start">
-                      {workflowLabel(consent.status)}
+                      {reviewLabel(consent.status)}
                     </StatusBadge>
                   </div>
                   <dl className="grid min-w-0 gap-4 text-sm">

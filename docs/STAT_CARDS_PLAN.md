@@ -60,6 +60,8 @@ Agreed on 1 January 2027. The steps at the end show what is built.
 
 Each label on a card must match the label in that page's filter menu. Where they differ today, such as "Pending" and "Awaiting review", the menu changes to "Awaiting review".
 
+As built: every page shows "Awaiting review" and "Changes requested" in its menu, its table and its cards. Coordinator Applications keeps "Awaiting PSEA review" as a label in its table. Those applications are approved but still need a certificate decision, so the card and the menu count them under "Awaiting review". Counts took about 30 ms on 50,000 memberships, so no index was added.
+
 Membership requests and active memberships use two different access scopes in the current list. Their counts must use the scope that belongs to each state.
 
 ### People and Organizations / Institutions
@@ -103,7 +105,7 @@ Each step is finished, checked and committed before the next one starts.
 
 - [x] **Step 0. Save the finished work.** Commit the current changes, because this plan touches the same files.
 - [x] **Step 1. One design.** Build the shared component and move every page that has cards now to it. Reduce Manage Events, Event reports, Participants and Programme reports to four cards. Make the Event reports cards filter; they are described as filters today but do nothing. Apply the pattern rule. Write the rules in `client/AGENTS.md`.
-- [ ] **Step 2. Review pages.** Start with Membership Requests, because it has the most complex access rules. Then the other seven.
+- [x] **Step 2. Review pages.** Start with Membership Requests, because it has the most complex access rules. Then the other seven.
 - [ ] **Step 3. People and Organizations / Institutions.** Check which numbers are reliable for Volunteers and Coordinators, agree them, then build.
 - [ ] **Step 4. Knowledge Base.** Add the "Review date passed" filter and the cards.
 - [ ] **Step 5. Final check.** Open every changed page for each role, update the API, feature and status guides, and record the decision in `decisions/README.md`.

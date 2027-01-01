@@ -233,7 +233,9 @@ describe.each<Kind>(["coordinator", "organization"])(
         await screen.findByRole("button", { name: approvals[kind] })
       ).toBeVisible()
       expect(await screen.findByText("Pema Wangmo")).toBeVisible()
-      expect(screen.getAllByText("Pending", { exact: true })).toHaveLength(1)
+      expect(
+        screen.getAllByText("Awaiting review", { exact: true })
+      ).toHaveLength(1)
       const details = screen.getByRole("button", {
         name:
           kind === "coordinator"

@@ -1,4 +1,8 @@
 "use client"
+import {
+  StatusCards,
+  useStatusCounts,
+} from "@/features/management/components/status-cards"
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -27,7 +31,11 @@ import {
   TableRow,
   WorkflowStatus,
 } from "@/features/management/components/workflow-ui"
-import { formatDate, workflowLabel } from "@/features/management/lib/workflow"
+import {
+  formatDate,
+  reviewLabel,
+  workflowLabel,
+} from "@/features/management/lib/workflow"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
 import type { OnboardingStatus } from "@/features/registration/types/api"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
@@ -37,6 +45,10 @@ import type { ApiResponse, PaginatedApiResponse } from "@/lib/api/types"
 const path = "/dashboard/volunteer-applications"
 const api = "/api/v1/admin/volunteer-applications"
 const statuses = ["PENDING", "APPROVED", "REJECTED"] as const
+const statusOptions = statuses.map((value) => ({
+  value,
+  label: reviewLabel(value),
+}))
 type Status = (typeof statuses)[number]
 type Decision = Exclude<Status, "PENDING">
 type Application = {
@@ -81,34 +93,49 @@ function ApplicationQueue() {
         { signal }
       ),
   })
+  const counts = useStatusCounts(
+    ["volunteer-applications", actor, "queue"],
+    `${api}/summary`
+  )
+  function chooseStatus(value: string) {
+    const selected = statuses.find((option) => option === value)
+    if (selected) {
+      setStatus(selected)
+      setPage(1)
+    }
+  }
   const total = query.data?.meta.total_items ?? 0
   return (
     <ManagementPage
       title="Volunteer Applications"
       description="Review applications for the Volunteer role."
     >
+      <StatusCards
+        label="Applications by status"
+        className="mb-6"
+        counts={counts}
+        statuses={statuses}
+        options={statusOptions}
+        value={status}
+        cleared="PENDING"
+        onChange={chooseStatus}
+      />
       <FilterBar
         onClear={() => {
           setStatus("PENDING")
           setPage(1)
         }}
-        onRefresh={() => void query.refetch()}
-        refreshing={query.isFetching}
+        onRefresh={() => {
+          void query.refetch()
+          void counts.refetch()
+        }}
+        refreshing={query.isFetching || counts.isFetching}
       >
         <Choice
           label="Status"
           value={status}
-          onChange={(value) => {
-            const selected = statuses.find((option) => option === value)
-            if (selected) {
-              setStatus(selected)
-              setPage(1)
-            }
-          }}
-          options={statuses.map((value) => ({
-            value,
-            label: workflowLabel(value),
-          }))}
+          onChange={chooseStatus}
+          options={statusOptions}
         />
       </FilterBar>
       <QueryState
@@ -277,7 +304,7 @@ function ApplicationReview({ id }: { id: string }) {
                   label="Guardian consent"
                   value={
                     app.eligibility.consent_status
-                      ? workflowLabel(app.eligibility.consent_status)
+                      ? reviewLabel(app.eligibility.consent_status)
                       : app.eligibility.consent_required
                         ? "Required"
                         : "None on file"

@@ -27,8 +27,8 @@ import {
   useReviewMembership,
 } from "../hooks/use-memberships"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
-import { formatDate, workflowLabel } from "@/features/management/lib/workflow"
-import { membershipLabel } from "../api/owner-api"
+import { formatDate, reviewLabel } from "@/features/management/lib/workflow"
+import { reviewedMembershipLabel } from "../api/owner-api"
 import { ChevronDown, UsersRound } from "lucide-react"
 
 export function MembershipReviewPage({ id }: { id: string }) {
@@ -112,7 +112,7 @@ export function MembershipDetails({
                           )}
                         </div>
                       </div>
-                      <StatusBadge>{membershipLabel(row)}</StatusBadge>
+                      <StatusBadge>{reviewedMembershipLabel(row)}</StatusBadge>
                     </div>
                     <p className="text-sm text-muted-foreground">
                       Requested to join {row.organization_name} on{" "}
@@ -249,7 +249,7 @@ export function MembershipDetails({
                       </h2>
                       <StatusBadge>
                         {consent
-                          ? workflowLabel(consent.status)
+                          ? reviewLabel(consent.status)
                           : row?.consent_required
                             ? "Outstanding"
                             : "Not required"}

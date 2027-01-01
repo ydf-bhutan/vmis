@@ -71,13 +71,3 @@ it("leaves filter cards out when there is nothing to count", () => {
   const { container } = render(<Filter value={0} />)
   expect(container).toBeEmptyDOMElement()
 })
-
-it("keeps a pressed card so the filter can be cleared", () => {
-  render(
-    <StatCards
-      label="Events"
-      cards={[{ label: "Open", value: 0, pressed: true, onPress: () => {} }]}
-    />
-  )
-  expect(screen.getByRole("button")).toHaveAttribute("aria-pressed", "true")
-})

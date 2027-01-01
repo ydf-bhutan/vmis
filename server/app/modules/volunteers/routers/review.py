@@ -84,6 +84,39 @@ async def list_consents(
 
 
 @router.get(
+    "/coordinator/volunteer-consents/summary",
+    response_model=ApiResponse[dict[str, int]],
+    summary="GET coordinator/volunteer-consents/summary",
+    description=operation_description(
+        "/api/v1/coordinator/volunteer-consents/summary", "GET"
+    ),
+)
+@router.get(
+    "/admin/volunteer-consents/summary",
+    response_model=ApiResponse[dict[str, int]],
+    summary="GET admin/volunteer-consents/summary",
+    description=operation_description(
+        "/api/v1/admin/volunteer-consents/summary", "GET"
+    ),
+)
+async def consent_summary(
+    actor: WorkflowActor = Depends(
+        require_any_actor_permission(
+            "volunteers.consents.read_all", "volunteers.consents.read_scoped"
+        )
+    ),
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+):
+    actor.require(
+        "volunteers.consents.read_all"
+        if "volunteers.consents.read_all" in actor.permissions
+        else "volunteers.consents.read_scoped"
+    )
+    return {"data": await repo.consent_counts(db, consent_scope(actor, settings))}
+
+
+@router.get(
     "/coordinator/volunteer-consents/{consent_id}",
     response_model=ApiResponse[ConsentResponse],
     summary="GET coordinator/volunteer-consents/{consent_id}",

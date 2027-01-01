@@ -5,6 +5,7 @@ from app.shared.responses import (
     PaginationParams,
     paginate_statement,
     pagination_params,
+    status_counts,
 )
 
 __all__ = [
@@ -14,4 +15,5 @@ __all__ = [
     "PaginationParams",
     "paginate_statement",
     "pagination_params",
+    "status_counts",
 ]

@@ -22,6 +22,7 @@ from app.modules.organizations.repositories.memberships import (
     find_own_memberships,
     find_own_organizations,
     find_scoped_memberships,
+    scoped_membership_counts,
 )
 from app.modules.organizations.schemas.membership import (
     MembershipCreate,
@@ -237,6 +238,28 @@ async def scoped(
         organization_id, search, status, actor, db, settings, pagination
     )
     return {"data": await membership_views.summaries(db, rows), "meta": meta}
+
+
+@router.get(
+    "/coordinator/organization-memberships/summary",
+    response_model=ApiResponse[dict[str, int]],
+    summary="GET coordinator/organization-memberships/summary",
+    description=operation_description(
+        "/api/v1/coordinator/organization-memberships/summary", "GET"
+    ),
+)
+async def scoped_summary(
+    organization_id: uuid.UUID | None = None,
+    actor: WorkflowActor = Depends(
+        require_actor_permission("organizations.memberships.read_scoped")
+    ),
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+):
+    actor.require("organizations.memberships.read_scoped")
+    return {
+        "data": await scoped_membership_counts(organization_id, actor, db, settings)
+    }
 
 
 @router.post(

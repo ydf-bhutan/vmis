@@ -2,7 +2,7 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db
@@ -40,6 +40,7 @@ from app.shared import (
     PaginationParams,
     paginate_statement,
     pagination_params,
+    status_counts,
 )
 
 router = APIRouter(prefix="/api/v1", tags=["Skills and achievements"])
@@ -184,10 +185,13 @@ async def staff_records(
     )
 
 
-async def records_page(db, actor, pagination, *, owner, kind, status, search):
+def listed_records(actor: WorkflowActor, *, owner: bool, kind: RecordKind | None):
     statement = repo.visible(actor, owner=owner)
-    if kind:
-        statement = statement.where(Record.kind == kind)
+    return statement.where(Record.kind == kind) if kind else statement
+
+
+async def records_page(db, actor, pagination, *, owner, kind, status, search):
+    statement = listed_records(actor, owner=owner, kind=kind)
     if status:
         statement = statement.where(Record.status == status)
     if search.strip():
@@ -227,6 +231,24 @@ async def own_record(
         "Submission",
     )
     return {"data": (await repo.read_rows(db, [row], actor, detail=True))[0]}
+
+
+@router.get("/portfolio-records/summary", response_model=ApiResponse[dict[str, int]])
+async def staff_records_summary(
+    response: Response,
+    kind: RecordKind | None = None,
+    actor: WorkflowActor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+):
+    response.headers["Cache-Control"] = "no-store"
+    return {
+        "data": await status_counts(
+            db,
+            listed_records(actor, owner=False, kind=kind),
+            Record.status,
+            ("PENDING", "REVISION_REQUIRED", "APPROVED", "REJECTED"),
+        )
+    }
 
 
 @router.get("/portfolio-records/{identifier}", response_model=ApiResponse[RecordRead])

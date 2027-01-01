@@ -53,6 +53,21 @@ async def list_certificate_requests(
 
 
 @router.get(
+    "/certificate-requests/summary",
+    response_model=ApiResponse[dict[str, int]],
+)
+async def certificate_request_counts(
+    response: Response,
+    actor: User = Depends(require_permission("certificates.review_events")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[dict[str, int]]:
+    response.headers["Cache-Control"] = "no-store"
+    return ApiResponse(
+        data=await certificate_request_views_service.review_queue_counts(session)
+    )
+
+
+@router.get(
     "/certificate-requests/{request_id}",
     response_model=ApiResponse[CertificateReviewRead],
 )

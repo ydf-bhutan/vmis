@@ -11,7 +11,7 @@ from app.modules.coordinators.models import (
 )
 from app.modules.onboarding.services.common import WorkflowActor
 from app.modules.users.repositories.users import undeleted_user_exists
-from app.shared import PaginationParams, paginate_statement
+from app.shared import PaginationParams, paginate_statement, status_counts
 from app.shared.responses import paginate_mappings
 
 
@@ -56,10 +56,35 @@ async def own_application_summaries(
     )
 
 
-async def applications(db: AsyncSession, pagination: PaginationParams, **filters: Any):
-    stmt = select(CoordinatorApplication).where(
+def _visible_applications():
+    return select(CoordinatorApplication).where(
         undeleted_user_exists(CoordinatorApplication.applicant_user_id)
     )
+
+
+def _review_status():
+    """An approved application stays in review until its PSEA certificate is too."""
+    application = CoordinatorApplication
+    return case(
+        (
+            application.status == "APPROVED",
+            func.coalesce(application.psea_status, "PENDING"),
+        ),
+        else_=application.status,
+    )
+
+
+async def application_counts(db: AsyncSession) -> dict[str, int]:
+    return await status_counts(
+        db,
+        _visible_applications(),
+        _review_status(),
+        ("PENDING", "REVISION_REQUIRED", "APPROVED", "REJECTED"),
+    )
+
+
+async def applications(db: AsyncSession, pagination: PaginationParams, **filters: Any):
+    stmt = _visible_applications()
     for key in (
         "status",
         "psea_status",
@@ -71,17 +96,7 @@ async def applications(db: AsyncSession, pagination: PaginationParams, **filters
         if filters.get(key) is not None:
             stmt = stmt.where(getattr(CoordinatorApplication, key) == filters[key])
     if (review_status := filters.get("review_status")) is not None:
-        application = CoordinatorApplication
-        stmt = stmt.where(
-            case(
-                (
-                    application.status == "APPROVED",
-                    func.coalesce(application.psea_status, "PENDING"),
-                ),
-                else_=application.status,
-            )
-            == review_status
-        )
+        stmt = stmt.where(_review_status() == review_status)
     if filters.get("submitted_from"):
         stmt = stmt.where(
             CoordinatorApplication.submitted_at >= filters["submitted_from"]

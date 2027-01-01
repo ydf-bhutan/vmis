@@ -44,7 +44,7 @@ export const accountStatusFilterOptions = [
 ]
 const labels: Record<string, string> = {
   PENDING: "Pending",
-  REVISION_REQUIRED: "Changes Requested",
+  REVISION_REQUIRED: "Changes requested",
   APPROVED: "Approved",
   PUBLISHED: "Added without review",
   REJECTED: "Rejected",
@@ -59,7 +59,7 @@ const labels: Record<string, string> = {
   REMOVED: "Removed",
   SUBMITTED: "Submitted",
   RESUBMITTED: "Resubmitted",
-  REVISION_REQUESTED: "Changes Requested",
+  REVISION_REQUESTED: "Changes requested",
   UPDATED: "Information Updated",
   ORGANIZATION: "Cluster Coordinator",
   ADMINISTRATIVE_AREA: "Dzongkhag Coordinator",
@@ -72,6 +72,10 @@ const labels: Record<string, string> = {
 }
 export function workflowLabel(value: string) {
   return labels[value] ?? value.toLowerCase().replaceAll("_", " ")
+}
+/** The state of something under review. An account can be "Pending" as well. */
+export function reviewLabel(status: string) {
+  return status === "PENDING" ? "Awaiting review" : workflowLabel(status)
 }
 export function formatDate(value?: string | null) {
   if (!value) return "—"

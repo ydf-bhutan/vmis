@@ -199,6 +199,17 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/admin/coordinator-applications/summary",
+    "authenticated": true,
+    "all": [
+      "coordinators.applications.read_all"
+    ],
+    "any": [],
+    "endpoint": "app.modules.coordinators.routers.applications.admin_summary",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/admin/coordinator-applications/{application_id}",
     "authenticated": true,
     "all": [
@@ -906,6 +917,20 @@
       ]
     ],
     "endpoint": "app.modules.organizations.routers.requests.admin_requests",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/organization-registration-requests/summary",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "organizations.requests.read_all",
+        "organizations.requests.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.organizations.routers.requests.admin_request_summary",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1713,6 +1738,17 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/admin/testimonials/summary",
+    "authenticated": true,
+    "all": [
+      "testimonials.read_all"
+    ],
+    "any": [],
+    "endpoint": "app.modules.testimonials.routers.testimonials.admin_testimonial_summary",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/admin/testimonials/{testimonial_id}",
     "authenticated": true,
     "all": [
@@ -1790,6 +1826,17 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/admin/volunteer-applications/summary",
+    "authenticated": true,
+    "all": [
+      "volunteers.applications_review"
+    ],
+    "any": [],
+    "endpoint": "app.modules.volunteers.routers.applications.queue_summary",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/admin/volunteer-applications/{identifier}",
     "authenticated": true,
     "all": [
@@ -1822,6 +1869,20 @@
       ]
     ],
     "endpoint": "app.modules.volunteers.routers.review.list_consents",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/volunteer-consents/summary",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "volunteers.consents.read_all",
+        "volunteers.consents.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.volunteers.routers.review.consent_summary",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -2520,6 +2581,17 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/coordinator/organization-memberships/summary",
+    "authenticated": true,
+    "all": [
+      "organizations.memberships.read_scoped"
+    ],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.memberships.scoped_summary",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/coordinator/organization-memberships/{membership_id}",
     "authenticated": true,
     "all": [
@@ -2596,6 +2668,20 @@
       ]
     ],
     "endpoint": "app.modules.volunteers.routers.review.list_consents",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/coordinator/volunteer-consents/summary",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "volunteers.consents.read_all",
+        "volunteers.consents.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.volunteers.routers.review.consent_summary",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -2843,6 +2929,17 @@
     ],
     "any": [],
     "endpoint": "app.modules.events.routers.certificate_requests.list_certificate_requests",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/certificate-requests/summary",
+    "authenticated": true,
+    "all": [
+      "certificates.review_events"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.certificate_requests.certificate_request_counts",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -5431,6 +5528,15 @@
     "all": [],
     "any": [],
     "endpoint": "app.modules.portfolio_records.routers.portfolio_records.staff_records",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/portfolio-records/summary",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.portfolio_records.routers.portfolio_records.staff_records_summary",
     "policy": "permission-and-domain-scope"
   },
   {
