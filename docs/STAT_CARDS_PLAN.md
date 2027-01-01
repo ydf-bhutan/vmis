@@ -10,8 +10,8 @@ Agreed on 1 January 2027. The steps at the end show what is built.
 2. **Up to four cards.** One row on large screens, two per row on small ones.
 3. **What needs action comes first**, then the other states.
 4. **One component** draws every card: label, number, optional icon and short note, and the small corner knot (`BannerPattern` `part`).
-5. **A card on a list page filters the list** when pressed, and shows that it is selected. Pressing it again clears the filter. The filter menu shows the same choice.
-6. **The number equals the list.** Pressing a card that says 12 shows 12 records. If the list has no matching filter, add one or leave the card as plain text.
+5. **Cards only show numbers.** They are not buttons and none is highlighted. People filter with the menu, which offers the same choice under the same name. (Until 2 January 2027 a card also filtered the list; the project owner found the link and the highlight confusing.)
+6. **The number equals the list.** A card that says 12 stands for the 12 records that the same choice in the filter menu shows.
 7. **Same access as the list.** A count uses the list's permission and scope, so a coordinator never learns a number from outside their area.
 8. **Counts ignore search and other filters.** They describe everything the person can see on that page or tab.
 9. **Quiet states.** Loading shows a placeholder of the same size. A count that fails shows "—" and never blocks the list. An empty page shows its usual message and no cards.
@@ -38,10 +38,10 @@ Agreed on 1 January 2027. The steps at the end show what is built.
 | Feedback responses, event Feedback tab | 3 and 2 | The same numbers in the shared design | None |
 | Dashboard, My participation | 3 and 2 | The same numbers; the large knot becomes the small one | None |
 
-1. Cancelled and full events stay available in the filter menu. "Attendance to review" counts attendance records, not events, and the list has no such filter. It stays plain text unless a filter is added.
+1. Cancelled and full events stay available in the filter menu. "Attendance to review" counts attendance records, not events, and the list has no such filter. It is the one card there without a matching choice.
 2. The number of registered volunteers moves to the line above the cards.
 3. Dzongkhag coordinators also see "Organizations / Institutions with activity" now. It becomes a line above the cards.
-4. The cards for one day filter the roster. Those for the whole event do not: they keep volunteers whose account was deleted, and the roster leaves them out.
+4. The cards for one day match the roster. Those for the whole event can differ: they keep volunteers whose account was deleted, and the roster leaves them out.
 
 ## Pages that get cards
 
@@ -71,7 +71,7 @@ Membership requests and active memberships use two different access scopes in th
 | User Accounts | Pending, Active, Inactive | Built. Inactive covers `SUSPENDED` and `DEACTIVATED`, in the filter too. The page already loads every account it lists, so it counts them itself. |
 | Organizations / Institutions | Active, Suspended, Archived | Built, for staff only. Coordinators only see active ones, so the cards would repeat the total. |
 | Volunteers | None | Agreed with the project owner; see below |
-| Coordinators | Inactive accounts, Cluster Coordinators, Dzongkhag Coordinators | Built, for staff. One person can hold both roles, so the numbers can overlap. One card applies at a time. The numbers follow the "Assignment" filter. |
+| Coordinators | Inactive accounts, Cluster Coordinators, Dzongkhag Coordinators | Built, for staff. One person can hold both roles, so the numbers can overlap. The numbers follow the "Assignment" filter. |
 
 What the check of Volunteers and Coordinators found:
 
@@ -98,7 +98,7 @@ Needs attention, Ready to check, Review due, Published. Built.
 ## How it is built
 
 **Client**
-- `components/stat-cards.tsx` holds the group and the card. A card that filters is a real button with `aria-pressed`; otherwise the group is a description list.
+- `components/stat-cards.tsx` holds the group and the card. The group is a description list.
 - Breakpoints are the usual ones, so the cards also fit beside Vimo.
 - A count query lives with its feature and sits under the same query key as the list. Approving or rejecting something then refreshes both.
 
@@ -113,7 +113,7 @@ Needs attention, Ready to check, Review due, Published. Built.
 Each step is finished, checked and committed before the next one starts.
 
 - [x] **Step 0. Save the finished work.** Commit the current changes, because this plan touches the same files.
-- [x] **Step 1. One design.** Build the shared component and move every page that has cards now to it. Reduce Manage Events, Event reports, Participants and Programme reports to four cards. Make the Event reports cards filter; they are described as filters today but do nothing. Apply the pattern rule. Write the rules in `client/AGENTS.md`.
+- [x] **Step 1. One design.** Build the shared component and move every page that has cards now to it. Reduce Manage Events, Event reports, Participants and Programme reports to four cards. Match the Event reports cards to its filter; they are described as filters today but do nothing. Apply the pattern rule. Write the rules in `client/AGENTS.md`.
 - [x] **Step 2. Review pages.** Start with Membership Requests, because it has the most complex access rules. Then the other seven.
 - [x] **Step 3. People and Organizations / Institutions.** Check which numbers are reliable for Volunteers and Coordinators, agree them, then build.
 - [x] **Step 4. Knowledge Base.** Add the "Review due" filter and the cards.
@@ -122,8 +122,8 @@ Each step is finished, checked and committed before the next one starts.
 ## Checks for every step
 
 - **Access:** server tests compare the counts with the list for an administrator, a Cluster Coordinator, a Dzongkhag Coordinator and someone without permission. Records outside the person's area are never counted.
-- **Number equals list:** a test for every card that filters.
-- **Behaviour:** client tests for pressing, pressing again, keyboard use, loading, failure and an empty page. Counts refresh after a review decision.
+- **Number equals list:** a test for every card on a list page.
+- **Behaviour:** client tests for the numbers, loading, failure and an empty page, and that cards are not buttons. Counts refresh after a review decision.
 - **Look:** light and dark, phone, 1280 px with Vimo open, and large screens. Long labels and large numbers fit.
 - **Speed:** the list does not wait for the counts.
 - Related tests, type check, lint, formatting and the production build pass.

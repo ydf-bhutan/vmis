@@ -188,11 +188,6 @@ export function KnowledgeListPage() {
           "PUBLISHED",
         ]}
         options={statusOptions}
-        value={filters.status}
-        cleared="ALL"
-        onChange={(status) =>
-          change({ status: status as KnowledgeFilters["status"] })
-        }
       />
       <ListToolbar
         className="mt-4 mb-4"

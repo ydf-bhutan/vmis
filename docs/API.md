@@ -201,7 +201,7 @@ Most lists with number cards have a `GET …/summary` beside them; User Accounts
 | `/admin/coordinators` (optional `active`) | `INACTIVE` accounts, `ORGANIZATION` and `ADMINISTRATIVE_AREA` assignments; one person can count twice |
 | `/knowledge/documents` | `NEEDS_ATTENTION`, `READY_TO_REVIEW`, `REVIEW_DUE`, `PUBLISHED`; one document can count twice |
 
-Each name is also a value of the filter that the card sets. A new summary must start from the same conditions as its list, and a test must compare the two; see `test_review_counts.py`.
+Each name is also a value of a filter on that list. A new summary must start from the same conditions as its list, and a test must compare the two; see `test_review_counts.py`.
 
 Errors use `detail` strings or validation arrays, not a universal success=false envelope. Common meanings: 401 identity, 403 permission, 404 missing/isolated record, 409 duplicate/state/FK/storage conflict, 422 validation, 429 specific cooldown/lockout, 503 unavailable capability. User deletion intentionally returns 204 without JSON; other deletes may return `ApiResponse[None]`.
 

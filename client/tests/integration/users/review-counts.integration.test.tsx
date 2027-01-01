@@ -33,10 +33,6 @@ type Page = {
   path: string
   permission: string
   cards: string[]
-  /** The second card, and the filter it sets. */
-  second: [parameter: string, value: string]
-  /** The filter of the list after pressing that card again. */
-  cleared: string | null
 }
 const pages: Page[] = [
   {
@@ -45,8 +41,6 @@ const pages: Page[] = [
     path: "/coordinator/organization-memberships",
     permission: "organizations.memberships.read_scoped",
     cards: ["Awaiting review", "Changes requested", "Active", "Rejected"],
-    second: ["status", "REVISION_REQUIRED"],
-    cleared: "PENDING",
   },
   {
     name: "Organization / Institution Requests",
@@ -54,8 +48,6 @@ const pages: Page[] = [
     path: "/admin/organization-registration-requests",
     permission: "organizations.requests.read_all",
     cards: review,
-    second: ["status", "REVISION_REQUIRED"],
-    cleared: null,
   },
   {
     name: "Coordinator Applications",
@@ -63,8 +55,6 @@ const pages: Page[] = [
     path: "/admin/coordinator-applications",
     permission: "coordinators.applications.read_all",
     cards: review,
-    second: ["review_status", "REVISION_REQUIRED"],
-    cleared: null,
   },
   {
     name: "Volunteer Applications",
@@ -72,8 +62,6 @@ const pages: Page[] = [
     path: "/admin/volunteer-applications",
     permission: "volunteers.applications_review",
     cards: ["Awaiting review", "Approved", "Rejected"],
-    second: ["status", "APPROVED"],
-    cleared: "PENDING",
   },
   {
     name: "Consent Verification",
@@ -81,8 +69,6 @@ const pages: Page[] = [
     path: "/admin/volunteer-consents",
     permission: "volunteers.consents.read_all",
     cards: ["Awaiting review", "Changes requested", "Verified", "Rejected"],
-    second: ["status", "REVISION_REQUIRED"],
-    cleared: null,
   },
   {
     name: "Skills & Achievements",
@@ -90,8 +76,6 @@ const pages: Page[] = [
     path: "/portfolio-records",
     permission: "portfolio_records.read_all",
     cards: review,
-    second: ["status", "REVISION_REQUIRED"],
-    cleared: null,
   },
   {
     name: "Certificate Requests",
@@ -104,8 +88,6 @@ const pages: Page[] = [
       "Issued",
       "Rejected",
     ],
-    second: ["status", "FAILED"],
-    cleared: null,
   },
   {
     name: "Organizations / Institutions",
@@ -113,8 +95,6 @@ const pages: Page[] = [
     path: "/admin/organizations",
     permission: "organizations.read",
     cards: ["Active", "Suspended", "Archived"],
-    second: ["status", "SUSPENDED"],
-    cleared: null,
   },
   {
     name: "Testimonials",
@@ -122,8 +102,6 @@ const pages: Page[] = [
     path: "/admin/testimonials",
     permission: "testimonials.read_all",
     cards: ["Awaiting review", "Published", "Unpublished", "Rejected"],
-    second: ["status", "PUBLISHED"],
-    cleared: null,
   },
 ]
 const everything = {
@@ -188,37 +166,26 @@ function serve(page: Page, summary: () => Response) {
 beforeEach(() => setAccessToken("synthetic-access"))
 
 describe.each(pages)("$name", (page) => {
-  it("filters the list by a card, and clears it again", async () => {
+  it("counts the whole page and leaves filtering to the menu", async () => {
     const { lists, summaries } = serve(page, () =>
       HttpResponse.json({ data: everything })
     )
     const user = userEvent.setup()
     renderWithProviders(page.page)
-    const group = await screen.findByRole("group", { name: /by status/ })
-    const cards = within(group).getAllByRole("button")
-    await waitFor(() => expect(cards.at(-1)).toHaveTextContent("1,234"))
-    expect(cards.map((card) => card.textContent)).toEqual(
-      page.cards.map((label) => `${label}${numbers[label]}`)
+    const cards = within(
+      await screen.findByRole("region", { name: /by status/ })
     )
-
-    const [parameter, value] = page.second
-    await user.click(cards[1])
-    await waitFor(() => expect(lists.at(-1)?.get(parameter)).toBe(value))
-    expect(cards[1]).toHaveAttribute("aria-pressed", "true")
-    // The filter menu names the same choice.
-    const menus = [
-      ...screen.getAllByRole("button"),
-      ...screen.queryAllByRole("combobox"),
-    ].filter((menu) => menu.hasAttribute("aria-haspopup"))
+    await waitFor(() => expect(cards.getByText("1,234")).toBeInTheDocument())
+    expect(cards.getAllByRole("term").map((term) => term.textContent)).toEqual(
+      page.cards
+    )
     expect(
-      menus.some((menu) => menu.textContent?.includes(page.cards[1]))
-    ).toBe(true)
-    await user.click(cards[1])
-    await waitFor(() => expect(lists.at(-1)?.get(parameter)).toBe(page.cleared))
-    expect(cards[1]).toHaveAttribute("aria-pressed", "false")
+      cards.getAllByRole("definition").map((number) => number.textContent)
+    ).toEqual(page.cards.map((label) => numbers[label]))
+    expect(cards.queryByRole("button")).toBeNull()
+    expect(lists.length).toBeGreaterThan(0)
 
-    // The numbers describe the whole page, and Refresh updates them.
-    expect(summaries.every((query) => !query.has(parameter))).toBe(true)
+    // Refresh updates the numbers too.
     const before = summaries.length
     await user.click(screen.getByRole("button", { name: /^Refresh/ }))
     await waitFor(() => expect(summaries.length).toBeGreaterThan(before))
@@ -229,7 +196,7 @@ describe.each(pages)("$name", (page) => {
       HttpResponse.json({ detail: "No" }, { status: 400 })
     )
     renderWithProviders(page.page)
-    const group = await screen.findByRole("group", { name: /by status/ })
+    const group = await screen.findByRole("region", { name: /by status/ })
     await waitFor(() =>
       expect(within(group).getAllByText("—")).toHaveLength(page.cards.length)
     )
@@ -246,7 +213,7 @@ describe.each(pages)("$name", (page) => {
     )
     renderWithProviders(page.page)
     await waitFor(() =>
-      expect(screen.queryByRole("group", { name: /by status/ })).toBeNull()
+      expect(screen.queryByRole("region", { name: /by status/ })).toBeNull()
     )
     expect(
       await screen.findByRole("button", { name: /^Refresh/ })
@@ -264,6 +231,6 @@ it("keeps coordinators, who only see active ones, without cards", async () => {
   )
   renderWithProviders(<OrganizationsPage />)
   await waitFor(() => expect(lists.length).toBeGreaterThan(0))
-  expect(screen.queryByRole("group", { name: /by status/ })).toBeNull()
+  expect(screen.queryByRole("region", { name: /by status/ })).toBeNull()
   expect(summaries).toHaveLength(0)
 })

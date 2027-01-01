@@ -116,9 +116,6 @@ function ApplicationQueue() {
         counts={counts}
         statuses={statuses}
         options={statusOptions}
-        value={status}
-        cleared="PENDING"
-        onChange={chooseStatus}
       />
       <FilterBar
         onClear={() => {

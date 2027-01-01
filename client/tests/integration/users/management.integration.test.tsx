@@ -90,7 +90,7 @@ describe("managed user list and status updates", () => {
     expect(screen.queryByText("Pema Dorji")).not.toBeInTheDocument()
   })
 
-  it("counts every account by status and filters the list by a card", async () => {
+  it("counts every account by status, also while searching", async () => {
     const people = (
       ["PENDING", "ACTIVE", "SUSPENDED", "DEACTIVATED"] as const
     ).map((status) => ({
@@ -104,33 +104,21 @@ describe("managed user list and status updates", () => {
     renderWithProviders(<UsersPage />)
     await screen.findByText("Person active")
     const cards = within(
-      screen.getByRole("group", { name: "User accounts by status" })
-    ).getAllByRole("button")
-    expect(cards.map((card) => card.textContent)).toEqual([
-      "Pending1",
-      "Active1",
-      "Inactive2",
-    ])
-
+      screen.getByRole("region", { name: "User accounts by status" })
+    )
     // Suspended and deactivated accounts are both inactive on this page.
-    const actor = userEvent.setup()
-    await actor.click(cards[2])
-    expect(cards[2]).toHaveAttribute("aria-pressed", "true")
-    expect(screen.getByText("Person suspended")).toBeVisible()
-    expect(screen.getByText("Person deactivated")).toBeVisible()
-    expect(screen.queryByText("Person active")).not.toBeInTheDocument()
+    expect(
+      cards.getAllByRole("definition").map((number) => number.textContent)
+    ).toEqual(["1", "1", "2"])
+    expect(cards.queryByRole("button")).toBeNull()
 
     // A search narrows the list, not the numbers.
-    await actor.type(
-      screen.getByRole("textbox", { name: "Search users" }),
-      "deactivated"
-    )
-    expect(screen.queryByText("Person suspended")).not.toBeInTheDocument()
-    expect(cards[2]).toHaveTextContent("Inactive2")
-    await actor.clear(screen.getByRole("textbox", { name: "Search users" }))
-    await actor.click(cards[2])
-    expect(cards[2]).toHaveAttribute("aria-pressed", "false")
-    expect(screen.getByText("Person active")).toBeVisible()
+    await userEvent
+      .setup()
+      .type(screen.getByRole("textbox", { name: "Search users" }), "suspended")
+    expect(screen.queryByText("Person active")).not.toBeInTheDocument()
+    expect(cards.getByText("Inactive")).toBeInTheDocument()
+    expect(cards.getByText("2")).toBeInTheDocument()
   })
 
   it("shows no numbers when the accounts cannot be loaded", async () => {
@@ -140,7 +128,7 @@ describe("managed user list and status updates", () => {
       )
     )
     renderWithProviders(<UsersPage />)
-    const group = await screen.findByRole("group", {
+    const group = await screen.findByRole("region", {
       name: "User accounts by status",
     })
     await waitFor(() => expect(within(group).getAllByText("—")).toHaveLength(3))

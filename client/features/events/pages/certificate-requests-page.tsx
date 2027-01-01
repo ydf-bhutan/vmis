@@ -103,9 +103,6 @@ function CertificateQueue({ actor }: { actor: string }) {
         counts={counts}
         statuses={["PENDING", "FAILED", "ISSUED", "REJECTED"]}
         options={statusOptions}
-        value={status}
-        cleared="all"
-        onChange={chooseStatus}
       />
       <FilterBar
         onClear={() => {

@@ -127,12 +127,6 @@ function MembershipList({
         counts={counts}
         statuses={["PENDING", "REVISION_REQUIRED", "ACTIVE", "REJECTED"]}
         options={statusOptions}
-        value={status}
-        cleared={defaultStatus}
-        onChange={(value) => {
-          setStatus(value)
-          setPage(1)
-        }}
       />
       <FilterBar
         activeCount={

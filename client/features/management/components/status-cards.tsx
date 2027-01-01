@@ -69,19 +69,12 @@ export function StatusCards({
   counts,
   statuses,
   options,
-  value,
-  cleared,
-  onChange,
   className,
 }: {
   label: string
   counts: { data?: Record<string, number>; isPending: boolean }
   statuses: readonly string[]
   options: readonly { value: string; label: string }[]
-  value: string
-  /** The filter after pressing the selected card again. */
-  cleared: string
-  onChange: (status: string) => void
   className?: string
 }) {
   return (
@@ -89,12 +82,11 @@ export function StatusCards({
       label={label}
       className={className}
       pending={counts.isPending}
+      hideWhenZero
       cards={statuses.map((status) => ({
         label: options.find((option) => option.value === status)?.label ?? "",
         value: counts.data?.[status],
         icon: icons[status],
-        pressed: value === status,
-        onPress: () => onChange(value === status ? cleared : status),
       }))}
     />
   )

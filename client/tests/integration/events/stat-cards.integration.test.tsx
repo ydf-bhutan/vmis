@@ -46,7 +46,7 @@ beforeEach(() => {
   )
 })
 
-it("filters Manage Events by a card and keeps the numbers when searching", async () => {
+it("counts events for Manage Events without filtering them", async () => {
   const lists: URL[] = []
   const summaries: URL[] = []
   server.use(
@@ -69,35 +69,21 @@ it("filters Manage Events by a card and keeps the numbers when searching", async
       return HttpResponse.json(empty)
     })
   )
-  const user = userEvent.setup()
   renderWithProviders(<EventsPage />)
   const cards = within(
-    await screen.findByRole("group", { name: "Event counts" })
+    await screen.findByRole("region", { name: "Event counts" })
   )
-  const waiting = cards.getByRole("button", { name: /Awaiting review/ })
-  await waitFor(() => expect(waiting).toHaveTextContent("2"))
-  // Counts attendance records, so it does not filter the events.
-  expect(cards.getByText("Attendance to review")).toBeInTheDocument()
-  expect(cards.queryByRole("button", { name: /Attendance/ })).toBeNull()
-
-  await user.click(waiting)
   await waitFor(() =>
-    expect(lists.at(-1)?.searchParams.get("status")).toBe("PENDING_APPROVAL")
+    expect(
+      cards.getAllByRole("definition").map((number) => number.textContent)
+    ).toEqual(["2", "7", "4", "3"])
   )
-  expect(waiting).toHaveAttribute("aria-pressed", "true")
-  await user.click(cards.getByRole("button", { name: /Completed/ }))
-  await waitFor(() =>
-    expect(lists.at(-1)?.searchParams.get("status")).toBe("COMPLETED")
-  )
-  expect(waiting).toHaveAttribute("aria-pressed", "false")
-  await user.click(cards.getByRole("button", { name: /Completed/ }))
-  await waitFor(() =>
-    expect(lists.at(-1)?.searchParams.has("status")).toBe(false)
-  )
+  expect(cards.queryByRole("button")).toBeNull()
+  expect(lists.every((url) => !url.searchParams.has("status"))).toBe(true)
   expect(summaries.every((url) => !url.searchParams.has("status"))).toBe(true)
 })
 
-it("filters event reports by a card, also when the counts fail", async () => {
+it("keeps event reports usable when the counts fail", async () => {
   const lists: URL[] = []
   const summaries: URL[] = []
   server.use(
@@ -113,17 +99,10 @@ it("filters event reports by a card, also when the counts fail", async () => {
   const user = userEvent.setup()
   renderWithProviders(<EventReportsPage />)
   const cards = within(
-    await screen.findByRole("group", { name: "Filter reports by status" })
+    await screen.findByRole("region", { name: "Event reports by status" })
   )
-  const returned = cards.getByRole("button", { name: /Returned/ })
-  await waitFor(() => expect(returned).toHaveTextContent("—"))
-  await user.click(returned)
-  await waitFor(() =>
-    expect(lists.at(-1)?.searchParams.get("report_status")).toBe("RETURNED")
-  )
-  expect(
-    screen.getByRole("combobox", { name: "Filter by report status" })
-  ).toHaveTextContent("Returned for corrections")
+  await waitFor(() => expect(cards.getAllByText("—")).toHaveLength(4))
+  expect(cards.queryByRole("button")).toBeNull()
 
   await user.type(screen.getByLabelText("Search event reports"), "tree")
   await waitFor(() =>
@@ -132,7 +111,7 @@ it("filters event reports by a card, also when the counts fail", async () => {
   expect(summaries.every((url) => !url.searchParams.get("search"))).toBe(true)
 })
 
-it("filters the roster of one day by attendance", async () => {
+it("counts the attendance of one day", async () => {
   const lists: URL[] = []
   const event = {
     id: "event",
@@ -175,21 +154,16 @@ it("filters the roster of one day by attendance", async () => {
       return HttpResponse.json(empty)
     })
   )
-  const user = userEvent.setup()
   renderWithProviders(<EventParticipantsPage eventId="event" />)
   const cards = within(
-    await screen.findByRole("group", { name: "Attendance for the day" })
+    await screen.findByRole("region", { name: "Attendance for the day" })
   )
   expect(await screen.findByText(/3 registered volunteers/)).toBeInTheDocument()
-  const review = cards.getByRole("button", { name: /Needs review/ })
-  await waitFor(() => expect(review).toHaveTextContent("2"))
-  await user.click(review)
   await waitFor(() =>
-    expect(lists.at(-1)?.searchParams.get("attendance_status")).toBe(
-      "REVIEW_REQUIRED"
-    )
+    expect(
+      cards.getAllByRole("definition").map((number) => number.textContent)
+    ).toEqual(["2", "0", "1", "0"])
   )
-  expect(
-    screen.getByRole("button", { name: "Attendance: Needs review" })
-  ).toBeInTheDocument()
+  expect(cards.queryByRole("button")).toBeNull()
+  expect(lists.length).toBeGreaterThan(0)
 })

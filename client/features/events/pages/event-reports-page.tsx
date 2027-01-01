@@ -140,15 +140,13 @@ function EventReportsContent() {
         </Tabs>
       )}
       <StatCards
-        label="Filter reports by status"
+        label="Event reports by status"
+        hideWhenZero
         pending={summary.isPending}
         cards={cards.map((card) => ({
           label: reportStatusLabels.get(card.status) ?? "",
           value: summary.data?.[card.key],
           icon: card.icon,
-          pressed: status === card.status,
-          onPress: () =>
-            filterStatus(status === card.status ? "ALL" : card.status),
         }))}
       />
 

@@ -317,7 +317,7 @@ it("ends only the selected active assignment from the coordinators list", async 
   expect(list).toHaveBeenCalledTimes(2)
 })
 
-it("filters the assignments by one number card at a time", async () => {
+it("counts coordinators and offers inactive accounts in the filter menu", async () => {
   const user = userEvent.setup()
   const origin = "https://api.vmis.test/api/v1"
   const lists: URLSearchParams[] = []
@@ -344,37 +344,24 @@ it("filters the assignments by one number card at a time", async () => {
     )
   )
   renderWithProviders(<CoordinatorsPage />)
-  const group = await screen.findByRole("group", {
-    name: "Coordinators by account and type",
-  })
-  const cards = within(group).getAllByRole("button")
-  await waitFor(() => expect(cards[1]).toHaveTextContent("12"))
-  expect(cards.map((card) => card.textContent)).toEqual([
-    "Inactive accounts1",
-    "Cluster Coordinators12",
-    "Dzongkhag Coordinators3",
-  ])
+  const cards = within(
+    await screen.findByRole("region", {
+      name: "Coordinators by account and type",
+    })
+  )
+  await waitFor(() => expect(cards.getByText("12")).toBeInTheDocument())
+  expect(
+    cards.getAllByRole("definition").map((number) => number.textContent)
+  ).toEqual(["1", "12", "3"])
+  expect(cards.queryByRole("button")).toBeNull()
 
-  await user.click(cards[0])
+  await user.click(screen.getByRole("button", { name: "Account status" }))
+  await user.click(
+    await screen.findByRole("menuitemradio", { name: "Inactive accounts" })
+  )
   await waitFor(() =>
     expect(lists.at(-1)?.get("account_status")).toBe("INACTIVE")
   )
-  // The card, and the menu that now names the same choice.
-  expect(
-    screen.getAllByRole("button", { name: /Inactive accounts/ })
-  ).toHaveLength(2)
-  await user.click(cards[1])
-  await waitFor(() =>
-    expect(lists.at(-1)?.get("assignment_type")).toBe("ORGANIZATION")
-  )
-  expect(lists.at(-1)?.has("account_status")).toBe(false)
-  expect(cards.map((card) => card.getAttribute("aria-pressed"))).toEqual([
-    "false",
-    "true",
-    "false",
-  ])
-  await user.click(cards[1])
-  await waitFor(() => expect(lists.at(-1)?.has("assignment_type")).toBe(false))
   // The numbers follow the kind of assignment that the list shows.
   expect(new Set(summaries)).toEqual(new Set(["?active=true"]))
 })

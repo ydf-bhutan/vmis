@@ -236,9 +236,6 @@ export function UsersPage() {
         counts={{ data: counts, isPending: apiUsers.isPending }}
         statuses={cardStatuses}
         options={statusOptions}
-        value={filter}
-        cleared="ALL"
-        onChange={changeStatus}
       />
       <ListToolbar
         onRefresh={() => void apiUsers.refetch()}

@@ -420,11 +420,6 @@ export function TestimonialsPage({ view }: { view?: "own" } = {}) {
           counts={counts}
           statuses={["PENDING", "PUBLISHED", "UNPUBLISHED", "REJECTED"]}
           options={testimonialStatusOptions}
-          value={filters.status}
-          cleared="ALL"
-          onChange={(value) =>
-            setFilter("status", value as TestimonialFilters["status"])
-          }
         />
       )}
       <ListToolbar

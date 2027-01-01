@@ -159,12 +159,6 @@ function RequestList() {
         counts={counts}
         statuses={["PENDING", "REVISION_REQUIRED", "APPROVED", "REJECTED"]}
         options={statusOptions}
-        value={status}
-        cleared=""
-        onChange={(value) => {
-          setStatus(value)
-          setPage(1)
-        }}
       />
       <FilterBar
         activeCount={

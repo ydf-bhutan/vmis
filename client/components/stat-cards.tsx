@@ -1,6 +1,5 @@
 import type { LucideIcon } from "lucide-react"
 import { BannerPattern } from "@/components/banner-pattern"
-import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
 
@@ -10,9 +9,6 @@ export type StatCard = {
   value?: number | string | null
   icon?: LucideIcon
   note?: string
-  /** Makes the card a button that filters the list below it. */
-  onPress?: () => void
-  pressed?: boolean
 }
 
 const columns = [
@@ -28,95 +24,55 @@ const surface =
 
 /**
  * The number cards at the top of a page: at most four, what needs action first.
- * Numbers without a value show a placeholder while `pending`, then "—". Cards
- * that filter a list are left out when there is nothing to count or filter.
+ * They only show numbers; the list's own menus filter it. Numbers without a
+ * value show a placeholder while `pending`, then "—".
  */
 export function StatCards({
   label,
   cards,
   pending = false,
+  hideWhenZero = false,
   className,
 }: {
   label: string
   cards: StatCard[]
   pending?: boolean
+  /** For a list page: an empty list shows its own message and no cards. */
+  hideWhenZero?: boolean
   className?: string
 }) {
-  const filters = cards.some((card) => card.onPress)
-  if (filters && cards.every((card) => card.value === 0)) return null
+  if (hideWhenZero && cards.every((card) => card.value === 0)) return null
   // Numbers line up across a row, also when only some cards have a note.
   const valueRow = cards.some((card) => card.note)
     ? "relative"
     : "relative mt-auto"
-  const grid = cn("grid gap-3", columns[Math.min(cards.length, 4)], className)
-  if (!filters)
-    return (
-      <section aria-label={label} aria-busy={pending || undefined}>
-        <dl className={cn(grid, "h-full")}>
-          {cards.map((card) => (
-            <div key={card.label} data-slot="stat-card" className={surface}>
-              <BannerPattern variant="part" />
-              <dt className="relative">
-                <StatLabel {...card} />
-              </dt>
-              <dd className={valueRow}>
-                <StatValue value={card.value} pending={pending} />
-              </dd>
-              {card.note && (
-                <dd className="relative text-xs text-muted-foreground">
-                  {card.note}
-                </dd>
-              )}
-            </div>
-          ))}
-        </dl>
-      </section>
-    )
   return (
-    <div
-      role="group"
+    <section
       aria-label={label}
       aria-busy={pending || undefined}
-      className={grid}
+      className={className}
     >
-      {cards.map((card) => {
-        const content = (
-          <>
-            <BannerPattern variant="part" />
-            <span className="relative">
-              <StatLabel {...card} />
-            </span>
-            <span className={valueRow}>
-              <StatValue value={card.value} pending={pending} />
-            </span>
-            {card.note && (
-              <span className="relative text-xs text-muted-foreground">
-                {card.note}
-              </span>
-            )}
-          </>
-        )
-        return card.onPress ? (
-          <Button
-            key={card.label}
-            variant="outline"
-            data-slot="stat-card"
-            aria-pressed={Boolean(card.pressed)}
-            onClick={card.onPress}
-            className={cn(
-              surface,
-              "font-normal whitespace-normal hover:bg-muted aria-pressed:border-primary-text aria-pressed:ring-1 aria-pressed:ring-primary-text focus-visible:aria-pressed:ring-3 dark:border-border dark:bg-card dark:hover:bg-muted dark:aria-pressed:border-primary-text"
-            )}
-          >
-            {content}
-          </Button>
-        ) : (
+      <dl
+        className={cn("grid h-full gap-3", columns[Math.min(cards.length, 4)])}
+      >
+        {cards.map((card) => (
           <div key={card.label} data-slot="stat-card" className={surface}>
-            {content}
+            <BannerPattern variant="part" />
+            <dt className="relative">
+              <StatLabel {...card} />
+            </dt>
+            <dd className={valueRow}>
+              <StatValue value={card.value} pending={pending} />
+            </dd>
+            {card.note && (
+              <dd className="relative text-xs text-muted-foreground">
+                {card.note}
+              </dd>
+            )}
           </div>
-        )
-      })}
-    </div>
+        ))}
+      </dl>
+    </section>
   )
 }
 

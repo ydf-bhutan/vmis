@@ -370,15 +370,6 @@ function EventsContent() {
     setPage(1)
   }
 
-  function statusCard(status: EventListFilterValues["status"]) {
-    const pressed = appliedFilters.status === status
-    return {
-      pressed,
-      onPress: () =>
-        updateFilters({ ...draftFilters, status: pressed ? "ALL" : status }),
-    }
-  }
-
   function clearAllFilters() {
     setSearch("")
     setAppliedFilters(createEmptyEventListFilters())
@@ -531,6 +522,7 @@ function EventsContent() {
 
       <StatCards
         label="Event counts"
+        hideWhenZero
         className="mb-6"
         pending={summaryQuery.isPending}
         cards={[
@@ -538,10 +530,9 @@ function EventsContent() {
             label: "Awaiting review",
             value: summaryQuery.data?.awaiting_approval,
             icon: Clock3,
-            ...statusCard("PENDING_APPROVAL"),
           },
           {
-            // Counts attendance records, so it cannot filter this event list.
+            // Counts attendance records, not events.
             label: "Attendance to review",
             value: summaryQuery.data?.attendance_to_review,
             icon: UsersRound,
@@ -550,13 +541,11 @@ function EventsContent() {
             label: "Open",
             value: summaryQuery.data?.open,
             icon: CalendarDays,
-            ...statusCard("OPEN"),
           },
           {
             label: "Completed",
             value: summaryQuery.data?.completed,
             icon: Check,
-            ...statusCard("COMPLETED"),
           },
         ]}
       />

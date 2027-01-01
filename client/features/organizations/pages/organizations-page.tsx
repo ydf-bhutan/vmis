@@ -228,9 +228,6 @@ function OrganizationList() {
           counts={counts}
           statuses={["ACTIVE", "SUSPENDED", "ARCHIVED"]}
           options={statusOptions}
-          value={status}
-          cleared=""
-          onChange={changeStatus}
         />
       )}
       <FilterBar

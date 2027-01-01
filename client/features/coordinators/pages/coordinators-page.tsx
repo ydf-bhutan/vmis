@@ -92,10 +92,14 @@ const accountOptions = accountStatusFilterOptions.flatMap((option) =>
     : [option]
 )
 const cards = [
-  { filter: "account", value: "INACTIVE", icon: CirclePause },
-  { filter: "type", value: "ORGANIZATION", icon: School },
-  { filter: "type", value: "ADMINISTRATIVE_AREA", icon: MapPinned },
-] as const
+  { value: "INACTIVE", label: "Inactive accounts", icon: CirclePause },
+  { value: "ORGANIZATION", label: "Cluster Coordinators", icon: School },
+  {
+    value: "ADMINISTRATIVE_AREA",
+    label: "Dzongkhag Coordinators",
+    icon: MapPinned,
+  },
+]
 
 export function CoordinatorsPage({
   showPublicDirectory = false,
@@ -275,24 +279,12 @@ function CoordinatorList({
         label="Coordinators by account and type"
         className="mb-6"
         pending={counts.isPending}
-        cards={cards.map(({ filter, value, icon }) => {
-          const account = filter === "account"
-          const pressed = (account ? accountStatus : type) === value
-          return {
-            label:
-              (account ? accountOptions : typeOptions).find(
-                (option) => option.value === value
-              )?.label ?? "",
-            value: counts.data?.[value],
-            icon,
-            pressed,
-            // One card at a time, so that the list matches its number.
-            onPress: () => {
-              changeType(!account && !pressed ? value : "")
-              changeAccount(account && !pressed ? value : "all")
-            },
-          }
-        })}
+        hideWhenZero
+        cards={cards.map(({ label, value, icon }) => ({
+          label,
+          value: counts.data?.[value],
+          icon,
+        }))}
       />
       <FilterBar
         action={

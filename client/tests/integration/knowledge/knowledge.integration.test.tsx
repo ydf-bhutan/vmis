@@ -198,7 +198,7 @@ describe("Knowledge Base list", () => {
     ).not.toBeInTheDocument()
   }, 10_000)
 
-  it("filters by a number card, and counts again after a document was read", async () => {
+  it("counts documents, offers a filter for due reviews, and counts again after reading", async () => {
     let reading = true
     const lists: URLSearchParams[] = []
     server.use(
@@ -232,27 +232,21 @@ describe("Knowledge Base list", () => {
     const user = userEvent.setup()
     renderWithProviders(<KnowledgeListPage />)
     const cards = within(
-      await screen.findByRole("group", { name: "Documents by status" })
-    ).getAllByRole("button")
-    await waitFor(() => expect(cards[3]).toHaveTextContent("12"))
-    expect(cards.map((card) => card.textContent)).toEqual([
-      "Needs attention1",
-      "Ready to check2",
-      "Review due4",
-      "Published12",
-    ])
-    await user.click(cards[2])
-    await waitFor(() => expect(lists.at(-1)?.get("status")).toBe("REVIEW_DUE"))
-    expect(cards[2]).toHaveAttribute("aria-pressed", "true")
-    // The card, and the menu that now names the same choice.
-    expect(screen.getAllByRole("button", { name: /Review due/ })).toHaveLength(
-      2
+      await screen.findByRole("region", { name: "Documents by status" })
     )
-    await user.click(cards[2])
-    await waitFor(() => expect(lists.at(-1)?.has("status")).toBe(false))
+    const shown = () =>
+      cards.getAllByRole("definition").map((number) => number.textContent)
+    await waitFor(() => expect(shown()).toEqual(["1", "2", "4", "12"]))
+    expect(cards.queryByRole("button")).toBeNull()
+
+    await user.click(screen.getByRole("button", { name: "Status" }))
+    await user.click(
+      await screen.findByRole("menuitemradio", { name: "Review due" })
+    )
+    await waitFor(() => expect(lists.at(-1)?.get("status")).toBe("REVIEW_DUE"))
 
     reading = false
-    await waitFor(() => expect(cards[1]).toHaveTextContent("Ready to check3"), {
+    await waitFor(() => expect(shown()).toEqual(["1", "3", "4", "12"]), {
       timeout: 4500,
     })
   }, 10_000)

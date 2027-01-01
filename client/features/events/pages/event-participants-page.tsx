@@ -549,20 +549,6 @@ function EventParticipantsContent({
   const registeredCount = selectedSession
     ? sessionSummaryQuery.data?.registered_count
     : eventQuery.data?.registered_count
-  function attendanceCard(value: string) {
-    const pressed = attendance === value
-    return {
-      pressed,
-      onPress: () => {
-        setAttendance(pressed ? "ALL" : value)
-        // Attendance does not apply to withdrawn volunteers.
-        if (registrationStatus === "CANCELLED") setRegistrationStatus("ALL")
-        setPage(1)
-        setSelectedIds([])
-      },
-    }
-  }
-
   async function downloadRoster(format: "csv" | "xlsx") {
     setExportingFormat(format)
     try {
@@ -711,33 +697,30 @@ function EventParticipantsContent({
               {selectedSession ? (
                 <StatCards
                   label="Attendance for the day"
+                  hideWhenZero
                   pending={sessionSummaryQuery.isPending}
                   cards={[
                     {
                       label: "Needs review",
                       value: sessionSummaryQuery.data?.review_count,
-                      ...attendanceCard("REVIEW_REQUIRED"),
                     },
                     {
                       label: "Not marked",
                       value: sessionSummaryQuery.data?.not_marked_count,
-                      ...attendanceCard("NOT_MARKED"),
                     },
                     {
                       label: "Present",
                       value: sessionSummaryQuery.data?.present_count,
-                      ...attendanceCard("PRESENT"),
                     },
                     {
                       label: "Absent",
                       value: sessionSummaryQuery.data?.absent_count,
-                      ...attendanceCard("ABSENT"),
                     },
                   ]}
                 />
               ) : (
-                // These keep volunteers whose account was deleted and the
-                // roster does not, so they do not filter it.
+                // These keep volunteers whose account was deleted; the roster
+                // does not.
                 <StatCards
                   label="Attendance across the event"
                   cards={[

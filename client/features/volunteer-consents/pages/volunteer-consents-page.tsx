@@ -122,12 +122,6 @@ function ConsentList({ initialSearch }: { initialSearch: string }) {
         counts={counts}
         statuses={statuses}
         options={statusOptions}
-        value={status}
-        cleared=""
-        onChange={(value) => {
-          setStatus(value)
-          setPage(1)
-        }}
       />
       <FilterBar
         activeCount={

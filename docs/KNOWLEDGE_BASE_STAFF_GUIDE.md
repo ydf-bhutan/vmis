@@ -21,7 +21,7 @@ Vimo answers questions about YDF, Y-VIA and VMIS from the **Knowledge Base**. Yo
 
 ## Keep it correct
 
-The numbers at the top of the page show what needs you. Press **Needs attention**, **Ready to check** or **Review due** to see only those documents, and press it again to see all.
+The numbers at the top of the page show what needs you. To see only those documents, choose **Needs attention**, **Ready to check** or **Review due** in the **Status** filter.
 
 | You want to | Do this |
 | --- | --- |
