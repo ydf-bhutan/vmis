@@ -1,0 +1,55 @@
+[
+ {
+  "kind": "heading",
+  "text": "Yearly plan"
+ },
+ {
+  "kind": "text",
+  "text": "The table on the next page is printed sideways.",
+  "heading": "Yearly plan"
+ },
+ {
+  "kind": "heading",
+  "text": "Work by season"
+ },
+ {
+  "kind": "row",
+  "heading": "Work by season",
+  "cells": [
+   "Season",
+   "Springs",
+   "Trails",
+   "Library"
+  ]
+ },
+ {
+  "kind": "row",
+  "heading": "Work by season",
+  "cells": [
+   "Winter",
+   "Measure the flow",
+   "Closed",
+   "Mend books"
+  ]
+ },
+ {
+  "kind": "row",
+  "heading": "Work by season",
+  "cells": [
+   "Spring",
+   "Plant willow",
+   "Repair steps",
+   "Visit schools"
+  ]
+ },
+ {
+  "kind": "row",
+  "heading": "Work by season",
+  "cells": [
+   "Summer",
+   "Test the water",
+   "Cut grass",
+   "Count stock"
+  ]
+ }
+]

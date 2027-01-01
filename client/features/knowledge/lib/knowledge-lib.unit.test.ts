@@ -39,6 +39,12 @@ describe("knowledge wording", () => {
     expect(warningText({ code: "TABLES_WITHOUT_LINES", pages: [] })).toMatch(
       /right column/
     )
+    expect(warningText({ code: "SEVERAL_COLUMNS", pages: [1] })).toMatch(
+      /right order/
+    )
+    expect(warningText({ code: "PICTURE_TEXT", pages: [3] })).toMatch(
+      /^Page 3: Text inside a picture/
+    )
     expect(problemOf("UNREADABLE_SCAN").retry).toBe(false)
   })
 

@@ -16,6 +16,7 @@ from app.modules.assistant.services.knowledge_answer import Passage, page_label
 from app.modules.assistant.services.knowledge_evidence import Line, Source
 from app.modules.assistant.tools.common import vimo_tool
 from app.modules.assistant.tools.registry import ToolSpec
+from app.modules.knowledge.readers.blocks import NUMBERED
 from app.modules.knowledge.repositories import search as sections
 from app.modules.knowledge.repositories.search import FoundSection
 from app.modules.knowledge.services.guides import (
@@ -31,10 +32,15 @@ logger = logging.getLogger("uvicorn.error")
 NAME = "search_knowledge_base"
 # Searching and the evidence check together; a slow model needs most of it.
 SECONDS = 60
-MAX_PASSAGES = 3
+# Text of documents the model answers from, in characters: about 3,500 tokens. Broad
+# questions need several sections; one is always given.
+ANSWER_CHARACTERS = 14_000
+# A document up to this long is read as a whole, so nothing is missing around a match.
+SHORT_DOCUMENT = 8000
 MAX_GUIDES = 3
 # What the evidence step reads; each section has at most 4,000 characters.
 MAX_SECTIONS = 6
+READ_CHARACTERS = 24_000
 MAX_SEARCHED_GUIDES = 6
 MAX_QUESTION = 300
 MISSED = (
@@ -58,7 +64,20 @@ def _label(section: FoundSection) -> str:
     return " > ".join([section.title, *section.headings])
 
 
-def _passage(section: FoundSection, lines: list[Line]) -> Passage:
+def _evidence(section: FoundSection) -> str:
+    """The text whose lines can be chosen, with a heading that states a fact itself.
+
+    Posters and leaflets say things such as "90 springs by 2040" only in a title.
+    """
+    title = section.headings[-1] if section.headings else ""
+    numbered = NUMBERED.match(title)
+    fact = title[numbered.end() - 1 :] if numbered else title
+    if any(character.isdigit() for character in fact) and title != section.title:
+        return f"{title}\n{section.content}"
+    return section.content
+
+
+def _passage(section: FoundSection, quote: str) -> Passage:
     headings = section.headings
     if headings and headings[0].casefold() == section.title.casefold():
         headings = headings[1:]
@@ -67,7 +86,7 @@ def _passage(section: FoundSection, lines: list[Line]) -> Passage:
         section=headings[-1] if headings else "",
         pages=page_label(section.page_start, section.page_end),
         text=section.content,
-        quote=knowledge_evidence.excerpt(lines),
+        quote=quote,
     )
 
 
@@ -148,6 +167,89 @@ async def _find(
     )
 
 
+async def _with_whole_documents(
+    found: list[FoundSection], role_ids: Collection[uuid.UUID]
+) -> tuple[list[FoundSection], set[uuid.UUID]]:
+    """Replace sections of a short document by all of it, in the order of its text."""
+    async with get_session_factory()() as db:
+        short = await sections.whole_documents(
+            db, {item.version_id for item in found}, characters=SHORT_DOCUMENT
+        )
+        loaded = await sections.load_sections(
+            db, [item for ids in short.values() for item in ids], role_ids
+        )
+    complete: dict[uuid.UUID, list[FoundSection]] = {}
+    for item in loaded:
+        complete.setdefault(item.version_id, []).append(item)
+    room = READ_CHARACTERS - sum(len(item.content) for item in found)
+    result: list[FoundSection] = []
+    whole: set[uuid.UUID] = set()
+    for section in found:
+        version = section.version_id
+        if version in whole:
+            continue
+        every = complete.get(version, [])
+        known = sum(len(i.content) for i in found if i.version_id == version)
+        extra = sum(len(item.content) for item in every) - known
+        if every and extra <= room:
+            room -= extra
+            whole.add(version)
+            result.extend(every)
+        else:
+            result.append(section)
+    return result, whole
+
+
+def _for_answer(
+    kept: list[FoundSection], whole: list[FoundSection], quotes: dict[uuid.UUID, str]
+) -> list[dict[str, str]]:
+    """What the model writes its reply from: the lines, with the text around them."""
+    texts: dict[uuid.UUID, list[str]] = {}
+    for section in whole:
+        heading = " > ".join(section.headings)
+        texts.setdefault(section.version_id, []).append(f"{heading}\n{section.content}")
+    result: list[dict[str, str]] = []
+    done: set[uuid.UUID] = set()
+    for section in kept:
+        if section.version_id not in texts:
+            passage = _passage(section, quotes[section.id])
+            result.append(
+                {
+                    "title": passage.title,
+                    "section": passage.section,
+                    "lines_that_answer": passage.quote,
+                    "whole_section": passage.text,
+                }
+            )
+        elif section.version_id not in done:
+            done.add(section.version_id)
+            result.append(
+                {
+                    "title": section.title,
+                    "lines_that_answer": "\n\n".join(
+                        quotes[item.id]
+                        for item in kept
+                        if item.version_id == section.version_id
+                    ),
+                    "whole_document": "\n\n".join(texts[section.version_id]),
+                }
+            )
+    return result
+
+
+def _within(kept: list[FoundSection], whole: set[uuid.UUID]) -> list[FoundSection]:
+    """As many sections as fit; short documents were already counted as a whole."""
+    result: list[FoundSection] = []
+    room = ANSWER_CHARACTERS
+    for section in kept:
+        size = 0 if section.version_id in whole else len(section.content)
+        if result and size > room:
+            continue
+        room -= size
+        result.append(section)
+    return result
+
+
 async def look_up(context: AgentContext, question: str) -> dict | None:
     """What answers the question, for the model. None when nothing does."""
     # Authorize before sending the question to the embedding service.
@@ -162,7 +264,10 @@ async def look_up(context: AgentContext, question: str) -> dict | None:
         found, guides, by_meaning = await _find(
             context, question, permissions, role_ids
         )
-        sources = [Source(_label(section), section.content) for section in found] + [
+        found, whole = (
+            await _with_whole_documents(found, role_ids) if found else (found, set())
+        )
+        sources = [Source(_label(section), _evidence(section)) for section in found] + [
             Source(f"VMIS guide: {guide.title}", guide.content) for guide in guides
         ]
         chosen = await _choose(context, question, sources) if sources else {}
@@ -170,22 +275,35 @@ async def look_up(context: AgentContext, question: str) -> dict | None:
         # Grants, roles and publishing can change while the search runs.
         async with live_actor(context, Capability.GUIDANCE) as actor:
             usable = await usable_guides(actor.db, actor.permissions)
-            kept = (
+            kept = _within(kept, whole)
+            around = whole & {section.version_id for section in kept}
+            wanted = [
+                section.id
+                for section in found
+                if section in kept or section.version_id in around
+            ]
+            current = (
                 await sections.load_sections(
                     actor.db,
-                    [section.id for section in kept[:MAX_PASSAGES]],
+                    wanted,
                     await audience_role_ids(actor.db, actor.user_id),
                 )
-                if kept
+                if wanted
                 else []
             )
+            used = {section.id for section in kept}
+            kept = [section for section in current if section.id in used]
         guides = [
             usable[guide.id]
             for index, guide in enumerate(guides, start=len(found))
             if index in chosen and guide.id in usable
         ][:MAX_GUIDES]
-        position = {section.id: index for index, section in enumerate(found)}
-        passages = [_passage(section, chosen[position[section.id]]) for section in kept]
+        quotes = {
+            section.id: knowledge_evidence.excerpt(chosen[index])
+            for index, section in enumerate(found)
+            if index in chosen
+        }
+        passages = [_passage(section, quotes[section.id]) for section in kept]
         context.evidence.guides.update((guide.id, guide.version) for guide in guides)
         context.evidence.documents.update(
             (str(section.document_id), str(section.version_id)) for section in kept
@@ -201,15 +319,9 @@ async def look_up(context: AgentContext, question: str) -> dict | None:
         )
     result: dict = {}
     if passages:
-        result["documents"] = [
-            {
-                "title": passage.title,
-                "section": passage.section,
-                "lines_that_answer": passage.quote,
-                "whole_section": passage.text,
-            }
-            for passage in passages
-        ]
+        result["documents"] = _for_answer(
+            kept, [item for item in current if item.version_id in whole], quotes
+        )
     if guides:
         result["guides"] = [
             {"title": guide.title, "content": guide.content, "url": guide.url}

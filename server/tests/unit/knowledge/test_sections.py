@@ -87,3 +87,21 @@ def test_text_without_any_boundary_is_still_bounded():
 
 def test_only_symbols_give_no_section():
     assert build_sections("Empty", [Block("text", "***"), Block("text", "—")]) == []
+
+
+def test_a_title_and_its_second_line_are_one_heading():
+    sections = build_sections(
+        "Leaflet",
+        [
+            heading(6, "Our goal"),
+            heading(6, "90 springs by 2040"),
+            Block("text", "Every school has clean water."),
+            heading(6, "Next steps"),
+            Block("text", "Write to us."),
+        ],
+    )
+    assert [(item.headings, item.content) for item in sections] == [
+        (["Our goal: 90 springs by 2040"], "Every school has clean water."),
+        # Text in between means the next title stands on its own.
+        (["Next steps"], "Write to us."),
+    ]

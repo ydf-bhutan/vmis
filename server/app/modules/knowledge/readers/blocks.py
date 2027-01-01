@@ -5,8 +5,10 @@ import unicodedata
 from dataclasses import dataclass, field
 from typing import Literal
 
-# Raise this when reading changes enough that stored documents should be read again.
-READER_VERSION = 1
+# Raise this when reading changes enough that stored documents should be read again,
+# then run app.scripts.reread_knowledge.
+# 2: columns, picture text, sideways pages and drawn bullets in PDF files.
+READER_VERSION = 2
 
 
 class ReadError(Exception):

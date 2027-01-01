@@ -18,7 +18,7 @@ A page where authorised staff upload documents, and Vimo answers from them, name
 | 7 | Measure and tune | **Done**, except on the production AI model |
 | 8 | Production release | **Ready**, not deployed |
 
-Vimo answers from uploaded Markdown, Word and PDF files.
+Vimo answers from uploaded Markdown, Word and PDF files. Reading difficult page layouts continues in the [document reading plan](KNOWLEDGE_BASE_READING_PLAN.md).
 
 ## The recommendation
 

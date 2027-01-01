@@ -8,14 +8,15 @@ import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 
-from app.modules.knowledge.readers.blocks import Block
+from app.modules.knowledge.constants import CONTENTS
+from app.modules.knowledge.readers.blocks import Block, heading_level
 
 # About 1,000 and 400 tokens.
 MAX_SECTION_CHARACTERS = 4000
 MAX_CHUNK_CHARACTERS = 1600
 MAX_HEADING_CHARACTERS = 200
 MIN_HEADINGS_FOR_CONTENTS = 4
-CONTENTS = "Contents of this document"
+
 SENTENCE = re.compile(r"(?<=[.!?;])\s+")
 # Text with the first and last page it is on.
 Part = tuple[str, int | None, int | None]
@@ -46,17 +47,32 @@ def build_sections(title: str, blocks: list[Block]) -> list[Section]:
         group.clear()
         bare = None
 
-    for block in blocks:
+    for index, block in enumerate(blocks):
         if not any(character.isalnum() for character in block.text):
             continue
         if block.kind != "heading":
             group.append(block)
             continue
         text = " ".join(block.text.split())[:MAX_HEADING_CHARACTERS]
+        second_line = None
         if bare and path and block.level > path[-1][0]:
             bare = None
+        elif (
+            bare
+            and not group
+            and path
+            and block.level == path[-1][0]
+            and index + 1 < len(blocks)
+            and blocks[index + 1].kind != "heading"
+            and _continues(block, bare)
+        ):
+            # A title and its second line, such as "Our goal" above "90 springs".
+            second_line, bare = bare, None
         flush()
         path = [item for item in path if item[0] < block.level]
+        if second_line:
+            text = f"{second_line}: {text}"[:MAX_HEADING_CHARACTERS]
+            outline.pop()
         path.append((block.level, text))
         outline.append("  " * (len(path) - 1) + f"- {text}")
         bare = text
@@ -74,6 +90,10 @@ def build_sections(title: str, blocks: list[Block]) -> list[Section]:
             for text in _split(section.content, MAX_CHUNK_CHARACTERS)
         ]
     return sections
+
+
+def _continues(block: Block, title: str) -> bool:
+    return not heading_level(block.text) and len(title) + len(block.text) < 120
 
 
 def _sections(headings: list[str], blocks: list[Block]) -> Iterator[Section]:

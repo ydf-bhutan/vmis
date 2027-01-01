@@ -1,0 +1,66 @@
+[
+ {
+  "kind": "heading",
+  "text": "Workshop list"
+ },
+ {
+  "kind": "text",
+  "text": "The kitchen team buys food from growers in the same valley whenever it can. Meals are free for volunteers on a full day. Allergies are written on the name badge so the cooks can see them.",
+  "heading": "Workshop list"
+ },
+ {
+  "kind": "row",
+  "heading": "Workshop list",
+  "cells": [
+   "Workshop",
+   "Day",
+   "Places",
+   "Teacher"
+  ]
+ },
+ {
+  "kind": "row",
+  "heading": "Workshop list",
+  "cells": [
+   "Stone walls",
+   "Monday",
+   "14",
+   "R. Alder"
+  ]
+ },
+ {
+  "kind": "row",
+  "heading": "Workshop list",
+  "cells": [
+   "Basket weaving",
+   "Tuesday",
+   "10",
+   "T. Hazel"
+  ]
+ },
+ {
+  "kind": "row",
+  "heading": "Workshop list",
+  "cells": [
+   "Bread oven",
+   "Thursday",
+   "8",
+   "M. Birch"
+  ]
+ },
+ {
+  "kind": "row",
+  "heading": "Workshop list",
+  "cells": [
+   "Bee keeping",
+   "Friday",
+   "12",
+   "S. Rowan"
+  ]
+ },
+ {
+  "kind": "text",
+  "text": "Each group carries one radio and one spare battery. The check-in call is made at noon and again at four. A missed call is repeated after ten minutes, and the second missed call starts the search plan.",
+  "heading": "Workshop list"
+ }
+]

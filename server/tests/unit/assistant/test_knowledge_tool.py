@@ -54,7 +54,7 @@ def set_guides(monkeypatch, guides=()):
 def found(monkeypatch):
     """Set what the search finds, what is still allowed, and the lines chosen."""
 
-    def prepare(*, sections=(), allowed=None, guides=(), lines="NONE"):
+    def prepare(*, sections=(), allowed=None, guides=(), lines="NONE", whole=None):
         ask = AsyncMock(side_effect=lines if isinstance(lines, Exception) else None)
         ask.return_value = lines
         mocks = {
@@ -70,6 +70,9 @@ def found(monkeypatch):
         monkeypatch.setattr(tool, "question_vector", AsyncMock(return_value=None))
         monkeypatch.setattr(tool, "audience_role_ids", AsyncMock(return_value={1}))
         monkeypatch.setattr(tool.sections, "load_sections", load)
+        monkeypatch.setattr(
+            tool.sections, "whole_documents", AsyncMock(return_value=whole or {})
+        )
         set_guides(monkeypatch, guides)
         monkeypatch.setattr(tool.knowledge_evidence, "_ask", ask)
         return mocks
@@ -182,6 +185,7 @@ async def test_the_evidence_step_never_appears_in_the_reply(monkeypatch):
     ):
         monkeypatch.setattr(tool, name, value)
     monkeypatch.setattr(tool.sections, "load_sections", load)
+    monkeypatch.setattr(tool.sections, "whole_documents", AsyncMock(return_value={}))
     set_guides(monkeypatch)
     bodies = []
 
@@ -252,3 +256,72 @@ async def test_the_users_own_words_are_searched_too(monkeypatch, found):
     assert searched == ["What does the meals guide say about cups?", context.question]
     assert mocks["ask"].await_count == 1
     assert "Nu. 250" in json.dumps(result)
+
+
+async def test_a_short_document_is_given_as_a_whole(monkeypatch, found):
+    first = section(
+        "The fund plants trees.", headings=["Trees"], page_start=1, page_end=1
+    )
+    same = {"document_id": first.document_id, "version_id": first.version_id}
+    goal = section(
+        "One million by 2033.", headings=["Goal"], page_start=2, page_end=2, **same
+    )
+    help_ = section(
+        "Sponsor a tree.", headings=["Help"], page_start=3, page_end=3, **same
+    )
+    # The search finds one section; the others come with it, in the document's order.
+    found(
+        sections=[goal],
+        allowed=[first, goal, help_],
+        lines="1.1, 2.1, 3.1",
+        whole={first.version_id: [first.id, goal.id, help_.id]},
+    )
+    context = make_context()
+    fake_live_actor(monkeypatch, context)
+    (document,) = json.loads(await ask(context, "What is the fund?"))["documents"]
+    assert document["whole_document"] == (
+        "Trees\nThe fund plants trees.\n\nGoal\nOne million by 2033.\n\n"
+        "Help\nSponsor a tree."
+    )
+    assert document["lines_that_answer"].count("\n\n") == 2
+    assert "section" not in document
+    reply = context.checked_knowledge_reply("It plants trees.")
+    assert reply.endswith("**Source:** Meals guide, pages 1 to 3")
+
+
+async def test_a_short_document_that_is_no_longer_allowed_stays_hidden(
+    monkeypatch, found
+):
+    item = section()
+    found(sections=[item], allowed=[], lines="1.1", whole={item.version_id: [item.id]})
+    context = make_context()
+    fake_live_actor(monkeypatch, context)
+    assert await ask(context) == tool.MISSED
+
+
+async def test_long_sections_are_given_while_they_fit(monkeypatch, found):
+    items = [section(f"Rule {number}. " + "x" * 3990) for number in range(5)]
+    found(sections=items, lines="1.1, 2.1, 3.1, 4.1, 5.1")
+    context = make_context()
+    fake_live_actor(monkeypatch, context)
+    documents = json.loads(await ask(context))["documents"]
+    assert len(documents) == 3
+    assert len(context.evidence.passages) == 3
+
+
+@pytest.mark.parametrize(
+    ("heading", "first"),
+    [
+        ("Our goal: 90 springs by 2040", "Our goal: 90 springs by 2040"),
+        ("4.2 Lending tools", "The text."),
+        ("Lending tools", "The text."),
+    ],
+)
+async def test_a_heading_that_states_a_fact_can_be_the_answer(
+    monkeypatch, found, heading, first
+):
+    found(sections=[section("The text.", headings=[heading])], lines="1.1")
+    context = make_context()
+    fake_live_actor(monkeypatch, context)
+    (document,) = json.loads(await ask(context))["documents"]
+    assert document["lines_that_answer"] == first

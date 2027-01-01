@@ -1,0 +1,61 @@
+[
+ {
+  "kind": "heading",
+  "text": "Week of the festival"
+ },
+ {
+  "kind": "row",
+  "heading": "Week of the festival",
+  "cells": [
+   "Time",
+   "Monday",
+   "Tuesday",
+   "Wednesday",
+   "Thursday"
+  ]
+ },
+ {
+  "kind": "row",
+  "heading": "Week of the festival",
+  "cells": [
+   "09:00",
+   "Opening walk",
+   "Stone walls",
+   "Seed exchange",
+   "Radio practice"
+  ]
+ },
+ {
+  "kind": "row",
+  "heading": "Week of the festival",
+  "cells": [
+   "11:00",
+   "Water test",
+   "Bread oven",
+   "Book repair",
+   "First aid"
+  ]
+ },
+ {
+  "kind": "row",
+  "heading": "Week of the festival",
+  "cells": [
+   "14:00",
+   "Trail work",
+   "Bee keeping",
+   "Trail work",
+   "Closing meal"
+  ]
+ },
+ {
+  "kind": "row",
+  "heading": "Week of the festival",
+  "cells": [
+   "16:00",
+   "Music",
+   "Story hour",
+   "Music",
+   "Clean up"
+  ]
+ }
+]

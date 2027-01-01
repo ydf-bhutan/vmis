@@ -4,9 +4,12 @@ import csv
 import io
 import math
 import os
+import re
 import shutil
 import subprocess
 from statistics import mean, median
+
+from PIL import Image
 
 from app.modules.knowledge.readers.page_layout import Word
 
@@ -15,6 +18,9 @@ MAX_PIXELS = 16_000_000
 SECONDS = 90
 # Below this average certainty the words are mostly wrong.
 MIN_CONFIDENCE = 55
+# Photographs and patterns look like letters, so text inside a picture must be clear.
+SURE_CONFIDENCE = 85
+TURN = re.compile(r"^Rotate: (90|180|270)\s*$", re.MULTILINE)
 
 
 class ScanUnreadable(Exception):
@@ -26,13 +32,45 @@ def scale_for(width: float, height: float) -> float:
     return min(DPI / 72, math.sqrt(MAX_PIXELS / max(width * height, 1)))
 
 
-def read_scan(picture: bytes, scale: float) -> list[Word]:
+def read_scan(picture: bytes, scale: float, *, sure: bool = False) -> list[Word]:
+    """Words on a page. `sure` keeps only clear ones, for text inside a picture."""
+    try:
+        return parse_words(_run(picture, "3", "tsv"), scale, sure=sure)
+    except ScanUnreadable:
+        if sure or not (turn := _turn_needed(picture)):
+            raise
+    # The page was scanned on its side or upside down.
+    with Image.open(io.BytesIO(picture)) as image:
+        output = io.BytesIO()
+        image.rotate(-turn, expand=True).save(output, "PNG", compress_level=1)
+    return parse_words(_run(output.getvalue(), "3", "tsv"), scale)
+
+
+def _turn_needed(picture: bytes) -> int:
+    try:
+        found = TURN.search(_run(picture, "0"))
+    except ScanUnreadable:
+        return 0
+    return int(found[1]) if found else 0
+
+
+def _run(picture: bytes, mode: str, *output: str) -> str:
     program = shutil.which("tesseract")
     if program is None:
         raise ScanUnreadable
     try:
-        output = subprocess.run(
-            [program, "-", "-", "--psm", "3", "-l", "eng", "tsv"],
+        return subprocess.run(
+            # Mode 0 only finds which way the page is turned.
+            [
+                program,
+                "-",
+                "-",
+                "--psm",
+                mode,
+                "-l",
+                "osd" if mode == "0" else "eng",
+                *output,
+            ],
             input=picture,
             capture_output=True,
             timeout=SECONDS,
@@ -42,10 +80,10 @@ def read_scan(picture: bytes, scale: float) -> list[Word]:
         ).stdout.decode("utf-8", "replace")
     except (OSError, subprocess.SubprocessError):
         raise ScanUnreadable from None
-    return parse_words(output, scale)
 
 
-def parse_words(output: str, scale: float) -> list[Word]:
+def parse_words(output: str, scale: float, *, sure: bool = False) -> list[Word]:
+    enough = SURE_CONFIDENCE if sure else MIN_CONFIDENCE
     lines: dict[tuple[str, ...], list[Word]] = {}
     confidence: dict[tuple[str, ...], list[float]] = {}
     for row in csv.DictReader(
@@ -58,7 +96,7 @@ def parse_words(output: str, scale: float) -> list[Word]:
         key = (row["block_num"], row["par_num"], row["line_num"])
         if any(character.isalnum() for character in text):
             confidence.setdefault(key, []).append(certain)
-        elif certain < MIN_CONFIDENCE:
+        elif sure or certain < MIN_CONFIDENCE:
             # Specks and lines on the paper.
             continue
         left, top, width, height = (
@@ -68,14 +106,18 @@ def parse_words(output: str, scale: float) -> list[Word]:
             Word(text, left, left + width, top, top + height, height)
         )
     every = [value for values in confidence.values() for value in values]
-    if not every or mean(every) < MIN_CONFIDENCE:
+    if not every or (not sure and mean(every) < MIN_CONFIDENCE):
+        raise ScanUnreadable
+    long = [word for words in lines.values() for word in words if len(word.text) > 3]
+    if sum(word.bottom - word.top > word.x1 - word.x0 for word in long) > len(long) / 2:
+        # Words that run up or down the page: it has to be turned first.
         raise ScanUnreadable
     # A line in another script or a stamp is misread as a whole; leave it out.
     return _straighten(
         [
             words
             for key, words in lines.items()
-            if key in confidence and mean(confidence[key]) >= MIN_CONFIDENCE
+            if key in confidence and mean(confidence[key]) >= enough
         ]
     )
 

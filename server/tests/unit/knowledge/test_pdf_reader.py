@@ -222,3 +222,48 @@ def test_files_that_cannot_be_read_say_why(content, code):
     with pytest.raises(ReadError) as error:
         read_pdf(content)
     assert error.value.code == code
+
+
+def filled_form(field: bytes) -> bytes:
+    """One page with a label and one text field that holds a value."""
+    label = b"BT /F 12 Tf 50 300 Td (Name of the volunteer) Tj ET"
+    value = b"BT /F 12 Tf 2 5 Td (Karma Dorji) Tj ET"
+    font = b"<</Font<</F 4 0 R>>>>"
+    objects = [
+        b"<</Type/Catalog/Pages 2 0 R/AcroForm<</Fields[5 0 R]/DR%s>>>>" % font,
+        b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
+        b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 400 400]/Resources%s"
+        b"/Contents 6 0 R/Annots[5 0 R]>>" % font,
+        b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>",
+        b"<</Type/Annot/Subtype/Widget/FT/Tx/T(name)/V(Karma Dorji)/DA(/F 12 Tf)"
+        b"/Rect[180 295 380 315]/P 3 0 R%s>>" % field,
+        b"<</Length %d>>stream\n%s\nendstream" % (len(label), label),
+        b"<</Type/XObject/Subtype/Form/BBox[0 0 200 20]/Resources%s/Length %d>>"
+        b"stream\n%s\nendstream" % (font, len(value), value),
+    ]
+    content, offsets = b"%PDF-1.4\n", []
+    for number, item in enumerate(objects, start=1):
+        offsets.append(len(content))
+        content += b"%d 0 obj\n%s\nendobj\n" % (number, item)
+    table = b"".join(b"%010d 00000 n \n" % offset for offset in offsets)
+    return (
+        content
+        + b"xref\n0 8\n0000000000 65535 f \n"
+        + table
+        + b"trailer<</Size 8/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF\n" % len(content)
+    )
+
+
+@pytest.mark.parametrize(
+    ("field", "text"),
+    [
+        (b"/F 4/AP<</N 7 0 R>>", "Name of the volunteer Karma Dorji"),
+        # Some programs store the value without a picture of it.
+        (b"/F 4", "Name of the volunteer Karma Dorji"),
+        # A hidden field is not shown to people either.
+        (b"/F 2/AP<</N 7 0 R>>", "Name of the volunteer"),
+    ],
+)
+def test_values_typed_into_a_form_are_read(field, text):
+    result = read_pdf(filled_form(field))
+    assert " ".join(block.text for block in result.blocks) == text

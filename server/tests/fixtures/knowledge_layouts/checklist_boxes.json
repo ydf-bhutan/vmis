@@ -1,0 +1,44 @@
+[
+ {
+  "kind": "heading",
+  "text": "Before you leave"
+ },
+ {
+  "kind": "heading",
+  "text": "In your bag"
+ },
+ {
+  "kind": "item",
+  "text": "Water for the whole day and a small snack",
+  "heading": "In your bag"
+ },
+ {
+  "kind": "item",
+  "text": "A dry pair of socks",
+  "heading": "In your bag"
+ },
+ {
+  "kind": "item",
+  "text": "The map of the valley",
+  "heading": "In your bag"
+ },
+ {
+  "kind": "heading",
+  "text": "At the office"
+ },
+ {
+  "kind": "item",
+  "text": "Sign the list by the door",
+  "heading": "At the office"
+ },
+ {
+  "kind": "item",
+  "text": "Take one radio for each group and test it",
+  "heading": "At the office"
+ },
+ {
+  "kind": "item",
+  "text": "Tell the desk when you plan to return",
+  "heading": "At the office"
+ }
+]

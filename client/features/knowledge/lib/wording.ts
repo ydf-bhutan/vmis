@@ -101,6 +101,10 @@ const warnings: Record<string, string> = {
     "These pages could not be read, so Vimo does not know what they say.",
   TABLES_WITHOUT_LINES:
     "A table without lines was found. Check that each value is under the right column.",
+  SEVERAL_COLUMNS:
+    "These pages have several columns or text boxes. Check that the text below is in the right order.",
+  PICTURE_TEXT:
+    "Text inside a picture was read. Compare it with the original, because a letter or number can be misread.",
   IMAGES_SKIPPED:
     "Pictures were skipped. If a picture holds important information, add that information as text.",
 }

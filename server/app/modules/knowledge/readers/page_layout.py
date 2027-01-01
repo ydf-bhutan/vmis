@@ -13,11 +13,26 @@ from app.modules.knowledge.readers.blocks import Block, clean, heading_level
 
 BOLD_LEVEL = 6
 MAX_HEADING = 110
+# This much larger than the running text, every line is part of a title.
+BIG = 1.4
+# Marks where a word was cut at the end of a line, until the whole text is known.
+CUT = "\x1f"
+CUT_SPACED = "\x1e"
 MIN_TABLE_LINES = 3
 # Two columns of running text, not a table: this many words on a typical line.
 PROSE_WORDS = 4
-BULLET = re.compile(r"^(?:[•●▪■◦‣⁃∙·○➢➤✓✔*\u2013\u2014-]|o(?=\s))\s*(?=\S)")
+# The \uf0.. characters are bullets in the Symbol and Wingdings fonts.
+SYMBOL_BULLETS = "\uf0b7\uf0a7\uf0d8\uf0fc\uf076\uf0e0\uf0a8\uf06e\uf071\uf02d"
+BULLET = re.compile(
+    rf"^(?:[•●▪■□◆◇❖◦‣⁃∙·○►▶➔❑❒➢➤✓✔☐☑*\u2013\u2014{SYMBOL_BULLETS}-]|o(?=\s))\s*(?=\S)"
+)
 LETTERED = re.compile(r"^\(?(?:[a-z]|[ivx]{1,4}|\d{1,2})[.)]\s", re.IGNORECASE)
+MARKER = re.compile(
+    rf"^(?:[•●▪■□◆◇❖◦‣○►▶➔❑❒➢➤✓✔☐☑{SYMBOL_BULLETS}]|\(?(?:[a-z]|[ivx]{{1,4}}|\d{{1,2}})[.)])$",
+    re.IGNORECASE,
+)
+# An address or telephone number may stand out, but it is not a heading.
+CONTACT = re.compile(r"https?://|www\.|\S@\S|\d{3}[- ]?\d{3,}", re.IGNORECASE)
 LEADER = re.compile(r"(?:\.\s?){5,}\s*\d*\s*$")
 
 
@@ -30,6 +45,8 @@ class Word:
     bottom: float
     size: float
     bold: bool = False
+    # How heavy the font is, from 1 (light) to 5 (bold).
+    weight: int = 2
     # The file has a space before this word, known only for spread-out letters.
     spaced: bool = False
 
@@ -97,7 +114,16 @@ class Style:
         if not used:
             return cls(10)
         body = used.most_common(1)[0][0]
-        larger = sorted((size for size in used if size >= body * 1.12), reverse=True)
+        # Several lines in a row are running text in a larger size, not a heading.
+        running = {
+            size
+            for size, group in itertools.groupby(lines, key=lambda line: line.size)
+            if size < body * BIG and sum(1 for _ in group) >= 4
+        }
+        larger = sorted(
+            (size for size in used if size >= body * 1.12 and size not in running),
+            reverse=True,
+        )
         return cls(body, larger)
 
 
@@ -140,6 +166,7 @@ def _close_up(words: list[Word]) -> list[Word]:
                 max(last.bottom, word.bottom),
                 last.size,
                 last.bold and word.bold,
+                min(last.weight, word.weight),
                 last.spaced,
             )
         else:
@@ -148,23 +175,43 @@ def _close_up(words: list[Word]) -> list[Word]:
     return result
 
 
-def _pieces(line: Line, gap: float) -> list[tuple[float, float]]:
-    """Stretches of a line without a gap wider than this."""
-    pieces: list[tuple[float, float]] = []
+@dataclass
+class Piece:
+    """A stretch of a line without a wide gap."""
+
+    x0: float
+    x1: float
+    top: float
+    bottom: float
+
+
+def pieces_of(line: Line, gap: float) -> list[Piece]:
+    """Stretches of a line without a gap wider than this.
+
+    A bullet or number belongs to its text, however far it hangs to the left.
+    """
+    pieces: list[Piece] = []
+    room = gap
     for word in line.words:
-        if pieces and word.x0 - pieces[-1][1] <= gap:
-            pieces[-1] = (pieces[-1][0], max(pieces[-1][1], word.x1))
+        joins = pieces and word.x0 - pieces[-1].x1 <= room
+        # Only the first word of a stretch can be a bullet or number.
+        room = word.size * 6 if not joins and MARKER.match(word.text) else gap
+        if joins:
+            last = pieces[-1]
+            last.x1 = max(last.x1, word.x1)
+            last.top = min(last.top, word.top)
+            last.bottom = max(last.bottom, word.bottom)
         else:
-            pieces.append((word.x0, word.x1))
+            pieces.append(Piece(word.x0, word.x1, word.top, word.bottom))
     return pieces
 
 
-def _columns(lines: list[Line]) -> list[tuple[float, float]]:
+def columns_of(lines: list[Line]) -> list[tuple[float, float]]:
     """Areas separated by a gap that no line crosses."""
     size = median(line.size for line in lines)
     merged: list[tuple[float, float]] = []
     for x0, x1 in sorted(
-        piece for line in lines for piece in _pieces(line, size * 0.6)
+        (piece.x0, piece.x1) for line in lines for piece in pieces_of(line, size * 0.6)
     ):
         if merged and x0 - merged[-1][1] <= size * 0.6:
             merged[-1] = (merged[-1][0], max(merged[-1][1], x1))
@@ -178,7 +225,7 @@ def _runs(lines: list[Line]) -> list[tuple[int, int]]:
     runs: list[tuple[int, int]] = []
     start = 0
     while start < len(lines):
-        if len(_pieces(lines[start], lines[start].size * 1.2)) < 2:
+        if len(pieces_of(lines[start], lines[start].size * 1.2)) < 2:
             start += 1
             continue
         end = start + 1
@@ -186,23 +233,23 @@ def _runs(lines: list[Line]) -> list[tuple[int, int]]:
             line, previous = lines[end], lines[end - 1]
             if line.top - previous.bottom > line.size * 2.5:
                 break
-            if len(_columns(lines[start : end + 1])) < 2:
+            if len(columns_of(lines[start : end + 1])) < 2:
                 break
-            single = len(_pieces(line, line.size * 1.2)) < 2
+            single = len(pieces_of(line, line.size * 1.2)) < 2
             # A full stop in a single column means ordinary text started again.
-            if single and _spans(line, _columns(lines[start:end])):
+            if single and _spans(line, columns_of(lines[start:end])):
                 break
             end += 1
-        while end > start and len(_pieces(lines[end - 1], lines[end - 1].size)) < 2:
+        while end > start and len(pieces_of(lines[end - 1], lines[end - 1].size)) < 2:
             # Trailing lines with one piece are text below the table, unless they
             # continue a cell that is not in the first column.
-            if lines[end - 1].x0 > _columns(lines[start:end])[0][1]:
+            if lines[end - 1].x0 > columns_of(lines[start:end])[0][1]:
                 break
             end -= 1
         split = [
             line
             for line in lines[start:end]
-            if len(_pieces(line, line.size * 1.2)) >= 2
+            if len(pieces_of(line, line.size * 1.2)) >= 2
         ]
         if len(split) >= MIN_TABLE_LINES:
             runs.append((start, end))
@@ -220,7 +267,7 @@ def _spans(line: Line, columns: list[tuple[float, float]]) -> bool:
     return True
 
 
-def _is_prose(lines: list[Line], columns: list[tuple[float, float]]) -> bool:
+def is_prose(lines: list[Line], columns: list[tuple[float, float]]) -> bool:
     """Whether most words stand in two or more columns of running text."""
     rows = _guess_rows(lines, columns)
     named = sum(bool(row[0]) for row in rows)
@@ -284,8 +331,8 @@ def read_lines(lines: list[Line], style: Style, page: int) -> list[Block | Table
         result.extend(_text_blocks(lines[position:start], style, page))
         position = end
         run = lines[start:end]
-        columns = _columns(run)
-        if _is_prose(run, columns):
+        columns = columns_of(run)
+        if is_prose(run, columns):
             for x0, x1 in columns:
                 part = [
                     Line(words)
@@ -309,14 +356,15 @@ def read_lines(lines: list[Line], style: Style, page: int) -> list[Block | Table
     return result
 
 
-def _heading(line: Line, style: Style) -> int | None:
-    text = line.text
+def _heading(line: Line, text: str, style: Style) -> int | None:
     letters = [character for character in text if character.isalpha()]
+    big = line.size >= style.body * BIG
     if (
         not letters
-        or len(text) > MAX_HEADING
+        or len(text) > MAX_HEADING * (2 if big else 1)
         or text.endswith((".", ",", ";"))
         or BULLET.match(text)
+        or CONTACT.search(text)
     ):
         return None
     if line.size in style.headings:
@@ -331,7 +379,46 @@ def _heading(line: Line, style: Style) -> int | None:
     return None
 
 
+def _wraps(line: Line, after: Line, width: float) -> bool:
+    """Whether the line ended because the next word did not fit."""
+    first = after.words[0]
+    needed = line.x1 - line.x0 + line.size * 0.2 + first.x1 - first.x0
+    return needed > width
+
+
+def _title_lines(lines: list[Line], start: int, style: Style, width: float) -> int:
+    """How many lines from here share one style and read as one title."""
+    first = lines[start]
+    limit = first.size * (1.0 if first.size >= style.body * BIG else 0.8)
+    end = start + 1
+    while end < len(lines):
+        line, previous = lines[end], lines[end - 1]
+        if (
+            line.size != first.size
+            or line.bold != first.bold
+            or line.top - previous.bottom > limit
+            or BULLET.match(line.text)
+            or heading_level(line.text)
+            or LETTERED.match(line.text)
+            or not (first.size >= style.body * BIG or _wraps(previous, line, width))
+        ):
+            break
+        end += 1
+    return end - start
+
+
+def join_lines(text: str, after: str) -> str:
+    if text.endswith("-") and after[:1].islower():
+        # Some files write "strate -" at the end of a line.
+        if text[-2:-1].isalpha():
+            return text[:-1] + CUT + after
+        if text[-2:-1] == " " and text[-3:-2].isalpha():
+            return text[:-2] + CUT_SPACED + after
+    return f"{text} {after}"
+
+
 def _text_blocks(lines: list[Line], style: Style, page: int) -> list[Block]:
+    lines = [line for line in lines if line.text]
     blocks: list[Block] = []
     gaps = [
         gap
@@ -339,34 +426,44 @@ def _text_blocks(lines: list[Line], style: Style, page: int) -> list[Block]:
         if 0 <= (gap := after.top - before.bottom) < before.size * 2
     ]
     usual = median(gaps) if gaps else 0.0
+    left = min((line.x0 for line in lines), default=0.0)
     right = max((line.x1 for line in lines), default=0.0)
     previous: Line | None = None
-    for line in lines:
+    # Where the current list item starts.
+    item: float | None = None
+    position = 0
+    while position < len(lines):
+        line = lines[position]
         text = line.text
-        if not text or LEADER.search(text):
+        if LEADER.search(text):
             # A table of contents only repeats the headings.
             previous = None
+            position += 1
             continue
+        count = _title_lines(lines, position, style, right - left)
+        title = text
+        for other in lines[position + 1 : position + count]:
+            title = join_lines(title, other.text)
         gap = line.top - previous.bottom if previous else 0.0
         close = previous is not None and gap <= usual + line.size * 0.35
-        level = _heading(line, style)
-        last = blocks[-1] if blocks else None
+        level = _heading(line, title, style)
+        if (
+            level == BOLD_LEVEL
+            and close
+            and previous
+            and previous.size == line.size
+            and previous.x1 > right - (right - left) * 0.15
+            and not previous.text.endswith((".", ":", "?", "!"))
+        ):
+            # Bold words in the middle of a sentence.
+            level, count = None, 1
         if level:
-            if (
-                last
-                and close
-                and last.kind == "heading"
-                and last.level == level
-                and previous
-                and previous.size == line.size
-                and not heading_level(text)
-                and len(last.text) + len(text) < MAX_HEADING
-            ):
-                last.text = f"{last.text} {text}"
-            else:
-                blocks.append(Block("heading", text, level, page))
-            previous = line
+            blocks.append(Block("heading", title, level, page))
+            position += count
+            previous = lines[position - 1]
             continue
+        position += 1
+        last = blocks[-1] if blocks else None
         bullet = BULLET.match(text)
         starts = bool(bullet or LETTERED.match(text))
         if bullet:
@@ -377,15 +474,47 @@ def _text_blocks(lines: list[Line], style: Style, page: int) -> list[Block]:
             and previous.x1 < right - (right - previous.x0) * 0.2
             and previous.text.endswith((".", ":", "?", "!"))
         )
-        if last and last.kind == "text" and close and not starts and not ended:
-            joined = (
-                "" if last.text.endswith("-") and last.text[-2:-1].isalpha() else " "
+        # So does a clear change of size, and text left of the list item above it.
+        ended = ended or (
+            previous is not None
+            and (
+                abs(previous.size - line.size) > line.size * 0.15
+                or (item is not None and line.x0 < item - line.size * 0.3)
             )
-            last.text += joined + text
+        )
+        if starts:
+            item = line.x0
+        elif ended or not close:
+            item = None
+        label = (
+            last is not None
+            and last.kind == "text"
+            and last.text[-1:].isdigit()
+            and not any(character.isalpha() for character in last.text)
+            and gap <= line.size * 1.5
+        )
+        if label and last and not starts:
+            # A large number and what it counts.
+            last.text = f"{last.text} {text}"
+        elif last and last.kind == "text" and close and not starts and not ended:
+            last.text = join_lines(last.text, text)
         else:
             blocks.append(Block("text", text, page=page))
         previous = line
-    return blocks
+    return _without_lists(blocks)
+
+
+def _without_lists(blocks: list[Block]) -> list[Block]:
+    """Three headings of one kind with nothing between them are a list."""
+    result: list[Block] = []
+    for (kind, level), group in itertools.groupby(
+        blocks, key=lambda block: (block.kind, block.level)
+    ):
+        items = list(group)
+        if kind == "heading" and len(items) >= 3:
+            items = [Block("text", item.text, page=item.page) for item in items]
+        result.extend(items)
+    return result
 
 
 def promote_titles(blocks: list[Block | Table]) -> None:

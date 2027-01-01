@@ -68,3 +68,7 @@ class JobStatus(StrEnum):
     RUNNING = "RUNNING"
     DONE = "DONE"
     FAILED = "FAILED"
+
+
+# Heading of the section that lists the headings of a document.
+CONTENTS = "Contents of this document"

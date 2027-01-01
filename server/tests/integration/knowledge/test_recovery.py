@@ -6,11 +6,13 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
-from sqlalchemy import update
+from sqlalchemy import select, update
 
-from app.modules.knowledge.models import KnowledgeJob
+from app.modules.knowledge.models import KnowledgeJob, KnowledgeVersion
+from app.modules.knowledge.readers.blocks import READER_VERSION
 from app.modules.knowledge.services import indexing, jobs, vector_index
 from app.scripts.rebuild_knowledge_index import request_rebuild
+from app.scripts.reread_knowledge import request_reread
 from tests.integration.knowledge.test_worker import add, publish, state, work
 
 pytestmark = pytest.mark.asyncio
@@ -137,3 +139,23 @@ async def test_stuck_work_is_reported(worker, monkeypatch, caplog):
     assert await jobs.report_backlog(sessions) == 0, "checked again too soon"
     await change(next_attempt_at=now, attempts=jobs.BACKLOG_ATTEMPTS)
     assert await report() == 1
+
+
+async def test_documents_of_an_older_reader_are_read_again(worker, qdrant):
+    sessions, actor = worker
+    document_id = await add(sessions, actor, "# Loans\n\nReturn tools on Friday.\n")
+    await work(sessions)
+    version = (await state(sessions, document_id)).version
+    await publish(sessions, actor, document_id, version.id)
+    await run_due(sessions)
+    # Everything was read by the current reader, so there is nothing to do.
+    assert await request_reread(sessions) == 0
+    async with sessions() as db:
+        await db.execute(update(KnowledgeVersion).values(reader_version=1))
+        await db.commit()
+    assert await request_reread(sessions) == 1
+    await run_due(sessions)
+    async with sessions() as db:
+        versions = list(await db.scalars(select(KnowledgeVersion)))
+    assert [version.reader_version for version in versions] == [READER_VERSION]
+    assert await request_reread(sessions) == 0

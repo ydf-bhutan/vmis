@@ -14,7 +14,7 @@ Vimo answers questions about YDF, Y-VIA and VMIS from the **Knowledge Base**. Yo
 ## Check it, then publish
 
 1. When the status is **Ready to check**, open the document and read the text under it. This is exactly what Vimo will use.
-2. Compare tables, amounts, dates and names with the original. Look closely when there is a warning about scanned pages or tables without lines.
+2. Compare tables, amounts, dates and names with the original. Look closely at pages with a warning: several columns, scanned pages, tables without lines, or text inside a picture.
 3. Choose **Publish**. Vimo does not use a document before you publish it.
 4. Open **Try a question** and ask what a volunteer would ask.
 

@@ -21,12 +21,37 @@ flowchart LR
 | Part | Where |
 | --- | --- |
 | Pages | [client/features/knowledge](../client/features/knowledge/README.md) |
+| PDF columns and reading order | [columns.py](../server/app/modules/knowledge/readers/columns.py) |
 | API, jobs, file readers and search | [server/app/modules/knowledge](../server/app/modules/knowledge) |
 | Vimo's search tool | [tools/knowledge.py](../server/app/modules/assistant/tools/knowledge.py) |
 | Choosing the lines that answer | [knowledge_evidence.py](../server/app/modules/assistant/services/knowledge_evidence.py) |
 | Checks on the finished reply | [knowledge_answer.py](../server/app/modules/assistant/services/knowledge_answer.py) |
 | Search when the model did not | [unsearched.py](../server/app/modules/assistant/agent/unsearched.py) |
 | Platform guides in the code | [guidance](../server/app/modules/assistant/guidance) |
+
+## How a PDF is read
+
+A PDF stores letters with positions, not paragraphs. The reader rebuilds the text without an AI model, so the same file always gives the same result.
+
+1. **Level the page.** Values typed into a form become ordinary text. Text printed sideways is turned. A page that is only a picture is read with Tesseract, also when it was scanned on its side.
+2. **Find tables** drawn with lines, and keep each one whole.
+3. **Cut the page at its empty strips** until every area holds one column. A strip is ignored when the text beside it forms the rows of a table.
+4. **Build headings, paragraphs and lists** in each area. Headings are larger or heavier than the text of that document. Dots drawn as small shapes count as bullets.
+5. **Join** sentences that continue in the next column or page, and words cut at a line end.
+6. **Read clear text inside pictures** and place it after the page's own text.
+
+Staff see a warning for the pages where a mistake is most likely: columns, scans, tables without lines and text in pictures.
+
+## What Vimo receives
+
+| Step | Limit |
+| --- | --- |
+| Chunk, used for searching | 1,600 characters |
+| Section, used for reading | 4,000 characters |
+| Candidates from each of the two searches | 30 chunks |
+| Checked for lines that answer | 6 sections, or up to 24,000 characters with whole short documents, and 6 platform guides |
+| A document up to 8,000 characters | Always read as a whole |
+| Given to the model for its reply | 14,000 characters of sections, plus the whole short documents that were found, and 3 guides |
 
 ## Rules the code enforces
 
@@ -63,6 +88,16 @@ python -m app.scripts.rebuild_knowledge_index
 
 It queues every document and is safe to repeat. Vimo keeps searching by words until the worker has finished. In a test, 16 documents took 7 seconds.
 
+### Read documents again after an update
+
+When an update improves the reader, stored documents keep their old text. Run this in the API or worker container to read them again:
+
+```sh
+python -m app.scripts.reread_knowledge
+```
+
+It is safe to repeat and skips documents that are up to date. A published document stays in use while it is read. Its text changes without a new review, so look at the documents with warnings afterwards.
+
 ### Back up and restore
 
 Back up PostgreSQL and the private storage bucket together. The bucket holds the original files, and PostgreSQL holds everything Vimo reads. After a restore, run the rebuild command.
@@ -77,12 +112,15 @@ Change `MODEL` and `DIMENSIONS` in [embeddings.py](../server/app/modules/assista
 cd server
 uv run pytest tests/unit/knowledge tests/unit/assistant tests/integration/knowledge
 uv run python -m scripts.vimo_eval.knowledge.run --split main --output result.json
+uv run python -m scripts.vimo_eval.knowledge.layouts score --details
 ```
 
-The second command needs a disposable database with the test documents, Qdrant and a local model. The YDF documents are private, so they are not in the repository.
+The last command scores the reader on 24 invented page layouts and needs no services. To add one, describe it as HTML in [layouts.py](../server/scripts/vimo_eval/knowledge/layouts.py) and run `make <name>`; the unit tests then include it. The evaluation needs a disposable database with the test documents, Qdrant and a local model. The YDF documents are private, so they are not in the repository.
 
 ## Limits
 
-- English only. Dzongkha, websites, spreadsheets and pictures are not read.
+- English only. Dzongkha, websites, spreadsheets and picture files are not read.
+- Charts, photographs, handwriting and formulas are not understood.
+- Text inside pictures is read on the first 60 pages that have pictures.
 - 20 MB per file, 300 pages per PDF and 20 minutes of reading per document.
 - Only the local model `qwen3.5:4b` was measured. Run the test questions again before using another model with real users.

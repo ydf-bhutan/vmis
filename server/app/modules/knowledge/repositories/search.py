@@ -4,11 +4,11 @@ import uuid
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 
-from sqlalchemy import Text, bindparam, or_, select, text
-from sqlalchemy.dialects.postgresql import ARRAY, UUID
+from sqlalchemy import Text, bindparam, func, or_, select, text
+from sqlalchemy.dialects.postgresql import ARRAY, UUID, aggregate_order_by
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.knowledge.constants import DocumentStatus
+from app.modules.knowledge.constants import CONTENTS, DocumentStatus
 from app.modules.knowledge.models import (
     KnowledgeChunk,
     KnowledgeDocument,
@@ -166,6 +166,26 @@ async def sections_of_chunks(
         )
     )
     return {chunk_id: section_id for chunk_id, section_id in rows}
+
+
+async def whole_documents(
+    db: AsyncSession, version_ids: Collection[uuid.UUID], *, characters: int
+) -> dict[uuid.UUID, list[uuid.UUID]]:
+    """Every section of the versions no longer than this, in the order of the text."""
+    # The list of headings repeats what the sections say.
+    text_only = KnowledgeSection.headings != [CONTENTS]
+    rows = await db.execute(
+        select(
+            KnowledgeSection.version_id,
+            func.array_agg(
+                aggregate_order_by(KnowledgeSection.id, KnowledgeSection.position)
+            ),
+        )
+        .where(KnowledgeSection.version_id.in_(list(version_ids)), text_only)
+        .group_by(KnowledgeSection.version_id)
+        .having(func.sum(func.length(KnowledgeSection.content)) <= characters)
+    )
+    return {version_id: list(ids) for version_id, ids in rows}
 
 
 async def load_sections(

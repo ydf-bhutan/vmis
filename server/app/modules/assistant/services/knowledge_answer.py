@@ -109,7 +109,19 @@ def checked_draft(answer: str, evidence: Iterable[str]) -> str:
 
 
 def _sources(passages: Sequence[Passage]) -> str:
-    names = list(dict.fromkeys(passage.source for passage in passages))[:MAX_SOURCES]
+    by_title: dict[str, list[Passage]] = {}
+    for passage in passages:
+        by_title.setdefault(passage.title, []).append(passage)
+    names = []
+    for title, used in by_title.items():
+        found = list(dict.fromkeys(passage.source for passage in used))
+        if len(found) > 2:
+            # An answer from all over a document: its title and pages say enough.
+            pages = [int(page) for item in used for page in NUMBER.findall(item.pages)]
+            label = page_label(min(pages), max(pages)) if pages else ""
+            found = [", ".join(filter(None, (title, label)))]
+        names.extend(found)
+    names = names[:MAX_SOURCES]
     if len(names) == 1:
         return f"**Source:** {names[0]}"
     return "**Sources:**\n\n" + "\n".join(f"- {name}" for name in names)
