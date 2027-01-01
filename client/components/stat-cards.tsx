@@ -31,17 +31,13 @@ export function StatCards({
   label,
   cards,
   pending = false,
-  hideWhenZero = false,
   className,
 }: {
   label: string
   cards: StatCard[]
   pending?: boolean
-  /** For a list page: an empty list shows its own message and no cards. */
-  hideWhenZero?: boolean
   className?: string
 }) {
-  if (hideWhenZero && cards.every((card) => card.value === 0)) return null
   // Numbers line up across a row, also when only some cards have a note.
   const valueRow = cards.some((card) => card.note)
     ? "relative"

@@ -203,7 +203,7 @@ describe.each(pages)("$name", (page) => {
     expect(lists.length).toBeGreaterThan(0)
   })
 
-  it("has no cards when there is nothing to review", async () => {
+  it("keeps the cards when every number is zero", async () => {
     serve(page, () =>
       HttpResponse.json({
         data: Object.fromEntries(
@@ -212,12 +212,10 @@ describe.each(pages)("$name", (page) => {
       })
     )
     renderWithProviders(page.page)
+    const cards = await screen.findByRole("region", { name: /by status/ })
     await waitFor(() =>
-      expect(screen.queryByRole("region", { name: /by status/ })).toBeNull()
+      expect(within(cards).getAllByText("0")).toHaveLength(page.cards.length)
     )
-    expect(
-      await screen.findByRole("button", { name: /^Refresh/ })
-    ).toBeInTheDocument()
   })
 })
 

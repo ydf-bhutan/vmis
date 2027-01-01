@@ -522,7 +522,6 @@ function EventsContent() {
 
       <StatCards
         label="Event counts"
-        hideWhenZero
         className="mb-6"
         pending={summaryQuery.isPending}
         cards={[

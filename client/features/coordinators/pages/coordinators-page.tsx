@@ -279,7 +279,6 @@ function CoordinatorList({
         label="Coordinators by account and type"
         className="mb-6"
         pending={counts.isPending}
-        hideWhenZero
         cards={cards.map(({ label, value, icon }) => ({
           label,
           value: counts.data?.[value],

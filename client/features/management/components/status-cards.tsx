@@ -82,7 +82,6 @@ export function StatusCards({
       label={label}
       className={className}
       pending={counts.isPending}
-      hideWhenZero
       cards={statuses.map((status) => ({
         label: options.find((option) => option.value === status)?.label ?? "",
         value: counts.data?.[status],

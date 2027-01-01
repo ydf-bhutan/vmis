@@ -141,7 +141,6 @@ function EventReportsContent() {
       )}
       <StatCards
         label="Event reports by status"
-        hideWhenZero
         pending={summary.isPending}
         cards={cards.map((card) => ({
           label: reportStatusLabels.get(card.status) ?? "",

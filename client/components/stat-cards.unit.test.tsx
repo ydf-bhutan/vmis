@@ -29,20 +29,15 @@ it("shows the numbers as text, without anything to press", () => {
 it("keeps its place while loading and shows a dash when the count failed", () => {
   const cards = [{ label: "Open" }]
   const { rerender } = render(
-    <StatCards label="Events" cards={cards} pending hideWhenZero />
+    <StatCards label="Events" cards={cards} pending />
   )
   expect(screen.getByRole("region")).toHaveAttribute("aria-busy", "true")
   expect(screen.queryByText("—")).toBeNull()
-  rerender(<StatCards label="Events" cards={cards} hideWhenZero />)
+  rerender(<StatCards label="Events" cards={cards} />)
   expect(screen.getByRole("definition")).toHaveTextContent("—")
 })
 
-it("leaves a list page without cards when there is nothing to count", () => {
-  const cards = [{ label: "Open", value: 0 }]
-  const { container, rerender } = render(
-    <StatCards label="Events" cards={cards} hideWhenZero />
-  )
-  expect(container).toBeEmptyDOMElement()
-  rerender(<StatCards label="Events" cards={cards} />)
+it("stays when every number is zero", () => {
+  render(<StatCards label="Events" cards={[{ label: "Open", value: 0 }]} />)
   expect(screen.getByRole("region")).toHaveTextContent("Open0")
 })

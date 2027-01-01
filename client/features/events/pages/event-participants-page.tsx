@@ -697,7 +697,6 @@ function EventParticipantsContent({
               {selectedSession ? (
                 <StatCards
                   label="Attendance for the day"
-                  hideWhenZero
                   pending={sessionSummaryQuery.isPending}
                   cards={[
                     {

@@ -14,7 +14,7 @@ Agreed on 1 January 2027. The steps at the end show what is built.
 6. **The number equals the list.** A card that says 12 stands for the 12 records that the same choice in the filter menu shows.
 7. **Same access as the list.** A count uses the list's permission and scope, so a coordinator never learns a number from outside their area.
 8. **Counts ignore search and other filters.** They describe everything the person can see on that page or tab.
-9. **Quiet states.** Loading shows a placeholder of the same size. A count that fails shows "—" and never blocks the list. An empty page shows its usual message and no cards.
+9. **Quiet states.** Loading shows a placeholder of the same size. A count that fails shows "—" and never blocks the list. The cards stay when every number is 0, also on an empty page.
 
 ### Patterns on cards
 
