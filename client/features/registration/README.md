@@ -62,10 +62,6 @@ a draft creates no reviewer notification or appointment. Final submission uses
 the existing validation/approval workflow and consumes the matching owned draft
 in the same transaction. Separate organization proposals remain separate reviews.
 
-Run `node scripts/verify-coordinator-onboarding.cjs` against the local Next server
-for synthetic coordinator signup, OTP refresh, profile prefill, draft/step
-recovery, private document reuse and submission at 1440, 768 and 320 pixels.
-
 The dashboard separates participation tasks from pending reviews. Its checklist
 links to `/dashboard/participation-setup`, which restores the verified user's
 saved data and never registers or signs into an account. Personal details and

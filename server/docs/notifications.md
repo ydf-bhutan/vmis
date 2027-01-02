@@ -162,4 +162,4 @@ Regression tests run against a migrated disposable local PostgreSQL database wit
 
 `python -m scripts.verify_notification_celery` uses real Redis/Celery, an isolated API/database, synthetic recipients and an opt-in capture transport. It verifies both/in-app/email-only, duplicate protection, five rendered email deliveries, account recovery/verification/workflow templates and live authenticated SSE. Captured MIME/preview and process logs are ignored under `server/tmp/notification-celery/`; no real mail is sent.
 
-Frontend: `pnpm typecheck`, focused lint/format, production build, and `node scripts/verify-notifications.cjs` with existing local Playwright/Chrome. Browser fixtures cover bell/inbox/preferences at 320/768/1440, overflow, safe text rendering, cursor loading, read/unread/dismiss, mutation failure recovery, category preferences and empty state. Authentication/API data in browser fixtures is synthetic; backend live tests independently verify Redis/SSE.
+Frontend: `pnpm typecheck`, focused lint/format, and production build. The [end-to-end tests](../../client/tests/e2e/README.md) cover the inbox in a browser.

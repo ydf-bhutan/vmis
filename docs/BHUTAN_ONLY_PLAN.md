@@ -121,7 +121,7 @@ As built:
 
 Found and fixed here: the address menu listed Dzongkhags in random order, because every place has the same sort number. Equal numbers now follow the name.
 
-Not done: the older scripts `client/scripts/verify-*.cjs` still contain countries. They need tools that are no longer installed, and some were already out of date. The end-to-end tests and `verify-locations.cjs` cover these pages; the old scripts can be deleted or rewritten separately.
+The older browser scripts that still contained countries were deleted: they needed tools that are no longer installed, and some were already out of date. The end-to-end tests and `verify-locations.cjs` cover these pages.
 
 ## Tests
 

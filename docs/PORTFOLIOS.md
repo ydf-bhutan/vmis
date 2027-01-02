@@ -62,7 +62,7 @@ From `server/`, apply `uv run alembic upgrade head`. No new seed command or data
 
 Backend integration coverage is in `tests/integration/onboarding/test_portfolios.py` and `test_profile_setup_drafts.py`, with account, membership, coordinator-draft and schema-integrity regressions in their existing suites. Run database tests only on a migrated disposable `TEST_DATABASE_URL`; see [testing](TESTING.md). `test_schema_integrity.py` compares the complete ORM registry with migrated PostgreSQL and checks foreign keys.
 
-From `client/`, run `pnpm typecheck` and focused Vitest tests for profile/settings, drafts, registration, users and route access. With the local frontend running, `node scripts/verify-profile.cjs` checks synthetic owner fixtures at 1440, 768 and 320 pixels: volunteer/applicant views, missing-detail prompts, freely selectable tabs, partial saves and resume, failed saves/finish, section edits, legacy redirects, settings separation, long text and overflow. It never edits real accounts. Screenshots go to ignored `test-results/profile/`. This browser fixture does not certify a deployed environment.
+From `client/`, run `pnpm typecheck` and focused Vitest tests for profile/settings, drafts, registration, users and route access.
 
 ### Current address and contact number
 

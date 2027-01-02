@@ -52,11 +52,8 @@ Applicant identity/photos remain limited to existing authorized projections; no
 broader account or private-file access is introduced.
 
 Focused integration coverage lives in
-`tests/integration/users/application-request-review.integration.test.tsx`. Run
-`MANAGEMENT_REVIEW_ONLY=1 node scripts/verify-management.cjs --browser` with the
-frontend running for synthetic review checks at 320, 768 and 1440px. Screenshots
-are written to the ignored `server/tmp/management-browser/` directory; these
-checks do not access a live backend or private storage.
+`tests/integration/users/application-request-review.integration.test.tsx`. The
+[end-to-end tests](../../tests/e2e/README.md) cover reviews in a real browser.
 
 ## Programme Structure UI refresh — 2026-10-08
 
@@ -65,8 +62,6 @@ The seven management pages follow the User Accounts and Roles & Permissions layo
 Below 768px, records appear as cards with labeled fields and the same permitted actions. Wider screens use tables. Details and editors now replace list content with full pages, using installed shadcn Card/Button components and a Back action. Organization, organization-request, coordinator-application, coordinator, volunteer and consent details have `/[id]` routes for refresh and browser navigation; organization creation/editing and manual coordinator assignment also have dedicated routes. Membership and qualification editors retain their bounded list records because their API contracts have no detail endpoint. Loading, empty, and error states provide clear feedback and recovery actions. Counts come from API metadata; no summary statistics are invented.
 
 Shared presentation lives in `components/management-layout.tsx` and `components/workflow-ui.tsx`. Existing API bindings, permissions, mutation guards, and review workflows remain in their domain modules.
-
-Validation includes the existing 60 contract assertions and 23 fixture browser workflow scenarios. The visual mode checks all seven pages at 360, 768, and 1440px (21 combinations), keyboard dropdown and filter-panel access, toolbar alignment, reset behavior, and document overflow. Use `MANAGEMENT_VISUAL_ONLY=1 node scripts/verify-management.cjs --browser` for visual checks; screenshots are written to the ignored `server/tmp/management-browser/` directory. Browser data is controlled fixtures, not live database validation.
 
 This frontend adds organization management and operational review after registration. Existing registration/application forms, authentication, location management, uploads, public coordinator pages, colors, typography, and backend source files were not changed. Pre-existing workspace edits were preserved.
 
@@ -192,7 +187,6 @@ features/volunteers/
   pages/volunteers-page.tsx
 app/dashboard/{organizations,organization-requests,coordinator-applications,
   coordinators,volunteer-consents,organization-memberships,volunteers}/page.tsx
-scripts/verify-management.cjs
 scripts/verify-management-live.cjs
 ```
 
@@ -200,20 +194,18 @@ The pre-existing public coordinator feature remains intact. Registration/applica
 
 ## Validation and reproduction
 
-The checked-in scripts use Node assertions, the installed TypeScript compiler, and optional locally available Playwright. No new test framework was added.
+Unit and integration tests cover these pages, and the [end-to-end tests](../../tests/e2e/README.md) cover reviews in a real browser. The live script below is optional.
 
 From `client`:
 
 ```powershell
-node scripts/verify-management.cjs
-node scripts/verify-management.cjs --browser
 node scripts/verify-management-live.cjs
 pnpm typecheck
 pnpm lint
 npm run build
 ```
 
-Browser scripts use `http://localhost:3000` by default and a locally installed Playwright at `server/tmp/registration-browser/node_modules`. Set `PLAYWRIGHT_NODE_MODULES`, `CHROME_PATH`, or `MANAGEMENT_TEST_WEB` when needed. The live script additionally uses `MANAGEMENT_TEST_API`, defaulting to `http://127.0.0.1:8032`.
+The live script uses `http://localhost:3000` by default and a locally installed Playwright at `server/tmp/registration-browser/node_modules`. Set `PLAYWRIGHT_NODE_MODULES`, `CHROME_PATH`, or `MANAGEMENT_TEST_WEB` when needed. It also uses `MANAGEMENT_TEST_API`, defaulting to `http://127.0.0.1:8032`.
 
 The live script requires the existing `scripts.registration_validation_api` helper with explicit `REGISTRATION_BROWSER_VALIDATION=true`, a local disposable database whose name contains `test` or `validation`, and a unique `REGISTRATION_QA_PREFIX` beginning `registration-qa-`. Its test Admin email/username must be `${prefix}-admin@example.com` / `${prefix}-admin`, with the synthetic password declared in the script. Do not use application accounts or the configured application database. The helper refuses live SMTP/storage. Start it with the normal server virtual environment and uvicorn on port 8032 after migrating the disposable database.
 
@@ -222,8 +214,6 @@ For this run the native PostgreSQL validation database was upgraded from the reg
 Verified results on 7 October 2026:
 
 - OpenAPI generated successfully from the actual backend (151 paths).
-- All 60 contract assertions passed, including required reasons, safe document URLs, payloads/endpoints, targeted conflict invalidation, permissions, and account-isolated query keys.
-- All 23 controlled browser scenarios passed with no page errors, including organization creation/edit/archive, pagination/filter reset, empty/error states, scoped endpoint choice, permission denial, review transitions, conflict refresh, policy-disabled membership, assignment history, and 360/768/1440-pixel layouts. Screenshots were inspected.
 - All ten requested live scenarios A–J passed through the new UI against real FastAPI/PostgreSQL: organization approval/revision/rejection, Cluster/Dzongkhag approvals, coordinator resubmission/history, scoped consent document/verification/revision, other-organization 403, and stale approval refresh.
 - Existing backend regression suite: 44 passed across `test_onboarding_integration.py`, `test_onboarding_concurrency.py`, and `test_dashboard_registration_integration.py` against the disposable database. The initial attempt failed because the validation database had not yet applied the dashboard migration branch; it passed after applying existing migrations.
 - Typecheck and production build passed. ESLint had zero errors and five pre-existing unused-symbol warnings in app-sidebar/nav-user.
