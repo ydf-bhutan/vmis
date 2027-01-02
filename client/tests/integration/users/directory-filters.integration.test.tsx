@@ -5,7 +5,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { setAccessToken } from "@/features/auth/lib/access-token"
 import { CoordinatorsPage } from "@/features/coordinators/pages/coordinators-page"
 import { VolunteersPage } from "@/features/volunteers/pages/volunteers-page"
-import { dzongkhagType, locationHandlers } from "@/tests/mocks/locations"
+import {
+  dzongkhagType,
+  locationHandlers,
+  thimphu,
+} from "@/tests/mocks/locations"
 import { server } from "@/tests/mocks/server"
 import { renderWithProviders } from "@/tests/render"
 
@@ -167,6 +171,109 @@ describe("directory filters", () => {
     })
   })
 
+  it("shows the cards and lists the people behind each number", async () => {
+    navigation.pathname = "/dashboard/volunteers"
+    server.use(
+      http.get(`${origin}/coordinator/volunteers/summary`, () =>
+        HttpResponse.json({
+          data: {
+            NO_ADDRESS: 4,
+            NO_ORGANIZATION: 2,
+            INACTIVE: 1,
+            ACTIVE: 1234,
+          },
+        })
+      )
+    )
+    renderWithProviders(<VolunteersPage />)
+    const user = userEvent.setup()
+    await screen.findAllByText("Pema Dorji")
+    const cards = screen.getByRole("region", {
+      name: "Volunteers by account and missing details",
+    })
+    await within(cards).findByText("1,234")
+    expect(
+      within(cards)
+        .getAllByRole("term")
+        .map((term) => term.textContent)
+    ).toEqual([
+      "No address",
+      "No Organization / Institution",
+      "Inactive accounts",
+      "Active accounts",
+    ])
+    expect(within(cards).queryByRole("button")).toBeNull()
+
+    await user.click(screen.getByRole("button", { name: "More filters" }))
+    await user.click(screen.getByRole("combobox", { name: "Current address" }))
+    await user.click(await screen.findByRole("option", { name: "Thimphu" }))
+    await waitFor(() =>
+      expect(requests.at(-1)?.searchParams.get("location_id")).toBe(thimphu.id)
+    )
+    // An address and "No address" exclude each other, so the newer choice wins.
+    await user.click(screen.getByRole("button", { name: "Missing details" }))
+    await user.click(
+      await screen.findByRole("menuitemradio", { name: "No address" })
+    )
+    await waitFor(() =>
+      expect(requests.at(-1)?.searchParams.get("missing")).toBe("ADDRESS")
+    )
+    expect(requests.at(-1)?.searchParams.has("location_id")).toBe(false)
+    await user.click(screen.getByRole("button", { name: "Account status" }))
+    await user.click(
+      await screen.findByRole("menuitemradio", { name: "Inactive accounts" })
+    )
+    await waitFor(() =>
+      expect(requests.at(-1)?.searchParams.get("account_status")).toBe(
+        "INACTIVE"
+      )
+    )
+    await user.click(screen.getByRole("button", { name: "Clear filters" }))
+    await waitFor(() =>
+      expect(requests.at(-1)?.searchParams.has("missing")).toBe(false)
+    )
+  })
+
+  it("shows no cards above the members of one Organization / Institution", async () => {
+    navigation.pathname = "/dashboard/volunteers"
+    renderWithProviders(
+      <VolunteersPage organizationId="school" organizationName="School" />
+    )
+    await screen.findAllByText("Pema Dorji")
+    expect(
+      screen.queryByRole("region", { name: /^Volunteers by account/ })
+    ).toBeNull()
+    expect(screen.queryByRole("button", { name: "Missing details" })).toBeNull()
+  })
+
+  it("finds a Dzongkhag for coordinators by part of its name", async () => {
+    navigation.pathname = "/dashboard/coordinators"
+    renderWithProviders(<CoordinatorsPage />)
+    const user = userEvent.setup()
+    await screen.findAllByText("Pema Dorji")
+    await user.click(screen.getByRole("button", { name: "Coordinator type" }))
+    await user.click(
+      await screen.findByRole("menuitemradio", {
+        name: "Dzongkhag Coordinators",
+      })
+    )
+    await user.click(screen.getByRole("button", { name: "More filters" }))
+    await user.click(screen.getByRole("combobox", { name: "Dzongkhag" }))
+    const search = await screen.findByRole("combobox", {
+      name: "Search Dzongkhags",
+    })
+    await user.type(search, "par")
+    expect(await screen.findByText("No matching Dzongkhag.")).toBeVisible()
+    await user.clear(search)
+    await user.type(search, "thim")
+    await user.click(await screen.findByRole("option", { name: "Thimphu" }))
+    await waitFor(() =>
+      expect(requests.at(-1)?.searchParams.get("administrative_area_id")).toBe(
+        thimphu.id
+      )
+    )
+  })
+
   it("does not show sensitive filters without the matching permissions", async () => {
     navigation.pathname = "/dashboard/volunteers"
     renderWithProviders(<VolunteersPage />)
@@ -325,7 +432,7 @@ describe("directory filters", () => {
         "school"
       )
     )
-    await user.click(screen.getByRole("combobox", { name: "Current location" }))
+    await user.click(screen.getByRole("combobox", { name: "Current address" }))
     await user.type(
       await screen.findByRole("combobox", { name: "Search locations" }),
       "Thimphu"
@@ -425,7 +532,7 @@ describe("directory filters", () => {
     const user = userEvent.setup()
     await screen.findAllByText("Pema Dorji")
     await user.click(screen.getByRole("button", { name: "More filters" }))
-    await user.click(screen.getByRole("combobox", { name: "Current location" }))
+    await user.click(screen.getByRole("combobox", { name: "Current address" }))
     await user.type(
       await screen.findByRole("combobox", { name: "Search locations" }),
       "Lungten"

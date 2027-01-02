@@ -44,8 +44,15 @@ export function SkillPicker({
   const waiting = term !== search.trim() || query.isFetching || query.isPending
   const rows = waiting ? [] : (query.data?.data ?? [])
   return (
-    <Field data-field-name="skill_id" data-invalid={Boolean(error)}>
-      <FieldLabel htmlFor="skill_id">
+    <Field
+      data-field-name="skill_id"
+      data-invalid={Boolean(error)}
+      className={optional ? "min-w-0 gap-2" : undefined}
+    >
+      <FieldLabel
+        htmlFor="skill_id"
+        className={optional ? "leading-none" : undefined}
+      >
         {optional ? (
           "Verified skill"
         ) : (
@@ -92,12 +99,12 @@ export function SkillPicker({
           render={
             <Button
               variant="outline"
-              className="w-full min-w-0 justify-between font-normal"
+              className="w-full min-w-0 justify-between bg-card font-normal"
             />
           }
         >
           <span
-            className={`min-w-0 flex-1 truncate text-left ${name ? "" : "text-muted-foreground"}`}
+            className={`min-w-0 flex-1 truncate text-left ${name || optional ? "" : "text-muted-foreground"}`}
           >
             {name || (optional ? "Any verified skill" : "Choose a skill")}
           </span>

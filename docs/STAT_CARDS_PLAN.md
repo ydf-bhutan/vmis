@@ -70,12 +70,12 @@ Membership requests and active memberships use two different access scopes in th
 | --- | --- | --- |
 | User Accounts | Pending, Active, Inactive | Built. Inactive covers `SUSPENDED` and `DEACTIVATED`, in the filter too. The page already loads every account it lists, so it counts them itself. |
 | Organizations / Institutions | Active, Suspended, Archived | Built, for staff only. Coordinators only see active ones, so the cards would repeat the total. |
-| Volunteers | None | Agreed with the project owner; see below |
+| Volunteers | No address, No Organization / Institution, Inactive accounts, Active accounts | Built on 2 January 2027, for staff and coordinators, each within their own scope |
 | Coordinators | Inactive accounts, Cluster Coordinators, Dzongkhag Coordinators | Built, for staff. One person can hold both roles, so the numbers can overlap. The numbers follow the "Assignment" filter. |
 
 What the check of Volunteers and Coordinators found:
 
-- **Volunteers:** the list opens filtered to people living in Bhutan, so a number for all volunteers would not match the list below it. Hours are also hidden from people without `hours.read_others`.
+- **Volunteers:** the page had no cards while its list opened filtered to people living in Bhutan, because a number for everyone would not match it. That filter is gone, so the cards were added with the new "Missing details" filter. The members of one Organization / Institution are shown without cards. Hours stay out of the cards: they are hidden from people without `hours.read_others`.
 - **Coordinators:** deactivating an account does not end its assignment. A current coordinator with an inactive account therefore needs action, so that card comes first.
 
 ### Knowledge Base

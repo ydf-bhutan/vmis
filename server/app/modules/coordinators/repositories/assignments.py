@@ -23,7 +23,7 @@ from app.modules.coordinators.services.scope import (
 from app.modules.locations.models import Location
 from app.modules.organizations.models import Organization
 from app.modules.users.models import User, UserProfile, UserStatus
-from app.modules.users.repositories.users import display_name
+from app.modules.users.repositories.users import INACTIVE_ACCOUNT, display_name
 from app.shared import PaginationParams, paginate_statement
 from app.shared.responses import PaginationMeta, paginate_mappings
 
@@ -37,9 +37,6 @@ def coordinator_name(profile: UserProfile | None) -> str | None:
         if part and part.strip()
     ]
     return " ".join(parts) or (profile.full_name or "").strip() or None
-
-
-INACTIVE_ACCOUNT = User.status.in_([UserStatus.SUSPENDED, UserStatus.DEACTIVATED])
 
 
 def _assigned(model: type[OCA] | type[ACA], active: bool):

@@ -1,6 +1,6 @@
 import uuid
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -22,10 +22,12 @@ from app.modules.service_hours.services.directory import directory_hours
 from app.modules.users.models import User, UserStatus
 from app.modules.users.services.avatars import avatar_download
 from app.modules.volunteers.repositories.directory import (
+    MissingDetail,
     directory_locations,
     directory_organizations,
     directory_profiles,
     search_volunteers,
+    volunteer_counts,
 )
 from app.modules.volunteers.repositories.person_filters import validate_person_filters
 from app.modules.volunteers.repositories.profiles import profile_with_programme
@@ -64,7 +66,8 @@ router = APIRouter(prefix="/api/v1", tags=["Scoped Volunteer directory"])
 async def directory(
     search: str | None = Query(None, max_length=150),
     organization_id: uuid.UUID | None = None,
-    account_status: UserStatus | None = None,
+    account_status: UserStatus | Literal["INACTIVE"] | None = None,
+    missing: MissingDetail | None = None,
     location_id: uuid.UUID | None = None,
     qualification_id: uuid.UUID | None = None,
     skill_id: uuid.UUID | None = None,
@@ -93,6 +96,7 @@ async def directory(
         search,
         organization_id,
         account_status,
+        missing,
         location_id,
         qualification_id,
         skill_id,
@@ -134,6 +138,25 @@ async def directory(
         ],
         "meta": meta,
     }
+
+
+@router.get(
+    "/coordinator/volunteers/summary",
+    response_model=ApiResponse[dict[str, int]],
+    summary="Count volunteers by account status and missing details",
+)
+@router.get(
+    "/admin/volunteers/summary",
+    response_model=ApiResponse[dict[str, int]],
+    summary="Count volunteers by account status and missing details",
+)
+async def directory_summary(
+    actor: WorkflowActor = Depends(
+        require_any_actor_permission("volunteers.read_all", "volunteers.read_scoped")
+    ),
+    db: AsyncSession = Depends(get_db),
+):
+    return {"data": await volunteer_counts(actor, db)}
 
 
 @router.get(

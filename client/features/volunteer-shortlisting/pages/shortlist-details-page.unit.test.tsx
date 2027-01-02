@@ -46,12 +46,8 @@ vi.mock("@/features/management/components/management-selectors", () => ({
     </button>
   ),
 }))
-vi.mock("@/features/volunteers/components/volunteer-location-choice", () => ({
-  VolunteerLocationChoice: ({
-    onChange,
-  }: {
-    onChange: (value: object) => void
-  }) => (
+vi.mock("@/features/management/components/location-choice", () => ({
+  LocationChoice: ({ onChange }: { onChange: (value: object) => void }) => (
     <button onClick={() => onChange({ id: "area-1" })}>Choose location</button>
   ),
 }))

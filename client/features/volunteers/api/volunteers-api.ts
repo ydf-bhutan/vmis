@@ -12,6 +12,7 @@ export const getVolunteers = (
     search?: string
     organization_id?: string
     account_status?: string
+    missing?: string
     location_id?: string
     qualification_id?: string
     skill_id?: string

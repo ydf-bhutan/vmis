@@ -42,6 +42,15 @@ export const accountStatusFilterOptions = [
   { value: "SUSPENDED", label: "Suspended" },
   { value: "DEACTIVATED", label: "Deactivated" },
 ]
+/** For lists of people, where suspended and deactivated accounts matter alike. */
+export const personAccountFilterOptions = accountStatusFilterOptions.flatMap(
+  (option) =>
+    option.value === "SUSPENDED"
+      ? [{ value: "INACTIVE", label: "Inactive accounts" }, option]
+      : option.value === "ACTIVE"
+        ? [{ value: "ACTIVE", label: "Active accounts" }]
+        : [option]
+)
 const labels: Record<string, string> = {
   PENDING: "Pending",
   REVISION_REQUIRED: "Changes requested",

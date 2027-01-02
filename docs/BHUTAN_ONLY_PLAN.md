@@ -100,9 +100,15 @@ The models and the database must match, so they change in one commit.
 
 ### Step 3. Filters and number cards
 
-- [ ] Volunteers, shortlists and automatic selection, and Coordinators: replace the country menu with one clear location filter, and check the filter panel's layout on wide, narrow and phone screens.
-- [ ] Volunteers and shortlists no longer open on Bhutan. That hid people without an address; they now show.
-- [ ] Number cards on Volunteers. They were left out because the list opened filtered to Bhutan. They follow the rules in the [cards plan](STAT_CARDS_PLAN.md).
+- [x] Volunteers, shortlists and automatic selection, and Coordinators: replace the country menu with one clear location filter, and check the filter panel's layout on wide, narrow and phone screens.
+- [x] Volunteers and shortlists no longer open on Bhutan. That hid people without an address; they now show.
+- [x] Number cards on Volunteers. They were left out because the list opened filtered to Bhutan. They follow the rules in the [cards plan](STAT_CARDS_PLAN.md).
+
+As built:
+
+- `LocationChoice` is the one location filter on Volunteers, shortlists, Coordinators, Coordinator Applications, Organizations / Institutions and their requests. It opens with the 20 Dzongkhags, and typing finds a Gewog, Chiwog, Thromde or Demkhong too.
+- The filter panel fits its own width: three columns, two beside Vimo and on a narrow window, one on a phone.
+- The cards are No address, No Organization / Institution, Inactive accounts and Active accounts. A new "Missing details" menu and an "Inactive accounts" choice show the people behind each number.
 
 **Done when** every card equals the list for the same choice in the filter menu, for each role.
 

@@ -68,7 +68,7 @@ See the [plan and measurements](../docs/KNOWLEDGE_BASE_PLAN.md#what-step-0-found
 - A page has at most four cards, what needs action first, and only numbers that change what someone does next. Reference lists, settings and forms have none.
 - Cards are plain numbers. They first also filtered the list and the chosen one was outlined; the project owner found that confusing, so filtering stays in the menu.
 - A card on a list page has the same name as a choice in the filter menu, and its number must equal that list. Each count is built from the conditions of its list, with the same permission and area, and tests compare the two.
-- The Volunteers directory has no cards. It opens filtered to people living in Bhutan, so a total would not match it.
+- The Volunteers directory counts people without an address or an Organization / Institution, and inactive and active accounts.
 - Counting in the list response was rejected. The list would wait for the counts, and they would be repeated for every page and search.
 - The pattern follows the kind of card: a part of the knot on numbers, a corner on a card that asks for an action, a spaced row on one that names a person or record.
 

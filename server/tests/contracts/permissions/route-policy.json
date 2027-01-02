@@ -1924,6 +1924,20 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/admin/volunteers/summary",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "volunteers.read_all",
+        "volunteers.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.volunteers.routers.directory.directory_summary",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/admin/volunteers/{user_id}",
     "authenticated": true,
     "all": [],
@@ -2719,6 +2733,20 @@
       ]
     ],
     "endpoint": "app.modules.volunteers.routers.directory.directory",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/coordinator/volunteers/summary",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "volunteers.read_all",
+        "volunteers.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.volunteers.routers.directory.directory_summary",
     "policy": "permission-and-domain-scope"
   },
   {

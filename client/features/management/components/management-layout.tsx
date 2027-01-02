@@ -74,7 +74,7 @@ export function FilterBar({
         details={
           advanced && (
             <CollapsibleContent className="@container/advanced-filters @min-3xl/list-toolbar:rounded-lg @min-3xl/list-toolbar:border @min-3xl/list-toolbar:bg-card">
-              <div className="grid items-start gap-4 py-2 @min-2xl/advanced-filters:grid-cols-2 @min-3xl/list-toolbar:p-4">
+              <div className="grid items-start gap-4 py-2 @min-2xl/advanced-filters:grid-cols-2 @min-3xl/list-toolbar:p-4 @min-5xl/advanced-filters:grid-cols-3">
                 {advanced}
               </div>
             </CollapsibleContent>

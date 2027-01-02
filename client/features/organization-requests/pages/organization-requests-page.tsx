@@ -56,10 +56,10 @@ import {
   SubmittedDates,
   submittedRange,
 } from "@/features/management/components/workflow-ui"
+import { LocationChoice } from "@/features/management/components/location-choice"
 import {
   OrganizationTypeChoice,
   TypeName,
-  LocationFilter,
   OrganizationChoice,
 } from "@/features/management/components/management-selectors"
 import {
@@ -173,7 +173,7 @@ function RequestList() {
         refreshing={query.isFetching || counts.isFetching}
         advanced={
           <>
-            <LocationFilter
+            <LocationChoice
               value={location}
               onChange={(next) => {
                 setLocation(next)

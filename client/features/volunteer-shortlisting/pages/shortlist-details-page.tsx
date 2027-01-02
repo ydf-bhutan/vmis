@@ -25,7 +25,7 @@ import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { SkillPicker } from "@/features/portfolio-records/components/skill-picker"
 import { QualificationPicker } from "@/features/portfolios/components/qualification-picker"
 import { OrganizationChoice } from "@/features/management/components/management-selectors"
-import { VolunteerLocationChoice } from "@/features/volunteers/components/volunteer-location-choice"
+import { LocationChoice } from "@/features/management/components/location-choice"
 import {
   ageRangeError,
   hoursRangeError,
@@ -427,7 +427,8 @@ function Details({ id, kind }: { id: string; kind: ShortlistKind }) {
               }
               advanced={
                 <>
-                  <VolunteerLocationChoice
+                  <LocationChoice
+                    label="Current address"
                     value={location}
                     onChange={(value) => {
                       setLocation(value)
@@ -435,16 +436,15 @@ function Details({ id, kind }: { id: string; kind: ShortlistKind }) {
                     }}
                   />
                   {canFilterOrganization && (
-                    <div className="min-w-0 lg:col-span-2">
-                      <OrganizationChoice
-                        searchInDropdown
-                        value={organization}
-                        onChange={(value) => {
-                          setOrganization(value)
-                          setPage(1)
-                        }}
-                      />
-                    </div>
+                    <OrganizationChoice
+                      filter
+                      searchInDropdown
+                      value={organization}
+                      onChange={(value) => {
+                        setOrganization(value)
+                        setPage(1)
+                      }}
+                    />
                   )}
                   <QualificationPicker
                     filter
@@ -465,7 +465,9 @@ function Details({ id, kind }: { id: string; kind: ShortlistKind }) {
                     }}
                   />
                   <fieldset className="min-w-0 space-y-2">
-                    <legend className="mb-2 text-sm font-medium">Age</legend>
+                    <legend className="mb-2 text-sm leading-none font-medium">
+                      Age
+                    </legend>
                     <div className="grid grid-cols-2 gap-3">
                       <Input
                         aria-label="Minimum age"
@@ -505,7 +507,7 @@ function Details({ id, kind }: { id: string; kind: ShortlistKind }) {
                   </fieldset>
                   {canHours && (
                     <fieldset className="min-w-0 space-y-2">
-                      <legend className="mb-2 text-sm font-medium">
+                      <legend className="mb-2 text-sm leading-none font-medium">
                         {hoursLabel}
                       </legend>
                       <div className="grid grid-cols-2 gap-3">

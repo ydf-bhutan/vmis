@@ -63,15 +63,15 @@ import {
   Person,
   ReviewConfirmation,
 } from "@/features/management/components/workflow-ui"
+import { LocationChoice } from "@/features/management/components/location-choice"
 import {
-  LocationFilter,
   LocationName,
   OrganizationChoice,
   OrganizationName,
   UserChoice,
 } from "@/features/management/components/management-selectors"
 import {
-  accountStatusFilterOptions,
+  personAccountFilterOptions,
   formatDate,
   formatDay,
   formatHours,
@@ -84,12 +84,6 @@ const typeOptions = [
   { value: "ORGANIZATION", label: "Cluster Coordinators" },
   { value: "ADMINISTRATIVE_AREA", label: "Dzongkhag Coordinators" },
 ]
-// Suspended and deactivated accounts cannot sign in, and keep their assignment.
-const accountOptions = accountStatusFilterOptions.flatMap((option) =>
-  option.value === "SUSPENDED"
-    ? [{ value: "INACTIVE", label: "Inactive accounts" }, option]
-    : [option]
-)
 const cards = [
   { value: "INACTIVE", label: "Inactive accounts", icon: CirclePause },
   { value: "ORGANIZATION", label: "Cluster Coordinators", icon: School },
@@ -304,6 +298,7 @@ function CoordinatorList({
             <>
               {type === "ORGANIZATION" && (
                 <OrganizationChoice
+                  filter
                   searchInDropdown
                   value={organization}
                   onChange={(next) => {
@@ -313,7 +308,7 @@ function CoordinatorList({
                 />
               )}
               {type === "ADMINISTRATIVE_AREA" && (
-                <LocationFilter
+                <LocationChoice
                   dzongkhag
                   value={area}
                   onChange={(next) => {
@@ -346,7 +341,7 @@ function CoordinatorList({
           label="Account status"
           value={accountStatus}
           onChange={changeAccount}
-          options={accountOptions}
+          options={personAccountFilterOptions}
         />
         <Choice
           label="Assignment"
@@ -1005,8 +1000,9 @@ function ManualAssignment({ onClose }: { onClose: () => void }) {
               searchInDropdown
             />
           ) : (
-            <LocationFilter
+            <LocationChoice
               dzongkhag
+              placeholder="Select a Dzongkhag"
               value={area}
               onChange={setArea}
               disabled={mutation.isPending}

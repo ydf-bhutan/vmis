@@ -9,6 +9,8 @@ import {
   Clock3,
   EyeOff,
   FileCheck,
+  MapPinOff,
+  School,
   TriangleAlert,
   Undo2,
   type LucideIcon,
@@ -36,6 +38,8 @@ const icons: Record<string, LucideIcon> = {
   NEEDS_ATTENTION: TriangleAlert,
   READY_TO_REVIEW: FileCheck,
   REVIEW_DUE: CalendarClock,
+  NO_ADDRESS: MapPinOff,
+  NO_ORGANIZATION: School,
 }
 
 /**

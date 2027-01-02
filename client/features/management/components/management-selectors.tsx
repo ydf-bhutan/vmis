@@ -9,12 +9,7 @@ import { useRegistrationDirectory } from "@/features/registration/hooks/use-regi
 import { useOrganizationTypes } from "@/features/organization-types/hooks/use-organization-types"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { useDebouncedValue } from "@/features/locations/hooks/use-debounced-value"
-import { LocationSearchSelect } from "@/features/locations/components/selectors/location-search-select"
-import {
-  useLocationHierarchy,
-  useLocationPath,
-} from "@/features/locations/hooks/use-public-locations"
-import type { LocationSummary } from "@/features/locations/types"
+import { useLocationPath } from "@/features/locations/hooks/use-public-locations"
 import { useOrganization } from "@/features/organizations/hooks/use-organizations"
 import {
   getManagedOrganizationOptions,
@@ -118,39 +113,6 @@ export function AdminTypeChoice({
     />
   )
 }
-export function LocationFilter({
-  value,
-  onChange,
-  disabled,
-  dzongkhag = false,
-}: {
-  value: LocationSummary | null
-  onChange: (location: LocationSummary | null) => void
-  disabled?: boolean
-  dzongkhag?: boolean
-}) {
-  const hierarchy = useLocationHierarchy()
-  const types = hierarchy.data?.types ?? []
-  const allowed = dzongkhag
-    ? types.filter((row) => row.code === "DZONGKHAG").map((row) => row.id)
-    : undefined
-  return (
-    <div className="grid min-w-0 gap-4 sm:grid-cols-2 lg:col-span-2">
-      <LocationSearchSelect
-        value={value}
-        onValueChange={onChange}
-        types={types}
-        allowedTypeIds={allowed}
-        disabled={disabled || hierarchy.isPending || hierarchy.isError}
-        label={dzongkhag ? "Dzongkhag" : "Location"}
-      />
-      <QueryState
-        error={hierarchy.error}
-        retry={() => void hierarchy.refetch()}
-      />
-    </div>
-  )
-}
 export function LocationName({ id }: { id: string | null }) {
   const query = useLocationPath(id ?? "")
   if (!id) return <span>—</span>
@@ -193,12 +155,15 @@ export function OrganizationChoice({
   disabled,
   hideSinglePage = false,
   searchInDropdown = false,
+  filter = false,
 }: {
   value: { id: string; name: string } | null
   onChange: (row: { id: string; name: string } | null) => void
   disabled?: boolean
   hideSinglePage?: boolean
   searchInDropdown?: boolean
+  /** Filters a list, where choosing nothing means all. */
+  filter?: boolean
 }) {
   const [search, setSearch] = useState(""),
     [page, setPage] = useState(1)
@@ -237,7 +202,11 @@ export function OrganizationChoice({
       <RemoteSearchChoice
         label="Organization / Institution"
         showOrganizationLogos
-        placeholder="Select an Organization / Institution"
+        placeholder={
+          filter
+            ? "All Organizations / Institutions"
+            : "Select an Organization / Institution"
+        }
         searchLabel="Search Organizations / Institutions"
         value={value}
         onChange={onChange}

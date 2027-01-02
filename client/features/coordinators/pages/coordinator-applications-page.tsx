@@ -50,8 +50,8 @@ import {
   SubmittedDates,
   submittedRange,
 } from "@/features/management/components/workflow-ui"
+import { LocationChoice } from "@/features/management/components/location-choice"
 import {
-  LocationFilter,
   LocationName,
   OrganizationChoice,
   OrganizationName,
@@ -189,6 +189,7 @@ function ApplicationList() {
             />
             {type === "ORGANIZATION" && (
               <OrganizationChoice
+                filter
                 searchInDropdown
                 value={organization}
                 onChange={(next) => {
@@ -198,7 +199,7 @@ function ApplicationList() {
               />
             )}
             {type === "ADMINISTRATIVE_AREA" && (
-              <LocationFilter
+              <LocationChoice
                 dzongkhag
                 value={area}
                 onChange={(next) => {

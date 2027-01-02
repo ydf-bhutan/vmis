@@ -15,7 +15,7 @@ from app.modules.organizations.models import (
 from app.modules.portfolio_records.models import PortfolioRecord
 from app.modules.skills.models.skill import Skill
 from app.modules.testimonials.models import Testimonial
-from app.modules.users.models import UserStatus
+from app.modules.users.models import UserProfile, UserStatus
 from app.modules.volunteers.models import VolunteerApplication, VolunteerConsent
 from tests.integration.roles.test_permission_access import access  # noqa: F401
 from tests.support.two_areas import NOW, build_area
@@ -253,3 +253,46 @@ async def test_coordinator_counts_equal_the_list(access):  # noqa: F811
     assert found["true"]["ADMINISTRATIVE_AREA"] >= 2
     async with access.signed_in(inside.dzongkhag_coordinator) as request:
         assert (await request("GET", f"{path}/summary")).status_code == 403
+
+
+async def test_volunteer_counts_equal_the_list(access):  # noqa: F811
+    inside = await build_area(access, "INSIDE", 0)
+    await build_area(access, "OUTSIDE", 1)
+    admin = await access.user(role=await access.system_role("ADMIN"))
+    # Inside the area: an unusable account and someone without an address or a group.
+    inside.volunteer.status = UserStatus.SUSPENDED
+    alone = await access.user(role=await access.system_role("VOLUNTEER"))
+    alone.volunteer_enrolled_at = NOW
+    profile = await access.session.get(UserProfile, inside.volunteer.id)
+    profile.location_id = None
+    await access.session.commit()
+
+    filters = {
+        "NO_ADDRESS": "missing=ADDRESS",
+        "NO_ORGANIZATION": "missing=ORGANIZATION",
+        "INACTIVE": "account_status=INACTIVE",
+        "ACTIVE": "account_status=ACTIVE",
+    }
+    found = {}
+    for user, path in (
+        (admin, f"{API}/admin/volunteers"),
+        (inside.cluster, f"{API}/coordinator/volunteers"),
+        (inside.dzongkhag_coordinator, f"{API}/coordinator/volunteers"),
+    ):
+        async with access.signed_in(user) as request:
+            counts = (await request("GET", f"{path}/summary")).json()["data"]
+            assert tuple(counts) == tuple(filters)
+            for name, query in filters.items():
+                rows = (await request("GET", f"{path}?{query}&page_size=100")).json()
+                assert counts[name] == rows["meta"]["total_items"], name
+                listed = {row["user_id"] for row in rows["data"]}
+                if name == "NO_ORGANIZATION":
+                    assert (str(alone.id) in listed) == (user is admin)
+                if name in ("NO_ADDRESS", "INACTIVE"):
+                    assert str(inside.volunteer.id) in listed
+            found[user.id] = counts
+    assert found[inside.cluster.id]["NO_ORGANIZATION"] == 0
+    assert found[inside.cluster.id]["INACTIVE"] == 1
+    async with access.signed_in(alone) as request:
+        path = f"{API}/coordinator/volunteers/summary"
+        assert (await request("GET", path)).status_code == 403

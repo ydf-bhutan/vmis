@@ -2,7 +2,7 @@
 
 import uuid
 from decimal import Decimal
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import HTTPException
 from sqlalchemy import ColumnElement, exists, func, literal, or_, select
@@ -14,17 +14,52 @@ from app.modules.locations.models import Location, LocationType
 from app.modules.onboarding.services.common import WorkflowActor
 from app.modules.organizations.models import Organization, OrganizationMembership
 from app.modules.users.models import User, UserProfile, UserStatus
-from app.modules.users.repositories.users import display_name
+from app.modules.users.repositories.users import INACTIVE_ACCOUNT, display_name
 from app.modules.volunteers.repositories.person_filters import apply_person_filters
 from app.shared import PaginationParams, paginate_statement
 from app.shared.dates import business_today
 from app.shared.responses import PaginationMeta
 
+MissingDetail = Literal["ADDRESS", "ORGANIZATION"]
+# Both need a UserProfile outer join.
+MISSING: dict[MissingDetail, ColumnElement[bool]] = {
+    "ADDRESS": UserProfile.location_id.is_(None),
+    "ORGANIZATION": ~exists(
+        select(OrganizationMembership.id).where(
+            OrganizationMembership.user_id == User.id,
+            OrganizationMembership.status == "ACTIVE",
+        )
+    ),
+}
+
+
+def directory_people(actor: WorkflowActor):
+    return authorized(actor, read_only=True).outerjoin(
+        UserProfile, UserProfile.user_id == User.id
+    )
+
+
+async def volunteer_counts(actor: WorkflowActor, db: AsyncSession) -> dict[str, int]:
+    """Who the directory shows, by account status and by missing detail."""
+    row = (
+        await db.execute(
+            directory_people(actor).with_only_columns(
+                func.count().filter(MISSING["ADDRESS"]).label("NO_ADDRESS"),
+                func.count().filter(MISSING["ORGANIZATION"]).label("NO_ORGANIZATION"),
+                func.count().filter(INACTIVE_ACCOUNT).label("INACTIVE"),
+                func.count().filter(User.status == UserStatus.ACTIVE).label("ACTIVE"),
+                maintain_column_froms=True,
+            )
+        )
+    ).one()
+    return dict(row._mapping)
+
 
 async def search_volunteers(
     search: str | None,
     organization_id: uuid.UUID | None,
-    account_status: UserStatus | None,
+    account_status: UserStatus | Literal["INACTIVE"] | None,
+    missing: MissingDetail | None,
     location_id: uuid.UUID | None,
     qualification_id: uuid.UUID | None,
     skill_id: uuid.UUID | None,
@@ -36,9 +71,7 @@ async def search_volunteers(
     db: AsyncSession,
     pagination: PaginationParams,
 ) -> tuple[list[User], PaginationMeta]:
-    statement = authorized(actor, read_only=True).outerjoin(
-        UserProfile, UserProfile.user_id == User.id
-    )
+    statement = directory_people(actor)
     statement = apply_person_filters(
         statement,
         today=business_today(),
@@ -49,7 +82,11 @@ async def search_volunteers(
         min_hours=min_hours,
         max_hours=max_hours,
     )
-    if account_status:
+    if missing:
+        statement = statement.where(MISSING[missing])
+    if account_status == "INACTIVE":
+        statement = statement.where(INACTIVE_ACCOUNT)
+    elif account_status:
         statement = statement.where(User.status == account_status)
     if location_id:
         descendants = (

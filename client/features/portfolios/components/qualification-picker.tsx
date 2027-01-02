@@ -76,8 +76,10 @@ export function QualificationPicker({
   }
 
   return (
-    <Field className="min-w-0">
-      <FieldLabel htmlFor={id}>Highest qualification</FieldLabel>
+    <Field className={filter ? "min-w-0 gap-2" : "min-w-0"}>
+      <FieldLabel htmlFor={id} className={filter ? "leading-none" : undefined}>
+        Highest qualification
+      </FieldLabel>
       <Combobox<string>
         items={options.map((row) => row.id)}
         filter={null}
@@ -120,20 +122,22 @@ export function QualificationPicker({
             <Button
               type="button"
               variant="outline"
-              className="w-full min-w-0 justify-between font-normal"
+              className="w-full min-w-0 justify-between bg-card font-normal"
             />
           }
         >
           {value ? (
             <Check aria-hidden="true" className="shrink-0 text-primary" />
           ) : (
-            <GraduationCap
-              aria-hidden="true"
-              className="shrink-0 text-muted-foreground"
-            />
+            !filter && (
+              <GraduationCap
+                aria-hidden="true"
+                className="shrink-0 text-muted-foreground"
+              />
+            )
           )}
           <span
-            className={`min-w-0 flex-1 truncate text-left ${value ? "" : "text-muted-foreground"}`}
+            className={`min-w-0 flex-1 truncate text-left ${value || filter ? "" : "text-muted-foreground"}`}
             title={value ? valueName : undefined}
           >
             {value

@@ -142,6 +142,7 @@ function MembershipList({
         refreshing={searchPending || query.isFetching || counts.isFetching}
         advanced={
           <OrganizationChoice
+            filter
             searchInDropdown
             value={organization}
             onChange={(next) => {

@@ -137,6 +137,7 @@ function ConsentList({ initialSearch }: { initialSearch: string }) {
         advanced={
           <>
             <OrganizationChoice
+              filter
               searchInDropdown
               value={organization}
               onChange={(next) => {
