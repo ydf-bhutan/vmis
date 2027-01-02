@@ -114,10 +114,14 @@ As built:
 
 ### Step 4. Final check and documents
 
-- [ ] Walk through each role: new person, volunteer, Cluster Coordinator, Dzongkhag Coordinator, administrator.
-- [ ] Look at each changed page on a phone, in dark mode and beside Vimo.
-- [ ] Update the guides, the schema reference, the browser check scripts and `decisions/README.md`.
-- [ ] Search the whole project for leftovers.
+- [x] Walk through each role: new person, volunteer, Cluster Coordinator, Dzongkhag Coordinator, administrator.
+- [x] Look at each changed page on a phone, in dark mode and beside Vimo.
+- [x] Update the guides, the schema reference and `decisions/README.md`.
+- [x] Search the whole project for leftovers.
+
+Found and fixed here: the address menu listed Dzongkhags in random order, because every place has the same sort number. Equal numbers now follow the name.
+
+Not done: the older scripts `client/scripts/verify-*.cjs` still contain countries. They need tools that are no longer installed, and some were already out of date. The end-to-end tests and `verify-locations.cjs` cover these pages; the old scripts can be deleted or rewritten separately.
 
 ## Tests
 

@@ -99,7 +99,7 @@ Resource events recorded before this pass have no resource name in their snapsho
 
 | Workflow | Worker-backed evidence |
 | --- | --- |
-| Countries, location types and locations | Creation, edits, status changes and deletion with before/after values and the country name. Locations name their type and parent. Moves use `LOCATION_MOVED`. A cascading deactivation records the number of active child locations it closed. |
+| Location types and locations | Creation, edits, status changes and deletion with before/after values. Locations name their type and parent. Moves use `LOCATION_MOVED`. A cascading deactivation records the number of active child locations it closed. |
 | Parent rules | `LOCATION_PARENT_RULE_CREATED` and `LOCATION_PARENT_RULE_DELETED` name both types. A rule has no ID, so the event targets the child type. |
 | Geography seed | Uses the system actor **Geography seed**. `REFERENCE_GEOGRAPHY_SEEDED` records the totals of a run that changed data. Renamed and removed records also have their own events. Removals of obsolete records use the reason code `BHUTAN_HIERARCHY_NORMALIZED`. |
 | Qualifications | Creation, edits, activation, deactivation and deletion with before/after values. |

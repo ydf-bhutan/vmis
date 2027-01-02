@@ -69,6 +69,7 @@ async def list_filtered(
         session,
         statement.order_by(
             sort_column.desc() if sort.startswith("-") else sort_column.asc(),
+            Location.name,
             Location.id,
         ),
         pagination,

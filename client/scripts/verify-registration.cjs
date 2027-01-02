@@ -123,7 +123,6 @@ async function main() {
     assert(record.email_verified); assert.deepEqual(record.roles,['VOLUNTEER']);
     assert.equal(record.last_name,'Integration');
     assert.equal(record.qualification,'Higher secondary education'); assert.equal(record.marital_status,'Single');
-    assert.equal(record.address,'Registration QA address');
     assert.equal(record.consents[0].guardian_name,'QA Guardian'); assert.equal(record.consents[0].status,'PENDING');
     assert.equal(record.memberships[0].status,'PENDING');
     assert(record.files.every(file=>!file.temporary && file.status==='READY'));

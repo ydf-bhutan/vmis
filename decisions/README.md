@@ -73,3 +73,15 @@ See the [plan and measurements](../docs/KNOWLEDGE_BASE_PLAN.md#what-step-0-found
 - The pattern follows the kind of card: a part of the knot on numbers, a corner on a card that asks for an action, a spaced row on one that names a person or record.
 
 See the [plan](../docs/STAT_CARDS_PLAN.md).
+
+## Bhutan only
+
+**Accepted, 2 January 2027.** VMIS was built for people and Organizations / Institutions from any country. Y-VIA works in Bhutan, and the country made every address, filter and location rule longer.
+
+- The country was removed from the database, not only hidden. Hiding it would have left every query and form carrying a value that never changes.
+- Nationality is not asked. People who live in Bhutan without a Bhutanese CID choose "I don't have a CID".
+- An Organization / Institution is identified by its name, type and location. The same name can exist in two Dzongkhags.
+- Addresses outside Bhutan are cleared. Such people stay in VMIS, so Volunteers and shortlists show people without an address, and the national total on the public map counts them. Number cards and a filter on Volunteers help find them.
+- Phone numbers keep the country code menu, because a parent or guardian may work abroad.
+
+See the [plan](../docs/BHUTAN_ONLY_PLAN.md).

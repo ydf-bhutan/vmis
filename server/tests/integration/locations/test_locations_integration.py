@@ -220,6 +220,16 @@ async def test_bhutan_seed_includes_thromdes_and_demkhongs(api):
     }
 
 
+async def test_address_choices_are_in_alphabetical_order(api):
+    roots = await request_ok(api, "GET", PUBLIC + "/roots", auth=False)
+    names = [row["name"] for row in roots]
+    assert len(names) == 20 and names == sorted(names)
+    thimphu = next(row for row in roots if row["name"] == "Thimphu")
+    path = PUBLIC + f"/{thimphu['id']}/children"
+    names = [row["name"] for row in await request_ok(api, "GET", path, auth=False)]
+    assert len(names) > 1 and names == sorted(names)
+
+
 async def test_normalization_refuses_to_drop_referenced_village_and_rolls_back(api):
     from fastapi import HTTPException
 

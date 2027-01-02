@@ -148,7 +148,6 @@ async def state(username: str, db: AsyncSession = Depends(get_db)):
         "email_verified": user.email_verified_at is not None,
         "qualification": profile.qualification,
         "marital_status": profile.marital_status,
-        "address": profile.address_text,
         "motivation": volunteer.motivation if volunteer else None,
         "applications": [
             {

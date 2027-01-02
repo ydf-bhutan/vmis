@@ -64,7 +64,7 @@ All names refer to directories under [server/app/modules](../server/app/modules)
 | `coordinators`                                             | Applications, assignments and scope predicates                                                          |
 | `volunteers`                                               | Volunteer profile, consent and computed eligibility/directory                                           |
 | `onboarding`                                               | Shared actor/transaction/audit/workflow infrastructure and verification/options/status APIs             |
-| `locations`                                                | Countries, types, allowed parent rules, hierarchy, ancestry and deletion guards                         |
+| `locations`                                                | Bhutan's types, allowed parent rules, hierarchy, ancestry and deletion guards                         |
 | `files`                                                    | Private upload/session validation, policies, signing, promotion, cleanup and scanning extension         |
 | `emails`, `notifications`                                  | Durable delivery/quotas/leases, messages/receipts/preferences, SSE and workers                          |
 | `catalogs`                                                 | Public catalog routing/aggregation; not a second full catalog persistence system                        |

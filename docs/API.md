@@ -40,7 +40,7 @@ Routes under `/api/v1/knowledge` need `knowledge.read`; every change needs `know
 
 `GET /api/v1/organizations` returns active organizations with active types and the shared pagination envelope. `page` starts at 1; `page_size` is 1–100 (default 20). Metadata includes the filtered `total_items`, `total_pages`, `has_next` and `has_previous`. Search trims surrounding spaces, matches case-insensitively and treats SQL wildcard characters literally. Exact-name matches precede prefix matches, then other substring matches; normalized name and UUID provide deterministic tie-breaking. Counting and page retrieval use the same filters. Profile selectors request 20 items per page rather than downloading the directory.
 
-Profile organization selection uses the paginated approved directory without country/location filters. Top-level `country`, `countryCode`, `dzongkhag`, `gewog` and `chiwog` remain rejected in `data.organization`. When `mode` is `request`, optional `requestLocation` stores partial values for those fields. Other modes reject a non-null request location, and the database permits the persisted key only in request mode. Finish requires a valid organization country and a district for Bhutan, validates country/location consistency and submits the request geography independently of `data.personal`. Migration `0058` adds this request-only constraint. Organization administration and coordinator application contracts retain geography.
+Profile organization selection uses the paginated approved directory without location filters. Top-level `country`, `countryCode`, `dzongkhag`, `gewog` and `chiwog` remain rejected in `data.organization`. When `mode` is `request`, optional `requestLocation` stores partial values for those fields. Other modes reject a non-null request location, and the database permits the persisted key only in request mode. Finish requires a Dzongkhag, validates the chosen location and submits the request geography independently of `data.personal`. Migration `0058` adds this request-only constraint. Organization administration and coordinator application contracts retain geography.
 
 [main.py](../server/app/main.py) mounts domain routers. With a configured running server, `/docs`, `/redoc` and `/openapi.json` expose generated contracts, except when `APP_ENV=production`, where all three return 404. [API collection guide](../server/vmis-api-docs/README.md) and focused module docs provide executable requests. Do not maintain a second exhaustive copied endpoint catalog here.
 
@@ -78,8 +78,8 @@ The website uses the anonymous `/api/v1/public/resources` list, `/categories`, `
 | Files                                           | [file routes](../server/app/modules/files/routers); registration/avatar/artwork and domain document controls                                                |
 | Inbox/admin sends/audit                         | [notifications](../server/app/modules/notifications/routers), [audit](../server/app/modules/audit/routers/audit_logs.py); notifications/audit UI |
 
-Shortlist candidate queries accept `country_id` and `location_id` for current
-addresses; location matches include descendants. Volunteer shortlists also accept
+Shortlist candidate queries accept `location_id` for current addresses;
+location matches include descendants. Volunteer shortlists also accept
 `organization_id`, matching active memberships. Scoped volunteer readers may
 filter only Organizations / Institutions in their managed scope. These filters
 are applied before pagination and do not expand the caller's candidate scope.
@@ -89,7 +89,8 @@ Profiles without a date of birth or qualification do not match those filters.
 The admin and coordinator volunteer directories accept the same qualification,
 age, approved-skill and verified-participation-hours filters. The directory
 permission is enough for every filter, and directory scope is applied before
-pagination.
+pagination. They also accept `missing=ADDRESS` or `missing=ORGANIZATION`, and
+`account_status=INACTIVE` for every account that is not active.
 Automatic selection is available for an empty, active volunteer shortlist.
 `POST /{id}/selection/preview` accepts the shortlist `version`, structured
 `criteria`, `method` (`all` or `draw`), and `capacity` for a draw. Include a
@@ -199,6 +200,7 @@ Most lists with number cards have a `GET …/summary` beside them; User Accounts
 | `/admin/testimonials` | `PENDING`, `PUBLISHED`, `UNPUBLISHED`, `REJECTED` |
 | `/admin/organizations` | `ACTIVE`, `SUSPENDED`, `ARCHIVED` |
 | `/admin/coordinators` (optional `active`) | `INACTIVE` accounts, `ORGANIZATION` and `ADMINISTRATIVE_AREA` assignments; one person can count twice |
+| `/admin/volunteers`, `/coordinator/volunteers` | `NO_ADDRESS`, `NO_ORGANIZATION`, `INACTIVE`, `ACTIVE`; one person can count more than once |
 | `/knowledge/documents` | `NEEDS_ATTENTION`, `READY_TO_REVIEW`, `REVIEW_DUE`, `PUBLISHED`; one document can count twice |
 
 Each name is also a value of a filter on that list. A new summary must start from the same conditions as its list, and a test must compare the two; see `test_review_counts.py`.
@@ -236,7 +238,7 @@ Permission responses include `module_name`, `risk`, `sort_order` (display order)
 [Permission model, task descriptions and route coverage](PERMISSIONS.md).
 
 
-Organization create/update and proposal contracts accept optional `logo_file_id` and country/location address references; `address_text` is rejected. Responses return the logo ID and country/location references, not a second address string. `GET /organizations/{id}/logo-url` requires authenticated profile or organization read access to an active listed organization; organization administrators can read other statuses. `GET /organization-registration-requests/{id}/logo-url` requires ownership or the existing reviewer scope. Private presigned URLs remain short-lived and are absent from list responses.
+Organization create/update and proposal contracts accept optional `logo_file_id` and a location address reference; `address_text` is rejected. Responses return the logo ID and the location reference, not a second address string. `GET /organizations/{id}/logo-url` requires authenticated profile or organization read access to an active listed organization; organization administrators can read other statuses. `GET /organization-registration-requests/{id}/logo-url` requires ownership or the existing reviewer scope. Private presigned URLs remain short-lived and are absent from list responses.
 
 Logos upload through `/files/uploads` with purpose `ORGANIZATION_LOGO`, JPEG/PNG extension and MIME, at most 2 MiB; multipart is disabled. Completion fully decodes a static image with dimensions no greater than 2048 × 2048. Existing object identity, size, MIME, integrity and configured scanning checks still apply. Unsupported type/dimensions/content return 422, oversize returns 413. Domain attachment requires an owned READY validated logo; a file ID alone grants no access. Profile/coordinator draft saves carry `organization_logo_file_id` matching `organizationLogoFileId` in allowlisted draft data. New organization request approval retains the proposal's logo reference.
 
