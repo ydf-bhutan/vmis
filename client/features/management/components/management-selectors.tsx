@@ -9,10 +9,9 @@ import { useRegistrationDirectory } from "@/features/registration/hooks/use-regi
 import { useOrganizationTypes } from "@/features/organization-types/hooks/use-organization-types"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { useDebouncedValue } from "@/features/locations/hooks/use-debounced-value"
-import { CountrySelect } from "@/features/locations/components/selectors/country-select"
 import { LocationSearchSelect } from "@/features/locations/components/selectors/location-search-select"
 import {
-  useCountryLocationTypes,
+  useLocationHierarchy,
   useLocationPath,
 } from "@/features/locations/hooks/use-public-locations"
 import type { LocationSummary } from "@/features/locations/types"
@@ -124,61 +123,37 @@ export function LocationFilter({
   onChange,
   disabled,
   dzongkhag = false,
-  countryId,
-  onCountryChange,
-  structuredOnly = true,
-  countryLabel,
-  locationLabel,
 }: {
   value: LocationSummary | null
   onChange: (location: LocationSummary | null) => void
   disabled?: boolean
   dzongkhag?: boolean
-  countryId?: string
-  onCountryChange?: (id: string) => void
-  structuredOnly?: boolean
-  countryLabel?: string
-  locationLabel?: string
 }) {
-  const [selectedCountry, setCountry] = useState("")
-  const country = countryId ?? (selectedCountry || value?.country_id || "")
-  const types = useCountryLocationTypes(country)
+  const hierarchy = useLocationHierarchy()
+  const types = hierarchy.data?.types ?? []
   const allowed = dzongkhag
-    ? (types.data ?? [])
-        .filter((row) => row.code === "DZONGKHAG")
-        .map((row) => row.id)
+    ? types.filter((row) => row.code === "DZONGKHAG").map((row) => row.id)
     : undefined
   return (
     <div className="grid min-w-0 gap-4 sm:grid-cols-2 lg:col-span-2">
-      <CountrySelect
-        label={
-          countryLabel ?? (dzongkhag ? "Country (select Bhutan)" : "Country")
-        }
-        value={country}
-        onValueChange={(id) => {
-          setCountry(id)
-          onCountryChange?.(id)
-          onChange(null)
-        }}
-        disabled={disabled}
-        structuredOnly={structuredOnly}
-      />
       <LocationSearchSelect
-        countryId={country}
         value={value}
         onValueChange={onChange}
-        types={types.data}
+        types={types}
         allowedTypeIds={allowed}
-        disabled={disabled || !country || types.isPending || types.isError}
-        label={locationLabel ?? (dzongkhag ? "Dzongkhag" : "Location")}
+        disabled={disabled || hierarchy.isPending || hierarchy.isError}
+        label={dzongkhag ? "Dzongkhag" : "Location"}
       />
-      <QueryState error={types.error} retry={() => void types.refetch()} />
+      <QueryState
+        error={hierarchy.error}
+        retry={() => void hierarchy.refetch()}
+      />
     </div>
   )
 }
 export function LocationName({ id }: { id: string | null }) {
   const query = useLocationPath(id ?? "")
-  if (!id) return <span>â€”</span>
+  if (!id) return <span>—</span>
   return (
     <QueryState
       loading={query.isPending}
@@ -186,12 +161,7 @@ export function LocationName({ id }: { id: string | null }) {
       retry={() => void query.refetch()}
     >
       {query.data && (
-        <span>
-          {[
-            query.data.country.name,
-            ...query.data.locations.map((row) => row.name),
-          ].join(" / ")}
-        </span>
+        <span>{query.data.locations.map((row) => row.name).join(" / ")}</span>
       )}
     </QueryState>
   )

@@ -66,6 +66,4 @@ export type EventFormStepContext = {
     Awaited<ReturnType<typeof getAudienceDzongkhags>>,
     Error
   >
-  countriesQuery: { isError: boolean; refetch: () => unknown }
-  bhutanId: string
 }

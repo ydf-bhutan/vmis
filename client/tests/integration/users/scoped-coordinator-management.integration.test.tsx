@@ -7,6 +7,7 @@ import { MembershipDetails } from "@/features/organization-memberships/pages/mem
 import { VolunteersPage } from "@/features/volunteers/pages/volunteers-page"
 import { setAccessToken } from "@/features/auth/lib/access-token"
 import { renderWithProviders } from "@/tests/render"
+import { locationHandlers } from "@/tests/mocks/locations"
 import { server } from "@/tests/mocks/server"
 
 vi.mock("next/navigation", () => ({
@@ -53,12 +54,7 @@ const record = {
 beforeEach(() => {
   setAccessToken("synthetic-staff-access")
   server.use(
-    http.get(`${origin}/locations/countries`, () =>
-      HttpResponse.json({
-        data: [{ id: "bhutan", name: "Bhutan", is_bhutan: true }],
-        meta: { ...meta, total_items: 1 },
-      })
-    ),
+    ...locationHandlers,
     http.get(`${origin}/auth/me`, () =>
       HttpResponse.json({ data: { id: "coordinator", permissions } })
     )

@@ -185,12 +185,7 @@ export function CoordinatorApplicationForm({
   }, [kind, restore, restoreAttempt])
   function update(name: keyof CoordinatorDraft, value: string) {
     setDraft((previous) => {
-      const next = changeLocation(
-        previous,
-        name,
-        value,
-        directory.data?.countries ?? []
-      )
+      const next = changeLocation(previous, name, value)
       return requestOrganization &&
         name === "organizationName" &&
         value !== previous.organizationName
@@ -620,7 +615,6 @@ export function CoordinatorApplicationForm({
               }}
               field={field}
               districts={directory.data.districts}
-              countries={directory.data.countries}
               onLocationChange={update}
               organizationTypes={directory.data.organizationTypes}
               savedSupportingFileName={savedFiles.organizationSupporting?.name}

@@ -60,13 +60,7 @@ const stepFields = [
     "registrationExemptionReason",
     "registrationCertificate",
   ],
-  [
-    "country_id",
-    "location_id",
-    "organizationLogoFileId",
-    "latitude",
-    "longitude",
-  ],
+  ["location_id", "organizationLogoFileId", "latitude", "longitude"],
 ] as const
 
 export function OrganizationForm({
@@ -106,7 +100,6 @@ export function OrganizationForm({
     undefined
   )
   const path = useLocationPath(organization?.location_id ?? "")
-  const [country, setCountry] = useState<string | undefined>(undefined)
   const selectedLocation =
     location === undefined ? (path.data?.locations.at(-1) ?? null) : location
   const [errors, setErrors] = useState<Record<string, string>>({}),
@@ -114,8 +107,6 @@ export function OrganizationForm({
   function values() {
     return {
       ...fields,
-      country_id:
-        country ?? organization?.country_id ?? path.data?.country.id ?? null,
       ...organizationDetailsPayload(details, certificateId),
       email: fields.email.trim() || null,
       phone: fields.phone.trim() ? phoneForApi(fields.phone) : null,
@@ -208,7 +199,6 @@ export function OrganizationForm({
       certificateId,
       certificateFile,
       location: location?.id,
-      country,
     },
     () => undefined
   )
@@ -438,14 +428,6 @@ export function OrganizationForm({
               onValueChange={(_, locations) =>
                 setLocation(locations.at(-1) ?? null)
               }
-              countryId={
-                country ??
-                organization?.country_id ??
-                path.data?.country.id ??
-                ""
-              }
-              onCountryChange={setCountry}
-              includeCountry
               layout="grid"
               clearMode="option"
               disabled={mutation.isPending || logoBusy || uploadingCertificate}

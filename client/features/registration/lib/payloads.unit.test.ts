@@ -10,8 +10,6 @@ describe("registration payloads", () => {
       firstName: "  Pema  ",
       gender: "Female",
       phone: "17 123 456",
-      country: "bhutan",
-      countryCode: "BT",
       dzongkhag: "district",
       gewog: "block",
       chiwog: "village",
@@ -19,22 +17,19 @@ describe("registration payloads", () => {
     expect(personalPayload(draft)).toMatchObject({
       gender: "FEMALE",
       phone: "+97517123456",
-      country_id: "bhutan",
       location_id: "village",
     })
     expect(personalPayload(draft)).not.toHaveProperty("first_name")
     expect(personalPayload({ ...draft, chiwog: "" }).location_id).toBe("block")
   })
 
-  it("omits Bhutan location IDs for another country", () => {
-    const draft = {
-      ...initialDraft,
-      country: "india",
-      countryCode: "IN",
-      dzongkhag: "stale-district",
-    }
-    expect(personalPayload(draft).location_id).toBeNull()
-    expect(organizationPayload(draft).location_id).toBeNull()
+  it("sends the most specific area chosen, or none", () => {
+    const draft = { ...initialDraft, dzongkhag: "district" }
+    expect(organizationPayload(draft).location_id).toBe("district")
+    expect(organizationPayload({ ...draft, gewog: "block" }).location_id).toBe(
+      "block"
+    )
+    expect(personalPayload(initialDraft).location_id).toBeNull()
   })
 
   it("normalizes optional organization values and attachment identity", () => {

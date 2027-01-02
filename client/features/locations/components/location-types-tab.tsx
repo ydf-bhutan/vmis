@@ -1,7 +1,7 @@
 "use client"
 import { Network } from "lucide-react"
 import { nextSortDirection, type SortDirection } from "@/lib/table-sort"
-import { useState, type ReactNode } from "react"
+import { useState } from "react"
 import { Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
@@ -32,7 +32,6 @@ import {
 } from "@/features/locations/lib/location-utils"
 import {
   locationCategories,
-  type Country,
   type LocationType,
   type LocationCategory,
   type StatusFilter,
@@ -46,13 +45,7 @@ import {
 } from "@/features/catalog-management/components/catalog-bulk-actions"
 import { useLocationBulkActions } from "@/features/locations/hooks/use-location-mutations"
 
-export function LocationTypesTab({
-  country,
-  countryControl,
-}: {
-  country: Country
-  countryControl: ReactNode
-}) {
+export function LocationTypesTab() {
   const access = usePermissions(),
     [search, setSearch] = useState(""),
     [status, setStatus] = useState<StatusFilter>("active"),
@@ -63,20 +56,18 @@ export function LocationTypesTab({
     [deleting, setDeleting] = useState<LocationType | null>(null)
   const query = useAdminLocationTypes({
     sort: sortOrder === "asc" ? "name" : "-name",
-    country_id: country.id,
     page,
     page_size: 20,
     search: useDebouncedValue(search.trim()),
     ...statusParams(status),
     category: category === "all" ? undefined : (category as LocationCategory),
   })
-  const bulk = useLocationBulkActions("types", country.id)
+  const bulk = useLocationBulkActions("types")
   if (form !== undefined)
     return (
       <LocationTypeForm
         key={form?.id ?? "new"}
         row={form ?? undefined}
-        country={country}
         onClose={() => setForm(undefined)}
       />
     )
@@ -89,14 +80,7 @@ export function LocationTypesTab({
   return (
     <CatalogBulkProvider
       records={query.data?.data ?? []}
-      scope={JSON.stringify([
-        sortOrder,
-        country.id,
-        page,
-        search,
-        status,
-        category,
-      ])}
+      scope={JSON.stringify([sortOrder, page, search, status, category])}
       disabled={query.isFetching}
       onDelete={
         access.can("locations.types.delete") ? bulk.onDelete : undefined
@@ -114,13 +98,12 @@ export function LocationTypesTab({
           <DeleteRecordDialog
             resource="types"
             row={deleting}
-            countryId={country.id}
             onClose={() => setDeleting(null)}
           />
         )}
         <LocationToolbar
-          title={`Location types in ${country.name}`}
-          description="Define the levels and categories used in this country's hierarchy."
+          title="Location types"
+          description="Define the levels and categories used in the location hierarchy."
           secondaryActions={<CatalogBulkActions />}
           action={
             !showEmptyCreate && access.can("locations.types.create") ? (
@@ -143,7 +126,6 @@ export function LocationTypesTab({
           }}
           onRefresh={() => void query.refetch()}
           refreshing={query.isFetching}
-          filters={countryControl}
           primaryControl={
             <SearchField
               label="Search location types"
@@ -257,11 +239,7 @@ export function LocationTypesTab({
                 <TableCell>{row.level_order}</TableCell>
                 <TableCell>{row.is_required ? "Yes" : "No"}</TableCell>
                 <TableCell>
-                  <LifecycleControl
-                    resource="types"
-                    row={row}
-                    countryId={country.id}
-                  />
+                  <LifecycleControl resource="types" row={row} />
                 </TableCell>
                 <TableCell>
                   <RowActions

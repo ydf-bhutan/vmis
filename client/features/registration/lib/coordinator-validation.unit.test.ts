@@ -40,6 +40,6 @@ describe("coordinator scope validation", () => {
   it("still requires an address when requesting an Organization / Institution", () => {
     expect(
       validateCoordinatorStep("scope", initialCoordinatorDraft, "cluster", true)
-    ).toHaveProperty("country")
+    ).toHaveProperty("dzongkhag")
   })
 })

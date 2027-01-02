@@ -69,10 +69,7 @@ export function validateOrganization(
   }
 }
 export function validateOrganizationDetails(
-  draft: Omit<
-    OrganizationDraft,
-    "country" | "countryCode" | "dzongkhag" | "gewog" | "chiwog"
-  >,
+  draft: Omit<OrganizationDraft, "dzongkhag" | "gewog" | "chiwog">,
   request: boolean
 ): Record<string, string> {
   if (!request)
@@ -90,9 +87,7 @@ export function validateGeography(
   draft: OrganizationDraft
 ): Record<string, string> {
   const errors: Record<string, string> = {}
-  if (!validId(draft.country)) errors.country = "Select a country."
-  if (draft.countryCode === "BT" && !validId(draft.dzongkhag))
-    errors.dzongkhag = "Select an existing Dzongkhag."
+  if (!validId(draft.dzongkhag)) errors.dzongkhag = "Select a Dzongkhag."
   if (draft.gewog && (!validId(draft.gewog) || !draft.dzongkhag))
     errors.gewog = "Select a Gewog or Thromde in your Dzongkhag."
   if (draft.chiwog && (!validId(draft.chiwog) || !draft.gewog))

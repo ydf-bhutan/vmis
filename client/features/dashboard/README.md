@@ -15,9 +15,6 @@ the volunteer read permissions. Shortlist forms and details live under
 `/dashboard/volunteers/shortlists/`, and older shortlisting links redirect
 to the corresponding view.
 
-The volunteer directory defaults its current-country filter to Bhutan when the
-country is available; users can choose another country or clear all filters. The
-location selector searches active locations within the selected country.
 The volunteer directory filters by account status, current address and, where
 authorized, Organization / Institution. Coordinator assignments can be filtered
 by account status, coordinator type, assignment status and target. Filters apply

@@ -596,7 +596,6 @@ export function OrganizationDetails({
                           "Address",
                           <OrganizationAddress
                             key="address"
-                            countryId={row.country_id}
                             locationId={row.location_id}
                           />,
                         ],

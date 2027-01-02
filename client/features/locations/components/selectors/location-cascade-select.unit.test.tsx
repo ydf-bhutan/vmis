@@ -9,7 +9,6 @@ const { locations, types } = vi.hoisted(() => ({
     {
       id: "dz",
       name: "Thimphu",
-      country_id: "bt",
       location_type_id: "dzongkhag",
       parent_id: null,
       is_active: true,
@@ -17,7 +16,6 @@ const { locations, types } = vi.hoisted(() => ({
     {
       id: "gw",
       name: "Genekha",
-      country_id: "bt",
       location_type_id: "gewog",
       parent_id: "dz",
       is_active: true,
@@ -25,7 +23,6 @@ const { locations, types } = vi.hoisted(() => ({
     {
       id: "ch",
       name: "Wangbama",
-      country_id: "bt",
       location_type_id: "chiwog",
       parent_id: "gw",
       is_active: true,
@@ -33,7 +30,6 @@ const { locations, types } = vi.hoisted(() => ({
     {
       id: "th",
       name: "Thimphu Thromde",
-      country_id: "bt",
       location_type_id: "thromde",
       parent_id: "dz",
       is_active: true,
@@ -41,7 +37,6 @@ const { locations, types } = vi.hoisted(() => ({
     {
       id: "dm",
       name: "Motithang",
-      country_id: "bt",
       location_type_id: "demkhong",
       parent_id: "th",
       is_active: true,
@@ -63,31 +58,19 @@ vi.mock("@/features/locations/hooks/use-public-locations", () => {
     error: null,
   })
   return {
-    useCountryHierarchy: () => ({
-      data: {
-        country: {
-          id: "bt",
-          name: "Bhutan",
-          structured_locations_enabled: true,
-        },
-        types,
-      },
+    useLocationHierarchy: () => ({
+      data: { types, parent_rules: [] },
       isPending: false,
       error: null,
     }),
     useLocationPath: (id: string) => ({
-      data: id
-        ? {
-            country: { id: "bt", name: "Bhutan" },
-            locations: locations.slice(0, 3),
-          }
-        : undefined,
+      data: id ? { locations: locations.slice(0, 3) } : undefined,
       isPending: false,
       error: null,
     }),
     useRootLocations: () =>
       query(locations.filter((row) => row.parent_id === null)),
-    useLocationChildren: (_country: string, parent: string) =>
+    useLocationChildren: (parent: string) =>
       query(locations.filter((row) => row.parent_id === parent)),
   }
 })
@@ -99,7 +82,6 @@ describe("LocationCascadeSelect", () => {
       const [value, setValue] = useState<string | null>("ch")
       return (
         <LocationCascadeSelect
-          countryId="bt"
           value={value}
           onValueChange={(id, path) => {
             setValue(id)
@@ -124,7 +106,7 @@ describe("LocationCascadeSelect", () => {
     expect(
       screen.queryByRole("combobox", { name: "Chiwog" })
     ).not.toBeInTheDocument()
-    expect(screen.getByText("Bhutan / Thimphu")).toBeVisible()
+    expect(screen.getByText("Thimphu", { selector: "p" })).toBeVisible()
   })
 
   it("labels parallel Gewog and Thromde choices and follows the Thromde branch", async () => {
@@ -133,7 +115,6 @@ describe("LocationCascadeSelect", () => {
       const [value, setValue] = useState<string | null>(null)
       return (
         <LocationCascadeSelect
-          countryId="bt"
           value={value}
           onValueChange={(id, path) => {
             setValue(id)

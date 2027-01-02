@@ -11,7 +11,6 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Choice } from "@/features/locations/components/management-controls"
 import { managementError } from "@/features/management/lib/workflow"
-import { useCountryOptions } from "@/features/locations/hooks/use-public-locations"
 import {
   updateManagedPortfolio,
   type ManagedPortfolioInput,
@@ -69,7 +68,6 @@ export function UserForm({
     profile ? managedProfileDraft(profile) : null
   )
   const [profileErrors, setProfileErrors] = useState<Record<string, string>>({})
-  const countries = useCountryOptions(false, Boolean(openedProfile))
   const mutation = useMutation({
     mutationFn: async (profileInput: ManagedPortfolioInput | null) => {
       const body = {
@@ -227,16 +225,7 @@ export function UserForm({
           }
           let profileInput: ManagedPortfolioInput | null = null
           if (openedProfile && profileDraft) {
-            const result = managedProfileInput(
-              openedProfile,
-              profileDraft,
-              Boolean(
-                countries.data?.find(
-                  (country) =>
-                    country.id === profileDraft.personal.nationality_country_id
-                )?.is_bhutan
-              )
-            )
+            const result = managedProfileInput(openedProfile, profileDraft)
             setProfileErrors(result.errors)
             if (Object.keys(result.errors).length) {
               setValidation("Check the highlighted profile details.")

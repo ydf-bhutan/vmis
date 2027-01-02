@@ -6,20 +6,14 @@ import { VolunteerRegistrationForm } from "@/features/registration/components/vo
 import { setAccessToken } from "@/features/auth/lib/access-token"
 import { setRegistrationOwner } from "@/features/registration/api/registration-api"
 import { renderWithProviders } from "@/tests/render"
+import { locationHandlers, thimphu } from "@/tests/mocks/locations"
 import { server } from "@/tests/mocks/server"
 
 const origin = "https://api.vmis.test"
-const country = {
-  id: "00000000-0000-4000-8000-000000000001",
-  is_bhutan: false,
-  name: "India",
-  structured_locations_enabled: false,
-}
 const org = {
   id: "00000000-0000-4000-8000-000000000002",
   name: "Approved School",
-  country_id: country.id,
-  location_id: null,
+  location_id: thimphu.id,
   status: "ACTIVE",
 }
 const meta = {
@@ -51,11 +45,9 @@ describe("dashboard participation setup", () => {
       phone: null,
       gender: null,
       date_of_birth: null,
-      country_id: null,
       location_id: null,
       marital_status: null,
       qualification_id: null,
-      address_text: null,
     }
     let membership: Record<string, unknown> | null = null
     const patches: Record<string, unknown>[] = []
@@ -68,8 +60,7 @@ describe("dashboard participation setup", () => {
           data: {
             account: identity,
             profile,
-            country: profile.country_id ? country : null,
-            location_path: [],
+            location_path: profile.location_id ? [thimphu] : [],
             membership,
             participation: null,
             eligibility: { email_verified: true },
@@ -128,9 +119,7 @@ describe("dashboard participation setup", () => {
           return HttpResponse.json({ data: { membership } })
         }
       ),
-      http.get(`${origin}/api/v1/locations/countries`, () =>
-        HttpResponse.json({ data: [country], meta })
-      ),
+      ...locationHandlers,
       http.get(`${origin}/api/v1/organization-types`, () =>
         HttpResponse.json({ data: [] })
       ),
@@ -169,20 +158,20 @@ describe("dashboard participation setup", () => {
       "17123456"
     )
     await user.click(screen.getByRole("button", { name: "Save and continue" }))
-    await screen.findByRole("combobox", { name: /Country/ })
+    await screen.findByRole("combobox", { name: /Dzongkhag/ })
     expect(patches).toHaveLength(1)
     expect(patches[0]).toMatchObject({
       date_of_birth: "2005-10-30",
       gender: "OTHER",
       phone: "+97517123456",
     })
-    expect(patches[0]).not.toHaveProperty("country_id")
+    expect(patches[0]).not.toHaveProperty("location_id")
     first.unmount()
     first.queryClient.clear()
 
     const second = renderWithProviders(<VolunteerRegistrationForm />)
-    await user.click(await screen.findByRole("combobox", { name: /Country/ }))
-    await user.click(await screen.findByRole("option", { name: "India" }))
+    await user.click(await screen.findByRole("combobox", { name: /Dzongkhag/ }))
+    await user.click(await screen.findByRole("option", { name: "Thimphu" }))
     await user.click(
       screen.getByRole("combobox", { name: "Organization / Institution" })
     )
@@ -193,9 +182,7 @@ describe("dashboard participation setup", () => {
     await waitFor(() => expect(membership?.status).toBe("PENDING"))
     await screen.findByText("Read the", { exact: false })
     expect(patches[1]).toEqual({
-      country_id: country.id,
-      location_id: null,
-      address_text: null,
+      location_id: thimphu.id,
     })
     expect(profile.date_of_birth).toBe("2005-10-30")
     second.unmount()
@@ -203,7 +190,7 @@ describe("dashboard participation setup", () => {
     const third = renderWithProviders(<VolunteerRegistrationForm />)
     await screen.findByText("Read the", { exact: false })
     expect(
-      screen.queryByRole("combobox", { name: /Country/ })
+      screen.queryByRole("combobox", { name: /Dzongkhag/ })
     ).not.toBeInTheDocument()
     third.queryClient.clear()
   })

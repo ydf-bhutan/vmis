@@ -4,7 +4,7 @@ import { useState } from "react"
 import { useQueries } from "@tanstack/react-query"
 import { RemoteSearchChoice } from "@/features/management/components/remote-search-choice"
 import {
-  useCountryLocationTypes,
+  useLocationHierarchy,
   useLocationSearch,
 } from "@/features/locations/hooks/use-public-locations"
 import { useDebouncedValue } from "@/features/locations/hooks/use-debounced-value"
@@ -14,21 +14,16 @@ import { SelectionPath } from "@/features/locations/components/selectors/locatio
 import type { LocationSummary } from "@/features/locations/types"
 
 export function VolunteerLocationChoice({
-  countryId,
   value,
   onChange,
 }: {
-  countryId: string
   value: LocationSummary | null
   onChange: (value: LocationSummary | null) => void
 }) {
   const [search, setSearch] = useState("")
   const term = useDebouncedValue(search.trim())
-  const locations = useLocationSearch(
-    { country_id: countryId, q: term, limit: 20 },
-    Boolean(countryId)
-  )
-  const types = useCountryLocationTypes(countryId)
+  const locations = useLocationSearch({ q: term, limit: 20 })
+  const hierarchy = useLocationHierarchy()
   const rows = locations.data ?? []
   const ambiguous = rows.filter((item) =>
     rows.some(
@@ -48,9 +43,7 @@ export function VolunteerLocationChoice({
     <div className="min-w-0 space-y-2">
       <RemoteSearchChoice
         label="Current location"
-        placeholder={
-          countryId ? "Search for a location" : "Select a country first"
-        }
+        placeholder="Search for a location"
         searchLabel="Search locations"
         value={value ? { id: value.id, name: value.name } : null}
         onChange={(next) =>
@@ -71,9 +64,10 @@ export function VolunteerLocationChoice({
             id: item.id,
             name: item.name,
             description: [
-              types.data?.find((type) => type.id === item.location_type_id)
-                ?.name,
-              index >= 0 ? ancestors || item.id.slice(0, 8) : "",
+              hierarchy.data?.types.find(
+                (type) => type.id === item.location_type_id
+              )?.name,
+              ancestors,
             ]
               .filter(Boolean)
               .join(" · "),
@@ -92,7 +86,6 @@ export function VolunteerLocationChoice({
         fetching={locations.isFetching}
         nextPageError={false}
         onLoadMore={async () => undefined}
-        disabled={!countryId}
         emptyMessage={
           term ? "No matching locations." : "Type a location name to search."
         }

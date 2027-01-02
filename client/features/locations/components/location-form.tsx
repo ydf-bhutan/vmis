@@ -29,7 +29,6 @@ import {
 } from "@/features/locations/lib/location-utils"
 import { locationSchema } from "@/features/locations/schemas/location-schemas"
 import type {
-  Country,
   Location,
   LocationSummary,
   LocationType,
@@ -37,13 +36,11 @@ import type {
 } from "@/features/locations/types"
 
 function LocationEditor({
-  country,
   row,
   types,
   rules,
   onClose,
 }: {
-  country: Country
   row?: Location
   types: LocationType[]
   rules: ParentRule[]
@@ -78,7 +75,6 @@ function LocationEditor({
     setError("")
     const result = locationSchema.safeParse({
       ...values,
-      country_id: country.id,
       location_type_id: typeId,
       parent_id: row ? row.parent_id : (parent?.id ?? null),
     })
@@ -91,16 +87,14 @@ function LocationEditor({
       return
     }
     setErrors({})
-    const { country_id, location_type_id, parent_id, is_active, ...editable } =
-      result.data
+    const { location_type_id, parent_id, is_active, ...editable } = result.data
     try {
       await mutation.mutateAsync({
         kind: "location",
         id: row?.id,
-        countryId: country.id,
         data: row
           ? editable
-          : { ...editable, country_id, location_type_id, parent_id, is_active },
+          : { ...editable, location_type_id, parent_id, is_active },
       })
       onClose()
     } catch (cause) {
@@ -113,16 +107,13 @@ function LocationEditor({
       description={
         row
           ? "Edit location details. Use Move for parent changes."
-          : `Add an area to ${country.name}'s configured hierarchy.`
+          : "Add an area to the location hierarchy."
       }
       onClose={onClose}
       pending={mutation.isPending}
     >
       <form noValidate onSubmit={submit} className="space-y-5">
         <fieldset disabled={mutation.isPending} className="space-y-4">
-          <p className="text-sm">
-            <span className="font-medium">Country:</span> {country.name}
-          </p>
           <Choice
             label="Location Type"
             required
@@ -148,12 +139,11 @@ function LocationEditor({
             <>
               <p className="text-xs text-muted-foreground">
                 {rootAllowed
-                  ? "Leave the parent empty to create a root location."
-                  : "This type requires a configured parent location."}
+                  ? "This type is at the top level, so it has no parent."
+                  : "Select the location it belongs to."}
               </p>
               {parents.length > 0 && (
                 <LocationSearchSelect
-                  countryId={country.id}
                   types={types}
                   allowedTypeIds={parents
                     .filter((type) => type.is_active)
@@ -234,21 +224,16 @@ function LocationEditor({
   )
 }
 export function LocationForm({
-  country,
   id,
   onClose,
 }: {
-  country: Country
   id?: string
   onClose: () => void
 }) {
   const access = usePermissions(),
-    types = useAdminTypeOptions(
-      country.id,
-      access.can("locations.read_inactive")
-    ),
-    rules = useParentRules(country.id, access.can("locations.read_inactive")),
-    detail = useAdminLocation(country.id, id ?? "")
+    types = useAdminTypeOptions(access.can("locations.read_inactive")),
+    rules = useParentRules(access.can("locations.read_inactive")),
+    detail = useAdminLocation(id ?? "")
   const loading =
       types.isPending || rules.isPending || Boolean(id && detail.isPending),
     error = types.error ?? rules.error ?? (id ? detail.error : null)
@@ -256,7 +241,7 @@ export function LocationForm({
     return (
       <RecordPage
         title={id ? "Edit Location" : "Add Location"}
-        description="Loading country hierarchy and location details."
+        description="Loading the location hierarchy and details."
         onClose={onClose}
       >
         <QueryState
@@ -273,7 +258,6 @@ export function LocationForm({
   return (
     <LocationEditor
       key={id ?? "new"}
-      country={country}
       row={id ? detail.data : undefined}
       types={types.data ?? []}
       rules={rules.data ?? []}

@@ -1,13 +1,8 @@
 import type { OrganizationDetails } from "@/features/organizations/types/details"
 export type DirectoryItem = { id: string; name: string }
-export type RegistrationCountry = DirectoryItem & {
-  is_bhutan: boolean
-  structured_locations_enabled: boolean
-}
 export type Organization = DirectoryItem &
   OrganizationDetails & {
     logo_file_id?: string | null
-    country_id: string | null
     location_id: string | null
     organization_type_id: string
     status: string
@@ -24,10 +19,7 @@ export type RegistrationOptions = {
 }
 export type PersonalProfile = {
   cid?: string | null
-  nationality_country_id?: string | null
   cid_status?: string | null
-  address_text: string | null
-  country_id: string | null
   first_name: string | null
   last_name: string | null
   date_of_birth: string | null
@@ -57,7 +49,6 @@ export type SavedRecord = { id: string; status: string }
 export type OrganizationRequest = SavedRecord &
   OrganizationDetails & {
     logo_file_id?: string | null
-    country_id: string | null
     organization_name: string
     organization_type_id: string
     location_id: string | null

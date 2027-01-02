@@ -11,6 +11,7 @@ import {
 import type { Portfolio } from "@/features/portfolios/types"
 import { setAccessToken } from "@/features/auth/lib/access-token"
 import { renderWithProviders } from "@/tests/render"
+import { locationHandlers, thimphu } from "@/tests/mocks/locations"
 import { server } from "@/tests/mocks/server"
 
 const navigation = vi.hoisted(() => ({
@@ -23,16 +24,10 @@ vi.mock("next/navigation", () => ({
   usePathname: () => navigation.pathname,
 }))
 const origin = "https://api.vmis.test"
-const country = {
-  id: "10000000-0000-4000-8000-000000000002",
-  name: "India",
-  is_bhutan: false,
-}
 const organization = {
   id: "10000000-0000-4000-8000-000000000003",
   name: "YDF Community",
-  country_id: country.id,
-  location_id: null,
+  location_id: thimphu.id,
 }
 const identity = {
   id: "profile-owner",
@@ -54,11 +49,8 @@ const initialPortfolio: Portfolio = {
     gender: null,
     phone: null,
     marital_status: null,
-    country_id: country.id,
     location_id: null,
-    address_text: null,
   },
-  country,
   location_path: [],
   membership: null,
   participation: null,
@@ -109,9 +101,7 @@ beforeEach(() => {
     http.get(`${origin}/api/v1/me/volunteer-consent`, () =>
       HttpResponse.json({ detail: "Consent not found" }, { status: 404 })
     ),
-    http.get(`${origin}/api/v1/locations/countries`, () =>
-      HttpResponse.json({ data: [country], meta: { has_next: false } })
-    ),
+    ...locationHandlers,
     http.get(`${origin}/api/v1/organization-types`, () =>
       HttpResponse.json({
         data: [{ id: "10000000-0000-4000-8000-000000000004", name: "School" }],
@@ -122,7 +112,6 @@ beforeEach(() => {
     ),
     http.get(`${origin}/api/v1/organizations`, ({ request }) => {
       const query = new URL(request.url).searchParams
-      expect(query.has("country_id")).toBe(false)
       expect(query.has("location_id")).toBe(false)
       return HttpResponse.json({
         data: [organization],
@@ -131,13 +120,7 @@ beforeEach(() => {
     }),
     http.put(`${origin}/api/v1/me/portfolio/draft`, async ({ request }) => {
       const body = (await request.json()) as SetupDraftInput
-      for (const key of [
-        "country",
-        "countryCode",
-        "dzongkhag",
-        "gewog",
-        "chiwog",
-      ])
+      for (const key of ["dzongkhag", "gewog", "chiwog"])
         expect(body.data.organization).not.toHaveProperty(key)
       saves.push(body)
       if (saveFailures-- > 0)
@@ -332,8 +315,6 @@ describe("resumable profile setup tabs", () => {
     ).toHaveValue("12")
   })
   it("collects location for an organization request while keeping affiliation selection unfiltered", async () => {
-    current.country = null
-    current.profile!.country_id = null
     const submitted: Record<string, unknown>[] = []
     server.use(
       http.post(
@@ -360,11 +341,11 @@ describe("resumable profile setup tabs", () => {
         name: /Request to add an Organization \/ Institution/i,
       })
     )
-    const requestCountry = await screen.findByRole("combobox", {
-      name: /^Country/,
+    const requestDzongkhag = await screen.findByRole("combobox", {
+      name: /^Dzongkhag/,
     })
-    await user.click(requestCountry)
-    await user.click(await screen.findByRole("option", { name: "India" }))
+    await user.click(requestDzongkhag)
+    await user.click(await screen.findByRole("option", { name: "Thimphu" }))
     await user.type(
       screen.getByLabelText(/Organization \/ Institution name/i),
       "New school"
@@ -396,8 +377,7 @@ describe("resumable profile setup tabs", () => {
     )
     expect(submitted).toHaveLength(1)
     expect(submitted[0]).toMatchObject({
-      country_id: country.id,
-      location_id: null,
+      location_id: thimphu.id,
       organization_name: "New school",
     })
   })
@@ -483,7 +463,7 @@ describe("resumable profile setup tabs", () => {
     finishFailures = 1
     current.roles = [{ id: "basic", code: "USER", name: "User" }]
     current.eligibility.volunteer_role = false
-    current.profile!.nationality_country_id = country.id
+    current.profile!.cid_status = "NO_CID"
     const user = userEvent.setup()
     const ui = renderWithProviders(
       <ProfilePage view="complete" joinVolunteer />

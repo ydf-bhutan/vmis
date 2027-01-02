@@ -13,16 +13,13 @@ export function managedProfileDraft(data: Portfolio) {
   const p = data.profile
   return {
     personal: {
-      nationality_country_id: p?.nationality_country_id ?? "",
       cid_status: p?.cid_status ?? "",
       cid: p?.cid ?? "",
       date_of_birth: p?.date_of_birth ?? "",
       gender: p?.gender ?? "",
       phone: p?.phone ?? "",
       marital_status: p?.marital_status ?? "",
-      country_id: p?.country_id ?? "",
       location_id: p?.location_id ?? "",
-      address_text: p?.address_text ?? "",
       bio: p?.bio ?? "",
     },
     programme: programmeDraft(data),
@@ -43,8 +40,7 @@ function today() {
 /** Validate and send only what changed, so an incomplete profile stays editable. */
 export function managedProfileInput(
   data: Portfolio,
-  draft: ManagedProfileDraft,
-  bhutanese: boolean
+  draft: ManagedProfileDraft
 ): { errors: Record<string, string>; input: ManagedPortfolioInput | null } {
   const original = managedProfileDraft(data)
   const errors: Record<string, string> = {}
@@ -55,17 +51,10 @@ export function managedProfileInput(
     if (value !== original.personal[key])
       Object.assign(personal, { [key]: value || null })
   }
-  if (
-    "nationality_country_id" in personal ||
-    "cid_status" in personal ||
-    "cid" in personal
-  ) {
-    if (!next.nationality_country_id)
-      errors.nationality = "Select a nationality."
-    else if (bhutanese && !next.cid_status)
+  if ("cid_status" in personal || "cid" in personal) {
+    if (!next.cid_status)
       errors.cidStatus = "Select whether this person has a CID."
     else if (
-      bhutanese &&
       next.cid_status === "HAS_CID" &&
       !/^[0-9]{11}$/.test(next.cid.trim())
     )

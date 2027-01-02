@@ -205,7 +205,7 @@ export const catalogGroups: NavigationGroup[] = [
         href: "/dashboard/locations",
         icon: MapPinned,
         permissions: ["locations.read"],
-        description: "Countries, location types, areas and parent rules.",
+        description: "Areas, location types and parent rules.",
       },
     ],
   },

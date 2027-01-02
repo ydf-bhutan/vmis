@@ -29,7 +29,6 @@ const applicant = {
   account_status: "ACTIVE",
   profile: null,
   volunteering: null,
-  country_name: null,
   address_path: [],
   eligibility: { email_verified: true },
 }

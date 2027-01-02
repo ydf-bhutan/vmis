@@ -33,7 +33,6 @@ export async function submitOrganization(
           row.organization_name === payload.organization_name &&
           row.organization_type_id === payload.organization_type_id &&
           row.location_id === payload.location_id &&
-          row.country_id === (payload.country_id ?? null) &&
           [
             "logo_file_id",
             "email",

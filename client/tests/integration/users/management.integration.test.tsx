@@ -7,6 +7,7 @@ import { UserDetailsPage } from "@/features/users/pages/user-details-page"
 import { UsersPage } from "@/features/users/pages/users-page"
 import type { ApiManagedUser } from "@/features/users/types/managed-user"
 import { renderWithProviders } from "@/tests/render"
+import { locationHandlers } from "@/tests/mocks/locations"
 import { server } from "@/tests/mocks/server"
 
 const origin = "https://api.vmis.test"
@@ -440,13 +441,6 @@ describe("account row menu", () => {
 })
 
 describe("administrator profile details", () => {
-  const bhutan = {
-    id: "country-bt",
-    name: "Bhutan",
-    code: "BT",
-    is_bhutan: true,
-    is_active: true,
-  }
   const portfolio = {
     account: { id: "user-1", email: user.email, permissions: [] },
     roles: [],
@@ -457,14 +451,11 @@ describe("administrator profile details", () => {
       last_name: "Dorji",
       cid: "11223344556",
       cid_status: "HAS_CID",
-      nationality_country_id: "country-bt",
       date_of_birth: "2000-01-31",
       gender: "FEMALE",
       phone: "+97517234567",
       marital_status: "Single",
-      country_id: null,
       location_id: null,
-      address_text: null,
       bio: "Enjoys mentoring",
     },
     participation: {
@@ -474,7 +465,6 @@ describe("administrator profile details", () => {
       education_details: "Sherubtse College",
       motivation: null,
     },
-    country: null,
     location_path: [],
     membership: {
       organization_id: "org-1",
@@ -514,12 +504,7 @@ describe("administrator profile details", () => {
           meta: { page: 1, page_size: 100, total: 0, has_next: false },
         })
       ),
-      http.get(`${origin}/api/v1/locations/countries`, () =>
-        HttpResponse.json({
-          data: [bhutan],
-          meta: { page: 1, page_size: 100, total: 1, has_next: false },
-        })
-      ),
+      ...locationHandlers,
       http.put(`${origin}/api/v1/users/user-1`, () => {
         calls.push("account")
         return HttpResponse.json({ data: user })
@@ -552,7 +537,6 @@ describe("administrator profile details", () => {
       "Sherubtse College",
       "Enjoys mentoring",
       "Yangchenphug HSS",
-      "Bhutan",
     ])
       expect(await screen.findByText(text)).toBeVisible()
     const actor = userEvent.setup()

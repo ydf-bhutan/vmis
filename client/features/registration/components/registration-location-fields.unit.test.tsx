@@ -24,15 +24,6 @@ vi.mock("@tanstack/react-query", () => ({
   }),
 }))
 
-const countries = [
-  {
-    id: "bt",
-    name: "Bhutan",
-    is_bhutan: true,
-    structured_locations_enabled: true,
-  },
-]
-
 function Form({
   gewog = "",
   chiwog = "",
@@ -42,7 +33,6 @@ function Form({
 }) {
   const [draft, setDraft] = useState({
     ...initialDraft,
-    country: "bt",
     dzongkhag: "dz",
     gewog,
     chiwog,
@@ -50,10 +40,9 @@ function Form({
   return (
     <RegistrationLocationFields
       draft={draft}
-      countries={countries}
       districts={[{ id: "dz", name: "Thimphu" }]}
       onChange={(name, value) =>
-        setDraft((current) => changeLocation(current, name, value, countries))
+        setDraft((current) => changeLocation(current, name, value))
       }
       errors={{}}
     />

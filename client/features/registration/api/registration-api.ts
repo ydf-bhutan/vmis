@@ -2,7 +2,6 @@ import { apiRequest, ApiError } from "@/lib/api/http"
 import type { ApiResponse, PaginatedApiResponse } from "@/lib/api/types"
 import { getAccessToken } from "@/features/auth/lib/access-token"
 import { refreshAccessToken } from "@/features/auth/api/auth-api"
-import { getCountryOptions } from "@/features/locations/api/locations-api"
 import type {
   AccountInput,
   DirectoryItem,
@@ -114,24 +113,19 @@ export async function getRegistrationOptions(signal?: AbortSignal) {
 }
 
 export async function loadDirectory(signal?: AbortSignal) {
-  const [countries, organizationTypes, policies, qualifications] =
+  const [districts, organizationTypes, policies, qualifications] =
     await Promise.all([
-      getCountryOptions(false, signal),
+      publicCatalog<DirectoryItem>(
+        "/locations/areas?location_type_code=DZONGKHAG",
+        signal
+      ),
       apiRequest<ApiResponse<DirectoryItem[]>>("/api/v1/organization-types", {
         signal,
       }),
       getRegistrationOptions(signal),
       publicCatalog<DirectoryItem>("/public/qualifications", signal),
     ])
-  const country = countries.find((row) => row.is_bhutan)
-  const districts = country
-    ? await publicCatalog<DirectoryItem>(
-        `/locations/areas?country_id=${encodeURIComponent(country.id)}&location_type_code=DZONGKHAG`,
-        signal
-      )
-    : []
   return {
-    countries,
     qualifications,
     districts,
     organizationTypes: organizationTypes.data,
@@ -162,8 +156,7 @@ export async function findOrganizations(
   locationId: string,
   search: string,
   page: number,
-  signal?: AbortSignal,
-  countryId?: string
+  signal?: AbortSignal
 ) {
   const query = new URLSearchParams({
     search,
@@ -174,7 +167,6 @@ export async function findOrganizations(
     query.set("location_id", locationId)
     query.set("include_descendants", "true")
   }
-  if (countryId) query.set("country_id", countryId)
   query.set("include_unlocated", "true")
   return apiRequest<PaginatedApiResponse<Organization>>(
     `/api/v1/organizations?${query}`,

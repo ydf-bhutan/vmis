@@ -9,7 +9,6 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
 import { SkillPicker } from "@/features/portfolio-records/components/skill-picker"
 import { QualificationPicker } from "@/features/portfolios/components/qualification-picker"
@@ -17,13 +16,6 @@ import {
   ageRangeError,
   hoursRangeError,
 } from "@/features/volunteers/lib/person-filter-ranges"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
@@ -32,7 +24,6 @@ import { useDebouncedValue } from "@/features/locations/hooks/use-debounced-valu
 import { useVolunteers } from "../hooks/use-volunteers"
 import { OrganizationChoice } from "@/features/management/components/management-selectors"
 import { VolunteerLocationChoice } from "@/features/volunteers/components/volunteer-location-choice"
-import { useCountryOptions } from "@/features/locations/hooks/use-public-locations"
 import { accountStatusFilterOptions } from "@/features/management/lib/workflow"
 import type { LocationSummary } from "@/features/locations/types"
 import {
@@ -188,11 +179,7 @@ function VolunteerDirectory({
     id: string
     name: string
   } | null>(null)
-  const [countryChoice, setCountryChoice] = useState<string | null>(null)
   const [location, setLocation] = useState<LocationSummary | null>(null)
-  const countries = useCountryOptions(false)
-  const country =
-    countryChoice ?? countries.data?.find((item) => item.is_bhutan)?.id ?? ""
   const access = usePermissions()
   const canHours = access.can("hours.read_others")
   const canFilterOrganization = !organizationId
@@ -220,7 +207,6 @@ function VolunteerDirectory({
       page_size: 20,
       organization_id: organizationId ?? organization?.id,
       account_status: accountStatus === "all" ? undefined : accountStatus,
-      country_id: country || undefined,
       location_id: location?.id,
       qualification_id: qualification.id || undefined,
       skill_id: skill.id || undefined,
@@ -229,13 +215,12 @@ function VolunteerDirectory({
       min_hours: canHours ? minHoursTerm || undefined : undefined,
       max_hours: canHours ? maxHoursTerm || undefined : undefined,
     },
-    (countryChoice !== null || !countries.isPending) && !filtersSettling
+    !filtersSettling
   )
   const activeCount = [
     search.trim(),
     accountStatus !== "all",
     organization?.id,
-    country,
     location?.id,
     qualification.id,
     skill.id,
@@ -249,7 +234,6 @@ function VolunteerDirectory({
     setSearch("")
     setAccountStatus("all")
     setOrganization(null)
-    setCountryChoice("")
     setLocation(null)
     setQualification({ id: "", name: "" })
     setSkill({ id: "", name: "" })
@@ -281,49 +265,7 @@ function VolunteerDirectory({
                   }}
                 />
               )}
-              <div className="min-w-0 space-y-2">
-                <Label htmlFor="volunteer-country">Current country</Label>
-                <Select
-                  value={country || "__all__"}
-                  onValueChange={(next) => {
-                    setCountryChoice(next === "__all__" ? "" : (next ?? ""))
-                    setLocation(null)
-                    setPage(1)
-                  }}
-                >
-                  <SelectTrigger
-                    id="volunteer-country"
-                    className="w-full min-w-0 bg-card"
-                    disabled={countries.isPending || countries.isError}
-                  >
-                    <SelectValue>
-                      {country
-                        ? (countries.data?.find((item) => item.id === country)
-                            ?.name ?? "Select a country")
-                        : "All countries"}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent
-                    searchable
-                    className="max-w-[calc(100vw-2rem)]"
-                  >
-                    {[
-                      { id: "__all__", name: "All countries" },
-                      ...(countries.data ?? []),
-                    ].map((item) => (
-                      <SelectItem
-                        key={item.id}
-                        value={item.id}
-                        className="[&>span]:min-w-0 [&>span]:shrink [&>span]:break-words [&>span]:whitespace-normal"
-                      >
-                        {item.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
               <VolunteerLocationChoice
-                countryId={country}
                 value={location}
                 onChange={(next) => {
                   setLocation(next)
@@ -483,22 +425,6 @@ function VolunteerDirectory({
         >
           {hoursError} Open Filters to update the hours range.
         </p>
-      )}
-      {countries.isError && countryChoice === null && (
-        <div
-          role="alert"
-          className="mb-4 flex flex-wrap items-center gap-3 text-sm text-muted-foreground"
-        >
-          <span>Could not load countries. Showing all countries.</span>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => void countries.refetch()}
-          >
-            Retry
-          </Button>
-        </div>
       )}
       {!ageError && !hoursError && (
         <QueryState

@@ -6,6 +6,7 @@ import { OrganizationDetails } from "@/features/organizations/pages/organization
 import { ManagedOrganizationPage } from "@/features/organization-memberships/pages/managed-organization-page"
 import { setAccessToken } from "@/features/auth/lib/access-token"
 import { renderWithProviders } from "@/tests/render"
+import { locationHandlers } from "@/tests/mocks/locations"
 import { server } from "@/tests/mocks/server"
 
 const navigation = vi.hoisted(() => ({ push: vi.fn() }))
@@ -32,7 +33,6 @@ const organization = {
   name: "Community School",
   organization_type_id: "school",
   status: "ACTIVE",
-  country_id: null,
   location_id: null,
   logo_file_id: null,
   email: null,
@@ -68,7 +68,7 @@ beforeEach(() => {
           )
         : HttpResponse.json({ data: null })
     }),
-    http.get(`${origin}/locations/countries`, () => HttpResponse.json(paged)),
+    ...locationHandlers,
     http.get(`${origin}/organization-types`, () =>
       HttpResponse.json({ data: [{ id: "school", name: "School" }] })
     ),

@@ -24,7 +24,6 @@ describe("LocationSearchSelect", () => {
     const location = {
       id: "area",
       name: "Thimphu",
-      country_id: "bt",
       location_type_id: "district",
       parent_id: null,
       is_active: true,
@@ -33,7 +32,6 @@ describe("LocationSearchSelect", () => {
       const [value, setValue] = useState<LocationSummary | null>(location)
       return (
         <LocationSearchSelect
-          countryId="bt"
           value={value}
           onValueChange={(next) => {
             setValue(next)

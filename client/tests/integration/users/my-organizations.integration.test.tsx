@@ -8,6 +8,7 @@ import { OwnOrganizationRequestPage } from "@/features/organization-memberships/
 import { ProfilePage } from "@/features/portfolios/pages/profile-page"
 import { setAccessToken } from "@/features/auth/lib/access-token"
 import { renderWithProviders } from "@/tests/render"
+import { locationHandlers, thimphu } from "@/tests/mocks/locations"
 import { server } from "@/tests/mocks/server"
 
 const navigation = vi.hoisted(() => ({
@@ -39,11 +40,9 @@ const portfolio = {
     date_of_birth: "2000-01-01",
     gender: "OTHER",
     phone: "+97517123456",
-    country_id: null,
     location_id: null,
   },
   participation: null,
-  country: null,
   location_path: [],
   membership: null,
   organization_setup: {
@@ -76,13 +75,6 @@ const baseMember = {
   review_comment: null,
   reviewed_at: null,
 }
-const country = {
-  id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-  name: "India",
-  is_bhutan: false,
-  structured_locations_enabled: false,
-  is_active: true,
-}
 const type = { id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", name: "School" }
 function page(data: unknown[]) {
   return HttpResponse.json({
@@ -108,7 +100,7 @@ beforeEach(() => {
       HttpResponse.json({ data: portfolio })
     ),
     http.get(`${origin}/api/v1/me/organizations`, () => page([])),
-    http.get(`${origin}/api/v1/locations/countries`, () => page([])),
+    ...locationHandlers,
     http.get(
       `${origin}/api/v1/me/volunteer-consent/document-url`,
       ({ request }) => {
@@ -365,8 +357,7 @@ describe("owner organization workspace", () => {
       registration_status: "NOT_REGISTERED",
       organization_name: "New school",
       organization_type_id: type.id,
-      country_id: country.id,
-      location_id: null,
+      location_id: thimphu.id,
       logo_file_id: null,
       supporting_file_id: null,
       email: null,
@@ -394,13 +385,6 @@ describe("owner organization workspace", () => {
         `${origin}/api/v1/me/organization-registration-requests/request`,
         () => HttpResponse.json({ data: row })
       ),
-      http.get(`${origin}/api/v1/locations/countries/${country.id}`, () =>
-        HttpResponse.json({ data: country })
-      ),
-      http.get(`${origin}/api/v1/locations/countries/${country.id}/types`, () =>
-        HttpResponse.json({ data: [] })
-      ),
-      http.get(`${origin}/api/v1/locations/countries`, () => page([country])),
       http.get(`${origin}/api/v1/organization-types`, () =>
         HttpResponse.json({ data: [type] })
       ),
@@ -469,9 +453,8 @@ describe("owner organization workspace", () => {
     ).toBeVisible()
     expect(patch).toMatchObject({
       organization_name: "Corrected school",
-      country_id: country.id,
+      location_id: thimphu.id,
     })
-    expect(patch).not.toHaveProperty("address_text")
   })
 
   it("keeps organization controls out of the consent editor", async () => {

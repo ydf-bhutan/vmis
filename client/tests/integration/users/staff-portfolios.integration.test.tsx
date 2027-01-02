@@ -9,6 +9,7 @@ import {
 } from "@/features/coordinators/pages/coordinators-page"
 import { setAccessToken } from "@/features/auth/lib/access-token"
 import { renderWithProviders } from "@/tests/render"
+import { locationHandlers } from "@/tests/mocks/locations"
 import { server } from "@/tests/mocks/server"
 
 const navigation = vi.hoisted(() => ({
@@ -53,13 +54,11 @@ const portfolio = {
     phone: null,
     marital_status: null,
     bio: "Supporting my community.",
-    address_text: null,
   },
   participation: {
     qualification: "Degree",
     education_details: null,
   },
-  country: null,
   location_path: [],
   membership: {
     organization_name: "Community School",
@@ -108,12 +107,7 @@ beforeEach(() => {
   failPortfolio = false
   avatarRequests = []
   server.use(
-    http.get(`${origin}/locations/countries`, () =>
-      HttpResponse.json({
-        data: [{ id: "bhutan", name: "Bhutan", is_bhutan: true }],
-        meta: { ...paged.meta, total_items: 1 },
-      })
-    ),
+    ...locationHandlers,
     http.get(`${origin}/auth/me`, () =>
       HttpResponse.json({ data: { id: "viewer", permissions } })
     ),

@@ -1,5 +1,5 @@
 "use client"
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { useQueries } from "@tanstack/react-query"
 import { Button } from "@/components/ui/button"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
@@ -17,7 +17,6 @@ import { getLocationPath } from "@/features/locations/api/locations-api"
 import { locationKeys } from "@/features/locations/api/query-keys"
 
 export type LocationSearchSelectProps = {
-  countryId: string
   value: LocationSummary | null
   onValueChange: (location: LocationSummary | null) => void
   types?: LocationType[]
@@ -31,7 +30,6 @@ export type LocationSearchSelectProps = {
 }
 export function LocationSearchSelect(props: LocationSearchSelectProps) {
   const {
-    countryId,
     value,
     onValueChange,
     types = [],
@@ -55,7 +53,6 @@ export function LocationSearchSelect(props: LocationSearchSelectProps) {
     (allowedTypeIds || permitted.length === 1 ? permitted[0] : undefined)
   const adminQuery = useAdminLocations(
     {
-      country_id: countryId,
       location_type_id: selectedType?.id,
       search: term,
       page,
@@ -66,7 +63,6 @@ export function LocationSearchSelect(props: LocationSearchSelectProps) {
   )
   const publicQuery = useLocationSearch(
     {
-      country_id: countryId,
       location_type_code: selectedType?.code,
       q: term,
       limit: 20,
@@ -103,9 +99,6 @@ export function LocationSearchSelect(props: LocationSearchSelectProps) {
       enabled: !disabled,
     })),
   })
-  useEffect(() => {
-    if (value && value.country_id !== countryId) onValueChange(null)
-  }, [countryId, value, onValueChange])
   return (
     <div className="min-w-0 space-y-3">
       <Label>{label}</Label>
@@ -176,10 +169,7 @@ export function LocationSearchSelect(props: LocationSearchSelectProps) {
                 item.name,
                 types.find((type) => type.id === item.location_type_id)?.name ??
                   "Location",
-                context ||
-                  (ambiguous.some((row) => row.id === item.id)
-                    ? item.id.slice(0, 8)
-                    : ""),
+                context,
               ]
                 .filter(Boolean)
                 .join(" · "),
@@ -238,10 +228,7 @@ export function SelectionPath({
       <QueryState error={query.error} retry={() => void query.refetch()} />
       {query.data && (
         <p className="text-xs break-words text-muted-foreground">
-          {[
-            query.data.country.name,
-            ...query.data.locations.map((row) => row.name),
-          ].join(" / ")}
+          {query.data.locations.map((row) => row.name).join(" / ")}
         </p>
       )}
     </div>

@@ -89,12 +89,12 @@ The models and the database must match, so they change in one commit.
 
 ### Step 2. Screens
 
-- [ ] Shared selectors start at Dzongkhag. `CountrySelect` is gone.
-- [ ] Profile setup, own profile, staff editing and user form: the CID question replaces nationality, and the address text box is gone.
-- [ ] Volunteer registration, coordinator application and Organization / Institution forms and requests.
-- [ ] Locations page without the Countries tab, country selector and country actions. Event form without the country lookup.
-- [ ] Profiles, review pages and organization addresses show no country.
-- [ ] Words: navigation, form help and the privacy policy, which lists nationality as collected data.
+- [x] Shared selectors start at Dzongkhag. `CountrySelect` is gone.
+- [x] Profile setup, own profile, staff editing and user form: the CID question replaces nationality, and the address text box is gone.
+- [x] Volunteer registration, coordinator application and Organization / Institution forms and requests.
+- [x] Locations page without the Countries tab, country selector and country actions. Event form without the country lookup.
+- [x] Profiles, review pages and organization addresses show no country.
+- [x] Words: navigation, form help and the privacy policy, which lists nationality as collected data.
 
 **Done when** no screen asks for, filters by or shows a country, except the phone code menu.
 

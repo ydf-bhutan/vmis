@@ -5,6 +5,7 @@ import { expect, it, vi } from "vitest"
 import { setAccessToken } from "@/features/auth/lib/access-token"
 import { CoordinatorsPage } from "@/features/coordinators/pages/coordinators-page"
 import { PublicProfileEditorPage } from "@/features/public-coordinators/pages/profile-editor-page"
+import { locationHandlers } from "@/tests/mocks/locations"
 import { server } from "@/tests/mocks/server"
 import { renderWithProviders } from "@/tests/render"
 
@@ -339,9 +340,7 @@ it("counts coordinators and offers inactive accounts in the filter menu", async 
       lists.push(new URL(request.url).searchParams)
       return HttpResponse.json({ data: [], meta: { total_items: 0 } })
     }),
-    http.get(`${origin}/locations/countries`, () =>
-      HttpResponse.json({ data: [], meta: { total_items: 0 } })
-    )
+    ...locationHandlers
   )
   renderWithProviders(<CoordinatorsPage />)
   const cards = within(

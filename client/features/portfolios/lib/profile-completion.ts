@@ -13,8 +13,8 @@ export function managesConsent(eligibility: Portfolio["eligibility"]) {
 export function missingProfileDetails(data: Portfolio) {
   return [
     {
-      label: "nationality",
-      complete: Boolean(data.profile?.nationality_country_id),
+      label: "CID details",
+      complete: Boolean(data.profile?.cid_status),
       view: "personal" as const,
     },
     {

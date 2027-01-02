@@ -14,7 +14,6 @@ const state = vi.hoisted(() => ({
   list: vi.fn(),
   change: vi.fn(),
   removeList: vi.fn(),
-  loadingCountries: false,
 }))
 vi.mock("next/navigation", () => ({
   usePathname: () => "/dashboard/volunteers/shortlists/list",
@@ -56,16 +55,6 @@ vi.mock("@/features/volunteers/components/volunteer-location-choice", () => ({
     <button onClick={() => onChange({ id: "area-1" })}>Choose location</button>
   ),
 }))
-vi.mock("@/features/locations/hooks/use-public-locations", () => ({
-  useCountryOptions: () => ({
-    data: state.loadingCountries
-      ? undefined
-      : [{ id: "country-1", name: "Bhutan", is_bhutan: true }],
-    isPending: state.loadingCountries,
-    isError: false,
-    refetch: vi.fn(),
-  }),
-}))
 vi.mock("../api/shortlists-api", () => ({
   getShortlist: async () => ({
     id: "list",
@@ -84,7 +73,6 @@ beforeEach(() => {
   state.list.mockReset()
   state.change.mockReset().mockResolvedValue({})
   state.removeList.mockReset().mockResolvedValue(undefined)
-  state.loadingCountries = false
   state.list.mockResolvedValue({
     data: [
       {
@@ -126,7 +114,6 @@ it("applies catalog filters to the candidate search", async () => {
   expect(screen.queryByRole("button", { name: /vimo/i })).toBeNull()
   const params = state.list.mock.lastCall?.[1] as URLSearchParams
   expect(params.get("view")).toBe("all")
-  expect(params.get("country_id")).toBe("country-1")
   expect(params.get("qualification_id")).toBe("qualification-1")
 })
 
@@ -140,11 +127,7 @@ it("applies and clears location and organization filters", async () => {
     </QueryClientProvider>
   )
   await screen.findAllByRole("checkbox", { name: "Shortlist Person" })
-  expect(
-    (state.list.mock.calls[0][1] as URLSearchParams).get("country_id")
-  ).toBe("country-1")
   fireEvent.click(screen.getByRole("button", { name: "More filters" }))
-  expect(screen.getByText("Bhutan")).toBeInTheDocument()
   fireEvent.click(screen.getByRole("button", { name: "Choose location" }))
   fireEvent.click(screen.getByRole("button", { name: "Choose organization" }))
   fireEvent.click(screen.getByRole("button", { name: "Choose qualification" }))
@@ -156,7 +139,6 @@ it("applies and clears location and organization filters", async () => {
   })
   await waitFor(() => {
     const params = state.list.mock.lastCall?.[1] as URLSearchParams
-    expect(params.get("country_id")).toBe("country-1")
     expect(params.get("location_id")).toBe("area-1")
     expect(params.get("organization_id")).toBe("org-1")
     expect(params.get("qualification_id")).toBe("qualification-1")
@@ -167,7 +149,6 @@ it("applies and clears location and organization filters", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Clear filters" }))
   await waitFor(() => {
     const params = state.list.mock.lastCall?.[1] as URLSearchParams
-    expect(params.has("country_id")).toBe(false)
     expect(params.has("location_id")).toBe(false)
     expect(params.has("organization_id")).toBe(false)
     expect(params.has("qualification_id")).toBe(false)
@@ -213,27 +194,6 @@ it("shows saved membership and confirms removal before changing it", async () =>
       "volunteer"
     )
   )
-})
-
-it("waits for countries before requesting Bhutan candidates", async () => {
-  state.loadingCountries = true
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  })
-  const page = () => (
-    <QueryClientProvider client={client}>
-      <ShortlistDetailsPage id="list" />
-    </QueryClientProvider>
-  )
-  const { rerender } = render(page())
-  await screen.findByText("Event")
-  expect(state.list).not.toHaveBeenCalled()
-  state.loadingCountries = false
-  rerender(page())
-  await waitFor(() => expect(state.list).toHaveBeenCalled())
-  expect(
-    (state.list.mock.calls[0][1] as URLSearchParams).get("country_id")
-  ).toBe("country-1")
 })
 
 it("requires confirmation before deleting the shortlist", async () => {

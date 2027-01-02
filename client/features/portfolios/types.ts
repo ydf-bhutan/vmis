@@ -36,7 +36,6 @@ export type Portfolio = {
   roles: { id: string; code: string; name: string }[]
   profile: PersonalProfile | null
   participation: ProgrammeProfile | null
-  country: { id: string; name: string; is_bhutan: boolean } | null
   location_path: {
     id: string
     name: string

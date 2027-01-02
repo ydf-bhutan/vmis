@@ -7,6 +7,7 @@ import { PortfolioRecordsPage } from "@/features/portfolio-records/pages/records
 import { ProfilePage } from "@/features/portfolios/pages/profile-page"
 import { CoordinatorApplicationEditorPage } from "@/features/registration/pages/coordinator-application-editor-page"
 import { MyCoordinatorApplicationsPage } from "@/features/registration/pages/my-coordinator-applications-page"
+import { locationHandlers } from "@/tests/mocks/locations"
 import { server } from "@/tests/mocks/server"
 import { renderWithProviders } from "@/tests/render"
 
@@ -47,7 +48,6 @@ function signIn(
           roles: [{ id: role, code: role, name: role }],
           profile: { first_name: "Pema", last_name: "Dorji" },
           participation: null,
-          country: null,
           location_path: [],
           membership: null,
           eligibility: {
@@ -73,9 +73,7 @@ beforeEach(() => {
     http.get(`${origin}/events/certificates/me`, () =>
       HttpResponse.json(emptyPage)
     ),
-    http.get(`${origin}/locations/countries`, () =>
-      HttpResponse.json({ data: [], meta: { has_next: false } })
-    ),
+    ...locationHandlers,
     http.get(`${origin}/me/coordinator-applications`, () =>
       HttpResponse.json(emptyPage)
     ),

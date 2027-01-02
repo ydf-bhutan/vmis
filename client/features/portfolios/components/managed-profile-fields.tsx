@@ -7,16 +7,15 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Choice } from "@/features/locations/components/management-controls"
-import { useCountryOptions } from "@/features/locations/hooks/use-public-locations"
+import { LocationCascadeSelect } from "@/features/locations/components/selectors/location-cascade-select"
 import type { ManagedProfileDraft } from "../lib/managed-profile-draft"
 import type { Portfolio } from "../types"
 import {
   genderOptions,
   maritalStatusOptions,
-  ProfileAddressFields,
   ProfilePhoneField,
 } from "./profile-detail-fields"
-import { ProfileNationalityFields } from "./profile-nationality-fields"
+import { ProfileCidFields } from "./profile-cid-fields"
 import { ProgrammeFields } from "./programme-fields"
 
 /** Another person's profile, edited by an administrator inside the account form. */
@@ -38,27 +37,20 @@ export function ManagedProfileFields({
   disabled: boolean
 }) {
   const id = useId()
-  const countries = useCountryOptions()
   const p = draft.personal
   const personal = (change: Partial<ManagedProfileDraft["personal"]>) =>
     onChange((current) => ({
       ...current,
       personal: { ...current.personal, ...change },
     }))
-  const country =
-    countries.data?.find((row) => row.id === p.country_id) ??
-    (data.country?.id === p.country_id ? data.country : null)
   return (
     <>
       <ProfileSection title="Personal details" icon={UserRound}>
         <div className="space-y-5">
-          <ProfileNationalityFields
-            countryId={p.nationality_country_id}
+          <ProfileCidFields
             status={p.cid_status}
             cid={p.cid}
-            onChange={(nationality_country_id, cid_status, cid) =>
-              personal({ nationality_country_id, cid_status, cid })
-            }
+            onChange={(cid_status, cid) => personal({ cid_status, cid })}
             errors={errors}
             disabled={disabled}
             managed
@@ -123,15 +115,12 @@ export function ManagedProfileFields({
         </div>
       </ProfileSection>
       <ProfileSection title="Current address" icon={MapPin}>
-        <div className="space-y-5">
-          <ProfileAddressFields
-            value={p}
-            onChange={personal}
-            bhutan={Boolean(country?.is_bhutan)}
-            countrySelected={Boolean(country)}
-            disabled={disabled}
-          />
-        </div>
+        <LocationCascadeSelect
+          layout="grid"
+          value={p.location_id || null}
+          onValueChange={(next) => personal({ location_id: next ?? "" })}
+          disabled={disabled}
+        />
       </ProfileSection>
       <ProfileSection title="Education and experience" icon={GraduationCap}>
         <div className="space-y-5">

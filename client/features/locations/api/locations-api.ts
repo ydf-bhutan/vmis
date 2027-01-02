@@ -6,10 +6,7 @@ import type {
 } from "@/lib/api/types"
 import { queryString } from "@/features/locations/lib/location-utils"
 import type {
-  Country,
-  CountryFilters,
-  CountryHierarchy,
-  LocationType,
+  LocationHierarchy,
   LocationSummary,
   LocationPath,
   LocationSearchFilters,
@@ -17,45 +14,18 @@ import type {
 } from "@/features/locations/types"
 
 const base = "/api/v1/locations"
-export const getCountries = (
-  filters: Pick<
-    CountryFilters,
-    "search" | "structured_only" | "page" | "page_size"
-  > = {},
-  signal?: AbortSignal
-) =>
-  apiRequest<PaginatedApiResponse<Country>>(
-    `${base}/countries${queryString(filters)}`,
-    { signal }
-  )
-export const getCountry = async (id: string, signal?: AbortSignal) =>
+export const getLocationHierarchy = async (signal?: AbortSignal) =>
   (
-    await apiRequest<ApiResponse<Country>>(
-      `${base}/countries/${encodeURIComponent(id)}`,
-      { signal }
-    )
-  ).data
-export const getCountryTypes = async (id: string, signal?: AbortSignal) =>
-  (
-    await apiRequest<ApiResponse<LocationType[]>>(
-      `${base}/countries/${encodeURIComponent(id)}/types`,
-      { signal }
-    )
-  ).data
-export const getCountryHierarchy = async (id: string, signal?: AbortSignal) =>
-  (
-    await apiRequest<ApiResponse<CountryHierarchy>>(
-      `${base}/countries/${encodeURIComponent(id)}/hierarchy`,
-      { signal }
-    )
+    await apiRequest<ApiResponse<LocationHierarchy>>(`${base}/hierarchy`, {
+      signal,
+    })
   ).data
 export const getRootLocations = (
-  countryId: string,
   params: PaginationParams = {},
   signal?: AbortSignal
 ) =>
   apiRequest<PaginatedApiResponse<LocationSummary>>(
-    `${base}/roots${queryString({ country_id: countryId, ...params })}`,
+    `${base}/roots${queryString(params)}`,
     { signal }
   )
 export const getLocationChildren = (
@@ -84,19 +54,3 @@ export const searchLocations = async (
       { signal }
     )
   ).data
-
-// Only the small country catalog is collected for selectors; location lists stay paginated.
-export async function getCountryOptions(
-  structuredOnly = false,
-  signal?: AbortSignal
-) {
-  const rows: Country[] = []
-  for (let page = 1; ; page++) {
-    const result = await getCountries(
-      { page, page_size: 100, structured_only: structuredOnly },
-      signal
-    )
-    rows.push(...result.data)
-    if (!result.meta.has_next) return rows
-  }
-}

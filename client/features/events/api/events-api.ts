@@ -658,13 +658,11 @@ function queryString(filters: EventFilters) {
 export const getAudienceOrganizations = getPublicOrganizationOptions
 
 export async function getAudienceDzongkhags(
-  countryId: string,
   search: string,
   signal?: AbortSignal
 ) {
   if (!search.trim()) {
     const params = new URLSearchParams({
-      country_id: countryId,
       location_type_code: "DZONGKHAG",
       page: "1",
       page_size: "100",
@@ -677,7 +675,6 @@ export async function getAudienceDzongkhags(
 
   const data = await searchLocations(
     {
-      country_id: countryId,
       location_type_code: "DZONGKHAG",
       q: search.trim(),
       limit: 100,

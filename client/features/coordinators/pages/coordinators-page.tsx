@@ -35,7 +35,6 @@ import { VolunteerShortlists } from "@/features/volunteer-shortlisting/pages/sho
 import { coordinatorShortlistListRoute } from "@/features/volunteer-shortlisting/lib/routes"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { useDebouncedValue } from "@/features/locations/hooks/use-debounced-value"
-import { useCountryOptions } from "@/features/locations/hooks/use-public-locations"
 import type { LocationSummary } from "@/features/locations/types"
 import type { Assignment, Coordinator } from "../types/coordinator"
 import { ScopedClusterCoordinatorsPage } from "./scoped-cluster-coordinators-page"
@@ -216,15 +215,9 @@ function CoordinatorList({
       name: string
     } | null>(null),
     [area, setArea] = useState<LocationSummary | null>(null),
-    [areaCountryChoice, setAreaCountryChoice] = useState<string | null>(null),
     [page, setPage] = useState(1),
     [endingFor, setEndingFor] = useState<Coordinator | null>(null)
   const canEndAssignments = access.can("coordinators.assignments.manage")
-  const countries = useCountryOptions(true, type === "ADMINISTRATIVE_AREA")
-  const areaCountry =
-    areaCountryChoice ??
-    countries.data?.find((item) => item.is_bhutan)?.id ??
-    ""
   const term = useDebouncedValue(search.trim()),
     query = useCoordinators({
       search: term,
@@ -244,7 +237,6 @@ function CoordinatorList({
     setType(next)
     setOrganization(null)
     setArea(null)
-    setAreaCountryChoice(null)
     setPage(1)
   }
   function changeAccount(next: string) {
@@ -258,7 +250,6 @@ function CoordinatorList({
     setActive(true)
     setOrganization(null)
     setArea(null)
-    setAreaCountryChoice(null)
     setPage(1)
   }
   const hasFilters = Boolean(
@@ -324,11 +315,6 @@ function CoordinatorList({
               {type === "ADMINISTRATIVE_AREA" && (
                 <LocationFilter
                   dzongkhag
-                  countryId={areaCountry}
-                  onCountryChange={(next) => {
-                    setAreaCountryChoice(next)
-                    setPage(1)
-                  }}
                   value={area}
                   onChange={(next) => {
                     setArea(next)

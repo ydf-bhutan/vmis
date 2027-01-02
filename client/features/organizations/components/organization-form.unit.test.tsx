@@ -28,16 +28,13 @@ vi.mock(
   "@/features/locations/components/selectors/location-cascade-select",
   () => ({
     LocationCascadeSelect: ({
-      onCountryChange,
       onValueChange,
     }: {
-      onCountryChange: (value: string) => void
       onValueChange: (id: string, path: { id: string }[]) => void
     }) => (
       <button
         type="button"
         onClick={() => {
-          onCountryChange("40000000-0000-4000-8000-000000000004")
           onValueChange("50000000-0000-4000-8000-000000000005", [
             { id: "50000000-0000-4000-8000-000000000005" },
           ])
@@ -134,7 +131,6 @@ describe("OrganizationForm editing", () => {
           registration_certificate_file_id:
             organization.registration_certificate_file_id,
           logo_file_id: organization.logo_file_id,
-          country_id: "40000000-0000-4000-8000-000000000004",
           location_id: "50000000-0000-4000-8000-000000000005",
         }),
       })

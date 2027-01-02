@@ -70,21 +70,12 @@ describe("registration validation", () => {
     ).toBeUndefined()
   })
 
-  it("requires Bhutan hierarchy and rejects orphaned child locations", () => {
+  it("requires a Dzongkhag and rejects smaller areas without their parent", () => {
+    expect(validateGeography(initialDraft)).toHaveProperty("dzongkhag")
     expect(
-      validateGeography({ ...initialDraft, country: id, countryCode: "BT" })
-    ).toHaveProperty("dzongkhag")
-    expect(
-      validateGeography({
-        ...initialDraft,
-        country: id,
-        countryCode: "IN",
-        chiwog: id,
-      })
+      validateGeography({ ...initialDraft, dzongkhag: id, chiwog: id })
     ).toHaveProperty("chiwog")
-    expect(
-      validateGeography({ ...initialDraft, country: id, countryCode: "IN" })
-    ).toEqual({})
+    expect(validateGeography({ ...initialDraft, dzongkhag: id })).toEqual({})
   })
 
   it("requires a consent document only when policy says it is required", () => {

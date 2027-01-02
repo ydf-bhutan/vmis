@@ -100,8 +100,6 @@ export function EventFormAudienceStep({
     toggleAudienceTarget,
     organizationsQuery,
     dzongkhagsQuery,
-    countriesQuery,
-    bhutanId,
   } = context
   const organizationRows = organizationsQuery.data?.data ?? []
   const assignedOrganizations = context.submissionPolicy?.organizations ?? []
@@ -514,24 +512,7 @@ export function EventFormAudienceStep({
                   </p>
                 </div>
               </div>
-              {countriesQuery.isError ? (
-                <div role="alert" className="mt-3 text-sm text-destructive">
-                  Could not load countries.{" "}
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="link"
-                    onClick={() => void countriesQuery.refetch()}
-                    className="h-auto p-0"
-                  >
-                    Retry
-                  </Button>
-                </div>
-              ) : !bhutanId ? (
-                <p className="mt-3 text-sm text-muted-foreground">
-                  Bhutan’s active Dzongkhags are unavailable.
-                </p>
-              ) : dzongkhagsQuery.isPending ? (
+              {dzongkhagsQuery.isPending ? (
                 <div
                   aria-busy="true"
                   aria-label="Loading Dzongkhags"

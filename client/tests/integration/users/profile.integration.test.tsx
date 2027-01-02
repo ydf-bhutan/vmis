@@ -6,6 +6,7 @@ import { ProfilePage } from "@/features/portfolios/pages/profile-page"
 import { AccountSettingsPage } from "@/features/account/pages/account-settings-page"
 import { setAccessToken } from "@/features/auth/lib/access-token"
 import { renderWithProviders } from "@/tests/render"
+import { locationHandlers } from "@/tests/mocks/locations"
 import { server } from "@/tests/mocks/server"
 
 const navigation = vi.hoisted(() => ({
@@ -37,14 +38,13 @@ const roles = [{ id: "volunteer", code: "VOLUNTEER", name: "Volunteer" }]
 const profile = {
   first_name: "Pema",
   last_name: "Dorji",
-  nationality_country_id: "test-nationality",
+  cid: null,
+  cid_status: "NO_CID",
   date_of_birth: null,
   gender: null,
   phone: null,
   marital_status: null,
-  address_text: null,
   bio: "Support my community",
-  country_id: null,
   location_id: null,
 }
 const portfolio = {
@@ -57,7 +57,6 @@ const portfolio = {
     skills: ["Teamwork"],
     education_details: null,
   },
-  country: null,
   location_path: [],
   membership: null,
   eligibility: {
@@ -97,9 +96,7 @@ beforeEach(() => {
         },
       })
     ),
-    http.get(`${origin}/api/v1/locations/countries`, () =>
-      HttpResponse.json({ data: [], meta: { has_next: false } })
-    )
+    ...locationHandlers
   )
 })
 
@@ -270,13 +267,7 @@ describe("combined owner profile and separate settings", () => {
     )
     expect(attempts).toBe(2)
   })
-  it("shows structured current address without a duplicate Bhutan address input", async () => {
-    const country = {
-      id: "bhutan",
-      name: "Bhutan",
-      is_bhutan: true,
-      structured_locations_enabled: true,
-    }
+  it("shows the saved address and lets a smaller area be cleared", async () => {
     const types = [
       { id: "dzongkhag", code: "DZONGKHAG", name: "Dzongkhag" },
       { id: "gewog", code: "GEWOG", name: "Gewog" },
@@ -287,21 +278,18 @@ describe("combined owner profile and separate settings", () => {
         id: "tsirang",
         name: "Tsirang",
         location_type_id: "dzongkhag",
-        country_id: country.id,
         parent_id: null,
       },
       {
         id: "tsholingkhar",
         name: "Tsholingkhar",
         location_type_id: "gewog",
-        country_id: country.id,
         parent_id: "tsirang",
       },
       {
         id: "droobchhug",
         name: "Droobchhug",
         location_type_id: "chiwog",
-        country_id: country.id,
         parent_id: "tsholingkhar",
       },
     ]
@@ -311,25 +299,19 @@ describe("combined owner profile and separate settings", () => {
         HttpResponse.json({
           data: {
             ...portfolio,
-            country,
             location_path: locations,
             profile: {
               ...profile,
-              country_id: country.id,
               location_id: "droobchhug",
-              address_text: "Existing note",
             },
           },
         })
       ),
-      http.get(`${origin}/api/v1/locations/countries`, () =>
-        HttpResponse.json({ data: [country], meta: { has_next: false } })
-      ),
-      http.get(`${origin}/api/v1/locations/countries/bhutan/hierarchy`, () =>
-        HttpResponse.json({ data: { country, types, parent_rules: [] } })
+      http.get(`${origin}/api/v1/locations/hierarchy`, () =>
+        HttpResponse.json({ data: { types, parent_rules: [] } })
       ),
       http.get(`${origin}/api/v1/locations/:id/path`, () =>
-        HttpResponse.json({ data: { country, locations } })
+        HttpResponse.json({ data: { locations } })
       ),
       http.get(`${origin}/api/v1/locations/roots`, () =>
         HttpResponse.json({ data: [locations[0]], meta: { total_pages: 1 } })
@@ -354,7 +336,7 @@ describe("combined owner profile and separate settings", () => {
       await screen.findByRole("heading", { name: "Current address" })
     ).toBeVisible()
     expect(
-      await screen.findByText("Bhutan / Tsirang / Tsholingkhar / Droobchhug")
+      await screen.findByText("Tsirang / Tsholingkhar / Droobchhug")
     ).toBeVisible()
     expect(
       screen.queryByRole("textbox", { name: /address/i })
@@ -366,15 +348,69 @@ describe("combined owner profile and separate settings", () => {
     await user.click(screen.getByRole("button", { name: "Save changes" }))
     await waitFor(() => expect(saved).toEqual({ location_id: "tsholingkhar" }))
   })
+  it("asks for a CID and accepts people without one", async () => {
+    const saved: unknown[] = []
+    server.use(
+      http.get(`${origin}/api/v1/me/portfolio`, () =>
+        HttpResponse.json({
+          data: {
+            ...portfolio,
+            profile: {
+              ...profile,
+              date_of_birth: "2000-01-01",
+              gender: "FEMALE",
+              phone: "+97517123456",
+              cid_status: null,
+            },
+          },
+        })
+      ),
+      http.patch(
+        `${origin}/api/v1/me/portfolio/personal`,
+        async ({ request }) => {
+          saved.push(await request.json())
+          return HttpResponse.json({ data: profile })
+        }
+      )
+    )
+    const user = userEvent.setup()
+    renderWithProviders(<ProfilePage view="personal" />)
+    const choice = await screen.findByRole("combobox", { name: /^CID/ })
+    expect(screen.queryByText(/nationality|country of/i)).toBeNull()
+    const phone = screen.getByLabelText(/Contact number/, { selector: "input" })
+    await user.clear(phone)
+    await user.type(phone, "17654321")
+    await user.click(screen.getByRole("button", { name: "Save changes" }))
+    expect(
+      await screen.findByText("Select whether you have a CID.")
+    ).toBeVisible()
+    await user.click(choice)
+    await user.click(
+      await screen.findByRole("option", { name: "I have a CID" })
+    )
+    await user.type(screen.getByLabelText(/CID number/), "123")
+    await user.click(screen.getByRole("button", { name: "Save changes" }))
+    expect(
+      await screen.findByText("Enter an 11-digit CID number.")
+    ).toBeVisible()
+    expect(saved).toEqual([])
+    await user.click(choice)
+    await user.click(
+      await screen.findByRole("option", { name: "I don't have a CID" })
+    )
+    expect(screen.queryByLabelText(/CID number/)).not.toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Save changes" }))
+    await waitFor(() =>
+      expect(saved).toEqual([{ cid_status: "NO_CID", phone: "+97517654321" }])
+    )
+  })
   it("renders the hierarchy as one current address on the overview", async () => {
     server.use(
       http.get(`${origin}/api/v1/me/portfolio`, () =>
         HttpResponse.json({
           data: {
             ...portfolio,
-            country: { id: "bhutan", name: "Bhutan", is_bhutan: true },
             location_path: [{ name: "Tsirang" }, { name: "Tsholingkhar" }],
-            profile: { ...profile, address_text: "Existing note" },
           },
         })
       )
@@ -382,11 +418,8 @@ describe("combined owner profile and separate settings", () => {
     renderWithProviders(<ProfilePage />)
     const address = await screen.findByText("Current address")
     expect(
-      within(address.parentElement!).getByText(
-        "Bhutan / Tsirang / Tsholingkhar"
-      )
+      within(address.parentElement!).getByText("Tsirang / Tsholingkhar")
     ).toBeVisible()
-    expect(screen.queryByText("Existing note")).not.toBeInTheDocument()
   })
   it("preserves access to previous coordinator appointment records", async () => {
     server.use(
@@ -482,7 +515,7 @@ describe("combined owner profile and separate settings", () => {
               ...profile,
               date_of_birth: "2000-01-01",
               gender: "OTHER",
-              nationality_country_id: null,
+              cid_status: null,
             },
           },
         })

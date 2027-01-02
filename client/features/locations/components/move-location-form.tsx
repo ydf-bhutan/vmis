@@ -23,23 +23,18 @@ import {
   errorMessage,
 } from "@/features/locations/lib/location-utils"
 import { locationMoveSchema } from "@/features/locations/schemas/location-schemas"
-import type { Country, LocationSummary } from "@/features/locations/types"
+import type { LocationSummary } from "@/features/locations/types"
 
 export function MoveLocationForm({
-  country,
   row,
   onClose,
 }: {
-  country: Country
   row: LocationSummary
   onClose: () => void
 }) {
   const access = usePermissions(),
-    types = useAdminTypeOptions(
-      country.id,
-      access.can("locations.read_inactive")
-    ),
-    rules = useParentRules(country.id, access.can("locations.read_inactive")),
+    types = useAdminTypeOptions(access.can("locations.read_inactive")),
+    rules = useParentRules(access.can("locations.read_inactive")),
     mutation = useLocationMutation()
   const [parent, setParent] = useState<LocationSummary | null>(null),
     [root, setRoot] = useState(false),
@@ -83,7 +78,6 @@ export function MoveLocationForm({
       await mutation.mutateAsync({
         kind: "move",
         id: row.id,
-        countryId: country.id,
         parentId: next,
       })
       onClose()
@@ -112,7 +106,7 @@ export function MoveLocationForm({
           <fieldset disabled={mutation.isPending} className="space-y-4">
             {rootAllowed && (
               <ToggleField
-                label="Move to country root"
+                label="Move to the top level"
                 checked={root}
                 onChange={(value) => {
                   setRoot(value)
@@ -123,7 +117,6 @@ export function MoveLocationForm({
             )}
             {!root && (
               <LocationSearchSelect
-                countryId={country.id}
                 value={parent}
                 onValueChange={(value) => {
                   setParent(value)

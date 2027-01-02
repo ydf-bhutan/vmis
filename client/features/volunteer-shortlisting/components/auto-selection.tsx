@@ -33,7 +33,6 @@ import {
 } from "../types"
 
 const criteriaNames: Record<string, string> = {
-  country_id: "Country",
   location_id: "Location",
   organization_id: "Organization / Institution",
   qualification_id: "Qualification",

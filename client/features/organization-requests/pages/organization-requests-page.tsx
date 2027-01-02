@@ -420,7 +420,6 @@ export function OrganizationRequestDetails({
                         "Address",
                         <OrganizationAddress
                           key="address"
-                          countryId={row.country_id}
                           locationId={row.location_id}
                         />,
                       ],

@@ -46,7 +46,7 @@ const sections: LegalSection[] = [
             {
               term: "Profile",
               detail:
-                "Date of birth, gender, marital status, nationality, citizenship identity (CID) number if you have one, phone number, current address, qualification, education, a short bio, why you want to volunteer, and a photo if you add one.",
+                "Date of birth, gender, marital status, citizenship identity (CID) number if you have one, phone number, current address, qualification, education, a short bio, why you want to volunteer, and a photo if you add one.",
             },
             {
               term: "Parent or guardian",

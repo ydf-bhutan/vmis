@@ -70,7 +70,6 @@ export type SetupPersonal = {
   firstName: string
   lastName: string
   cid: string
-  nationalityCountryId: string
   cidStatus: string
   dateOfBirth: string
   gender: string
@@ -79,18 +78,16 @@ export type SetupPersonal = {
   highestQualificationId: string
   highestQualificationName: string
   maritalStatus: string
-  country: string
   locationId: string
-  address: string
   bio: string
 }
 export type OrganizationRequestLocation = Pick<
   OrganizationDraft,
-  "country" | "countryCode" | "dzongkhag" | "gewog" | "chiwog"
+  "dzongkhag" | "gewog" | "chiwog"
 >
 export type SetupOrganization = Omit<
   OrganizationDraft,
-  "country" | "countryCode" | "dzongkhag" | "gewog" | "chiwog"
+  "dzongkhag" | "gewog" | "chiwog"
 > & {
   applicationMessageHtml: string
   mode: "existing" | "request" | "pending" | "independent"
@@ -101,8 +98,6 @@ export function organizationRequestDraft(
 ): OrganizationDraft {
   return {
     ...value,
-    country: "",
-    countryCode: "",
     dzongkhag: "",
     gewog: "",
     chiwog: "",
@@ -146,7 +141,6 @@ export function initialSetup(data: Portfolio): SetupData {
       firstName: data.account.first_name ?? p?.firstName ?? "",
       lastName: data.account.last_name ?? p?.lastName ?? "",
       cid: data.profile?.cid ?? "",
-      nationalityCountryId: data.profile?.nationality_country_id ?? "",
       cidStatus: data.profile?.cid_status ?? "",
       dateOfBirth: p?.dateOfBirth ?? "",
       gender: p?.gender ?? "",
@@ -155,9 +149,7 @@ export function initialSetup(data: Portfolio): SetupData {
       highestQualificationId: data.participation?.qualification_id ?? "",
       highestQualificationName: data.participation?.qualification ?? "",
       maritalStatus: p?.maritalStatus ?? "",
-      country: data.country?.id ?? "",
       locationId: data.profile?.location_id ?? "",
-      address: data.profile?.address_text ?? "",
       bio: data.profile?.bio ?? data.participation?.motivation ?? p?.bio ?? "",
     },
     organization: {
@@ -191,9 +183,12 @@ export function setupErrors(
   requestId: string | null
 ) {
   const personal = validatePersonal({ ...initialDraft, ...data.personal })
-  if (!data.personal.nationalityCountryId)
-    personal.nationality = "Select your nationality."
-  if (data.personal.cid && !/^[0-9]{11}$/.test(data.personal.cid))
+  if (!data.personal.cidStatus)
+    personal.cidStatus = "Select whether you have a CID."
+  else if (
+    data.personal.cidStatus === "HAS_CID" &&
+    !/^[0-9]{11}$/.test(data.personal.cid)
+  )
     personal.cid = "Enter an 11-digit CID number."
   const org = data.organization
   const organization: Record<string, string> =

@@ -18,7 +18,6 @@ import {
 } from "@/features/catalog-management/components/catalog-bulk-actions"
 
 type TreeProps = {
-  countryId: string
   types: LocationType[]
   includeInactive: boolean
   onEdit: (row: LocationSummary) => void
@@ -39,7 +38,6 @@ function TreeNode({
     (child) => child.level_order > (type?.level_order ?? 0)
   )
   const children = useAdminChildren(
-    props.countryId,
     row.id,
     { page, page_size: 20, include_inactive: props.includeInactive },
     expanded && mayHaveChildren && depth < 63
@@ -67,11 +65,7 @@ function TreeNode({
             {type?.name ?? "Location"}
           </p>
         </div>
-        <LifecycleControl
-          resource="areas"
-          row={row}
-          countryId={props.countryId}
-        />
+        <LifecycleControl resource="areas" row={row} />
         <RowActions
           name={row.name}
           remove={
@@ -156,7 +150,7 @@ export function LocationTree({
         access.can("locations.areas.deactivate") ||
         access.can("locations.areas.activate")) && (
         <div className="border-b p-3 text-sm empty:hidden">
-          <BulkSelectAll>Select root locations on this page</BulkSelectAll>
+          <BulkSelectAll>Select top level locations on this page</BulkSelectAll>
         </div>
       )}
       <ul

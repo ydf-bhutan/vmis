@@ -26,10 +26,7 @@ import { CatalogEditorSection as RecordPage } from "@/features/catalog-managemen
 import { managementError } from "@/features/management/lib/workflow"
 import { useRefreshAccount } from "@/features/account/hooks/use-account"
 import { userQueryKeys } from "@/features/users/api/query-keys"
-import {
-  useCountryOptions,
-  useLocationPath,
-} from "@/features/locations/hooks/use-public-locations"
+import { useLocationPath } from "@/features/locations/hooks/use-public-locations"
 import { uploadDocument } from "@/features/registration/api/registration-api"
 import { ApiError } from "@/lib/api/http"
 import { apiRequest } from "@/lib/api/http"
@@ -94,7 +91,6 @@ function hydrate(
     personal: {
       ...value.personal,
       cid: value.personal.cid ?? "",
-      nationalityCountryId: value.personal.nationalityCountryId ?? "",
       cidStatus: value.personal.cidStatus ?? "",
       phoneCountry: validPhoneCountry(value.personal.phoneCountry),
     },
@@ -243,22 +239,14 @@ function SetupEditor({
     (policy.data?.consent_policy
       ? consentRequired(policy.data, form.personal.dateOfBirth)
       : account.eligibility.consent_required === true)
-  const countries = useCountryOptions()
   const location = useLocationPath(form.personal.locationId)
-  const country =
-    countries.data?.find((item) => item.id === form.personal.country) ??
-    (account.country?.id === form.personal.country ? account.country : null)
-  const address = [
-    country?.name,
-    ...(
-      location.data?.locations ??
-      (account.profile?.location_id === form.personal.locationId
-        ? account.location_path
-        : [])
-    ).map((item) => item.name),
-    !country?.is_bhutan ? form.personal.address : null,
-  ]
-    .filter(Boolean)
+  const address = (
+    location.data?.locations ??
+    (account.profile?.location_id === form.personal.locationId
+      ? account.location_path
+      : [])
+  )
+    .map((item) => item.name)
     .join(" / ")
   const [tab, setTab] = useState<SetupTab>(() => {
     const initialTab = initial?.step ?? startingTab(data)
@@ -426,12 +414,10 @@ function SetupEditor({
         consent: {},
       } as typeof errors
       const personalAliases: Record<string, string> = {
-        nationality_country_id: "nationality",
         cid_status: "cidStatus",
         first_name: "firstName",
         last_name: "lastName",
         date_of_birth: "dateOfBirth",
-        country_id: "country",
         location_id: "locationId",
         marital_status: "maritalStatus",
       }
@@ -647,7 +633,6 @@ function SetupEditor({
               }}
               errors={errors.personal}
               disabled={busy}
-              data={account}
             />
           </div>
           <div
@@ -674,8 +659,8 @@ function SetupEditor({
               }}
               errors={errors.organization}
               disabled={busy}
-              data={account}
               file={file}
+              data={account}
               fileName={fileName || undefined}
               onLogoBusyChange={setLogoBusy}
               onFileChange={(file) => {
@@ -768,14 +753,17 @@ function SetupEditor({
                     .filter(Boolean)
                     .join(" "),
                   "Date of birth": form.personal.dateOfBirth,
-                  "CID number": form.personal.cid,
+                  "CID number":
+                    form.personal.cidStatus === "NO_CID"
+                      ? "No CID"
+                      : form.personal.cid,
                   Gender: form.personal.gender,
                   "Contact number": form.personal.phone,
                   "Highest qualification":
                     form.personal.highestQualificationName,
                   "Current address":
                     address ||
-                    (form.personal.country
+                    (form.personal.locationId
                       ? "Address details unavailable"
                       : ""),
                 }).map(([label, value]) => (
@@ -806,7 +794,6 @@ function SetupEditor({
                     />
                   )}
                   <OrganizationAddress
-                    countryId={form.organization.requestLocation?.country}
                     locationId={
                       form.organization.requestLocation?.chiwog ||
                       form.organization.requestLocation?.gewog ||

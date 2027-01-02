@@ -36,14 +36,7 @@ const coordinate = (min: number, max: number) =>
         (Number.isFinite(value) && value >= min && value <= max),
       `Enter a value between ${min} and ${max}.`
     )
-export const countrySchema = z.object({
-  name: name(CATALOG_NAME_MAX_LENGTH),
-  official_name: optionalText(CATALOG_NAME_MAX_LENGTH),
-  structured_locations_enabled: z.boolean(),
-  is_active: z.boolean(),
-})
 export const locationTypeSchema = z.object({
-  country_id: uuid,
   name: name(CATALOG_NAME_MAX_LENGTH),
   code: z
     .string()
@@ -62,7 +55,6 @@ export const locationTypeSchema = z.object({
   is_active: z.boolean(),
 })
 export const locationSchema = z.object({
-  country_id: uuid,
   location_type_id: uuid,
   parent_id: uuid.nullable(),
   name: name(CATALOG_NAME_MAX_LENGTH),
