@@ -24,6 +24,7 @@ import {
   UserRoundIcon,
   Settings2Icon,
   LogOutIcon,
+  PaletteIcon,
   FileTextIcon,
   ShieldCheckIcon,
 } from "lucide-react"
@@ -88,6 +89,12 @@ export function NavUser() {
               >
                 <Settings2Icon />
                 Account settings
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                render={<Link href="/dashboard/settings/appearance" />}
+                onClick={() => setOpenMobile(false)}
+              >
+                <PaletteIcon /> Appearance
               </DropdownMenuItem>
               <DropdownMenuItem
                 render={<Link href="/privacy" />}

@@ -8,7 +8,7 @@ from app.modules.volunteers.models.application import (
     VolunteerApplication as Application,
 )
 from app.shared import PaginationParams
-from app.shared.responses import paginate_statement
+from app.shared.responses import paginate_statement, status_counts
 
 
 async def latest_application(
@@ -27,6 +27,15 @@ def visible_applications():
         select(Application)
         .join(User, User.id == Application.user_id)
         .where(User.deleted_at.is_(None))
+    )
+
+
+async def application_counts(db: AsyncSession) -> dict[str, int]:
+    return await status_counts(
+        db,
+        visible_applications(),
+        Application.status,
+        ("PENDING", "APPROVED", "REJECTED"),
     )
 
 

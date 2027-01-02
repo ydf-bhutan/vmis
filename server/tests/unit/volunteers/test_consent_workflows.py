@@ -9,7 +9,9 @@ import pytest
 from fastapi import HTTPException
 
 from app.modules.onboarding.services.common import WorkflowActor
-from app.modules.volunteers.schemas import ConsentCreate, ConsentUpdate
+from app.modules.organizations.repositories import memberships as memberships_repo
+from app.modules.organizations.repositories import organizations as organizations_repo
+from app.modules.volunteers.schemas.consent import ConsentCreate, ConsentUpdate
 from app.modules.volunteers.services import consents
 
 
@@ -60,7 +62,7 @@ async def test_submit_creates_consent_for_volunteer_without_membership(monkeypat
     files = SimpleNamespace(promote_file=AsyncMock())
     monkeypatch.setattr(consents.repo, "current_consent", AsyncMock(return_value=None))
     monkeypatch.setattr(
-        consents.org_repo, "primary_membership", AsyncMock(return_value=None)
+        memberships_repo, "primary_membership", AsyncMock(return_value=None)
     )
     monkeypatch.setattr(consents, "lock_users", AsyncMock())
     monkeypatch.setattr(consents, "history", AsyncMock())
@@ -204,7 +206,7 @@ async def test_review_records_allowed_transition(
     row = consent(status="PENDING")
     reviewer = actor(permissions=(f"volunteers.consents.{target.lower()}",))
     settings = SimpleNamespace()
-    monkeypatch.setattr(consents.org_repo, "get", AsyncMock(return_value=row))
+    monkeypatch.setattr(organizations_repo, "get", AsyncMock(return_value=row))
     monkeypatch.setattr(consents, "lock_users", AsyncMock())
     monkeypatch.setattr(consents, "require_consent_scope", AsyncMock())
     history = AsyncMock()
@@ -223,7 +225,7 @@ async def test_review_records_allowed_transition(
 async def test_review_requires_reason_for_rejection(monkeypatch):
     db = db_stub()
     row = consent(status="PENDING")
-    monkeypatch.setattr(consents.org_repo, "get", AsyncMock(return_value=row))
+    monkeypatch.setattr(organizations_repo, "get", AsyncMock(return_value=row))
     monkeypatch.setattr(consents, "lock_users", AsyncMock())
     monkeypatch.setattr(consents, "require_consent_scope", AsyncMock())
 

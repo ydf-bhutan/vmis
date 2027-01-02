@@ -14,7 +14,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { RecordPage } from "@/features/management/components/record-page"
 import { Choice } from "@/features/locations/components/management-controls"
-import { useCountryOptions } from "@/features/locations/hooks/use-public-locations"
+import { LocationCascadeSelect } from "@/features/locations/components/selectors/location-cascade-select"
 import { managementError } from "@/features/management/lib/workflow"
 import { useRefreshAccount } from "@/features/account/hooks/use-account"
 import {
@@ -32,29 +32,24 @@ import { completeProfile, updatePortfolioPersonal } from "../api"
 import {
   genderOptions,
   maritalStatusOptions,
-  ProfileAddressFields,
   ProfilePhoneField,
 } from "./profile-detail-fields"
-import { ProfileNationalityFields } from "./profile-nationality-fields"
+import { ProfileCidFields } from "./profile-cid-fields"
 
 const schema = z.object({
   phone: z.string().trim().max(30),
-  address_text: z.string().trim().max(2000),
 })
 
 function initialValues(data: Portfolio) {
   const p = data.profile
   return {
     cid: p?.cid ?? "",
-    nationality_country_id: p?.nationality_country_id ?? "",
     cid_status: p?.cid_status ?? "",
     date_of_birth: p?.date_of_birth ?? "",
     phone: p?.phone ?? "",
     gender: p?.gender ?? "",
     marital_status: p?.marital_status ?? "",
-    country_id: p?.country_id ?? "",
     location_id: p?.location_id ?? "",
-    address_text: p?.address_text ?? "",
   }
 }
 
@@ -87,7 +82,6 @@ export function PortfolioPersonalForm({
   )
   const [errors, setErrors] = useState<Record<string, string>>({})
   const refresh = useRefreshAccount()
-  const countries = useCountryOptions()
   const mutation = useMutation<
     ApiResponse<Portfolio | PersonalProfile>,
     Error,
@@ -124,10 +118,6 @@ export function PortfolioPersonalForm({
     setErrors({})
     mutation.reset()
   })
-  const selectedCountry =
-    countries.data?.find((country) => country.id === draft.country_id) ??
-    (data.country?.id === draft.country_id ? data.country : null)
-  const bhutan = selectedCountry?.is_bhutan
   const change = (field: keyof typeof draft, value: string) =>
     setDraft((current) => ({ ...current, [field]: value }))
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -135,16 +125,10 @@ export function PortfolioPersonalForm({
     if (mutation.isPending) return
     const result = schema.safeParse(draft)
     const nextErrors: Record<string, string> = {}
-    if (!coordinatorApplication && !draft.nationality_country_id)
-      nextErrors.nationality = "Select your nationality."
-    if (
-      !coordinatorApplication &&
-      countries.data?.find((c) => c.id === draft.nationality_country_id)
-        ?.is_bhutan
-    ) {
+    if (!coordinatorApplication) {
       if (!draft.cid_status)
         nextErrors.cidStatus = "Select whether you have a CID."
-      if (draft.cid_status === "HAS_CID" && !/^[0-9]{11}$/.test(draft.cid))
+      else if (draft.cid_status === "HAS_CID" && !/^[0-9]{11}$/.test(draft.cid))
         nextErrors.cid = "Enter an 11-digit CID number."
     }
     if (complete) {
@@ -164,8 +148,6 @@ export function PortfolioPersonalForm({
       const error = registrationPhoneError(draft.phone, phoneCountry)
       if (error) nextErrors.phone = error
     }
-    if (!coordinatorApplication && draft.cid && !/^[0-9]{11}$/.test(draft.cid))
-      nextErrors.cid = "Enter an 11-digit CID number."
     const dateParts = new Intl.DateTimeFormat("en-CA", {
       timeZone: "Asia/Thimphu",
       year: "numeric",
@@ -190,7 +172,12 @@ export function PortfolioPersonalForm({
     }
     const input: PersonalProfileInput = {}
     for (const key of Object.keys(draft) as (keyof typeof draft)[]) {
-      if (normalized[key] === original[key] && data.profile) continue
+      // Nothing to save: unchanged, or never filled in on a new profile.
+      if (
+        normalized[key] === original[key] &&
+        (data.profile || !normalized[key])
+      )
+        continue
       if (key === "date_of_birth" && !normalized[key]) continue
       Object.assign(input, { [key]: normalized[key] || null })
     }
@@ -292,17 +279,11 @@ export function PortfolioPersonalForm({
             </div>
           )}
           {!coordinatorApplication && (
-            <ProfileNationalityFields
-              countryId={draft.nationality_country_id}
+            <ProfileCidFields
               status={draft.cid_status}
               cid={draft.cid}
-              onChange={(nationality_country_id, cid_status, cid) =>
-                setDraft((current) => ({
-                  ...current,
-                  nationality_country_id,
-                  cid_status,
-                  cid,
-                }))
+              onChange={(cid_status, cid) =>
+                setDraft((current) => ({ ...current, cid_status, cid }))
               }
               errors={errors}
               disabled={mutation.isPending}
@@ -359,14 +340,10 @@ export function PortfolioPersonalForm({
         {!coordinatorApplication && (
           <section className="space-y-4 border-t pt-5">
             <h2 className="font-semibold">Current address</h2>
-            <ProfileAddressFields
-              value={draft}
-              onChange={(next) =>
-                setDraft((current) => ({ ...current, ...next }))
-              }
-              bhutan={Boolean(bhutan)}
-              countrySelected={Boolean(selectedCountry)}
-              error={errors.address_text}
+            <LocationCascadeSelect
+              layout="grid"
+              value={draft.location_id || null}
+              onValueChange={(next) => change("location_id", next ?? "")}
               disabled={mutation.isPending}
             />
           </section>

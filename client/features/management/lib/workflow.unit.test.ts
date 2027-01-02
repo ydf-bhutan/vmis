@@ -47,7 +47,7 @@ describe("management workflow rules", () => {
   })
 
   it("shows workflow labels and keeps false or zero query values", () => {
-    expect(workflowLabel("REVISION_REQUIRED")).toBe("Changes Requested")
+    expect(workflowLabel("REVISION_REQUIRED")).toBe("Changes requested")
     expect(
       listQuery({ page: 0, active: false, search: "", missing: undefined })
     ).toBe("?page=0&active=false")

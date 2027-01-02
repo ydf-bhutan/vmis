@@ -1,32 +1,23 @@
 "use client"
 
-import { ProfileNationalityFields } from "./profile-nationality-fields"
+import { ProfileCidFields } from "./profile-cid-fields"
 import { RegistrationField } from "@/features/registration/components/registration-field"
 import { genders } from "@/features/registration/data/registration-options"
-import { CountrySelect } from "@/features/locations/components/selectors/country-select"
 import { LocationCascadeSelect } from "@/features/locations/components/selectors/location-cascade-select"
-import { useCountryOptions } from "@/features/locations/hooks/use-public-locations"
 import { QualificationPicker } from "./qualification-picker"
 import type { SetupPersonal } from "../lib/setup-draft"
-import type { Portfolio } from "../types"
 
 export function SetupPersonalFields({
   value,
   onChange,
   errors,
   disabled,
-  data,
 }: {
   value: SetupPersonal
   onChange: (update: (current: SetupPersonal) => SetupPersonal) => void
   errors: Record<string, string>
   disabled: boolean
-  data: Portfolio
 }) {
-  const countries = useCountryOptions()
-  const country =
-    countries.data?.find((c) => c.id === value.country) ??
-    (data.country?.id === value.country ? data.country : null)
   const change = (name: keyof SetupPersonal, next: string) =>
     onChange((current) => ({ ...current, [name]: next }))
   return (
@@ -54,17 +45,11 @@ export function SetupPersonalFields({
             />
           ))}
         </div>
-        <ProfileNationalityFields
-          countryId={value.nationalityCountryId ?? ""}
+        <ProfileCidFields
           status={value.cidStatus ?? ""}
           cid={value.cid ?? ""}
-          onChange={(nationalityCountryId, cidStatus, cid) =>
-            onChange((current) => ({
-              ...current,
-              nationalityCountryId,
-              cidStatus,
-              cid,
-            }))
+          onChange={(cidStatus, cid) =>
+            onChange((current) => ({ ...current, cidStatus, cid }))
           }
           errors={errors}
           disabled={disabled}
@@ -155,50 +140,12 @@ export function SetupPersonalFields({
       </section>
       <section className="space-y-4 border-t pt-5">
         <h2 className="font-semibold">Current address</h2>
-        {country?.is_bhutan ? (
-          <LocationCascadeSelect
-            countryId={value.country}
-            includeCountry
-            layout="grid"
-            onCountryChange={(nextCountry) =>
-              onChange((current) => ({
-                ...current,
-                country: nextCountry,
-                locationId: "",
-                address: "",
-              }))
-            }
-            value={value.locationId || null}
-            onValueChange={(id) => change("locationId", id ?? "")}
-            disabled={disabled}
-          />
-        ) : (
-          <>
-            <CountrySelect
-              value={value.country}
-              onValueChange={(nextCountry) =>
-                onChange((current) => ({
-                  ...current,
-                  country: nextCountry,
-                  locationId: "",
-                  address: "",
-                }))
-              }
-              disabled={disabled}
-            />
-            {country && (
-              <RegistrationField
-                name="address"
-                label="Address details (optional)"
-                value={value.address}
-                onChange={change}
-                type="textarea"
-                maxLength={2000}
-                disabled={disabled}
-              />
-            )}
-          </>
-        )}
+        <LocationCascadeSelect
+          layout="grid"
+          value={value.locationId || null}
+          onValueChange={(id) => change("locationId", id ?? "")}
+          disabled={disabled}
+        />
       </section>
     </div>
   )

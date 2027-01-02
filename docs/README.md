@@ -46,6 +46,8 @@ Guides for building, operating and understanding VMIS. New contributors should s
 | [Skills and achievements](SKILLS_AND_ACHIEVEMENTS.md) | Evidence submission and review |
 | [Membership review](MEMBERSHIP_REVIEW.md) | Memberships and guardian consent |
 | [Feedback](FEEDBACK.md) | Overall feedback |
+| [Bhutan only plan](BHUTAN_ONLY_PLAN.md) | Removing other countries from the database, API and screens |
+| [Stat cards plan](STAT_CARDS_PLAN.md) | Which pages show number cards, the rules and the steps |
 | [Client features](../client/README.md#feature-guides) | Guides for frontend features |
 | [Server domains](../server/docs/README.md) | Guides for backend domains |
 | [API collection](../server/vmis-api-docs/README.md) | Runnable Bruno requests |
@@ -55,6 +57,11 @@ Guides for building, operating and understanding VMIS. New contributors should s
 | Guide | Covers |
 | --- | --- |
 | [Setup and scope](../client/features/assistant/README.md) | Configuration, tools and limits |
+| [Knowledge Base for staff](KNOWLEDGE_BASE_STAFF_GUIDE.md) | One page on adding, checking and publishing documents |
+| [Knowledge Base](KNOWLEDGE_BASE.md) | How it works, operation and recovery |
+| [Knowledge Base plan](KNOWLEDGE_BASE_PLAN.md) | Research, decisions and measured results |
+| [Better answers plan](KNOWLEDGE_BASE_ANSWERS_PLAN.md) | Why replies were messy or incomplete, the fixes and the measurements |
+| [Document reading plan](KNOWLEDGE_BASE_READING_PLAN.md) | How other products read documents, and how VMIS reads any PDF layout |
 | [Presentation guide](VIMO_PRESENTATION.md) | How Vimo works, for a general audience |
 | [Latest evaluation (v4)](VIMO_EVALUATION_V4.md) | Current measured results |
 | Earlier evaluations | [v1](VIMO_EVALUATION.md) · [v2, with metric definitions](VIMO_EVALUATION_V2.md) · [v3](VIMO_EVALUATION_V3.md) |

@@ -1,4 +1,8 @@
 "use client"
+import {
+  StatusCards,
+  useStatusCounts,
+} from "@/features/management/components/status-cards"
 import Link from "next/link"
 import { ReviewAvatar } from "@/features/management/components/review-avatar"
 import { ReviewRecordLink } from "@/features/management/components/review-record-link"
@@ -10,7 +14,7 @@ import { Button } from "@/components/ui/button"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { useDebouncedValue } from "@/features/locations/hooks/use-debounced-value"
-import { useConsents } from "../hooks/use-volunteer-consents"
+import { consentKeys, useConsents } from "../hooks/use-volunteer-consents"
 import {
   ManagementPage,
   FilterBar,
@@ -28,9 +32,15 @@ import {
 import { OrganizationChoice } from "@/features/management/components/management-selectors"
 import {
   formatDate,
-  workflowLabel,
+  reviewLabel,
   type ConsentMode,
 } from "@/features/management/lib/workflow"
+const statuses = ["PENDING", "REVISION_REQUIRED", "VERIFIED", "REJECTED"]
+const statusOptions = [
+  { value: "all", label: "Status" },
+  ...statuses.map((value) => ({ value, label: reviewLabel(value) })),
+]
+
 export function VolunteerConsentsPage({
   initialSearch = "",
 }: {
@@ -72,6 +82,10 @@ function ConsentList({ initialSearch }: { initialSearch: string }) {
       page_size: 20,
       ...submittedRange(from, to),
     })
+  const counts = useStatusCounts(
+    consentKeys.all,
+    `/api/v1/${mode}/volunteer-consents/summary`
+  )
   function clear() {
     setSearch("")
     setStatus("")
@@ -102,17 +116,28 @@ function ConsentList({ initialSearch }: { initialSearch: string }) {
           : "Review consent for volunteers in your assigned organizations / institutions."
       }
     >
+      <StatusCards
+        label="Consent forms by status"
+        className="mb-6"
+        counts={counts}
+        statuses={statuses}
+        options={statusOptions}
+      />
       <FilterBar
         activeCount={
           [search.trim(), status, organization?.id, from, to].filter(Boolean)
             .length
         }
         onClear={clear}
-        onRefresh={() => void query.refetch()}
-        refreshing={query.isFetching}
+        onRefresh={() => {
+          void query.refetch()
+          void counts.refetch()
+        }}
+        refreshing={query.isFetching || counts.isFetching}
         advanced={
           <>
             <OrganizationChoice
+              filter
               searchInDropdown
               value={organization}
               onChange={(next) => {
@@ -149,18 +174,7 @@ function ConsentList({ initialSearch }: { initialSearch: string }) {
             setStatus(next === "all" ? "" : next)
             setPage(1)
           }}
-          options={[
-            { value: "all", label: "Status" },
-            ...["PENDING", "REVISION_REQUIRED", "VERIFIED", "REJECTED"].map(
-              (value) => ({
-                value,
-                label:
-                  value === "PENDING"
-                    ? "Pending Verification"
-                    : workflowLabel(value),
-              })
-            ),
-          ]}
+          options={statusOptions}
         />
       </FilterBar>
       <QueryState

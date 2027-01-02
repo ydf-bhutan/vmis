@@ -29,9 +29,9 @@ async def area_ids(db, actor):
     rows = await db.scalars(
         text("""WITH RECURSIVE scope AS (
         SELECT l.id FROM administrative_area_coordinator_assignments a JOIN locations l ON l.id=a.administrative_area_id
-        JOIN countries c ON c.id=l.country_id JOIN location_types t ON t.id=l.location_type_id
+        JOIN location_types t ON t.id=l.location_type_id
         WHERE a.user_id=:user AND a.is_active AND a.started_at<=clock_timestamp() AND a.ended_at IS NULL
-        AND l.is_active AND c.is_active AND t.is_active
+        AND l.is_active AND t.is_active
         UNION SELECT l.id FROM locations l JOIN scope s ON l.parent_id=s.id JOIN location_types t ON t.id=l.location_type_id
         WHERE l.is_active AND t.is_active
     ) SELECT id FROM scope"""),

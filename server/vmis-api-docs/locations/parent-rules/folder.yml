@@ -1,12 +1,13 @@
 info:
-  name: 05 Parent Rules
+  name: 04 Parent Rules
   type: folder
-  seq: 5
+  seq: 4
 docs:
   content: |
-    # 05 Parent Rules
+    # 04 Parent Rules
 
-    Create, remove and restore an unused REGION -> LOCALITY rule before any nodes use it.
+    A rule says which type may be the parent of another type. The four Bhutan rules are
+    seeded and cannot be removed while locations use them.
 
     See each request's Docs tab for its contract and the Locations folder Docs for setup.
   type: text/markdown

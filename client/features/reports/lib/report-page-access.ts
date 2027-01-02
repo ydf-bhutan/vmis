@@ -1,7 +1,7 @@
 import type { ReportingRole } from "@/features/dashboard/lib/navigation"
 import type { ReportPageKind } from "../types"
 
-// Mirrors ROLE_KINDS in server/app/modules/reports/scope.py. The server decides.
+// Mirrors ROLE_KINDS in server/app/modules/reports/services/scope.py. The server decides.
 const reportPages: Record<
   ReportingRole,
   readonly (ReportPageKind | "overview")[]

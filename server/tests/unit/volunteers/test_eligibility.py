@@ -8,7 +8,6 @@ from unittest.mock import AsyncMock
 import pytest
 
 from app.core.config import get_settings
-from app.modules.locations.models import Country
 from app.modules.users.models import User, UserStatus
 from app.modules.volunteers.services import eligibility
 
@@ -37,12 +36,10 @@ async def test_verified_volunteer_with_active_membership_is_eligible(monkeypatch
         date_of_birth=date(2000, 1, 1),
         gender="OTHER",
         phone="+97517123456",
-        nationality_country_id=uuid.uuid4(),
         cid_status="NO_CID",
     )
     db = AsyncMock()
-    rows = {User: user, Country: SimpleNamespace(is_bhutan=True, is_active=True)}
-    db.get.side_effect = lambda model, _id: rows.get(model, profile)
+    db.get.side_effect = lambda model, _id: user if model is User else profile
     db.scalar.return_value = SimpleNamespace(status="ACTIVE")
     monkeypatch.setattr(eligibility, "current_consent", AsyncMock(return_value=None))
     monkeypatch.setattr(eligibility, "business_today", lambda: date(2026, 10, 23))

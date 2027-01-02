@@ -11,7 +11,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.core.config import get_settings
 from app.db.session import get_session_factory
-from app.modules.audit.capture import capture
+from app.modules.audit.services.capture import capture
 from app.modules.auth.models import AuthSession
 from app.modules.auth.services.account_notices import queue_account_notice
 from app.modules.auth.services.password_attempts import reset_password_attempts

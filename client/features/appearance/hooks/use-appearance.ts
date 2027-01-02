@@ -40,7 +40,7 @@ export function useAppearance() {
   }
 
   return {
-    appearance: user?.appearance ?? defaultAppearance,
+    appearance: { ...defaultAppearance, ...user?.appearance },
     ready: Boolean(user),
     update,
   }

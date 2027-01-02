@@ -30,7 +30,6 @@ from app.integrations.object_storage.exceptions import (
     ObjectNotFound,
     ObjectStorageError,
 )
-from app.modules.files import repositories as repo
 from app.modules.files.constants import (
     IMAGE_VARIANT_MAX_DIMENSION,
     IMAGE_VARIANT_MIME_TYPE,
@@ -39,6 +38,8 @@ from app.modules.files.constants import (
     ImageVariantStatus,
 )
 from app.modules.files.models import File, FileImageVariant
+from app.modules.files.repositories import files as files_repo
+from app.modules.files.repositories import image_variants as image_variants_repo
 from app.modules.files.services.common import audit
 from app.modules.files.services.validation import utcnow
 
@@ -206,7 +207,7 @@ async def publish_image_variant_jobs(
 async def _claim(
     db: AsyncSession, file_id: uuid.UUID, token: uuid.UUID, settings: Settings
 ) -> bool:
-    row = await repo.get_image_variant(db, file_id, lock=True)
+    row = await image_variants_repo.get_image_variant(db, file_id, lock=True)
     if row is None or row.lease_token != token or row.status not in DUE:
         await db.rollback()
         return False
@@ -235,7 +236,7 @@ async def _finish(
     **result: Any,
 ) -> None:
     """Record an outcome only while this task still holds the lease."""
-    row = await repo.get_image_variant(db, file_id, lock=True)
+    row = await image_variants_repo.get_image_variant(db, file_id, lock=True)
     if row is None or row.lease_token != token:
         await db.rollback()
         return
@@ -265,7 +266,7 @@ async def process_image_variant(
     async with sessions() as db:
         if not await _claim(db, file_id, token, settings):
             return
-        file = await repo.get_file(db, file_id)
+        file = await files_repo.get_file(db, file_id)
         await db.rollback()  # No transaction or lock is held during storage/CPU work.
     if (
         file is None

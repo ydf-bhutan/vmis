@@ -1,17 +1,20 @@
-﻿"use client"
+"use client"
 
-import Link from "next/link"
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { ArrowLeft, Settings2 } from "lucide-react"
+import { FileText, Route } from "lucide-react"
 import { toast } from "sonner"
-import { PageTitle } from "@/components/page-title"
-import { Button } from "@/components/ui/button"
+
 import { FormActions } from "@/components/form-actions"
+import {
+  SettingOptions,
+  SettingsError,
+  SettingsNote,
+  SettingsPage,
+  SettingsSection,
+} from "@/components/settings"
 import { useFormChanges } from "@/hooks/use-form-changes"
-import { Label } from "@/components/ui/label"
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
-import { Skeleton } from "@/components/ui/skeleton"
+import { QueryState } from "@/features/management/components/workflow-ui"
 import { managementError } from "@/features/management/lib/workflow"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
@@ -22,13 +25,13 @@ const routes = [
     value: "VIA_DZONGKHAG",
     label: "Through the Dzongkhag coordinator",
     description:
-      "The Dzongkhag coordinator forwards each report to administrators or includes it in a Dzongkhag summary.",
+      "The Dzongkhag coordinator sees each report first, then forwards it to administrators or includes it in a Dzongkhag summary.",
   },
   {
     value: "DIRECT_TO_ADMIN",
     label: "Directly to administrators",
     description:
-      "Administrators receive cluster reports as soon as they are submitted.",
+      "Administrators receive each cluster report as soon as it is submitted.",
   },
 ] as const
 
@@ -74,99 +77,70 @@ function RoutingPage() {
     }
   )
   return (
-    <main className="mx-auto w-full max-w-[900px] space-y-6 p-5 sm:p-7 lg:p-8">
-      <Button
-        variant="outline"
-        nativeButton={false}
-        role="link"
-        render={<Link href="/dashboard" />}
+    <SettingsPage
+      title="Report routing"
+      icon={Route}
+      description="Choose who receives the reports that cluster coordinators submit."
+    >
+      <QueryState
+        loading={query.isPending}
+        error={query.data ? undefined : query.error}
+        retry={() => void query.refetch()}
       >
-        <ArrowLeft /> Back
-      </Button>
-      <div className="space-y-1">
-        <PageTitle icon={Settings2}>Report routing</PageTitle>
-        <p className="text-sm text-muted-foreground">
-          Choose who receives new cluster reports.
-        </p>
-      </div>
-      {query.isPending ? (
-        <Skeleton className="h-36" />
-      ) : query.isError ? (
-        <div role="alert" className="space-y-2 text-sm">
-          <p>Could not load report routing.</p>
-          <Button variant="outline" onClick={() => void query.refetch()}>
-            Try again
-          </Button>
-        </div>
-      ) : (
-        <form
-          className="space-y-5"
-          onSubmit={(event) => {
-            event.preventDefault()
-            if (
-              selection &&
-              selection !== query.data.mode &&
-              !mutation.isPending
-            )
-              mutation.mutate({ ...query.data, mode: selection })
-          }}
-        >
-          <fieldset disabled={mutation.isPending} className="min-w-0 space-y-3">
-            <legend className="pb-3 text-base font-semibold">
-              Cluster report destination
-            </legend>
-            <RadioGroup
-              aria-label="Cluster report destination"
-              value={selection ?? query.data.mode}
-              onValueChange={(value) => setSelection(value as RoutingMode)}
-              disabled={mutation.isPending}
-              className="gap-3"
+        {query.data && (
+          <form
+            className="space-y-6"
+            onSubmit={(event) => {
+              event.preventDefault()
+              if (
+                selection &&
+                selection !== query.data.mode &&
+                !mutation.isPending
+              )
+                mutation.mutate({ ...query.data, mode: selection })
+            }}
+          >
+            <SettingsSection
+              title="Cluster reports"
+              icon={FileText}
+              description="Decide whether a Dzongkhag coordinator checks cluster reports before administrators receive them."
             >
-              {routes.map((route) => (
-                <Label
-                  key={route.value}
-                  className="flex cursor-pointer items-start gap-3 rounded-xl border bg-card p-4 has-[[data-checked]]:border-primary/50"
-                >
-                  <RadioGroupItem
-                    value={route.value}
-                    className="mt-0.5 shrink-0"
-                  />
-                  <span className="space-y-1">
-                    <span className="block font-medium">{route.label}</span>
-                    <span className="block text-sm font-normal text-muted-foreground">
-                      {route.description}
-                    </span>
-                  </span>
-                </Label>
-              ))}
-            </RadioGroup>
-            <p className="text-sm text-muted-foreground">
-              Annual Work Plans and Dzongkhag summaries always go to
-              administrators. Existing submissions follow their original route.
-            </p>
-          </fieldset>
-          {mutation.isError && (
-            <div role="alert" className="space-y-2 text-sm text-destructive">
-              <p>{managementError(mutation.error)}</p>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={async () => {
+              <SettingOptions<RoutingMode>
+                id="cluster-report-destination"
+                label="Send new cluster reports"
+                value={selection ?? query.data.mode}
+                options={routes}
+                disabled={mutation.isPending}
+                onChange={setSelection}
+              />
+              <SettingsNote>
+                <p>
+                  Only reports submitted after you save follow the new route.
+                  Reports already submitted keep their original one.
+                </p>
+                <p>
+                  Annual Work Plans and Dzongkhag summaries always go to
+                  administrators.
+                </p>
+              </SettingsNote>
+            </SettingsSection>
+            {mutation.isError && (
+              <SettingsError
+                message={managementError(mutation.error)}
+                onReload={async () => {
                   await query.refetch()
                   mutation.reset()
                 }}
-              >
-                Reload settings
-              </Button>
-            </div>
-          )}
-          <FormActions
-            changes={changes}
-            pending={mutation.isPending}
-            submitLabel="Save settings"
-          />
-        </form>
-      )}
-    </main>
+              />
+            )}
+            <FormActions
+              changes={changes}
+              pending={mutation.isPending}
+              submitLabel="Save settings"
+            />
+          </form>
+        )}
+      </QueryState>
+    </SettingsPage>
   )
 }

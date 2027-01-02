@@ -1,11 +1,10 @@
 import uuid
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db
-from app.modules.coordinators.models import CoordinatorApplicationDraft
+from app.modules.coordinators.repositories.applications import own_drafts
 from app.modules.coordinators.schemas.drafts import (
     CoordinatorDraftRead,
     CoordinatorDraftSave,
@@ -38,11 +37,7 @@ async def discard(
 async def own(
     actor: WorkflowActor = Depends(get_actor), db: AsyncSession = Depends(get_db)
 ):
-    rows = await db.scalars(
-        select(CoordinatorApplicationDraft)
-        .where(CoordinatorApplicationDraft.applicant_user_id == actor.user_id)
-        .order_by(CoordinatorApplicationDraft.updated_at.desc())
-    )
+    rows = await own_drafts(actor, db)
     return {"data": [await service.detail(db, row) for row in rows]}
 
 

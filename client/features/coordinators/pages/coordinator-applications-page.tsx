@@ -1,4 +1,8 @@
 "use client"
+import {
+  StatusCards,
+  useStatusCounts,
+} from "@/features/management/components/status-cards"
 import { Inbox, UserRoundCheck } from "lucide-react"
 import { CatalogEditorSection } from "@/features/catalog-management/components/catalog-editor-section"
 import {
@@ -19,6 +23,7 @@ import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { useDebouncedValue } from "@/features/locations/hooks/use-debounced-value"
 import type { LocationSummary } from "@/features/locations/types"
 import {
+  applicationKeys,
   useApplications,
   useApplication,
   useReviewApplication,
@@ -45,8 +50,8 @@ import {
   SubmittedDates,
   submittedRange,
 } from "@/features/management/components/workflow-ui"
+import { LocationChoice } from "@/features/management/components/location-choice"
 import {
-  LocationFilter,
   LocationName,
   OrganizationChoice,
   OrganizationName,
@@ -55,8 +60,14 @@ import {
 import {
   formatDate,
   reviewStatuses,
+  reviewLabel,
   workflowLabel,
 } from "@/features/management/lib/workflow"
+const statusOptions = [
+  { value: "all", label: "Status" },
+  ...reviewStatuses.map((value) => ({ value, label: reviewLabel(value) })),
+]
+
 export function CoordinatorApplicationsPage() {
   return (
     <PermissionGate permissions="coordinators.applications.read_all">
@@ -94,6 +105,10 @@ function ApplicationList() {
       page_size: 20,
       ...submittedRange(from, to),
     })
+  const counts = useStatusCounts(
+    applicationKeys.all,
+    "/api/v1/admin/coordinator-applications/summary"
+  )
   function clear() {
     setSearch("")
     setStatus("")
@@ -132,6 +147,13 @@ function ApplicationList() {
       title="Coordinator Applications"
       description="Review applications for Cluster Coordinator and Dzongkhag Coordinator roles."
     >
+      <StatusCards
+        label="Applications by status"
+        className="mb-6"
+        counts={counts}
+        statuses={["PENDING", "REVISION_REQUIRED", "APPROVED", "REJECTED"]}
+        options={statusOptions}
+      />
       <FilterBar
         activeCount={
           [
@@ -146,8 +168,11 @@ function ApplicationList() {
           ].filter(Boolean).length
         }
         onClear={clear}
-        onRefresh={() => void query.refetch()}
-        refreshing={query.isFetching}
+        onRefresh={() => {
+          void query.refetch()
+          void counts.refetch()
+        }}
+        refreshing={query.isFetching || counts.isFetching}
         advanced={
           <>
             <UserChoice
@@ -164,6 +189,7 @@ function ApplicationList() {
             />
             {type === "ORGANIZATION" && (
               <OrganizationChoice
+                filter
                 searchInDropdown
                 value={organization}
                 onChange={(next) => {
@@ -173,7 +199,7 @@ function ApplicationList() {
               />
             )}
             {type === "ADMINISTRATIVE_AREA" && (
-              <LocationFilter
+              <LocationChoice
                 dzongkhag
                 value={area}
                 onChange={(next) => {
@@ -211,13 +237,7 @@ function ApplicationList() {
             setStatus(next === "all" ? "" : next)
             setPage(1)
           }}
-          options={[
-            { value: "all", label: "Status" },
-            ...reviewStatuses.map((value) => ({
-              value,
-              label: workflowLabel(value),
-            })),
-          ]}
+          options={statusOptions}
         />
         <Choice
           label="Application type"
@@ -303,7 +323,7 @@ function ApplicationList() {
               </TableCell>
               <TableCell>
                 {row.status === "APPROVED" && row.psea_status === "PENDING" ? (
-                  <StatusBadge>Pending PSEA review</StatusBadge>
+                  <StatusBadge>Awaiting PSEA review</StatusBadge>
                 ) : (
                   <WorkflowStatus
                     status={

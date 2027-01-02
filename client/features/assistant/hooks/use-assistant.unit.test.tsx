@@ -93,6 +93,79 @@ describe("Vimo conversation", () => {
     )
   })
 
+  it("shows when older messages are summarized, without holding the next question", async () => {
+    let change: SavedTurn["context_change"] = "compacting"
+    stream.mockImplementation(async (input, _signal, { onText }) => {
+      onText("Hi.")
+      store(input as ChatInput, "Hi.")
+    })
+    read.mockImplementation(async (id) => ({
+      items: (transcripts.get(id) ?? []).map((turn, index) =>
+        index === 0 ? { ...turn, context_change: change } : turn
+      ),
+      next_before: null,
+    }))
+    const { result } = renderAssistant()
+    act(() => void result.current.send("First"))
+    await waitFor(() =>
+      expect(result.current.contextMarks).toMatchObject([
+        { kind: "compact", status: "running" },
+      ])
+    )
+    const after = result.current.messages[1].id
+    expect(result.current.contextMarks[0].after).toBe(after)
+    expect(result.current.updatingContext).toBe(false)
+    act(() => {
+      expect(result.current.send("Second")).toBe(true)
+    })
+    change = "compacted"
+    await waitFor(
+      () =>
+        expect(result.current.contextMarks).toEqual([
+          { after, kind: "compact", status: "done" },
+        ]),
+      { timeout: 4000 }
+    )
+    // A summary that could not be made leaves no line behind.
+    change = null
+    act(() => void result.current.reload())
+    await waitFor(() => expect(result.current.contextMarks).toEqual([]))
+  })
+
+  it("lists the lookups until the answer continues", async () => {
+    let finish = () => {}
+    let answer = () => {}
+    stream.mockImplementationOnce(
+      (input, _signal, { onText, onProgress, onComposing }) =>
+        new Promise<void>((resolve) => {
+          onProgress?.("Checking your events")
+          onProgress?.("Checking your service hours")
+          onProgress?.("Checking your events")
+          onText("\n\n")
+          onComposing?.()
+          answer = () => onText("Two events.")
+          finish = () => {
+            store(input as ChatInput, "Two events.")
+            resolve()
+          }
+        })
+    )
+    const { result } = renderAssistant()
+    act(() => void result.current.send("What is on this week?"))
+    expect(result.current.messages.at(-1)).toMatchObject({
+      steps: ["Checking your service hours", "Checking your events"],
+      composing: true,
+    })
+    act(() => answer())
+    expect(result.current.messages.at(-1)).toMatchObject({
+      content: "\n\nTwo events.",
+      steps: undefined,
+      composing: false,
+    })
+    act(() => finish())
+    await waitFor(() => expect(result.current.busy).toBe(false))
+  })
+
   it("attaches proposed actions to the reply and reconciles a decision", async () => {
     const action: AssistantAction = {
       id: "action-1",
@@ -177,19 +250,16 @@ describe("Vimo conversation", () => {
     expect(result.current.conversationId).not.toBe(firstId)
   })
 
-  it("shows deltas and thinking while the response is in flight", async () => {
+  it("shows deltas while the response is in flight", async () => {
     let finish!: () => void
-    stream.mockImplementationOnce(
-      async (input, _signal, { onText, onThinking }) => {
-        onThinking?.("Planning")
-        onText("First")
-        await new Promise<void>((resolve) => {
-          finish = resolve
-        })
-        onText(" response")
-        store(input as ChatInput, "First response")
-      }
-    )
+    stream.mockImplementationOnce(async (input, _signal, { onText }) => {
+      onText("First")
+      await new Promise<void>((resolve) => {
+        finish = resolve
+      })
+      onText(" response")
+      store(input as ChatInput, "First response")
+    })
     const { result } = renderAssistant()
     act(() => {
       result.current.send("Hello")
@@ -203,7 +273,6 @@ describe("Vimo conversation", () => {
       expect(result.current.messages.at(-1)).toMatchObject({
         content: "First response",
         status: "complete",
-        thinking: "Planning",
       })
     )
   })

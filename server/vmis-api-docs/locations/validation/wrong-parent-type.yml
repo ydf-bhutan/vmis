@@ -1,0 +1,75 @@
+info:
+  name: Wrong parent type
+  type: http
+  seq: 6
+http:
+  method: POST
+  url: '{{base_url}}/admin/locations'
+  headers:
+    - name: Accept
+      value: application/json
+    - name: Content-Type
+      value: application/json
+  auth:
+    type: bearer
+    token: '{{access_token}}'
+  body:
+    type: json
+    data: |-
+      {
+        "location_type_id": "{{thromde_type_id}}",
+        "parent_id": "{{location_id}}",
+        "name": "VMIS REJECTED"
+      }
+runtime:
+  scripts:
+    - type: before-request
+      code: |
+        for (const name of ["access_token", "thromde_type_id", "location_id"]) {
+          const value = bru.getVar(name) ?? bru.getEnvVar(name);
+          if (typeof value !== "string" || value.trim().length === 0) {
+            throw new Error("Missing " + name + ". Run the preceding request first or set it in the environment.");
+          }
+        }
+    - type: tests
+      code: |
+        test("Expected HTTP 409", function () {
+          expect(res.getStatus()).to.equal(409);
+        });
+        test("Error detail", function () {
+          expect(res.getBody()).to.have.property("detail");
+        });
+settings:
+  encodeUrl: true
+  timeout: 30000
+  followRedirects: false
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+docs: |
+  # Wrong parent type
+
+  `POST /api/v1/admin/locations`
+
+  A Thromde cannot be below a Gewog.
+
+  ## Authentication
+
+  Bearer access JWT; requires `locations.areas.create`.
+
+  Required variables: `access_token`, `thromde_type_id`, `location_id`.
+
+  ## JSON body
+
+  Unknown fields are rejected.
+
+  ```json
+  {
+    "location_type_id": "{{thromde_type_id}}",
+    "parent_id": "{{location_id}}",
+    "name": "VMIS REJECTED"
+  }
+  ```
+
+  ## Response
+
+  This example expects **HTTP 409**.

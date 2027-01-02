@@ -13,6 +13,10 @@ class CurrentUserRead(UserRead):
 
     permissions: list[str]
     role_codes: list[str] = Field(default_factory=list)
+    # Only /auth/me answers these two; None means it was not looked up.
+    earns_service_hours: bool | None = None
+    # Asked only for administrators, whose menu leaves out an empty page.
+    has_own_organizations: bool | None = None
     first_name: str | None = None
     last_name: str | None = None
     full_name: str | None = None

@@ -25,7 +25,7 @@ export function EmailVerification({
 }) {
   // When the first code has already been sent, the security check is only
   // needed for a resend, so it runs then instead of on arrival.
-  const { ready, getToken, widget } = useTurnstile(
+  const { ready, getToken, renew, widget } = useTurnstile(
     initialChallenge ? null : "email_code"
   )
   const [challenge, setChallenge] = useState<Verification | null>(
@@ -125,6 +125,7 @@ export function EmailVerification({
       setToken("")
       setNotice("Check your inbox or spam folder for the latest code.")
     } catch (problem) {
+      renew()
       setError(
         problem instanceof Error
           ? problem.message
@@ -135,7 +136,7 @@ export function EmailVerification({
       setBusy(false)
       setSending(false)
     }
-  }, [send, onVerified])
+  }, [send, onVerified, renew])
   useEffect(() => {
     if (autoRequested.current || !ready) return
     // Defer until mount settles so Strict Mode's setup/cleanup cycle sends once.

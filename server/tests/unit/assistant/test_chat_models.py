@@ -3,7 +3,11 @@ import json
 import httpx
 import pytest
 
-from app.modules.assistant.agent.chat_models import build_model, close_model
+from app.modules.assistant.agent.chat_models import (
+    build_model,
+    close_model,
+    for_short_step,
+)
 from app.modules.assistant.providers import ProviderConfig
 
 
@@ -51,6 +55,7 @@ async def test_qwen35_requests_and_streams_ollama_reasoning():
             await close_model(model)
 
     assert requests[0]["think"] is True
+    assert requests[0]["options"]["presence_penalty"] == 0
     blocks = [block for chunk in chunks for block in chunk.content_blocks]
     assert any(
         block.get("type") == "reasoning" and block.get("reasoning") == "Planning"
@@ -60,3 +65,28 @@ async def test_qwen35_requests_and_streams_ollama_reasoning():
         block.get("type") == "text" and block.get("text") == "Answer"
         for block in blocks
     )
+
+
+@pytest.mark.asyncio
+async def test_short_steps_give_the_same_result_every_time():
+    async with httpx.AsyncClient() as client:
+        local = for_short_step(
+            build_model(
+                ProviderConfig("ollama", "qwen3.5:4b", "http://localhost:11434", None),
+                client,
+            )
+        )
+        assert local.reasoning is False
+        options = local._chat_params([])["options"]
+        assert options["temperature"] == 0 and options["presence_penalty"] == 0
+        await close_model(local)
+        hosted = for_short_step(
+            build_model(
+                ProviderConfig(
+                    "openrouter", "maker/model", "https://provider.example/v1", "key"
+                ),
+                client,
+            )
+        )
+        assert hosted.temperature == 0
+        assert hosted.reasoning == {"effort": "low"}

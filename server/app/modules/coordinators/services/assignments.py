@@ -6,14 +6,14 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.modules.audit.capture import capture
+from app.modules.audit.services.capture import capture
 from app.modules.coordinators.models import (
     AdministrativeAreaCoordinatorAssignment as ACA,
 )
 from app.modules.coordinators.models import OrganizationCoordinatorAssignment as OCA
 from app.modules.coordinators.services.scope import validate_area
 from app.modules.locations.models import Location
-from app.modules.notifications.schemas import NotificationSend
+from app.modules.notifications.schemas.notification import NotificationSend
 from app.modules.notifications.services.notifications import NotificationService
 from app.modules.onboarding.services.common import (
     WorkflowActor,
@@ -23,8 +23,8 @@ from app.modules.onboarding.services.common import (
     mutation,
     now,
 )
-from app.modules.organizations import repositories as repo
 from app.modules.organizations.models import Organization
+from app.modules.organizations.repositories import organizations as repo
 from app.modules.organizations.services.organizations import active_organization
 from app.modules.roles.models import Role, UserRole
 from app.modules.roles.repositories.roles import (

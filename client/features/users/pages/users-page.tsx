@@ -18,6 +18,7 @@ import Link from "next/link"
 import { UserRoundPlus } from "lucide-react"
 
 import { ListEmptyState } from "@/components/empty-state"
+import { StatusCards } from "@/features/management/components/status-cards"
 import { ListToolbar } from "@/components/list-toolbar"
 import { PageTitle } from "@/components/page-title"
 import { ReviewAvatar } from "@/features/management/components/review-avatar"
@@ -60,17 +61,33 @@ const statusOptions = [
   { value: "ALL", label: "All statuses" },
   ...Object.entries(statusName).map(([value, label]) => ({ value, label })),
 ]
+const cardStatuses: ManagedUserStatus[] = ["PENDING", "ACTIVE", "INACTIVE"]
 const ALL_ROLES = "all"
 const NO_ROLE = "__unassigned__"
 
 export function UsersPage() {
   const access = usePermissions()
+  // Nobody can deactivate their own account, so their row has no switch.
+  const signedInUser = useCurrentUser()
   const queryClient = useQueryClient()
   const apiUsers = useManagedUsers()
   const usableUsers = !apiUsers.error || isTransientApiError(apiUsers.error)
   const users = useMemo(
     () => (usableUsers ? (apiUsers.data ?? []) : []),
     [apiUsers.data, usableUsers]
+  )
+  // The page already holds every account it lists, so it counts them itself.
+  const counts = useMemo(
+    () =>
+      apiUsers.data && usableUsers
+        ? Object.fromEntries(
+            cardStatuses.map((status) => [
+              status,
+              users.filter((user) => user.status === status).length,
+            ])
+          )
+        : undefined,
+    [apiUsers.data, usableUsers, users]
   )
   const [search, setSearch] = useState("")
   const [filter, setFilter] = useState<Filter>("ALL")
@@ -138,6 +155,10 @@ export function UsersPage() {
   const showEmptyCreate =
     apiUsers.isSuccess && filtered.length === 0 && !hasFilters
 
+  function changeStatus(next: string) {
+    setFilter(next as Filter)
+    setPage(1)
+  }
   function toggle(user: ManagedUser, checked: boolean) {
     statusMutation.mutate({ id: user.id, active: checked })
   }
@@ -209,6 +230,13 @@ export function UsersPage() {
           </Button>
         </div>
       ) : null}
+      <StatusCards
+        label="User accounts by status"
+        className="mb-6"
+        counts={{ data: counts, isPending: apiUsers.isPending }}
+        statuses={cardStatuses}
+        options={statusOptions}
+      />
       <ListToolbar
         onRefresh={() => void apiUsers.refetch()}
         refreshing={apiUsers.isFetching}
@@ -254,10 +282,7 @@ export function UsersPage() {
           label="Status"
           options={statusOptions}
           value={filter}
-          onChange={(value) => {
-            setFilter(value as Filter)
-            setPage(1)
-          }}
+          onChange={changeStatus}
         />
       </ListToolbar>
       {apiUsers.isError && filtered.length === 0 ? null : !apiUsers.isPending &&
@@ -357,19 +382,22 @@ export function UsersPage() {
                     </TableCell>
                     <TableCell mobile="status" className="px-3 py-2.5">
                       <div className="flex items-center gap-2">
-                        {access.can(
-                          user.status === "ACTIVE"
-                            ? "users.deactivate"
-                            : "users.activate"
-                        ) && (
-                          <Switch
-                            checked={user.status === "ACTIVE"}
-                            onCheckedChange={(checked) => toggle(user, checked)}
-                            disabled={statusMutation.isPending}
-                            aria-label={`${user.status === "ACTIVE" ? "Deactivate" : "Activate"} ${user.fullName}`}
-                            className="shrink-0"
-                          />
-                        )}
+                        {user.id !== signedInUser.data?.id &&
+                          access.can(
+                            user.status === "ACTIVE"
+                              ? "users.deactivate"
+                              : "users.activate"
+                          ) && (
+                            <Switch
+                              checked={user.status === "ACTIVE"}
+                              onCheckedChange={(checked) =>
+                                toggle(user, checked)
+                              }
+                              disabled={statusMutation.isPending}
+                              aria-label={`${user.status === "ACTIVE" ? "Deactivate" : "Activate"} ${user.fullName}`}
+                              className="shrink-0"
+                            />
+                          )}
                         <UserStatusBadge status={user.status} />
                       </div>
                     </TableCell>

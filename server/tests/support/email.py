@@ -5,7 +5,7 @@ from pydantic import SecretStr
 from sqlalchemy import select
 
 from app.core.config import Settings
-from app.modules.emails.schemas import EmailEnqueue
+from app.modules.emails.schemas.job import EmailEnqueue
 from app.modules.emails.services import EmailService
 from app.modules.permissions.models import Permission
 from app.modules.roles.models import Role, RolePermission

@@ -26,7 +26,7 @@ async def test_portfolio_personal_edits_do_not_modify_affiliations(workflow):
         w,
         "PATCH",
         "/me/portfolio/personal",
-        {"address_text": "Updated address"},
+        {"location_id": w["other_area"]},
         as_user="volunteer",
     )
     await w["db"].refresh(member)

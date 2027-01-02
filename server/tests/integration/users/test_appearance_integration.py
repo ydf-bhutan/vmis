@@ -9,7 +9,13 @@ from tests.support import onboarding as flows
 pytestmark = [pytest.mark.asyncio, pytest.mark.database]
 workflow = flows.workflow
 
-CHOICE = {"theme": "dark", "text_size": "large", "reduce_motion": True}
+CHOICE = {
+    "theme": "dark",
+    "text_size": "large",
+    "reduce_motion": True,
+    "seasonal_effects": True,
+    "season": "summer",
+}
 
 
 async def saved(w, as_user="volunteer"):
@@ -38,6 +44,7 @@ async def test_each_account_keeps_its_own_appearance(workflow):
     [
         {**CHOICE, "theme": "neon"},
         {**CHOICE, "text_size": 40},
+        {**CHOICE, "season": "monsoon"},
         {**CHOICE, "user_id": "someone-else"},
         {"theme": "dark"},
     ],
@@ -58,3 +65,13 @@ async def test_an_unreadable_saved_value_does_not_block_sign_in(workflow):
     )
     await w["db"].commit()
     assert await saved(w) is None
+
+
+async def test_a_choice_saved_before_seasonal_effects_keeps_working(workflow):
+    w = workflow
+    older = {key: CHOICE[key] for key in ("theme", "text_size", "reduce_motion")}
+    await w["db"].execute(
+        update(User).where(User.id == w["users"]["volunteer"]).values(appearance=older)
+    )
+    await w["db"].commit()
+    assert await saved(w) == {**older, "seasonal_effects": False, "season": "auto"}

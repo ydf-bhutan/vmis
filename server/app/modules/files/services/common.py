@@ -7,7 +7,7 @@ from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.audit.capture import capture
+from app.modules.audit.services.capture import capture
 from app.modules.files.models import File
 
 logger = logging.getLogger("vmis.files")

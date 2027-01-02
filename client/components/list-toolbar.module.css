@@ -47,6 +47,13 @@
   max-width: 100%;
 }
 
+/* Two fields side by side: the other controls wrap before these are cut off. */
+@container list-toolbar (width >= 48rem) {
+  .primaryControl:has(> [data-paired]) {
+    flex-basis: 17.5rem;
+  }
+}
+
 /* Match Tailwind's 3xl container size used by toolbar content. */
 @container list-toolbar (width < 48rem) {
   .primaryControl {

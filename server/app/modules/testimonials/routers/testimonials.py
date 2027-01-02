@@ -178,6 +178,17 @@ async def list_admin_testimonials(
     )
 
 
+@router.get("/admin/testimonials/summary", response_model=ApiResponse[dict[str, int]])
+async def admin_testimonial_summary(
+    response: Response,
+    actor: WorkflowActor = Depends(require_actor_permission("testimonials.read_all")),
+    db: AsyncSession = Depends(get_db),
+):
+    require_permission(actor, "testimonials.read_all")
+    private(response)
+    return ApiResponse(data=await repo.admin_counts(db))
+
+
 @router.post(
     "/admin/testimonials", status_code=201, response_model=ApiResponse[TestimonialRead]
 )

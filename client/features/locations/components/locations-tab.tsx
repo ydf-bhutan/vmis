@@ -1,7 +1,7 @@
 "use client"
 import { MapPinned } from "lucide-react"
 import { nextSortDirection, type SortDirection } from "@/lib/table-sort"
-import { useState, type ReactNode } from "react"
+import { useState } from "react"
 import { Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
@@ -34,11 +34,7 @@ import { LocationForm } from "@/features/locations/components/location-form"
 import { MoveLocationForm } from "@/features/locations/components/move-location-form"
 import { SelectionPath } from "@/features/locations/components/selectors/location-search-select"
 import { statusParams } from "@/features/locations/lib/location-utils"
-import type {
-  Country,
-  LocationSummary,
-  StatusFilter,
-} from "@/features/locations/types"
+import type { LocationSummary, StatusFilter } from "@/features/locations/types"
 
 import {
   CatalogBulkProvider,
@@ -48,15 +44,7 @@ import {
 } from "@/features/catalog-management/components/catalog-bulk-actions"
 import { useLocationBulkActions } from "@/features/locations/hooks/use-location-mutations"
 
-export function LocationsTab({
-  country,
-  countryControl,
-  onConfigure,
-}: {
-  country: Country
-  countryControl: ReactNode
-  onConfigure: () => void
-}) {
+export function LocationsTab() {
   const access = usePermissions(),
     [search, setSearch] = useState(""),
     [status, setStatus] = useState<StatusFilter>("active"),
@@ -74,70 +62,25 @@ export function LocationsTab({
   const term = useDebouncedValue(search.trim()),
     filtering = Boolean(term) || type !== "all" || status === "inactive",
     tree = view === "tree" && !filtering
-  const types = useAdminTypeOptions(
-    country.id,
-    access.can("locations.read_inactive")
-  )
-  const query = useAdminLocations(
-    {
-      country_id: country.id,
-      page,
-      page_size: 20,
-      root_only: tree || rootOnly,
-      search: term,
-      location_type_id: type === "all" ? undefined : type,
-      ...statusParams(status),
-      sort: tree ? "sort_order" : sortOrder === "asc" ? "name" : "-name",
-    },
-    country.structured_locations_enabled
-  )
-  const bulk = useLocationBulkActions("areas", country.id)
-  if (!country.structured_locations_enabled)
-    return (
-      <section className="space-y-4">
-        <LocationToolbar
-          title={`Locations in ${country.name}`}
-          description="Select a country to manage its geographic areas."
-          onRefresh={() => void types.refetch()}
-          refreshing={types.isFetching}
-          primaryControl={
-            <div className="w-full sm:max-w-sm">{countryControl}</div>
-          }
-        />
-        <QueryState
-          empty
-          emptyMessage="Structured location data has not been configured for this country."
-          emptyAction={
-            access.can("locations.types.create") ? (
-              <Button variant="outline" onClick={onConfigure}>
-                Configure Location Types
-              </Button>
-            ) : undefined
-          }
-        />
-      </section>
-    )
+  const types = useAdminTypeOptions(access.can("locations.read_inactive"))
+  const query = useAdminLocations({
+    page,
+    page_size: 20,
+    root_only: tree || rootOnly,
+    search: term,
+    location_type_id: type === "all" ? undefined : type,
+    ...statusParams(status),
+    sort: tree ? "sort_order" : sortOrder === "asc" ? "name" : "-name",
+  })
+  const bulk = useLocationBulkActions("areas")
   if (edit !== undefined)
-    return (
-      <LocationForm
-        country={country}
-        id={edit?.id}
-        onClose={() => setEdit(undefined)}
-      />
-    )
-  if (move)
-    return (
-      <MoveLocationForm
-        country={country}
-        row={move}
-        onClose={() => setMove(null)}
-      />
-    )
+    return <LocationForm id={edit?.id} onClose={() => setEdit(undefined)} />
+  if (move) return <MoveLocationForm row={move} onClose={() => setMove(null)} />
   if (path)
     return (
       <RecordPage
         title={`Path for ${path.name}`}
-        description="Country and location ancestors from the public lookup API."
+        description="The locations above this one."
         onClose={() => setPath(null)}
       >
         <SelectionPath id={path.id} />
@@ -158,7 +101,6 @@ export function LocationsTab({
       records={query.data?.data ?? []}
       scope={JSON.stringify([
         sortOrder,
-        country.id,
         page,
         search,
         status,
@@ -180,7 +122,7 @@ export function LocationsTab({
     >
       <section className="space-y-4">
         <LocationToolbar
-          title={`Locations in ${country.name}`}
+          title="Locations"
           description="Browse the hierarchy or switch to a table to manage locations."
           secondaryActions={<CatalogBulkActions />}
           action={
@@ -211,25 +153,6 @@ export function LocationsTab({
             void types.refetch()
           }}
           refreshing={query.isFetching || types.isFetching}
-          filters={
-            <>
-              {countryControl}
-              {!tree && (
-                <Choice
-                  label="Scope"
-                  value={rootOnly ? "roots" : "all"}
-                  onChange={(value) => {
-                    setRootOnly(value === "roots")
-                    setPage(1)
-                  }}
-                  options={[
-                    { value: "all", label: "All locations" },
-                    { value: "roots", label: "Root locations" },
-                  ]}
-                />
-              )}
-            </>
-          }
           primaryControl={
             <SearchField
               label="Search locations"
@@ -275,6 +198,20 @@ export function LocationsTab({
               { value: "table", label: "Table" },
             ]}
           />
+          {!tree && (
+            <Choice
+              label="Scope"
+              value={rootOnly ? "roots" : "all"}
+              onChange={(value) => {
+                setRootOnly(value === "roots")
+                setPage(1)
+              }}
+              options={[
+                { value: "all", label: "All levels" },
+                { value: "roots", label: "Top level only" },
+              ]}
+            />
+          )}
         </LocationToolbar>
         {filtering && view === "tree" && (
           <p className="text-xs text-muted-foreground">
@@ -321,7 +258,6 @@ export function LocationsTab({
           {tree ? (
             <LocationTree
               rows={query.data?.data ?? []}
-              countryId={country.id}
               types={types.data ?? []}
               includeInactive={status === "all"}
               onEdit={setEdit}
@@ -388,15 +324,11 @@ export function LocationsTab({
                         "Child location"
                       )
                     ) : (
-                      "Country root"
+                      "Top level"
                     )}
                   </TableCell>
                   <TableCell>
-                    <LifecycleControl
-                      resource="areas"
-                      row={row}
-                      countryId={country.id}
-                    />
+                    <LifecycleControl resource="areas" row={row} />
                   </TableCell>
                   <TableCell>
                     <RowActions
@@ -432,7 +364,6 @@ export function LocationsTab({
           <DeleteRecordDialog
             resource="areas"
             row={deleting}
-            countryId={country.id}
             onClose={() => setDeleting(null)}
           />
         )}

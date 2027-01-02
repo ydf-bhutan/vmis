@@ -16,8 +16,16 @@ from app.modules.events.models import (
     EventCertificate,
     EventCertificateTemplateVersion,
 )
-from app.modules.events.services import certificate_issuance as issuance
+from app.modules.events.services import (
+    certificate_issuance as certificate_issuance_service,
+)
+from app.modules.events.services import (
+    certificate_signatures as certificate_signatures_service,
+)
 from app.modules.events.services import certificate_signing as signing
+from app.modules.events.services import (
+    certificate_verification as certificate_verification_service,
+)
 
 
 @pytest.fixture
@@ -37,7 +45,7 @@ def settings(monkeypatch):
         frontend_url="https://vmis.example.org/",
     )
     monkeypatch.setattr(signing, "get_settings", lambda: value)
-    monkeypatch.setattr(issuance, "get_settings", lambda: value)
+    monkeypatch.setattr(certificate_signatures_service, "get_settings", lambda: value)
     return value
 
 
@@ -90,7 +98,7 @@ async def _signed(settings, **changes) -> EventCertificate:
     db = AsyncMock()
     db.scalar.return_value = None  # the generated code is unused
     event = _event()
-    return await issuance.sign_certificate(
+    return await certificate_issuance_service.sign_certificate(
         db,
         _template(**changes),
         _volunteer(),
@@ -123,17 +131,17 @@ async def test_schema_two_snapshot_holds_facts_only_and_verifies(settings):
     # No images, documents, markup or the volunteer's CID in the signed facts.
     assert "base64" not in raw and "<" not in raw and "12345678901" not in raw
     assert row.pdf_status == "PENDING" and row.cid_hash_key_id == "jwt"
-    assert issuance.signature_is_valid(row)
+    assert certificate_signatures_service.signature_is_valid(row)
 
 
 @pytest.mark.asyncio
 async def test_tampering_or_an_untrusted_key_invalidates_the_signature(settings):
     row = await _signed(settings)
     row.snapshot = {**row.snapshot, "recipient_name": "Someone Else"}
-    assert not issuance.signature_is_valid(row)
+    assert not certificate_signatures_service.signature_is_valid(row)
     row = await _signed(settings)
     settings.certificate_signing_private_key_pem = None
-    assert not issuance.signature_is_valid(row)
+    assert not certificate_signatures_service.signature_is_valid(row)
 
 
 @pytest.mark.asyncio
@@ -181,7 +189,9 @@ async def test_legacy_snapshots_still_verify_and_show_the_readable_code(settings
     )
     db = AsyncMock()
     db.scalar.return_value = row
-    view = await issuance.public_certificate_verification(db, "yvia 2026 abcd efgh")
+    view = await certificate_verification_service.public_certificate_verification(
+        db, "yvia 2026 abcd efgh"
+    )
     assert view["status"] == "VALID" and view["signature_valid"] is True
     assert view["certificate_code"] == "YVIA-2026-ABCD-EFGH"
     assert view["recipient_name"] == "Pema Choden"
@@ -197,12 +207,18 @@ async def test_public_view_hides_pending_and_unknown_certificates(settings):
     db = AsyncMock()
     db.scalar.return_value = row
     with pytest.raises(Exception, match="not found"):
-        await issuance.public_certificate_verification(db, row.certificate_code)
+        await certificate_verification_service.public_certificate_verification(
+            db, row.certificate_code
+        )
     db.scalar.return_value = None
     with pytest.raises(Exception, match="not found"):
-        await issuance.public_certificate_verification(db, "YVIA-2026-ZZZZ-ZZZZ")
+        await certificate_verification_service.public_certificate_verification(
+            db, "YVIA-2026-ZZZZ-ZZZZ"
+        )
     with pytest.raises(Exception, match="not found"):
-        await issuance.public_certificate_verification(db, "not a code")
+        await certificate_verification_service.public_certificate_verification(
+            db, "not a code"
+        )
 
 
 @pytest.mark.asyncio
@@ -213,7 +229,9 @@ async def test_revoked_certificates_report_revoked_with_the_date(settings):
     row.revocation_reason = "Issued in error"
     db = AsyncMock()
     db.scalar.return_value = row
-    view = await issuance.public_certificate_verification(db, row.certificate_code)
+    view = await certificate_verification_service.public_certificate_verification(
+        db, row.certificate_code
+    )
     assert view["status"] == "REVOKED"
     assert view["revoked_at"] == row.revoked_at
     assert "Issued in error" not in json.dumps(view, default=str)
@@ -224,18 +242,28 @@ async def test_cid_key_falls_back_to_the_jwt_secret_and_survives_rotation(settin
     old = await _signed(settings)
     db = AsyncMock()
     db.get.return_value = old
-    assert await issuance.verify_certificate_cid(db, old.id, "12345678901")
-    assert not await issuance.verify_certificate_cid(db, old.id, "12345678900")
+    assert await certificate_verification_service.verify_certificate_cid(
+        db, old.id, "12345678901"
+    )
+    assert not await certificate_verification_service.verify_certificate_cid(
+        db, old.id, "12345678900"
+    )
     # Configuring a dedicated key keeps older JWT-keyed hashes matching.
     settings.certificate_cid_hash_key = SecretStr("dedicated-cid-key")
-    assert await issuance.verify_certificate_cid(db, old.id, "12345678901")
+    assert await certificate_verification_service.verify_certificate_cid(
+        db, old.id, "12345678901"
+    )
     new = await _signed(settings)
     assert new.cid_hash_key_id.startswith("k") and new.cid_hash != old.cid_hash
     db.get.return_value = new
-    assert await issuance.verify_certificate_cid(db, new.id, "12345678901")
+    assert await certificate_verification_service.verify_certificate_cid(
+        db, new.id, "12345678901"
+    )
     # A hash made with a key that is no longer configured never matches.
     settings.certificate_cid_hash_key = SecretStr("rotated-away")
-    assert not await issuance.verify_certificate_cid(db, new.id, "12345678901")
+    assert not await certificate_verification_service.verify_certificate_cid(
+        db, new.id, "12345678901"
+    )
 
 
 @pytest.mark.asyncio
@@ -244,7 +272,9 @@ async def test_public_picture_is_drawn_only_for_valid_certificates(settings):
     row.pdf_status = "READY"
     db = AsyncMock()
     db.scalar.return_value = row
-    html = await issuance.public_certificate_preview(db, row.certificate_code)
+    html = await certificate_verification_service.public_certificate_preview(
+        db, row.certificate_code
+    )
     assert "Tashi Dema" in html and row.certificate_code in html
     assert "Karma Wangchuk" in html
     # Two logos and the QR code; signature images stay off the public page.
@@ -263,10 +293,14 @@ async def test_public_picture_is_drawn_only_for_valid_certificates(settings):
             setattr(altered, name, value)
         db.scalar.return_value = altered
         with pytest.raises(Exception, match="No certificate picture"):
-            await issuance.public_certificate_preview(db, altered.certificate_code)
+            await certificate_verification_service.public_certificate_preview(
+                db, altered.certificate_code
+            )
     db.scalar.return_value = None
     with pytest.raises(Exception, match="No certificate picture"):
-        await issuance.public_certificate_preview(db, "YVIA-2026-ZZZZ-ZZZZ")
+        await certificate_verification_service.public_certificate_preview(
+            db, "YVIA-2026-ZZZZ-ZZZZ"
+        )
 
 
 def test_old_word_certificates_are_drawn_from_their_signed_details():

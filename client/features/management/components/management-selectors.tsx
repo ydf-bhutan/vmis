@@ -9,13 +9,7 @@ import { useRegistrationDirectory } from "@/features/registration/hooks/use-regi
 import { useOrganizationTypes } from "@/features/organization-types/hooks/use-organization-types"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { useDebouncedValue } from "@/features/locations/hooks/use-debounced-value"
-import { CountrySelect } from "@/features/locations/components/selectors/country-select"
-import { LocationSearchSelect } from "@/features/locations/components/selectors/location-search-select"
-import {
-  useCountryLocationTypes,
-  useLocationPath,
-} from "@/features/locations/hooks/use-public-locations"
-import type { LocationSummary } from "@/features/locations/types"
+import { useLocationPath } from "@/features/locations/hooks/use-public-locations"
 import { useOrganization } from "@/features/organizations/hooks/use-organizations"
 import {
   getManagedOrganizationOptions,
@@ -119,66 +113,9 @@ export function AdminTypeChoice({
     />
   )
 }
-export function LocationFilter({
-  value,
-  onChange,
-  disabled,
-  dzongkhag = false,
-  countryId,
-  onCountryChange,
-  structuredOnly = true,
-  countryLabel,
-  locationLabel,
-}: {
-  value: LocationSummary | null
-  onChange: (location: LocationSummary | null) => void
-  disabled?: boolean
-  dzongkhag?: boolean
-  countryId?: string
-  onCountryChange?: (id: string) => void
-  structuredOnly?: boolean
-  countryLabel?: string
-  locationLabel?: string
-}) {
-  const [selectedCountry, setCountry] = useState("")
-  const country = countryId ?? (selectedCountry || value?.country_id || "")
-  const types = useCountryLocationTypes(country)
-  const allowed = dzongkhag
-    ? (types.data ?? [])
-        .filter((row) => row.code === "DZONGKHAG")
-        .map((row) => row.id)
-    : undefined
-  return (
-    <div className="grid min-w-0 gap-4 sm:grid-cols-2 lg:col-span-2">
-      <CountrySelect
-        label={
-          countryLabel ?? (dzongkhag ? "Country (select Bhutan)" : "Country")
-        }
-        value={country}
-        onValueChange={(id) => {
-          setCountry(id)
-          onCountryChange?.(id)
-          onChange(null)
-        }}
-        disabled={disabled}
-        structuredOnly={structuredOnly}
-      />
-      <LocationSearchSelect
-        countryId={country}
-        value={value}
-        onValueChange={onChange}
-        types={types.data}
-        allowedTypeIds={allowed}
-        disabled={disabled || !country || types.isPending || types.isError}
-        label={locationLabel ?? (dzongkhag ? "Dzongkhag" : "Location")}
-      />
-      <QueryState error={types.error} retry={() => void types.refetch()} />
-    </div>
-  )
-}
 export function LocationName({ id }: { id: string | null }) {
   const query = useLocationPath(id ?? "")
-  if (!id) return <span>â€”</span>
+  if (!id) return <span>—</span>
   return (
     <QueryState
       loading={query.isPending}
@@ -186,12 +123,7 @@ export function LocationName({ id }: { id: string | null }) {
       retry={() => void query.refetch()}
     >
       {query.data && (
-        <span>
-          {[
-            query.data.country.name,
-            ...query.data.locations.map((row) => row.name),
-          ].join(" / ")}
-        </span>
+        <span>{query.data.locations.map((row) => row.name).join(" / ")}</span>
       )}
     </QueryState>
   )
@@ -223,12 +155,15 @@ export function OrganizationChoice({
   disabled,
   hideSinglePage = false,
   searchInDropdown = false,
+  filter = false,
 }: {
   value: { id: string; name: string } | null
   onChange: (row: { id: string; name: string } | null) => void
   disabled?: boolean
   hideSinglePage?: boolean
   searchInDropdown?: boolean
+  /** Filters a list, where choosing nothing means all. */
+  filter?: boolean
 }) {
   const [search, setSearch] = useState(""),
     [page, setPage] = useState(1)
@@ -267,7 +202,11 @@ export function OrganizationChoice({
       <RemoteSearchChoice
         label="Organization / Institution"
         showOrganizationLogos
-        placeholder="Select an Organization / Institution"
+        placeholder={
+          filter
+            ? "All Organizations / Institutions"
+            : "Select an Organization / Institution"
+        }
         searchLabel="Search Organizations / Institutions"
         value={value}
         onChange={onChange}

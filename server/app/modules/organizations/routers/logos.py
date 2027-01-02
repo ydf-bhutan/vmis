@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.db.session import get_db
 from app.modules.files.routers.dependencies import get_file_service
-from app.modules.files.schemas import DownloadResponse
+from app.modules.files.schemas.file import DownloadResponse
 from app.modules.files.services import FileService
 from app.modules.onboarding.services.common import (
     WorkflowActor,
@@ -17,12 +17,12 @@ from app.modules.onboarding.services.common import (
     mutation,
 )
 from app.modules.onboarding.services.review_policy import get_programme_settings
-from app.modules.organizations import repositories as repo
 from app.modules.organizations.models import (
     Organization,
     OrganizationRegistrationRequest,
     OrganizationType,
 )
+from app.modules.organizations.repositories import organizations as repo
 from app.modules.organizations.services.registration import review_scope
 from app.shared import ApiResponse
 

@@ -164,7 +164,7 @@ export function ReportFiltersBar({
       actions={actions}
       // The reporting period is the main choice; the rest narrow it down.
       primaryControl={
-        <div className="flex min-w-0 gap-2">
+        <div data-paired="" className="flex min-w-0 gap-2">
           {!fixedPeriod && (
             <Select
               value={filters.period}

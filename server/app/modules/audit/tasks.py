@@ -6,8 +6,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_session_factory
 from app.integrations.celery import celery_app
-from app.modules.audit.ingestion import drain_batch
-from app.modules.audit.retention import run_due_cleanup
+from app.modules.audit.services.ingestion import drain_batch
+from app.modules.audit.services.retention import run_due_cleanup
 from app.modules.notifications.services.scheduler import (
     AUDIT_CLEANUP_TASK,
     AUDIT_INGEST_TASK,

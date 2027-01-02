@@ -34,10 +34,13 @@ import { DashboardRouteGate } from "@/features/permissions/components/dashboard-
 import type { ServiceHoursOverview } from "@/features/service-hours/api"
 import { BadgeCelebrationDialog } from "@/features/service-hours/components/badge-celebration-dialog"
 import { ServiceProgressLink } from "@/features/service-hours/components/service-progress-link"
+import { BannerPattern } from "@/components/banner-pattern"
+import { SeasonalEffects } from "@/features/seasonal-effects/seasonal-effects"
 import { useRoles } from "@/features/permissions/hooks/use-roles"
 import {
   useAcknowledgeBadgeCelebration,
   useMyServiceHours,
+  useShowsServiceProgress,
 } from "@/features/service-hours/hooks"
 import {
   Breadcrumb,
@@ -147,6 +150,13 @@ const dashboardPages: DashboardPage[] = [
     title: "Resource Library",
     add: "Add Resource",
     edit: "Edit Resource",
+  },
+  {
+    route: "/dashboard/knowledge-base",
+    title: "Knowledge Base",
+    add: "Add document",
+    edit: "Edit document",
+    details: "Document",
   },
   {
     route: "/dashboard/announcements",
@@ -317,12 +327,12 @@ function formatRouteName(segment: string) {
 function DashboardHeader({
   ready,
   canUseVimo,
-  canReadServiceHours,
+  showsServiceProgress,
   serviceHours,
 }: {
   ready: boolean
   canUseVimo: boolean
-  canReadServiceHours: boolean
+  showsServiceProgress: boolean
   serviceHours?: ServiceHoursOverview
 }) {
   const { data: user } = useCurrentUser()
@@ -404,6 +414,15 @@ function DashboardHeader({
     (pathname.startsWith("/dashboard/my-organizations/memberships/")
       ? "Membership details"
       : undefined) ??
+    (pathname === "/dashboard/knowledge-base/try"
+      ? "Try a question"
+      : undefined) ??
+    (/^\/dashboard\/knowledge-base\/[^/]+\/text$/.test(pathname)
+      ? "Edit text"
+      : undefined) ??
+    (pathname.startsWith("/dashboard/knowledge-base/guides")
+      ? "Platform guides"
+      : undefined) ??
     profileEditorTitle ??
     (eventSubpage?.[2] === "participants"
       ? eventSubpage[3]
@@ -431,7 +450,8 @@ function DashboardHeader({
 
   return (
     <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-sidebar-border bg-sidebar px-3 text-sidebar-foreground sm:px-4 md:px-6">
-      <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
+      <BannerPattern variant="bar" />
+      <div className="relative flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
         <SidebarTrigger
           aria-label="Toggle sidebar"
           className="-ml-1 shrink-0"
@@ -492,11 +512,11 @@ function DashboardHeader({
         </CatalogNavigation>
       </div>
 
-      <div className="flex shrink-0 items-center gap-0.5 sm:gap-1.5">
+      <div className="relative flex shrink-0 items-center gap-0.5 sm:gap-1.5">
         {ready ? (
           <>
             <NavigationSearch compact />
-            {canReadServiceHours && (
+            {showsServiceProgress && (
               <ServiceProgressLink
                 data={serviceHours}
                 current={pathname === "/dashboard/volunteer-progress"}
@@ -508,7 +528,7 @@ function DashboardHeader({
         ) : (
           <>
             <Skeleton className="size-8 rounded-lg pointer-coarse:size-9" />
-            {canReadServiceHours && (
+            {showsServiceProgress && (
               <Skeleton className="size-8 rounded-lg lg:w-20 max-lg:pointer-coarse:size-9" />
             )}
             {pathname !== "/dashboard/assistant" && (
@@ -553,6 +573,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
   }
   const canReadServiceHours = Boolean(user?.permissions.includes("hours.read"))
   const serviceHoursQuery = useMyServiceHours(canReadServiceHours)
+  const showsServiceProgress = useShowsServiceProgress()
   const acknowledgeBadge = useAcknowledgeBadgeCelebration()
   const [dismissedCelebration, setDismissedCelebration] = useState<{
     userId: string
@@ -579,6 +600,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
       <NavigationSearchProvider>
         <AppSidebar ready={Boolean(user)} />
         <SidebarInset className="min-w-0 bg-background">
+          <SeasonalEffects />
           <AssistantSessionProvider
             key={workspaceSession.revision}
             ownerId={user?.id}
@@ -593,7 +615,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
               canUseVimo={vimoPermissions.some((code) =>
                 user?.permissions.includes(code)
               )}
-              canReadServiceHours={canReadServiceHours}
+              showsServiceProgress={showsServiceProgress}
               serviceHours={serviceHoursQuery.data}
             />
             <AuthGate

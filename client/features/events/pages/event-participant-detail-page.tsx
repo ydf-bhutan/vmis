@@ -514,6 +514,13 @@ function ParticipantDetailContent({
                       No volunteer hours have been submitted for this event yet.
                     </p>
                   )}
+                  {serviceHourRecord?.counts_toward_total === false && (
+                    <p className="text-sm text-muted-foreground">
+                      This person is an administrator, so these hours are kept
+                      for certificates but do not count toward their total or
+                      badges.
+                    </p>
+                  )}
                   {serviceHourRecord?.review_note && (
                     <p className="text-sm text-muted-foreground">
                       Review note: {serviceHourRecord.review_note}

@@ -30,7 +30,6 @@ export const organizationMetadataSchema = z.object({
     "Enter a valid phone number with its country calling code."
   ),
   location_id: z.uuid().nullable(),
-  country_id: z.uuid().nullable().default(null),
   logo_file_id: z.uuid().nullable().default(null),
   latitude: z.number().min(-90).max(90).nullable(),
   longitude: z.number().min(-180).max(180).nullable(),

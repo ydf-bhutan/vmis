@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.modules.audit.capture import capture
+from app.modules.audit.services.capture import capture
 from app.modules.onboarding.models import WorkflowEvent
 from app.modules.onboarding.services.common import (
     WorkflowActor,
@@ -15,6 +15,7 @@ from app.modules.onboarding.services.common import (
     mutation,
     now,
 )
+from app.modules.permissions.catalog import exceeds
 from app.modules.permissions.repositories.permissions import get_user_permission_codes
 from app.modules.roles.models import Role, UserRole
 from app.modules.roles.repositories.roles import assign_account_role, get_role
@@ -170,13 +171,13 @@ async def decide(
             role = await get_role(db, role_id, for_update=True) if role_id else None
             if role is None or not role.is_active:
                 raise HTTPException(503, "Volunteer role is unavailable")
-            if (
-                not {
+            if exceeds(
+                (
                     grant.permission.code
                     for grant in role.permissions
                     if grant.permission.is_active
-                }
-                <= grants
+                ),
+                grants,
             ):
                 raise HTTPException(403, "You can grant only permissions you hold")
             if previous_role == "USER":

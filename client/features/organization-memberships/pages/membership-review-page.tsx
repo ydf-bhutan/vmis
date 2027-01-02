@@ -1,4 +1,5 @@
 "use client"
+import { BannerPattern } from "@/components/banner-pattern"
 import { StatusBadge } from "@/components/ui/status-badge"
 import { ReviewAvatar } from "@/features/management/components/review-avatar"
 import { ReviewApplicantDetails } from "@/features/management/components/review-applicant"
@@ -26,8 +27,8 @@ import {
   useReviewMembership,
 } from "../hooks/use-memberships"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
-import { formatDate, workflowLabel } from "@/features/management/lib/workflow"
-import { membershipLabel } from "../api/owner-api"
+import { formatDate, reviewLabel } from "@/features/management/lib/workflow"
+import { reviewedMembershipLabel } from "../api/owner-api"
 import { ChevronDown, UsersRound } from "lucide-react"
 
 export function MembershipReviewPage({ id }: { id: string }) {
@@ -87,49 +88,54 @@ export function MembershipDetails({
           {row && (
             <div className="space-y-8">
               {row && (
-                <section className="space-y-3 rounded-xl border bg-card p-5">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex min-w-0 items-center gap-3">
-                      <ReviewAvatar
-                        name={row.applicant_name}
-                        fileId={row.avatar_file_id ?? applicant?.avatar_file_id}
-                        path={`/api/v1/coordinator/organization-memberships/${encodeURIComponent(row.id)}/avatar-url`}
-                        size="lg"
-                      />
-                      <div className="min-w-0">
-                        <h2 className="text-base font-semibold break-words">
-                          {row.applicant_name}
-                        </h2>
-                        {applicantEmail && (
-                          <p className="text-sm break-words text-muted-foreground">
-                            {applicantEmail}
-                          </p>
-                        )}
+                <section className="relative rounded-xl border bg-card p-5">
+                  <BannerPattern variant="spaced" />
+                  <div className="relative space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <ReviewAvatar
+                          name={row.applicant_name}
+                          fileId={
+                            row.avatar_file_id ?? applicant?.avatar_file_id
+                          }
+                          path={`/api/v1/coordinator/organization-memberships/${encodeURIComponent(row.id)}/avatar-url`}
+                          size="lg"
+                        />
+                        <div className="min-w-0">
+                          <h2 className="text-base font-semibold break-words">
+                            {row.applicant_name}
+                          </h2>
+                          {applicantEmail && (
+                            <p className="text-sm break-words text-muted-foreground">
+                              {applicantEmail}
+                            </p>
+                          )}
+                        </div>
                       </div>
+                      <StatusBadge>{reviewedMembershipLabel(row)}</StatusBadge>
                     </div>
-                    <StatusBadge>{membershipLabel(row)}</StatusBadge>
-                  </div>
-                  <p className="text-sm text-muted-foreground">
-                    Requested to join {row.organization_name} on{" "}
-                    {formatDate(row.created_at)}.
-                  </p>
-                  {row.review_comment && (
-                    <ReviewContent
-                      html={row.review_comment_html}
-                      text={row.review_comment}
-                    />
-                  )}
-                  {row.application_message_html && (
-                    <div className="space-y-2 border-t pt-4">
-                      <h3 className="text-sm font-medium">
-                        Message to the reviewer
-                      </h3>
+                    <p className="text-sm text-muted-foreground">
+                      Requested to join {row.organization_name} on{" "}
+                      {formatDate(row.created_at)}.
+                    </p>
+                    {row.review_comment && (
                       <ReviewContent
-                        html={row.application_message_html}
-                        text=""
+                        html={row.review_comment_html}
+                        text={row.review_comment}
                       />
-                    </div>
-                  )}
+                    )}
+                    {row.application_message_html && (
+                      <div className="space-y-2 border-t pt-4">
+                        <h3 className="text-sm font-medium">
+                          Message to the reviewer
+                        </h3>
+                        <ReviewContent
+                          html={row.application_message_html}
+                          text=""
+                        />
+                      </div>
+                    )}
+                  </div>
                 </section>
               )}
               <div className="space-y-6">
@@ -243,7 +249,7 @@ export function MembershipDetails({
                       </h2>
                       <StatusBadge>
                         {consent
-                          ? workflowLabel(consent.status)
+                          ? reviewLabel(consent.status)
                           : row?.consent_required
                             ? "Outstanding"
                             : "Not required"}

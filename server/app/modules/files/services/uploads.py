@@ -11,9 +11,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.modules.files.constants import UploadType
 from app.modules.files.models import File, FileUploadSession
-from app.modules.files.policies import UploadPolicy
 from app.modules.files.policies.access import FileActor
-from app.modules.files.schemas import UploadCreate
+from app.modules.files.policies.uploads import UploadPolicy
+from app.modules.files.schemas.file import UploadCreate
 from app.modules.files.services.validation import object_keys, utcnow
 
 

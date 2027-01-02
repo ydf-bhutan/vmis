@@ -1,5 +1,6 @@
 "use client"
 
+import { StatCards } from "@/components/stat-cards"
 import { ToolbarFilter } from "@/components/toolbar-filter"
 import { ListToolbar } from "@/components/list-toolbar"
 import { SearchField } from "@/components/search-field"
@@ -35,7 +36,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Calendar } from "@/components/ui/calendar"
@@ -545,54 +546,9 @@ function EventParticipantsContent({
   const someSelectableSelected = selectedOnPage > 0 && !allSelectableSelected
   const setPageSelection = (checked: boolean) =>
     setSelectedIds(checked ? [...selectableIds] : [])
-  const summaryCards = eventQuery.data
-    ? selectedSession
-      ? [
-          {
-            label: "Registered volunteers",
-            value: sessionSummaryQuery.data?.registered_count ?? "—",
-          },
-          {
-            label: "Present",
-            value: sessionSummaryQuery.data?.present_count ?? "—",
-          },
-          {
-            label: "Absent",
-            value: sessionSummaryQuery.data?.absent_count ?? "—",
-          },
-          {
-            label: "Not marked",
-            value: sessionSummaryQuery.data?.not_marked_count ?? "—",
-          },
-          {
-            label: "Needs review",
-            value: sessionSummaryQuery.data?.review_count ?? "—",
-          },
-        ]
-      : [
-          {
-            label: "Registered volunteers",
-            value: eventQuery.data.registered_count,
-          },
-          {
-            label: "Attended at least one day",
-            value: eventQuery.data.participated_count,
-          },
-          {
-            label: "Absent all days",
-            value: eventQuery.data.absent_count,
-          },
-          {
-            label: "Volunteers needing review",
-            value: eventQuery.data.attendance_review_count,
-          },
-          {
-            label: "Withdrawn volunteers",
-            value: eventQuery.data.withdrawn_count,
-          },
-        ]
-    : []
-
+  const registeredCount = selectedSession
+    ? sessionSummaryQuery.data?.registered_count
+    : eventQuery.data?.registered_count
   async function downloadRoster(format: "csv" | "xlsx") {
     setExportingFormat(format)
     try {
@@ -729,31 +685,64 @@ function EventParticipantsContent({
               </AlertDescription>
             </Alert>
           )}
-          {summaryCards.length > 0 && (
-            <>
+          {eventQuery.data && (
+            <div className="mb-5">
               <p className="mb-2 text-xs text-muted-foreground">
                 {selectedSession
                   ? `Attendance for ${eventDayLabel(selectedSession)}`
                   : "Attendance across the event"}
+                {registeredCount !== undefined &&
+                  ` · ${registeredCount.toLocaleString()} registered ${registeredCount === 1 ? "volunteer" : "volunteers"}`}
               </p>
-              <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-                {summaryCards.map((item) => (
-                  <Card
-                    key={item.label}
-                    className="gap-2 border border-border p-4 shadow-none ring-0"
-                  >
-                    <CardHeader className="p-0">
-                      <CardTitle className="text-sm font-normal text-muted-foreground">
-                        {item.label}
-                      </CardTitle>
-                    </CardHeader>
-                    <CardContent className="p-0">
-                      <p className="text-2xl font-semibold">{item.value}</p>
-                    </CardContent>
-                  </Card>
-                ))}
-              </div>
-            </>
+              {selectedSession ? (
+                <StatCards
+                  label="Attendance for the day"
+                  pending={sessionSummaryQuery.isPending}
+                  cards={[
+                    {
+                      label: "Needs review",
+                      value: sessionSummaryQuery.data?.review_count,
+                    },
+                    {
+                      label: "Not marked",
+                      value: sessionSummaryQuery.data?.not_marked_count,
+                    },
+                    {
+                      label: "Present",
+                      value: sessionSummaryQuery.data?.present_count,
+                    },
+                    {
+                      label: "Absent",
+                      value: sessionSummaryQuery.data?.absent_count,
+                    },
+                  ]}
+                />
+              ) : (
+                // These keep volunteers whose account was deleted; the roster
+                // does not.
+                <StatCards
+                  label="Attendance across the event"
+                  cards={[
+                    {
+                      label: "Needing review",
+                      value: eventQuery.data.attendance_review_count,
+                    },
+                    {
+                      label: "Attended at least one day",
+                      value: eventQuery.data.participated_count,
+                    },
+                    {
+                      label: "Absent all days",
+                      value: eventQuery.data.absent_count,
+                    },
+                    {
+                      label: "Withdrawn",
+                      value: eventQuery.data.withdrawn_count,
+                    },
+                  ]}
+                />
+              )}
+            </div>
           )}
           <Card className="mb-4 gap-0 border border-border p-4 shadow-none ring-0">
             {sessions.length > 1 && (

@@ -6,16 +6,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.core.config import Settings
-from app.modules.coordinators.eligibility import (
-    assignment_has_clearance,
-    assignment_in_term,
-    effective_role_code,
-)
 from app.modules.coordinators.models import (
     AdministrativeAreaCoordinatorAssignment as ACA,
 )
 from app.modules.coordinators.models import OrganizationCoordinatorAssignment as OCA
-from app.modules.locations.models import Country, Location, LocationType
+from app.modules.coordinators.repositories.eligibility import (
+    assignment_has_clearance,
+    assignment_in_term,
+    effective_role_code,
+)
+from app.modules.locations.models import Location, LocationType
 from app.modules.onboarding.services.common import WorkflowActor, now
 from app.modules.organizations.models import Organization
 from app.modules.organizations.models import OrganizationMembership as Membership
@@ -295,20 +295,17 @@ async def validate_area(db: AsyncSession, area_id: uuid.UUID) -> Location:
     row = await db.scalar(
         select(Location)
         .join(LocationType, LocationType.id == Location.location_type_id)
-        .join(Country, Country.id == Location.country_id)
         .where(
             Location.id == area_id,
             Location.is_active.is_(True),
             LocationType.is_active.is_(True),
-            Country.is_active.is_(True),
-            Country.is_bhutan.is_(True),
             LocationType.code == "DZONGKHAG",
         )
         .with_for_update(of=Location)
     )
     if row is None:
         raise HTTPException(
-            422, "Administrative-area target must be an active Bhutan Dzongkhag"
+            422, "Administrative-area target must be an active Dzongkhag"
         )
     return row
 

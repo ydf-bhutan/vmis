@@ -1,10 +1,11 @@
 import uuid
+from collections.abc import Sequence
 from datetime import UTC, datetime
 
 from sqlalchemy import literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.coordinators.eligibility import (
+from app.modules.coordinators.repositories.eligibility import (
     effective_account_roles,
     effective_role_code,
 )
@@ -15,6 +16,20 @@ from app.modules.permissions.catalog import (
 )
 from app.modules.permissions.models import Permission
 from app.modules.roles.models import Role, RolePermission, UserRole
+
+
+async def active_permissions(
+    session: AsyncSession,
+) -> Sequence[Permission]:
+    rows = (
+        await session.scalars(
+            select(Permission).where(
+                Permission.is_active.is_(True), Permission.code.in_(PERMISSION_GROUPS)
+            )
+        )
+    ).all()
+    return rows
+
 
 # Grant individual operations only. Several permission groups also expand to writes.
 PSEA_PENDING_READ_OPERATIONS = frozenset(

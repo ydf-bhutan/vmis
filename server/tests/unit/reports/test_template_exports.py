@@ -5,14 +5,18 @@ from zipfile import ZipFile
 
 from openpyxl import load_workbook
 
-from app.modules.reports.annual_work_plan import (
-    PlanAction,
-    PlanView,
+from app.modules.reports.schemas.annual_work_plan import PlanAction, PlanView
+from app.modules.reports.schemas.upshift import (
+    CountBreakdown,
+    MonthKey,
+    Project,
+    UpshiftReport,
+)
+from app.modules.reports.services.annual_work_plan import (
     action_status,
     build_plan_workbook,
 )
-from app.modules.reports.upshift import CountBreakdown, MonthKey, Project, UpshiftReport
-from app.modules.reports.upshift_exports import monthly_pptx, progress_docx
+from app.modules.reports.services.upshift_exports import monthly_pptx, progress_docx
 
 
 def test_awp_export_preserves_schedule_and_writes_user_text_as_text():

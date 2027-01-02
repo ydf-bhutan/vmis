@@ -5,8 +5,8 @@ The frontend route is **Account Settings** (`/dashboard/settings`), with **Profi
 | Endpoint | Authorization | Purpose |
 | --- | --- | --- |
 | GET /api/v1/auth/me | Active authenticated account | Identity, split/full names, permissions for navigation. |
-| GET /api/v1/me/account | Active authenticated account | Own summary, active roles, security timestamps; detailed profile/country/location/affiliation data requires profile.read. |
-| PATCH /api/v1/me/profile | profile.update | Own personal and contact fields; catalog-backed qualification and country/location IDs. |
+| GET /api/v1/me/account | Active authenticated account | Own summary, active roles, security timestamps; detailed profile/location/affiliation data requires profile.read. |
+| PATCH /api/v1/me/profile | profile.update | Own personal and contact fields; catalog-backed qualification and location IDs. |
 | PATCH /api/v1/me/volunteer-profile | Effective VOLUNTEER role | Own catalog-backed volunteer availability. |
 | POST /api/v1/auth/change-password | Active bearer identity + current password | Change password and invalidate existing credentials. |
 | GET /api/v1/me/avatar | Active authenticated account | Own expiring private image URL, or null. |
@@ -15,7 +15,7 @@ The frontend route is **Account Settings** (`/dashboard/settings`), with **Profi
 
 Each request's Docs tab contains fields, null semantics, response contents, errors and side effects. None of these operations takes a target user ID. Profile.read/profile.update remain the established permission codes; no administrator capability is granted to ordinary users. ACTIVE/PENDING membership status is displayed unchanged, not inferred from a role.
 
-Existing country, location, qualification and membership foreign keys provide the relationships needed for the view. Avatar migration 20261008_0016 adds a files foreign key with SET NULL and an index to the existing user_profiles.profile_image_file_id; no new table is introduced. Install locked dependencies with uv sync and run alembic upgrade head before deployment. Location ancestry is read with the existing bounded recursive query and type metadata is fetched in one batch. Missing personal/volunteer records and unknown dates have explicit null/empty states.
+Existing location, qualification and membership foreign keys provide the relationships needed for the view. Avatar migration 20261008_0016 adds a files foreign key with SET NULL and an index to the existing user_profiles.profile_image_file_id; no new table is introduced. Install locked dependencies with uv sync and run alembic upgrade head before deployment. Location ancestry is read with the existing bounded recursive query and type metadata is fetched in one batch. Missing personal/volunteer records and unknown dates have explicit null/empty states.
 
 Profile photos use the full page `/dashboard/settings/avatar`, installed shadcn input/avatar/confirmation components, local preview, retry and removal. The shared signed-image query updates profile, header and sidebar together and renews before expiry. See Set My Avatar for the complete upload contract and constraints.
 

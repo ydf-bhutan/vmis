@@ -23,6 +23,7 @@ const owner = {
     "profile.read",
     "profile.update",
     "files.upload",
+    "portfolio_records.manage_own",
     "portfolio_records.read_all",
     "portfolio_records.review_all",
   ],

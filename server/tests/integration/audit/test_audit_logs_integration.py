@@ -10,11 +10,11 @@ import pytest
 import pytest_asyncio
 from sqlalchemy import select
 
-from app.modules.audit import request as audit_request
-from app.modules.audit import service as audit_service
-from app.modules.audit.capture import capture
-from app.modules.audit.ingestion import drain_batch
 from app.modules.audit.models import AuditLog, AuditOutbox
+from app.modules.audit.services import audit_logs as audit_service
+from app.modules.audit.services import request as audit_request
+from app.modules.audit.services.capture import capture
+from app.modules.audit.services.ingestion import drain_batch
 from app.modules.permissions.models import Permission
 from app.modules.roles.models import Role, RolePermission
 from app.modules.users.models import User
@@ -292,11 +292,11 @@ async def test_retention_conflict_boundary_and_resume(audit, monkeypatch):
     from sqlalchemy.pool import NullPool
 
     from app.core.config import get_settings
-    from app.modules.audit import retention as audit_retention
     from app.modules.audit.models import (
         AuditCleanupRun,
         AuditRetentionSettings,
     )
+    from app.modules.audit.services import retention as audit_retention
     from app.modules.onboarding.services.common import now
 
     db = audit["db"]
@@ -424,9 +424,9 @@ async def test_retention_conflict_boundary_and_resume(audit, monkeypatch):
 
 
 async def test_retention_save_rolls_back_policy_and_staged_success(audit, monkeypatch):
-    from app.modules.audit import retention
     from app.modules.audit.models import AuditRetentionSettings
-    from app.modules.audit.schemas import RetentionUpdate
+    from app.modules.audit.schemas.audit_log import RetentionUpdate
+    from app.modules.audit.services import retention
     from app.modules.onboarding.services.common import WorkflowActor
 
     db = audit["db"]

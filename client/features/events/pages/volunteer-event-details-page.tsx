@@ -994,7 +994,7 @@ function VolunteerEventDetailsContent({
                     </div>
                   )}
               </div>
-              <p className="rounded-lg bg-orange-50 p-3 text-sm dark:bg-orange-950/20">
+              <p className="rounded-lg bg-orange-50 p-3 text-sm dark:bg-muted">
                 {event.service_hours !== null
                   ? `This event credits ${event.service_hours} volunteer hours when the coordinator confirms your attendance as Present.`
                   : "The organizer has not set the volunteer hours for this event yet."}

@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
 from app.db.session import get_db
-from app.modules.assistant.schemas import (
+from app.modules.assistant.schemas.assistant import (
     AssistantSettingsRead,
     AssistantSettingsUpdate,
 )

@@ -88,6 +88,10 @@ async def get_user_by_id(session: AsyncSession, user_id: uuid.UUID) -> User | No
     return await session.get(User, user_id)
 
 
+# Suspended and deactivated accounts cannot sign in.
+INACTIVE_ACCOUNT = User.status.in_([UserStatus.SUSPENDED, UserStatus.DEACTIVATED])
+
+
 def display_name():
     """SQL name shown in directories; requires a UserProfile outer join."""
     return func.coalesce(

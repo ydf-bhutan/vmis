@@ -327,12 +327,10 @@ export function RowActions({
 export function DeleteRecordDialog({
   resource,
   row,
-  countryId,
   onClose,
 }: {
-  resource: "countries" | "types" | "areas"
+  resource: "types" | "areas"
   row: { id: string; name: string }
-  countryId: string
   onClose: () => void
 }) {
   const mutation = useLocationMutation()
@@ -347,7 +345,6 @@ export function DeleteRecordDialog({
         kind: "delete",
         resource,
         id: row.id,
-        countryId,
       })
       onClose()
     } catch (cause) {
@@ -373,11 +370,9 @@ export function DeleteRecordDialog({
 export function LifecycleControl({
   resource,
   row,
-  countryId,
 }: {
-  resource: "countries" | "types" | "areas"
+  resource: "types" | "areas"
   row: { id: string; name: string; is_active: boolean }
-  countryId: string
 }) {
   const access = usePermissions(),
     mutation = useLocationMutation()
@@ -395,7 +390,6 @@ export function LifecycleControl({
         kind: "status",
         resource,
         id: row.id,
-        countryId,
         active,
         cascade: withCascade,
       })

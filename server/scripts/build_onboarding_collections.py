@@ -8,7 +8,8 @@ from pathlib import Path
 import yaml
 
 from app.main import app
-from app.modules.onboarding.documentation import TAGS, operation_description
+from app.shared.api_documentation import TAGS
+from app.shared.api_documentation import operation_description
 
 ROOT = Path("vmis-api-docs/onboarding")
 SPEC = app.openapi()

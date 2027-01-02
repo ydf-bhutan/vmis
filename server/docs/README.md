@@ -22,6 +22,7 @@ Setup, rules and API contracts for individual backend domains. For setup, start 
 - [Announcements](announcements.md)
 - [Resource Library](resources.md)
 - [Testimonials](testimonials.md)
+- [Knowledge Base](../../docs/KNOWLEDGE_BASE.md)
 
 ## Reference data
 

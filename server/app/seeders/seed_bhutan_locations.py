@@ -12,17 +12,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_engine, get_session_factory
 from app.modules.locations.models import (
-    Country,
     Location,
     LocationType,
     LocationTypeParentRule,
 )
-from app.modules.locations.repositories import country_repository as countries
 from app.modules.locations.repositories import location_type_repository as types
 from app.modules.locations.schemas.location import LocationCreate
 from app.modules.locations.schemas.location_type import LocationTypeCreate
 from app.modules.locations.services import location_service, location_type_service
-from app.modules.locations.services.common import conflict, lock_country, mutation
+from app.modules.locations.services.common import conflict, lock_locations, mutation
 from app.modules.locations.services.evidence import (
     GEOGRAPHY_SEED,
     describe,
@@ -31,7 +29,6 @@ from app.modules.locations.services.evidence import (
 )
 from app.seeders.bhutan_dataset import read_dataset, read_urban_dataset
 from app.seeders.normalize_bhutan_hierarchy import normalize
-from app.seeders.seed_countries import upsert_countries
 
 TYPE_DEFINITIONS = [
     {
@@ -104,7 +101,6 @@ def normalized_name(name: str) -> str:
 
 async def upsert_locations(
     session: AsyncSession,
-    country: Country,
     records: list[LocationCreate],
     *,
     seed_codes: list[str] | None = None,
@@ -114,26 +110,18 @@ async def upsert_locations(
 ) -> dict[str, int]:
     """Match imported locations by name within their type and parent.
 
-    Caller owns the country lock and transaction. Prefetch once per level rather
+    Caller owns the location lock and transaction. Prefetch once per level rather
     than querying separately for every imported row. Source codes only link rows
     within the workbook; they are never stored on locations.
     """
     if seed_codes is not None and len(seed_codes) != len(records):
         raise ValueError("Every seed location needs a matching source key")
     counts = {"created": 0, "updated": 0, "skipped": 0}
-    existing_rows = list(
-        (
-            await session.scalars(
-                select(Location).where(Location.country_id == country.id)
-            )
-        ).all()
-    )
+    existing_rows = (await session.scalars(select(Location))).all()
     by_name: dict[tuple[uuid.UUID, uuid.UUID | None, str], Location] = {}
     for row in existing_rows:
         by_name[(row.location_type_id, row.parent_id, normalized_name(row.name))] = row
     for index, data in enumerate(records):
-        if data.country_id != country.id:
-            conflict("Seed record belongs to another country")
         source_key = seed_codes[index] if seed_codes is not None else data.name
         names = [data.name, *(aliases or {}).get(source_key, [])]
         candidates = {
@@ -161,7 +149,7 @@ async def upsert_locations(
                 before = await describe(session, existing)
                 existing.name = data.name
                 with session.no_autoflush:
-                    await location_service.validate(session, existing, country)
+                    await location_service.validate(session, existing)
                 await record_changed(
                     session,
                     existing,
@@ -175,12 +163,12 @@ async def upsert_locations(
                 ] = existing
                 counts["updated"] += 1
             else:
-                await location_service.validate(session, existing, country)
+                await location_service.validate(session, existing)
                 counts["skipped"] += 1
             row = existing
         else:
             row = Location(id=uuid.uuid4(), **data.model_dump())
-            await location_service.validate(session, row, country)
+            await location_service.validate(session, row)
             session.add(row)
             await session.flush()
             by_name[
@@ -196,21 +184,13 @@ async def upsert_locations(
 async def seed(session: AsyncSession, *, apply_reference_names: bool = False) -> dict:
     data = load_data()  # Reject invalid national totals, duplicates and orphans first.
     async with mutation(session):
-        country_counts = await upsert_countries(session)
-        country = await countries.get_bhutan(session)
-        if country is None:
-            raise ValueError("Bhutan country record is missing")
-        country = await lock_country(session, country.id)
-        if not country.is_active or not country.structured_locations_enabled:
-            conflict(
-                "Bhutan must be active with structured locations enabled before seeding"
-            )
-        normalization = await normalize(session, country)
+        await lock_locations(session)
+        normalization = await normalize(session)
         configured = {}
         type_counts = {"created": 0, "updated": 0, "skipped": 0}
         for item in data["types"]:
-            schema = LocationTypeCreate(country_id=country.id, **item)
-            row = await types.get_by_code(session, country.id, schema.code)
+            schema = LocationTypeCreate.model_validate(item)
+            row = await types.get_by_code(session, schema.code)
             if row is None:
                 row = LocationType(**schema.model_dump())
                 session.add(row)
@@ -225,13 +205,10 @@ async def seed(session: AsyncSession, *, apply_reference_names: bool = False) ->
             configured[row.code] = row
         pairs = {(configured[p].id, configured[c].id) for p, c in data["parent_rules"]}
         existing_pairs = {
-            (r.parent_type_id, r.child_type_id)
-            for r in await types.rules(session, country.id)
+            (r.parent_type_id, r.child_type_id) for r in await types.rules(session)
         }
         # Add rural rules without invalidating existing administrator configuration.
-        if not (await types.edges(session, country.id)).issubset(
-            pairs | existing_pairs
-        ):
+        if not (await types.edges(session)).issubset(pairs | existing_pairs):
             conflict("Seed rules would invalidate existing geography")
         rule_counts = {"created": 0, "updated": 0, "skipped": 0}
         for parent_id, child_id in pairs:
@@ -262,7 +239,6 @@ async def seed(session: AsyncSession, *, apply_reference_names: bool = False) ->
                 rule_counts["created"] += 1
         await session.flush()
         counts = {
-            "countries": country_counts,
             "types": type_counts,
             "rules": rule_counts,
         }
@@ -271,10 +247,8 @@ async def seed(session: AsyncSession, *, apply_reference_names: bool = False) ->
             records = data[key]
             counts[key] = await upsert_locations(
                 session,
-                country,
                 [
                     LocationCreate(
-                        country_id=country.id,
                         location_type_id=configured[type_code].id,
                         parent_id=resolved[r["parent_code"]].id
                         if "parent_code" in r
@@ -292,7 +266,6 @@ async def seed(session: AsyncSession, *, apply_reference_names: bool = False) ->
                 (
                     await session.scalars(
                         select(Location).where(
-                            Location.country_id == country.id,
                             Location.location_type_id == configured[type_code].id,
                         )
                     )
@@ -305,7 +278,6 @@ async def seed(session: AsyncSession, *, apply_reference_names: bool = False) ->
         await record_import(
             session,
             {
-                "countries_created": country_counts["created"],
                 "types_created": type_counts["created"],
                 "rules_created": rule_counts["created"],
                 "locations_created": sum(counts[key]["created"] for key, _ in LEVELS),

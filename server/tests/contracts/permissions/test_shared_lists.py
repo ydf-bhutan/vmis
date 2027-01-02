@@ -26,6 +26,7 @@ FORM_OPTIONS = {
     "/api/v1/announcements/options",
     "/api/v1/badge-rules/options",
     "/api/v1/events/options",
+    "/api/v1/knowledge/documents/options",
     "/api/v1/me/portfolio-records/options/categories",
     "/api/v1/onboarding/options",
     "/api/v1/programme-reports/options",

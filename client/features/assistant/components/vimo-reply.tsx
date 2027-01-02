@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState, type ReactNode } from "react"
-import { LoaderCircle } from "lucide-react"
+import { Check, LoaderCircle } from "lucide-react"
 import { VimoIcon } from "./vimo-icon"
 
 function formatElapsed(ms: number) {
@@ -58,18 +58,67 @@ export function VimoReply({
   )
 }
 
-export function VimoThinking({ startedAt }: { startedAt?: number }) {
+const waitingLabels = [
+  { after: 0, label: "Reading your message" },
+  { after: 4_000, label: "Working on your answer" },
+  { after: 20_000, label: "Still working on it" },
+  { after: 45_000, label: "This is taking longer than usual" },
+]
+
+/** Reassures the user while there is no lookup to name. */
+function useWaitingLabel() {
+  const [index, setIndex] = useState(0)
+  useEffect(() => {
+    const timers = waitingLabels
+      .slice(1)
+      .map(({ after }, position) =>
+        window.setTimeout(() => setIndex(position + 1), after)
+      )
+    return () => timers.forEach((timer) => window.clearTimeout(timer))
+  }, [])
+  return waitingLabels[index].label
+}
+
+/** What Vimo is doing now, below the lookups it has finished. */
+export function VimoActivity({
+  steps = [],
+  composing = false,
+  startedAt,
+}: {
+  steps?: string[]
+  composing?: boolean
+  startedAt?: number
+}) {
+  const waiting = useWaitingLabel()
+  const finished = composing ? steps : steps.slice(0, -1)
+  const current = composing
+    ? "Putting your answer together"
+    : (steps.at(-1) ?? waiting)
   return (
-    <p
-      role="status"
-      className="mt-2 flex items-center gap-2 text-sm text-muted-foreground"
-    >
-      <LoaderCircle
-        aria-hidden="true"
-        className="size-4 animate-spin motion-reduce:animate-none"
-      />
-      Thinking…
-      {startedAt !== undefined && <RunningTime startedAt={startedAt} />}
-    </p>
+    <div className="mt-2 space-y-2 text-sm text-muted-foreground">
+      {finished.length > 0 && (
+        <ul aria-label="Finished steps" className="space-y-2">
+          {finished.map((step) => (
+            <li key={step} className="flex items-center gap-2">
+              <Check aria-hidden="true" className="size-4 shrink-0" />
+              {step}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p role="status" className="flex items-center gap-2">
+        <LoaderCircle
+          aria-hidden="true"
+          className="size-4 shrink-0 animate-spin motion-reduce:animate-none"
+        />
+        <span
+          key={current}
+          className="animate-in duration-300 fade-in slide-in-from-bottom-1 motion-reduce:animate-none"
+        >
+          <span className="vimo-shimmer">{current}…</span>
+        </span>
+        {startedAt !== undefined && <RunningTime startedAt={startedAt} />}
+      </p>
+    </div>
   )
 }

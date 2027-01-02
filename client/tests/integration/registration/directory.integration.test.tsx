@@ -51,16 +51,9 @@ describe("public registration directory", () => {
     queryClient.clear()
   })
 
-  it("combines paginated countries and catalogs with Bhutan districts", async () => {
-    const countryPages: string[] = []
+  it("combines paginated Dzongkhags with the other catalogs", async () => {
+    const areaPages: string[] = []
     server.use(
-      http.get(`${origin}/api/v1/locations/countries`, ({ request }) => {
-        const page = new URL(request.url).searchParams.get("page") ?? ""
-        countryPages.push(page)
-        return page === "1"
-          ? paged([{ id: "bhutan", is_bhutan: true, name: "Bhutan" }], 1, true)
-          : paged([{ id: "india", is_bhutan: false, name: "India" }], 2)
-      }),
       http.get(`${origin}/api/v1/organization-types`, () =>
         HttpResponse.json({ data: [{ id: "type-1", name: "School" }] })
       ),
@@ -71,10 +64,13 @@ describe("public registration directory", () => {
         paged([{ id: "qualification-1", name: "Secondary" }], 1)
       ),
       http.get(`${origin}/api/v1/locations/areas`, ({ request }) => {
-        expect(new URL(request.url).searchParams.get("country_id")).toBe(
-          "bhutan"
-        )
-        return paged([{ id: "district-1", name: "Thimphu" }], 1)
+        const query = new URL(request.url).searchParams
+        expect(query.get("location_type_code")).toBe("DZONGKHAG")
+        const page = query.get("page") ?? ""
+        areaPages.push(page)
+        return page === "1"
+          ? paged([{ id: "district-1", name: "Paro" }], 1, true)
+          : paged([{ id: "district-2", name: "Thimphu" }], 2)
       })
     )
     const queryClient = createTestQueryClient()
@@ -89,20 +85,19 @@ describe("public registration directory", () => {
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(result.current.data).toMatchObject({
-      countries: [{ id: "bhutan" }, { id: "india" }],
-      districts: [{ id: "district-1" }],
+      districts: [{ id: "district-1" }, { id: "district-2" }],
       qualifications: [{ id: "qualification-1" }],
       organizationTypes: [{ id: "type-1" }],
       policies: { consent_policy: "UNDER_AGE" },
     })
-    expect(countryPages).toEqual(["1", "2"])
+    expect(areaPages).toEqual(["1", "2"])
     queryClient.clear()
   })
 
   it("reports a catalog failure and succeeds after refetch", async () => {
     let fail = true
     server.use(
-      http.get(`${origin}/api/v1/locations/countries`, () => paged([], 1)),
+      http.get(`${origin}/api/v1/locations/areas`, () => paged([], 1)),
       http.get(`${origin}/api/v1/organization-types`, () =>
         HttpResponse.json({ data: [] })
       ),

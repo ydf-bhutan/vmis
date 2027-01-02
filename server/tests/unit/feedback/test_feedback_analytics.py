@@ -7,9 +7,9 @@ from unittest.mock import AsyncMock
 import pytest
 from openpyxl import load_workbook  # type: ignore[import-untyped]
 
-from app.modules.feedback import repositories as repo
-from app.modules.feedback.services import (
-    analytics,
+from app.modules.feedback.repositories import feedback as repo
+from app.modules.feedback.services.analytics import analytics
+from app.modules.feedback.services.exports import (
     csv_export,
     export_table,
     tabular_csv,
@@ -90,6 +90,18 @@ async def test_analytics_uses_actual_answers(monkeypatch):
     assert result.average_overall == 4
     assert result.ratings[0].distribution[5] == 1
     assert result.trends[0].submissions == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("form", [None, SimpleNamespace(questions=[])])
+async def test_analytics_without_questions_is_empty(monkeypatch, form):
+    monkeypatch.setattr(repo, "all_filtered_submissions", AsyncMock(return_value=[]))
+    monkeypatch.setattr(repo, "current_form", AsyncMock(return_value=form))
+    result = await analytics(AsyncMock())
+    assert result.total_submissions == 0
+    assert result.active_questions == 0
+    assert result.ratings == []
+    assert result.written == []
 
 
 @pytest.mark.asyncio

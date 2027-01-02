@@ -292,6 +292,7 @@ async def test_closed_organization_requests_remain_historical(workflow, target):
             "registration_status": "NOT_REGISTERED",
             "organization_name": "Historical Request",
             "organization_type_id": w["type"],
+            "location_id": w["area"],
         },
         as_user="applicant",
         expected=201,
@@ -332,6 +333,7 @@ async def test_duplicate_proposal_and_owner_isolation(workflow):
         "registration_status": "NOT_REGISTERED",
         "organization_name": "Duplicate Request",
         "organization_type_id": w["type"],
+        "location_id": w["area"],
     }
     req = await call(
         w,
@@ -567,9 +569,7 @@ async def test_dzongkhag_coordinator_directory_is_read_only_and_local(workflow):
         .limit(1)
     )
     other_location = await w["db"].scalar(
-        select(Location.id).where(
-            Location.country_id == uuid.UUID(w["country"]), Location.name == "Paro"
-        )
+        select(Location.id).where(Location.id == uuid.UUID(w["other_area"]))
     )
     assert child_location and other_location
     assignments = []
@@ -1396,7 +1396,7 @@ async def test_file_promotion_and_consent_rollback_together(workflow, monkeypatc
 
     monkeypatch.setattr(consents, "emit", fail)
     from app.modules.onboarding.services.common import WorkflowActor
-    from app.modules.volunteers.schemas import ConsentCreate
+    from app.modules.volunteers.schemas.consent import ConsentCreate
 
     actor = WorkflowActor(
         w["users"]["volunteer"],
@@ -1465,8 +1465,9 @@ async def test_area_proposal_delegation_remains_explicit_and_scoped(workflow):
         "/organization-registration-requests",
         {
             "registration_status": "NOT_REGISTERED",
-            "organization_name": "No area school",
+            "organization_name": "School elsewhere",
             "organization_type_id": w["type"],
+            "location_id": w["other_area"],
         },
         as_user="other_applicant",
         expected=201,

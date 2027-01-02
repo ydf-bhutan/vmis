@@ -18,10 +18,9 @@ async def test_seed_keys_resolve_existing_names_without_becoming_location_fields
     monkeypatch,
     apply_reference_names,
 ):
-    country_id, type_id = uuid.uuid4(), uuid.uuid4()
+    type_id = uuid.uuid4()
     existing = Location(
         id=uuid.uuid4(),
-        country_id=country_id,
         location_type_id=type_id,
         name="Existing spelling",
     )
@@ -41,12 +40,9 @@ async def test_seed_keys_resolve_existing_names_without_becoming_location_fields
 
     counts = await upsert_locations(
         session,
-        SimpleNamespace(id=country_id),
         [
-            LocationCreate(
-                country_id=country_id, location_type_id=type_id, name="Canonical"
-            ),
-            LocationCreate(country_id=country_id, location_type_id=type_id, name="New"),
+            LocationCreate(location_type_id=type_id, name="Canonical"),
+            LocationCreate(location_type_id=type_id, name="New"),
         ],
         seed_codes=["SOURCE-1", "SOURCE-2"],
         aliases={"SOURCE-1": ["Existing spelling"]},

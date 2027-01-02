@@ -1,5 +1,6 @@
 ﻿"use client"
 
+import { BannerPattern } from "@/components/banner-pattern"
 import { useEffect, useRef, type ReactNode } from "react"
 import {
   Building2,
@@ -80,15 +81,16 @@ export function PortfolioContent({
   const reasons = showBlockingReasons ? data.eligibility.blocking_reasons : []
   return (
     <div className="min-w-0 space-y-6">
-      <Card>
-        <CardContent className="flex min-w-0 flex-wrap items-start gap-4">
+      <Card className="relative">
+        <BannerPattern variant="spaced" />
+        <CardContent className="relative flex min-w-0 flex-wrap items-start gap-4">
           <ReviewAvatar
             name={name}
             fileId={data.account.avatar_file_id}
             path={avatarPath}
             className="size-16"
           />
-          <div className="min-w-0 flex-1 space-y-2">
+          <div className="min-w-48 flex-1 space-y-2">
             <PageTitle
               ref={heading}
               tabIndex={-1}
@@ -337,8 +339,9 @@ export function StaffPortfolio({
     return (
       <div className="space-y-4">
         {fallback && (
-          <Card>
-            <CardContent className="flex items-center gap-4">
+          <Card className="relative">
+            <BannerPattern variant="spaced" />
+            <CardContent className="relative flex items-center gap-4">
               <ReviewAvatar
                 name={fallback.name}
                 fileId={fallback.fileId}

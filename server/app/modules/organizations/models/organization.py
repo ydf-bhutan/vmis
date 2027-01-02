@@ -6,7 +6,6 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
-    ForeignKeyConstraint,
     Index,
     Numeric,
     String,
@@ -15,9 +14,11 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
+from app.modules.organizations.models.details import (
+    OrganizationDetails,
+    detail_constraints,
+)
 from app.shared.workflow_models import IdentityTimestamps
-
-from .details import OrganizationDetails, detail_constraints
 
 
 class Organization(OrganizationDetails, IdentityTimestamps, Base):
@@ -30,11 +31,6 @@ class Organization(OrganizationDetails, IdentityTimestamps, Base):
     phone: Mapped[str | None] = mapped_column(String(30))
     location_id: Mapped[uuid.UUID | None] = mapped_column(
         "address_location_id", ForeignKey("locations.id", ondelete="RESTRICT")
-    )
-    country_id: Mapped[uuid.UUID | None] = mapped_column(
-        "address_country_id",
-        ForeignKey("countries.id", ondelete="RESTRICT"),
-        index=True,
     )
     logo_file_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("files.id", ondelete="RESTRICT"), index=True
@@ -54,12 +50,6 @@ class Organization(OrganizationDetails, IdentityTimestamps, Base):
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     __table_args__ = (
         *detail_constraints("organizations"),
-        ForeignKeyConstraint(
-            ["address_location_id", "address_country_id"],
-            ["locations.id", "locations.country_id"],
-            name="fk_organizations_location_country",
-            ondelete="RESTRICT",
-        ),
         CheckConstraint(
             "status IN ('ACTIVE','SUSPENDED','ARCHIVED')",
             name="ck_organizations_status",
@@ -74,7 +64,6 @@ class Organization(OrganizationDetails, IdentityTimestamps, Base):
         Index(
             "uq_organizations_identity",
             "organization_type_id",
-            "address_country_id",
             "address_location_id",
             func.lower(func.btrim(name)),
             unique=True,

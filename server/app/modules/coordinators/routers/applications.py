@@ -7,9 +7,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.db.session import get_db
-from app.modules.coordinators import repositories as repo
 from app.modules.coordinators.models import CoordinatorApplication
-from app.modules.coordinators.schemas import (
+from app.modules.coordinators.repositories import applications as repo
+from app.modules.coordinators.schemas.application import (
     CoordinatorApplicationCreate,
     CoordinatorApplicationResponse,
     CoordinatorApplicationSummary,
@@ -20,9 +20,8 @@ from app.modules.coordinators.schemas import (
 )
 from app.modules.coordinators.services import applications as service
 from app.modules.files.routers.dependencies import get_file_service
-from app.modules.files.schemas import DownloadResponse
+from app.modules.files.schemas.file import DownloadResponse
 from app.modules.files.services import FileService
-from app.modules.onboarding.documentation import operation_description
 from app.modules.onboarding.services.common import (
     WorkflowActor,
     found,
@@ -34,7 +33,7 @@ from app.modules.onboarding.services.common import (
 from app.modules.onboarding.services.review_policy import (
     get_programme_settings as get_settings,
 )
-from app.modules.organizations import repositories as org_repo
+from app.modules.organizations.repositories import organizations as org_repo
 from app.modules.users.services.related import with_related
 from app.shared import (
     ApiResponse,
@@ -42,6 +41,7 @@ from app.shared import (
     PaginationParams,
     pagination_params,
 )
+from app.shared.api_documentation import operation_description
 from app.shared.workflow_schemas import RequiredReview, Review
 
 router = APIRouter(prefix="/api/v1", tags=["coordinator applications"])
@@ -224,6 +224,24 @@ async def admin_list(
         "data": await with_related(db, CoordinatorApplicationResponse, rows),
         "meta": meta,
     }
+
+
+@router.get(
+    "/admin/coordinator-applications/summary",
+    response_model=ApiResponse[dict[str, int]],
+    summary="GET admin/coordinator-applications/summary",
+    description=operation_description(
+        "/api/v1/admin/coordinator-applications/summary", "GET"
+    ),
+)
+async def admin_summary(
+    actor: WorkflowActor = Depends(
+        require_actor_permission("coordinators.applications.read_all")
+    ),
+    db: AsyncSession = Depends(get_db),
+):
+    actor.require("coordinators.applications.read_all")
+    return {"data": await repo.application_counts(db)}
 
 
 @router.get(

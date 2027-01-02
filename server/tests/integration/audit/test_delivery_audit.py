@@ -25,9 +25,10 @@ from app.modules.notifications.models import NotificationMessage
 from app.modules.organizations.models import OrganizationType
 from app.modules.permissions.models import Permission
 from app.modules.roles.models import Role, RolePermission
-from app.modules.service_hours import services as hours
+from app.modules.service_hours.services import badge_awards as hours
 from app.modules.users.models import User
-from app.modules.volunteer_shortlists import report, services
+from app.modules.volunteer_shortlists.services import report
+from app.modules.volunteer_shortlists.services import shortlists as services
 from app.seeders import restore_admin as recovery
 from app.seeders.seed_organization_types import seed as seed_types
 from app.seeders.seed_rbac import seed as seed_rbac

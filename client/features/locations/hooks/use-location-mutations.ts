@@ -8,8 +8,6 @@ import { toast } from "sonner"
 import * as api from "@/features/locations/api/admin-locations-api"
 import { locationKeys as keys } from "@/features/locations/api/query-keys"
 import type {
-  CountryInput,
-  CountryUpdate,
   LocationTypeInput,
   LocationTypeUpdate,
   LocationInput,
@@ -19,36 +17,30 @@ import type {
 export type LocationMutation =
   | {
       kind: "delete"
-      resource: "countries" | "types" | "areas"
+      resource: "types" | "areas"
       id: string
-      countryId: string
     }
-  | { kind: "country"; id?: string; data: CountryInput | CountryUpdate }
   | {
       kind: "type"
       id?: string
-      countryId: string
       data: LocationTypeInput | LocationTypeUpdate
     }
   | {
       kind: "location"
       id?: string
-      countryId: string
       data: LocationInput | LocationUpdate
     }
-  | { kind: "move"; id: string; countryId: string; parentId: string | null }
+  | { kind: "move"; id: string; parentId: string | null }
   | {
       kind: "rule"
-      countryId: string
       parentId: string
       childId: string
       remove?: boolean
     }
   | {
       kind: "status"
-      resource: "countries" | "types" | "areas"
+      resource: "types" | "areas"
       id: string
-      countryId: string
       active: boolean
       cascade?: boolean
     }
@@ -60,10 +52,6 @@ export function useLocationMutation() {
       switch (input.kind) {
         case "delete":
           return api.deleteRecord(input.resource, input.id)
-        case "country":
-          return input.id
-            ? api.updateCountry(input.id, input.data)
-            : api.createCountry(input.data)
         case "type":
           return input.id
             ? api.updateLocationType(input.id, input.data as LocationTypeUpdate)
@@ -113,45 +101,20 @@ async function invalidateLocationMutation(
   client: QueryClient,
   input: LocationMutation
 ) {
-  const countryId = input.kind === "country" ? input.id : input.countryId
-  const isCountry =
-    input.kind === "country" ||
-    ((input.kind === "status" || input.kind === "delete") &&
-      input.resource === "countries")
   const isStructure =
     input.kind === "type" ||
     input.kind === "rule" ||
     ((input.kind === "status" || input.kind === "delete") &&
       input.resource === "types")
-  const prefixes: (readonly unknown[])[] = isCountry
+  const prefixes: (readonly unknown[])[] = isStructure
     ? [
-        keys.adminCountries,
-        keys.publicCountries,
-        ["locations", "public", "structure", ...(countryId ? [countryId] : [])],
+        keys.adminTypes,
+        keys.adminRules,
+        keys.publicStructure,
+        keys.adminAreas,
+        keys.publicAreas,
       ]
-    : isStructure
-      ? [
-          keys.adminTypes(countryId!),
-          keys.adminRules(countryId!),
-          keys.publicStructure(countryId!),
-          keys.adminAreas(countryId!),
-          keys.publicAreas(countryId!),
-        ]
-      : [
-          keys.adminAreas(countryId!),
-          keys.publicAreas(countryId!),
-          keys.publicAreas(""),
-          keys.paths,
-        ]
-  // Country lifecycle also changes visibility of every dependent public location.
-  if (isCountry && countryId)
-    prefixes.push(
-      keys.publicAreas(countryId),
-      keys.adminAreas(countryId),
-      keys.adminTypes(countryId),
-      keys.adminRules(countryId),
-      keys.paths
-    )
+    : [keys.adminAreas, keys.publicAreas, keys.paths]
   await Promise.all(
     [
       ...prefixes,
@@ -163,8 +126,7 @@ async function invalidateLocationMutation(
 
 // Bulk callers reuse the same transports and invalidation, without per-row refetches/toasts.
 export function useLocationBulkActions(
-  resource: "countries" | "types" | "areas" | "parent-rules",
-  countryId: string
+  resource: "types" | "areas" | "parent-rules"
 ) {
   const client = useQueryClient()
   return {
@@ -187,31 +149,11 @@ export function useLocationBulkActions(
       return api.setRecordActive(resource, id, true)
     },
     onComplete: () =>
-      resource === "countries"
-        ? Promise.all(
-            [
-              keys.all,
-              ["registration", "directory"],
-              ["registration", "location-children"],
-            ].map((queryKey) => client.invalidateQueries({ queryKey }))
-          )
-        : invalidateLocationMutation(
-            client,
-            resource === "parent-rules"
-              ? {
-                  kind: "rule",
-                  countryId,
-                  parentId: "",
-                  childId: "",
-                  remove: true,
-                }
-              : {
-                  kind: "status",
-                  resource,
-                  id: countryId,
-                  countryId,
-                  active: false,
-                }
-          ),
+      invalidateLocationMutation(
+        client,
+        resource === "parent-rules"
+          ? { kind: "rule", parentId: "", childId: "", remove: true }
+          : { kind: "status", resource, id: "", active: false }
+      ),
   }
 }

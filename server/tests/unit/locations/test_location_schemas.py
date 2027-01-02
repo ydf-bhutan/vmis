@@ -3,7 +3,6 @@ import uuid
 import pytest
 from pydantic import ValidationError
 
-from app.modules.locations.schemas.country import CountryCreate, CountryUpdate
 from app.modules.locations.schemas.location import LocationCreate, LocationUpdate
 from app.modules.locations.schemas.location_type import (
     LocationTypeCreate,
@@ -12,33 +11,12 @@ from app.modules.locations.schemas.location_type import (
 from app.seeders.seed_bhutan_locations import load_data
 
 
-def test_country_normalization():
-    row = CountryCreate(name=" Bhutan ")
-    assert row.name == "Bhutan"
-
-
-@pytest.mark.parametrize(
-    "changes",
-    [
-        {"iso2": "B"},
-        {"iso3": "BT"},
-        {"is_bhutan": True},
-        {"numeric_code": "64"},
-        {"name": " "},
-        {"id": str(uuid.uuid4())},
-        {"created_at": "2026-01-01"},
-    ],
-)
-def test_country_invalid_inputs(changes):
-    with pytest.raises(ValidationError):
-        CountryCreate(**({"name": "Bhutan"} | changes))
-
-
 @pytest.mark.parametrize(
     "schema,changes",
     [
-        (CountryUpdate, {"name": None}),
-        (CountryUpdate, {"is_active": False}),
+        (LocationTypeUpdate, {"name": None}),
+        (LocationTypeUpdate, {"is_active": False}),
+        (LocationUpdate, {"is_active": False}),
         (LocationUpdate, {"location_type_id": None}),
         (LocationUpdate, {"parent_id": None}),
     ],
@@ -57,6 +35,7 @@ def test_patch_cannot_bypass_lifecycle_or_move_permissions(schema, changes):
         {"latitude": "Infinity"},
         {"latitude": "1.1234567"},
         {"name": " "},
+        {"country_id": str(uuid.uuid4())},
     ],
 )
 def test_invalid_location_inputs(changes):
@@ -64,7 +43,6 @@ def test_invalid_location_inputs(changes):
         LocationCreate(
             **(
                 {
-                    "country_id": uuid.uuid4(),
                     "location_type_id": uuid.uuid4(),
                     "name": "Place",
                 }
@@ -76,7 +54,6 @@ def test_invalid_location_inputs(changes):
 def test_location_code_is_not_an_api_input():
     with pytest.raises(ValidationError):
         LocationCreate(
-            country_id=uuid.uuid4(),
             location_type_id=uuid.uuid4(),
             name="Place",
             code="CUSTOM",
@@ -89,7 +66,6 @@ def test_location_code_is_not_an_api_input():
 def test_invalid_type_order(level):
     with pytest.raises(ValidationError):
         LocationTypeCreate(
-            country_id=uuid.uuid4(),
             code="STATE",
             name="State",
             category="ADMINISTRATIVE",
@@ -99,7 +75,6 @@ def test_invalid_type_order(level):
 
 def test_type_normalizes_extensible_code():
     row = LocationTypeCreate(
-        country_id=uuid.uuid4(),
         code="new_type",
         name=" New type ",
         category="OTHER",

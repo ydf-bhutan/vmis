@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.emails.models import EmailJob
-from app.modules.emails.schemas import EmailJobRead
+from app.modules.emails.schemas.job import EmailJobRead
 from app.modules.users.models import User, UserProfile
 from app.modules.users.repositories.users import display_name
 

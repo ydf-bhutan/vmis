@@ -11,8 +11,8 @@ from fastapi import HTTPException
 
 from app.modules.assistant.models import AssistantSettings
 from app.modules.onboarding.services.common import WorkflowActor
-from app.modules.reports import vimo
-from app.modules.reports.yvia_period import PeriodKey
+from app.modules.reports.schemas.yvia_period import PeriodKey
+from app.modules.reports.services import vimo
 
 
 @pytest.mark.asyncio

@@ -10,6 +10,8 @@ export type AccountSettings = {
   last_login_at: string | null
   password_changed_at: string | null
   created_at: string
+  /** Nobody else can administer VMIS, so this account cannot be deleted. */
+  is_only_administrator?: boolean
 }
 export type PersonalProfileInput = Partial<PersonalProfile> & {
   username?: string

@@ -1,4 +1,8 @@
 "use client"
+import {
+  StatusCards,
+  useStatusCounts,
+} from "@/features/management/components/status-cards"
 import Link from "next/link"
 import { useState } from "react"
 import { BadgeCheck, Plus, Trophy } from "lucide-react"
@@ -38,7 +42,17 @@ import {
   workspacePath,
   type RecordKind,
 } from "../api"
-import { useRefreshEvidence } from "../hooks"
+import { recordKeys, useRefreshEvidence } from "../hooks"
+
+const statusOptions = [
+  { value: "all", label: "All statuses" },
+  { value: "PENDING", label: "Awaiting review" },
+  { value: "REVISION_REQUIRED", label: "Changes requested" },
+  { value: "APPROVED", label: "Approved" },
+  { value: "PUBLISHED", label: "Added without review" },
+  { value: "REJECTED", label: "Rejected" },
+  { value: "WITHDRAWN", label: "Withdrawn" },
+]
 
 export function PortfolioRecordsPage({ staff = false }: { staff?: boolean }) {
   return (
@@ -46,7 +60,7 @@ export function PortfolioRecordsPage({ staff = false }: { staff?: boolean }) {
       permissions={
         staff
           ? ["portfolio_records.read_all", "portfolio_records.read_scoped"]
-          : ["profile.read"]
+          : ["portfolio_records.manage_own"]
       }
       mode="any"
     >
@@ -78,10 +92,15 @@ function RecordsList({ staff }: { staff: boolean }) {
         signal
       ),
   })
+  const counts = useStatusCounts(
+    recordKeys,
+    `/api/v1/portfolio-records/summary?kind=${kind}`,
+    { enabled: staff }
+  )
   const filtered = Boolean(search.trim() || status || page > 1)
   const empty = query.isSuccess && !query.data.data.length
   const canCreate =
-    !staff && access.can("profile.update") && access.can("files.upload")
+    !staff && access.can(["portfolio_records.manage_own", "files.upload"])
   const add = canCreate ? (
     <Button
       nativeButton={false}
@@ -97,7 +116,7 @@ function RecordsList({ staff }: { staff: boolean }) {
   }
   const rows = query.data?.data ?? []
   const byId = new Map(rows.map((row) => [row.id, row]))
-  const canWithdraw = !staff && access.can("profile.update")
+  const canWithdraw = !staff && access.can("portfolio_records.manage_own")
   const operations: BulkAction[] = canWithdraw
     ? [
         {
@@ -141,9 +160,21 @@ function RecordsList({ staff }: { staff: boolean }) {
           <TabsTrigger value="ACHIEVEMENT">Achievements</TabsTrigger>
         </TabsList>
       </Tabs>
+      {staff && (
+        <StatusCards
+          label="Submissions by status"
+
+          counts={counts}
+          statuses={["PENDING", "REVISION_REQUIRED", "APPROVED", "REJECTED"]}
+          options={statusOptions}
+        />
+      )}
       <ListToolbar
-        onRefresh={() => void query.refetch()}
-        refreshing={query.isFetching}
+        onRefresh={() => {
+          void query.refetch()
+          if (staff) void counts.refetch()
+        }}
+        refreshing={query.isFetching || counts.isFetching}
         secondaryActions={canWithdraw && <CatalogBulkActions />}
         actions={empty && !filtered ? undefined : add}
         primaryControl={
@@ -164,15 +195,7 @@ function RecordsList({ staff }: { staff: boolean }) {
             setStatus(v === "all" ? "" : v)
             setPage(1)
           }}
-          options={[
-            { value: "all", label: "All statuses" },
-            { value: "PENDING", label: "Awaiting review" },
-            { value: "REVISION_REQUIRED", label: "Changes requested" },
-            { value: "APPROVED", label: "Approved" },
-            { value: "PUBLISHED", label: "Added without review" },
-            { value: "REJECTED", label: "Rejected" },
-            { value: "WITHDRAWN", label: "Withdrawn" },
-          ]}
+          options={statusOptions}
         />
       </ListToolbar>
       <QueryState

@@ -995,7 +995,9 @@ function EventDetailsContent({
                 "events.update",
               ])}
               creatorHours={
-                event.published_at && !event.cancelled_at
+                event.published_at &&
+                !event.cancelled_at &&
+                event.creator_earns_hours !== false
                   ? event.service_hours
                   : null
               }

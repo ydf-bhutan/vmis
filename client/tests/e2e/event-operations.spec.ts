@@ -119,7 +119,7 @@ test("badge and approved event certificates can be downloaded and verified", asy
     const request = await dataFrom<{ id: string }>(submitted)
     requestId = request.id
     await expect(
-      coordinatorPage.getByText("Pending review", { exact: true })
+      coordinatorPage.getByText("Awaiting review", { exact: true })
     ).toBeVisible()
     expect(
       (

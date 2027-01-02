@@ -8,7 +8,7 @@ import pytest
 import yaml
 
 from app.main import app
-from app.modules.onboarding.documentation import TAGS
+from app.shared.api_documentation import TAGS
 
 
 def test_onboarding_clients_cover_contract_and_use_empty_secrets():
@@ -40,7 +40,7 @@ def test_onboarding_clients_cover_contract_and_use_empty_secrets():
                 actual.add((m, template))
         assert "pm." not in json.dumps(item)
     assert actual == expected
-    assert count == 126
+    assert count == 135
     env = yaml.safe_load(
         Path("vmis-api-docs/environments/onboarding local.yml").read_text()
     )

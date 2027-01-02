@@ -109,25 +109,23 @@ preview uses the uploaded banner or the eventâ€™s built-in design.
 ## 3. Initialize Vimo guidance
 
 The Compose stack runs Ollama and Qdrant as private services with persistent
-model and index volumes. `guide-index` downloads `nomic-embed-text:v1.5` on
-first use and publishes the checked-in guide catalog to Qdrant. On later
-deploys it reuses the downloaded model and updates the versioned collection.
-Check the job logs for the number of published guides. An index failure
-leaves the API running, with keyword search available in place of semantic
-guidance.
+model and index volumes. `guide-index` downloads the embedding model
+`nomic-embed-text:v1.5` on first use. The workers then compute the meaning of
+the platform guides and of published documents by themselves. Without the
+model, the API keeps running and searches by words.
 
 Keep Ollama on CPU unless your Coolify host has a configured GPU runtime.
 Allow model downloads from the Ollama registry and budget disk for the
-image and model. To defer indexing, set `VMIS_INDEX_GUIDES=false`. To retry
+image and model. To skip the download, set `VMIS_INDEX_GUIDES=false`. To retry
 the job after fixing its service or registry access, recreate `guide-index`
 or execute this command in the API container:
 
 ```sh
-python -m app.modules.assistant.guidance.index --apply --pull-private-model
+python -m app.modules.assistant.guidance.install_model
 ```
 
 Select the online chat provider and model in **Assistant Settings** after
-provider approval. The embedding service is dedicated to guidance and the
+provider approval. The embedding service is used only for search, and the
 existing chat provider choice is independent.
 
 ## 4. Verify and operate
@@ -136,10 +134,13 @@ existing chat provider choice is independent.
   inbox delivery, private upload/preview, and a worker restart with synthetic
   accounts before opening registration.
 - Configure an alert for an unhealthy `worker`, `notification-maintenance`,
-  `email-critical` or `email-regular` container or a failing
+  `email-critical`, `email-regular` or `knowledge-worker` container or a failing
   `/health/worker`. Compose reports the worker unhealthy when no
   reconciliation has succeeded within the heartbeat period. Docker does
   not restart an unhealthy container by itself.
+- Also alert on `knowledge_backlog` in the logs: documents are waiting and
+  staff cannot publish them. See [Knowledge Base operation](KNOWLEDGE_BASE.md#operate-it)
+  for causes, and for rebuilding the search index after Qdrant lost its data.
 - Compose rotates each container's logs at 10 MB and keeps five files.
   Ship logs elsewhere if you need a longer history.
 - Set the stable certificate signing PEM if certificates are enabled and
@@ -170,6 +171,7 @@ before it exhausts the host. The Compose defaults suit a 16 GB server. On a
 | `AUDIT_WORKER_CONTAINER_MEMORY` | `audit-worker` | `512m` | `320m` |
 | `EMAIL_CRITICAL_CONTAINER_MEMORY` | `email-critical` | `512m` | `320m` |
 | `EMAIL_REGULAR_CONTAINER_MEMORY` | `email-regular` | `512m` | `320m` |
+| `KNOWLEDGE_WORKER_CONTAINER_MEMORY` | `knowledge-worker` | `1g` | `512m` |
 | `BEAT_CONTAINER_MEMORY` | `beat` | `256m` | `192m` |
 | `POSTGRES_CONTAINER_MEMORY` | `postgres` | `2g` | `768m` |
 | `SCANNER_CONTAINER_MEMORY` | `scanner` | `2560m` | `1800m` |
@@ -179,8 +181,10 @@ before it exhausts the host. The Compose defaults suit a 16 GB server. On a
 | `REDIS_CONTAINER_MEMORY` | `redis` | `768m` | `768m` |
 | `CELERY_WORKER_CONCURRENCY` | `worker`, `notification-maintenance` | `2` | `1` |
 
+The containers that always run add up to 13.25 GB of the 16 GB by default.
+
 These values are estimates. Check them against peak usage in `docker stats`,
-including a ClamAV signature update, a guide indexing run and certificate PDF
+including a ClamAV signature update, a long scanned PDF in `knowledge-worker` and certificate PDF
 generation, which starts Chromium in `api` or `notification-maintenance`.
 Raise a cap if `docker inspect` reports `OOMKilled` for its container.
 
@@ -285,12 +289,27 @@ password reset requests, and password setup using invitation or recovery links. 
 fresh token in the `X-Turnstile-Token` header for each protected request. Keep
 existing lockouts and verification code limits in place.
 
+Add every hostname in `FRONTEND_URL` and `CORS_ORIGINS` to the widget's hostname
+list; the API accepts tokens only from those hostnames. To find out why checks
+fail, search the API log:
+
+| Log entry | Meaning |
+| --- | --- |
+| `turnstile_unavailable` | Cloudflare could not be reached or had an internal error, after one retry. |
+| `turnstile_misconfigured` | The secret key is missing, wrong or expired, or the request was malformed. |
+| `turnstile_rejected` | Cloudflare refused the token. `timeout-or-duplicate` means it expired or was already used. |
+| `turnstile_mismatch` | The token came from another hostname or form. Check `FRONTEND_URL` and `CORS_ORIGINS`. |
+
+Visitors see a six-digit code when the widget itself fails repeatedly. `110200`
+means the hostname is not on the widget's list. `300xxx` and `600xxx` mean
+Cloudflare's own browser check failed.
+
 Self-service password reset requires both Turnstile keys, `EMAIL_ENABLED=true`,
 a running email worker, and Redis. The existing email queue sends reset links
 that expire after 30 minutes. Configure trusted proxy forwarding so the API
 receives the client's IP for request limits.
 
-Production Compose runs separate notification, maintenance, audit, critical-email and regular-email workers, plus one Beat scheduler. Apply migration `20261220_0174`, replace the maintenance worker, then start the dedicated audit worker and refresh Beat before deploying the API. Confirm the audit worker is healthy and check the ingestion status after rollout. Keep the audit worker and Beat on during an API rollback until queued evidence drains. See [audit history and retention](AUDIT_LOGGING.md). To let only the audit worker write the audit history, set up the [separate database logins](AUDIT_LOGGING.md#restrict-audit-history-writes). For a supervised deployment without Compose, run these from `server/`:
+Production Compose runs separate notification, maintenance, audit, critical-email, regular-email and knowledge workers, plus one Beat scheduler. Apply migration `20261220_0174`, replace the maintenance worker, then start the dedicated audit worker and refresh Beat before deploying the API. Confirm the audit worker is healthy and check the ingestion status after rollout. Keep the audit worker and Beat on during an API rollback until queued evidence drains. See [audit history and retention](AUDIT_LOGGING.md). To let only the audit worker write the audit history, set up the [separate database logins](AUDIT_LOGGING.md#restrict-audit-history-writes). For a supervised deployment without Compose, run these from `server/`:
 
 ```sh
 uv run python -m app.scripts.notification_worker --queue-group dispatch
@@ -298,6 +317,7 @@ uv run python -m app.scripts.notification_worker --queue-group maintenance
 uv run python -m app.scripts.notification_worker --queue-group audit
 uv run python -m app.scripts.notification_worker --queue-group critical
 uv run python -m app.scripts.notification_worker --queue-group regular
+uv run python -m app.scripts.notification_worker --queue-group knowledge
 uv run python -m app.scripts.notification_worker --beat
 ```
 

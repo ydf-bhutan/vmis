@@ -15,7 +15,6 @@ import type {
 } from "@/features/registration/types/api"
 import type { ReactNode } from "react"
 import { RegistrationLocationFields } from "./registration-location-fields"
-import type { RegistrationCountry } from "../types/api"
 
 type FieldRenderer = (
   name: keyof OrganizationDraft,
@@ -36,7 +35,6 @@ export function CoordinatorScope({
   onSupportingChange,
   field: renderField,
   districts,
-  countries,
   onLocationChange,
   organizationTypes,
   disabled = false,
@@ -60,10 +58,9 @@ export function CoordinatorScope({
   supportingFile: File | null
   onSupportingChange: (file: File | null) => void
   field: FieldRenderer
-  districts: DirectoryItem[]
-  countries: RegistrationCountry[]
+  districts?: DirectoryItem[]
   onLocationChange: (
-    name: "country" | "dzongkhag" | "gewog" | "chiwog",
+    name: "dzongkhag" | "gewog" | "chiwog",
     value: string
   ) => void
   organizationTypes: DirectoryItem[]
@@ -102,7 +99,6 @@ export function CoordinatorScope({
           )}
           <RegistrationLocationFields
             draft={draft}
-            countries={countries}
             districts={districts}
             onChange={onLocationChange}
             errors={errors}
@@ -116,7 +112,7 @@ export function CoordinatorScope({
           label="Dzongkhag to coordinate"
           value={draft.dzongkhag}
           onChange={onLocationChange}
-          options={districts.map((district) => ({
+          options={(districts ?? []).map((district) => ({
             value: district.id,
             label: district.name,
           }))}
@@ -215,8 +211,7 @@ export function CoordinatorScope({
           label={organizationLabel}
           organizationTypes={organizationTypes}
           unfiltered={context !== "registration"}
-          key={`${draft.country}:${draft.dzongkhag}`}
-          countryId={draft.country}
+          key={draft.dzongkhag}
           locationId={draft.dzongkhag}
           selected={draft.organizationId}
           selectedName={draft.organizationName}

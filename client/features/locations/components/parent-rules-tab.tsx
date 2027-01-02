@@ -2,7 +2,7 @@
 import { useFormChanges } from "@/hooks/use-form-changes"
 import { Network } from "lucide-react"
 import { CatalogEditorSection as RecordPage } from "@/features/catalog-management/components/catalog-editor-section"
-import { useState, type FormEvent, type ReactNode } from "react"
+import { useState, type FormEvent } from "react"
 import { ArrowRight, Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { LocationToolbar } from "@/features/locations/components/location-toolbar"
@@ -32,18 +32,12 @@ const BHUTAN_PARENT_RULES = new Set([
   "DZONGKHAG:THROMDE",
   "THROMDE:DEMKHONG",
 ])
-import type {
-  Country,
-  LocationType,
-  ParentRule,
-} from "@/features/locations/types"
+import type { LocationType, ParentRule } from "@/features/locations/types"
 
 function ParentRuleForm({
-  country,
   pairs,
   onClose,
 }: {
-  country: Country
   pairs: Map<LocationType, LocationType[]>
   onClose: () => void
 }) {
@@ -73,7 +67,6 @@ function ParentRuleForm({
     try {
       await mutation.mutateAsync({
         kind: "rule",
-        countryId: country.id,
         parentId: parent,
         childId: child,
       })
@@ -85,7 +78,7 @@ function ParentRuleForm({
   return (
     <RecordPage
       title="Add Parent Rule"
-      description={`Configure an allowed parent–child relationship for ${country.name}.`}
+      description="Choose which location type can belong to another."
       onClose={onClose}
       pending={mutation.isPending}
     >
@@ -139,19 +132,11 @@ import {
 } from "@/features/catalog-management/components/catalog-bulk-actions"
 import { useLocationBulkActions } from "@/features/locations/hooks/use-location-mutations"
 
-export function ParentRulesTab({
-  country,
-  countryControl,
-  onConfigure,
-}: {
-  country: Country
-  countryControl: ReactNode
-  onConfigure: () => void
-}) {
+export function ParentRulesTab({ onConfigure }: { onConfigure: () => void }) {
   const access = usePermissions(),
     inactive = access.can("locations.read_inactive"),
-    types = useAdminTypeOptions(country.id, inactive),
-    rules = useParentRules(country.id, inactive),
+    types = useAdminTypeOptions(inactive),
+    rules = useParentRules(inactive),
     mutation = useLocationMutation()
   const [adding, setAdding] = useState(false),
     [removing, setRemoving] = useState<ParentRule | null>(null),
@@ -167,13 +152,11 @@ export function ParentRulesTab({
       (child) =>
         child.level_order > parent.level_order &&
         !existing.has(`${parent.id}:${child.id}`) &&
-        (!country.is_bhutan ||
-          BHUTAN_PARENT_RULES.has(`${parent.code}:${child.code}`))
+        BHUTAN_PARENT_RULES.has(`${parent.code}:${child.code}`)
     )
     if (children.length) pairs.set(parent, children)
   }
   const canAdd =
-    country.is_active &&
     access.can("locations.parent_rules.manage") &&
     types.isSuccess &&
     rules.isSuccess &&
@@ -184,7 +167,6 @@ export function ParentRulesTab({
     try {
       await mutation.mutateAsync({
         kind: "rule",
-        countryId: country.id,
         parentId: removing.parent_type_id,
         childId: removing.child_type_id,
         remove: true,
@@ -194,33 +176,25 @@ export function ParentRulesTab({
       setError(errorMessage(cause))
     }
   }
-  const bulk = useLocationBulkActions("parent-rules", country.id)
+  const bulk = useLocationBulkActions("parent-rules")
   if (adding && canAdd)
-    return (
-      <ParentRuleForm
-        country={country}
-        pairs={pairs}
-        onClose={() => setAdding(false)}
-      />
-    )
+    return <ParentRuleForm pairs={pairs} onClose={() => setAdding(false)} />
   const addButton = canAdd ? (
     <Button onClick={() => setAdding(true)}>
       <Plus />
       Add Parent Rule
     </Button>
   ) : undefined
-  const noRulesMessage = !country.is_active
-    ? "Activate this country to add parent rules."
-    : pairs.size
-      ? "Configure parent rules to connect location types."
-      : "Add or activate at least two compatible location types at different levels to create a parent rule."
+  const noRulesMessage = pairs.size
+    ? "Configure parent rules to connect location types."
+    : "Add or activate at least two compatible location types at different levels to create a parent rule."
   return (
     <CatalogBulkProvider
       records={(rules.data ?? []).map((rule) => ({
         id: `${rule.parent_type_id}:${rule.child_type_id}`,
         name: `${labels.get(rule.parent_type_id) ?? "Unavailable type"} to ${labels.get(rule.child_type_id) ?? "Unavailable type"}`,
       }))}
-      scope={JSON.stringify([country.id])}
+      scope="parent-rules"
       disabled={rules.isFetching || types.isFetching}
       onDelete={
         access.can("locations.parent_rules.manage") ? bulk.onDelete : undefined
@@ -229,7 +203,7 @@ export function ParentRulesTab({
     >
       <section className="space-y-4">
         <LocationToolbar
-          title={`Parent rules in ${country.name}`}
+          title="Parent rules"
           description="Define which location types can be connected as parent and child."
           secondaryActions={<CatalogBulkActions />}
           action={!!rules.data?.length && addButton}
@@ -238,9 +212,6 @@ export function ParentRulesTab({
             void rules.refetch()
           }}
           refreshing={types.isFetching || rules.isFetching}
-          primaryControl={
-            <div className="w-full sm:max-w-sm">{countryControl}</div>
-          }
         />
         <QueryState
           emptyTitle={"No parent rules yet"}
@@ -248,7 +219,7 @@ export function ParentRulesTab({
           emptyMessage={noRulesMessage}
           emptyAction={
             addButton ??
-            (country.is_active && !pairs.size ? (
+            (!pairs.size ? (
               <Button variant="outline" onClick={onConfigure}>
                 View Location Types
               </Button>

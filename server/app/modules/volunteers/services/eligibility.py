@@ -6,15 +6,14 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.modules.locations.models import Country
 from app.modules.organizations.models import Organization, OrganizationMembership
 from app.modules.permissions.catalog import permission_groups_for
 from app.modules.permissions.models import Permission
 from app.modules.roles.models import Role, RolePermission
 from app.modules.users.models import User, UserProfile, UserStatus
-from app.modules.volunteers.repositories import current_consent
 from app.modules.volunteers.repositories.applications import latest_application
-from app.modules.volunteers.schemas import VolunteerEligibility
+from app.modules.volunteers.repositories.consents import current_consent
+from app.modules.volunteers.schemas.directory import VolunteerEligibility
 from app.shared.dates import business_today
 
 
@@ -45,7 +44,9 @@ async def holds_staff_participation(db: AsyncSession, user_id: uuid.UUID) -> boo
     Uses effective roles, so coordinators still awaiting PSEA clearance count
     as basic users and stay excluded until a reviewer clears them.
     """
-    from app.modules.coordinators.eligibility import effective_account_roles
+    from app.modules.coordinators.repositories.eligibility import (
+        effective_account_roles,
+    )
 
     staff_role = (
         effective_account_roles(user_id, datetime.now(UTC), Role.id)
@@ -109,20 +110,13 @@ async def calculate(
     ) and requires_consent(settings, age)
     active = bool(user and user.status == UserStatus.ACTIVE)
     email = bool(user and user.email_verified_at)
-    nationality = (
-        await db.get(Country, profile.nationality_country_id)
-        if profile and profile.nationality_country_id
-        else None
-    )
     complete = bool(
         profile
         and profile.first_name
         and profile.date_of_birth
         and profile.gender
         and profile.phone
-        and nationality
-        and nationality.is_active
-        and (not nationality.is_bhutan or profile.cid_status in {"HAS_CID", "NO_CID"})
+        and profile.cid_status
     )
     reasons = []
     for condition, reason in [

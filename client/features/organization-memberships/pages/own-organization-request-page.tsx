@@ -28,8 +28,7 @@ import {
 } from "@/components/ui/alert-dialog"
 import { QueryState } from "@/features/locations/components/management-controls"
 import {
-  useCountry,
-  useCountryLocationTypes,
+  useLocationHierarchy,
   useLocationPath,
 } from "@/features/locations/hooks/use-public-locations"
 import { CatalogEditorSection } from "@/features/catalog-management/components/catalog-editor-section"
@@ -218,10 +217,7 @@ export function OwnOrganizationRequestPage({
                   <p className="text-muted-foreground">
                     Organization / Institution address
                   </p>
-                  <OrganizationAddress
-                    countryId={row.country_id}
-                    locationId={row.location_id}
-                  />
+                  <OrganizationAddress locationId={row.location_id} />
                 </div>
                 <dl className="grid gap-4 text-sm sm:grid-cols-2">
                   {[
@@ -367,18 +363,15 @@ function RevisionLoader({
   onSaved: () => Promise<void>
 }) {
   const path = useLocationPath(row.location_id ?? "")
-  const countryId = row.country_id ?? path.data?.country.id ?? ""
-  const country = useCountry(countryId)
-  const types = useCountryLocationTypes(countryId)
+  const hierarchy = useLocationHierarchy()
   const pending =
-    Boolean(row.location_id && path.isPending) ||
-    Boolean(countryId && (country.isPending || types.isPending))
-  const error = path.error ?? country.error ?? types.error
+    Boolean(row.location_id && path.isPending) || hierarchy.isPending
+  const error = path.error ?? hierarchy.error
   const location = (codes: readonly string[]) =>
     path.data?.locations.find((node) =>
       codes.includes(
-        types.data?.find((type) => type.id === node.location_type_id)?.code ??
-          ""
+        hierarchy.data?.types.find((type) => type.id === node.location_type_id)
+          ?.code ?? ""
       )
     )?.id ?? ""
   const initial: SetupOrganization = {
@@ -392,8 +385,6 @@ function RevisionLoader({
     organizationPhone: row.phone ?? "",
     organizationPhoneCountry: countryForPhone(row.phone ?? ""),
     requestLocation: {
-      country: countryId,
-      countryCode: (country.data ?? path.data?.country)?.is_bhutan ? "BT" : "",
       dzongkhag: location(["DZONGKHAG"]),
       gewog: location(BHUTAN_JURISDICTION_TYPES),
       chiwog: location(BHUTAN_SUBDIVISION_TYPES),
@@ -405,8 +396,7 @@ function RevisionLoader({
       error={error}
       retry={() => {
         void path.refetch()
-        void country.refetch()
-        void types.refetch()
+        void hierarchy.refetch()
       }}
     >
       {!pending && !error && (

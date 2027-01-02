@@ -7,7 +7,7 @@ from langsmith import get_tracing_context
 
 from app.modules.assistant.agent import model, runner
 from app.modules.assistant.providers import ProviderConfig, ThinkingDelta
-from app.modules.assistant.schemas import ChatMessage
+from app.modules.assistant.schemas.assistant import ChatMessage
 
 
 @pytest.mark.asyncio

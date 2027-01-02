@@ -11,7 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import close_database_connection, get_session_factory
 from app.modules.audit.seeds import record_catalog_seed
-from app.modules.locations.models import Country, Location, LocationType
+from app.modules.locations.models import Location, LocationType
+from app.modules.locations.services.common import lock_locations
 from app.modules.organizations.models import Organization, OrganizationType
 from app.seeders.seed_bhutan_locations import load_data, normalized_name
 
@@ -22,19 +23,11 @@ async def seed(db: AsyncSession) -> int:
     roster = json.loads(DATA_PATH.read_text(encoding="utf-8"))
     geography = load_data()
     async with db.begin():
-        country_id = await db.scalar(
-            select(Country.id)
-            .where(Country.is_bhutan.is_(True), Country.is_active.is_(True))
-            .with_for_update()
-        )
-        if country_id is None:
-            raise ValueError("Seed the Bhutan geography before the institution roster.")
-
+        await lock_locations(db)
         locations = await db.execute(
             select(Location.id, Location.parent_id, Location.name, LocationType.code)
             .join(LocationType, LocationType.id == Location.location_type_id)
             .where(
-                Location.country_id == country_id,
                 Location.is_active.is_(True),
                 LocationType.is_active.is_(True),
             )
@@ -43,6 +36,8 @@ async def seed(db: AsyncSession) -> int:
             (kind, parent, normalized_name(name)): identifier
             for identifier, parent, name, kind in locations
         }
+        if not by_name:
+            raise ValueError("Seed the Bhutan locations before the institution roster.")
         by_code: dict[str, uuid.UUID] = {}
         for layer, kind in (
             ("dzongkhags", "DZONGKHAG"),
@@ -71,11 +66,7 @@ async def seed(db: AsyncSession) -> int:
             )
         }
         existing_names = set(
-            await db.scalars(
-                select(func.lower(func.btrim(Organization.name))).where(
-                    Organization.country_id == country_id
-                )
-            )
+            await db.scalars(select(func.lower(func.btrim(Organization.name))))
         )
         records = []
         for row in roster:
@@ -94,7 +85,6 @@ async def seed(db: AsyncSession) -> int:
                     ),
                     "name": row["name"],
                     "organization_type_id": type_ids[row["type"]],
-                    "address_country_id": country_id,
                     "address_location_id": location,
                 }
             )

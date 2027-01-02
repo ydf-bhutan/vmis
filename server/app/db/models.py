@@ -10,6 +10,7 @@ def register_models() -> None:
     for domain in (
         "assistant",
         "audit",
+        "knowledge",
         "announcements",
         "users",
         "roles",

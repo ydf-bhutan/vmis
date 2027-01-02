@@ -1,4 +1,4 @@
-from app.modules.audit.ingestion import drain_batch
+from app.modules.audit.services.ingestion import drain_batch
 from tests.support import deletion as fixture_support
 
 pytestmark = fixture_support.pytestmark
@@ -23,7 +23,7 @@ from app.modules.coordinators.models import (
 from app.modules.coordinators.models import CoordinatorApplication
 from app.modules.coordinators.models import OrganizationCoordinatorAssignment as OCA
 from app.modules.emails.models import EmailJob
-from app.modules.emails.services.dispatch import reviewer_page
+from app.modules.emails.services.reviewers import reviewer_page
 from app.modules.onboarding.models import EmailVerification, WorkflowEvent
 from app.modules.onboarding.services.common import now
 from app.modules.organizations.models import (

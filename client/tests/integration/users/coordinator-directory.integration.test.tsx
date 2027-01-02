@@ -5,6 +5,7 @@ import { expect, it, vi } from "vitest"
 import { setAccessToken } from "@/features/auth/lib/access-token"
 import { CoordinatorsPage } from "@/features/coordinators/pages/coordinators-page"
 import { PublicProfileEditorPage } from "@/features/public-coordinators/pages/profile-editor-page"
+import { locationHandlers } from "@/tests/mocks/locations"
 import { server } from "@/tests/mocks/server"
 import { renderWithProviders } from "@/tests/render"
 
@@ -315,4 +316,51 @@ it("ends only the selected active assignment from the coordinators list", async 
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
   expect(deactivate).toHaveBeenCalledTimes(1)
   expect(list).toHaveBeenCalledTimes(2)
+})
+
+it("counts coordinators and offers inactive accounts in the filter menu", async () => {
+  const user = userEvent.setup()
+  const origin = "https://api.vmis.test/api/v1"
+  const lists: URLSearchParams[] = []
+  const summaries: string[] = []
+  setAccessToken("synthetic-staff-access")
+  server.use(
+    http.get(`${origin}/auth/me`, () =>
+      HttpResponse.json({
+        data: { id: "staff", permissions: ["coordinators.assignments.read"] },
+      })
+    ),
+    http.get(`${origin}/admin/coordinators/summary`, ({ request }) => {
+      summaries.push(new URL(request.url).search)
+      return HttpResponse.json({
+        data: { INACTIVE: 1, ORGANIZATION: 12, ADMINISTRATIVE_AREA: 3 },
+      })
+    }),
+    http.get(`${origin}/admin/coordinators`, ({ request }) => {
+      lists.push(new URL(request.url).searchParams)
+      return HttpResponse.json({ data: [], meta: { total_items: 0 } })
+    }),
+    ...locationHandlers
+  )
+  renderWithProviders(<CoordinatorsPage />)
+  const cards = within(
+    await screen.findByRole("region", {
+      name: "Coordinators by account and type",
+    })
+  )
+  await waitFor(() => expect(cards.getByText("12")).toBeInTheDocument())
+  expect(
+    cards.getAllByRole("definition").map((number) => number.textContent)
+  ).toEqual(["1", "12", "3"])
+  expect(cards.queryByRole("button")).toBeNull()
+
+  await user.click(screen.getByRole("button", { name: "Account status" }))
+  await user.click(
+    await screen.findByRole("menuitemradio", { name: "Inactive accounts" })
+  )
+  await waitFor(() =>
+    expect(lists.at(-1)?.get("account_status")).toBe("INACTIVE")
+  )
+  // The numbers follow the kind of assignment that the list shows.
+  expect(new Set(summaries)).toEqual(new Set(["?active=true"]))
 })

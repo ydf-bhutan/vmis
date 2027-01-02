@@ -11,6 +11,8 @@ export type SavedTurn = {
   answered_at?: string | null
   // Changes Vimo offered in this turn, with their current server status.
   actions?: AssistantAction[]
+  // What happened to Vimo's memory of the chat after this turn.
+  context_change?: "compacting" | "compacted" | "cleared" | null
 }
 export type TurnPage = { items: SavedTurn[]; next_before: number | null }
 type ConversationPage = { items: Conversation[]; next_cursor: string | null }
@@ -55,6 +57,28 @@ export async function readTurns(
     { signal, cache: "no-store" }
   )
   return data
+}
+
+/** `compacted` is false for a short chat; `remaining` means only part was done. */
+export type CompactionResult = { compacted: boolean; remaining: boolean }
+
+/** Summarizes older messages. Aborting stops the work on the server too. */
+export async function compactConversation(id: string, signal: AbortSignal) {
+  const { data } = await authenticatedApiRequest<{
+    data: CompactionResult
+  }>(`${base}/${encodeURIComponent(id)}/compact`, {
+    method: "POST",
+    body: JSON.stringify({ request_id: crypto.randomUUID() }),
+    signal,
+  })
+  return data
+}
+
+export function clearConversationContext(id: string) {
+  return authenticatedApiRequest<void>(
+    `${base}/${encodeURIComponent(id)}/clear-context`,
+    { method: "POST" }
+  )
 }
 
 export function deleteConversation(id: string) {

@@ -6,7 +6,8 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.audit.capture import capture, target_snapshot
+from app.modules.audit.services.capture import capture
+from app.modules.audit.services.snapshots import target_snapshot
 from app.modules.coordinators.models import OrganizationCoordinatorAssignment as OCA
 from app.modules.coordinators.services.scope import (
     area_descendants,
@@ -14,11 +15,11 @@ from app.modules.coordinators.services.scope import (
     require_managed_organization,
 )
 from app.modules.files.services import FileService
-from app.modules.locations.models import Country, Location
+from app.modules.locations.models import Location
 from app.modules.locations.repositories.location_repository import (
     get_by_id as get_location,
 )
-from app.modules.notifications.schemas import NotificationSend
+from app.modules.notifications.schemas.notification import NotificationSend
 from app.modules.notifications.services.notifications import NotificationService
 from app.modules.onboarding.services.common import (
     WorkflowActor,
@@ -29,18 +30,20 @@ from app.modules.onboarding.services.common import (
     mutation,
     now,
 )
-from app.modules.organizations import repositories as repo
 from app.modules.organizations.models import (
     Organization,
     OrganizationMembership,
     OrganizationRegistrationRequest,
     OrganizationType,
 )
-from app.modules.organizations.schemas import (
+from app.modules.organizations.repositories import organizations as repo
+from app.modules.organizations.schemas.organization import (
     OrganizationCreate,
+    OrganizationUpdate,
+)
+from app.modules.organizations.schemas.organization_type import (
     OrganizationTypeCreate,
     OrganizationTypeUpdate,
-    OrganizationUpdate,
 )
 from app.modules.organizations.services.details import (
     attach_certificate,
@@ -56,7 +59,6 @@ def audit_identity(
         "name": name,
         "organization_type_id": str(row.organization_type_id),
         "location_id": str(row.location_id) if row.location_id else None,
-        "country_id": str(row.country_id) if row.country_id else None,
     }
 
 
@@ -64,23 +66,12 @@ async def validate_fields(
     db: AsyncSession,
     type_id: uuid.UUID,
     location_id: uuid.UUID | None,
-    country_id: uuid.UUID | None = None,
-) -> uuid.UUID | None:
+) -> None:
     kind = found(await repo.get(db, OrganizationType, type_id), "Organization type")
     if not kind.is_active:
         raise HTTPException(409, "Organization type is inactive")
     if location_id is not None:
-        location = found(
-            await get_location(db, location_id, active_only=True), "Active location"
-        )
-        if country_id and country_id != location.country_id:
-            raise HTTPException(422, "Location does not belong to the selected country")
-        country_id = location.country_id
-    if country_id:
-        country = await db.get(Country, country_id)
-        if country is None or not country.is_active:
-            raise HTTPException(422, "Selected country is unavailable")
-    return country_id
+        found(await get_location(db, location_id, active_only=True), "Active location")
 
 
 async def active_organization(
@@ -97,15 +88,12 @@ async def create(
 ) -> Organization:
     actor.require("organizations.create")
     async with mutation(db):
-        country_id = await validate_fields(
-            db, data.organization_type_id, data.location_id, data.country_id
-        )
+        await validate_fields(db, data.organization_type_id, data.location_id)
         if await repo.duplicate(
             db,
             data.name,
             data.organization_type_id,
             data.location_id,
-            country_id=country_id,
         ):
             raise HTTPException(
                 409, "Organization already exists; resolve the duplicate"
@@ -118,7 +106,6 @@ async def create(
             approved_by_user_id=actor.user_id,
             approved_at=now(),
         )
-        row.country_id = country_id
         if row.email:
             row.email = str(row.email)
         db.add(row)
@@ -152,10 +139,8 @@ async def update(
         )
         await require_managed_organization(db, actor, identifier, write=True)
         values = data.model_dump(exclude_unset=True)
-        if "organizations.update" not in actor.permissions and (
-            "location_id" in values or "country_id" in values
-        ):
-            new_location = values.get("location_id", row.location_id)
+        if "organizations.update" not in actor.permissions and "location_id" in values:
+            new_location = values["location_id"]
             directly_assigned = await db.scalar(
                 select(Organization.id).where(
                     Organization.id == identifier,
@@ -183,19 +168,14 @@ async def update(
         validate_details(row)
         if row.registration_certificate_file_id != previous_certificate:
             await attach_certificate(files, actor, row.registration_certificate_file_id)
-        if "location_id" in values and "country_id" not in values and row.location_id:
-            row.country_id = None
         with db.no_autoflush:
-            row.country_id = await validate_fields(
-                db, row.organization_type_id, row.location_id, row.country_id
-            )
+            await validate_fields(db, row.organization_type_id, row.location_id)
         if await repo.duplicate(
             db,
             row.name,
             row.organization_type_id,
             row.location_id,
             exclude=row.id,
-            country_id=row.country_id,
         ):
             raise HTTPException(
                 409, "Organization identity conflicts with an existing organization"
@@ -300,9 +280,7 @@ async def set_status(
                 409, "Archived organizations cannot be restored through this action"
             )
         if target == "ACTIVE":
-            await validate_fields(
-                db, row.organization_type_id, row.location_id, row.country_id
-            )
+            await validate_fields(db, row.organization_type_id, row.location_id)
         previous = row.status
         row.status = target
         await emit(

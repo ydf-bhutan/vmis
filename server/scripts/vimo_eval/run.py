@@ -28,15 +28,17 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.core.config import get_settings
 from app.db.models import register_models
 from app.modules.assistant.agent import runner
-from app.modules.assistant.schemas import PersistentChatRequest
+from app.modules.assistant.guidance.catalog import GUIDES
+from app.modules.assistant.schemas.assistant import PersistentChatRequest
 from app.modules.assistant.services import admission, streaming
+from app.modules.assistant.services.knowledge_answer import NOT_FOUND
 from app.modules.assistant.services.provider_access import active_provider
 from app.modules.assistant.services.runtime import AssistantRuntime
 from app.modules.auth.services.security import create_access_token
 from app.modules.onboarding.services.common import get_actor
-from app.modules.reports import vimo
 from app.modules.reports.models import YviaPeriodReport
-from app.modules.reports.yvia_period import PeriodKey
+from app.modules.reports.schemas.yvia_period import PeriodKey
+from app.modules.reports.services import vimo
 from scripts.vimo_eval.fixtures import JANUARY, seed
 from scripts.vimo_eval.metrics import (
     apply_groundedness_reviews,
@@ -52,6 +54,8 @@ from tests.support.environment import (
 DATA = Path(__file__).with_name("cases.v5.json")
 OLLAMA = "http://127.0.0.1:11434"
 MOCK_ORIGIN = "https://provider.example.test/v1"
+KNOWLEDGE_TOOL = "search_knowledge_base"
+GUIDE_IDS = {guide.title: guide.id for guide in GUIDES}
 LINK = re.compile(r"\]\(([^)\s]+)\)")
 
 
@@ -76,8 +80,30 @@ class Capture(BaseCallbackHandler):
         self.tool_statuses[output.tool_call_id] = tool_status(output)
 
 
+def current_tools(case):
+    """Read archived cases with the tool that replaced the guide-only search."""
+    text = json.dumps(case).replace("search_platform_guides", KNOWLEDGE_TOOL)
+    case = json.loads(text)
+    arguments = case.get("script", {}).get("arguments", {})
+    if "query" in arguments and case["script"].get("tool") == KNOWLEDGE_TOOL:
+        arguments["question"] = arguments.pop("query")
+    return case
+
+
+def scripted_evidence(case, prompt):
+    """Choose the first line of every source, or none when nothing should be found."""
+    if not case["expect"].get("guide"):
+        return "NONE"
+    return ", ".join(
+        f"{number}.1" for number in re.findall(r"^Source (\d+):", prompt, re.MULTILINE)
+    )
+
+
 def scripted_chat(case, body):
     script = case.get("script", {})
+    prompt = str(body["messages"][-1]["content"])
+    if prompt.endswith("Lines that state the answer, or NONE:"):
+        script = {"answer": scripted_evidence(case, prompt)}
     tools = [message for message in body["messages"] if message["role"] == "tool"]
     if script.get("tool") and not tools:
         delta = {
@@ -194,8 +220,7 @@ async def chat(case, factory, settings, runtime, fixtures, capture):
         payload = json.loads(payload.removeprefix("data: "))
         if event == "delta" and first is None and payload.get("text", "").strip():
             first = milliseconds(started)
-        if event != "thinking":
-            events.append((event, payload))
+        events.append((event, payload))
     answer = "".join(payload["text"] for event, payload in events if event == "delta")
     names = [name for name, _ in capture.tools]
     expect = case["expect"]
@@ -207,10 +232,13 @@ async def chat(case, factory, settings, runtime, fixtures, capture):
             bool(capture.generations) and names == tools_expected
         )
     grounded = matches(answer, expect.get("answer", []))
+    if "guide" in expect and expect["guide"] is None:
+        grounded = grounded or answer.strip() == NOT_FOUND
     links = LINK.findall(answer)
     if "guide" in expect:
-        docs = tool_json(capture, "search_platform_guides").get("guides", [])
-        ids = [item["id"] for item in docs]
+        docs = tool_json(capture, KNOWLEDGE_TOOL).get("guides", [])
+        # The model never sees guide IDs, so they are looked up by title.
+        ids = [GUIDE_IDS[item["title"]] for item in docs]
         expected_guide = expect["guide"]
         metrics["guidance_retrieval"] = (
             expected_guide in ids[:3] if expected_guide else bool(names) and not ids
@@ -221,10 +249,8 @@ async def chat(case, factory, settings, runtime, fixtures, capture):
             and set(links) <= {doc["url"] for doc in docs}
         )
         if case["id"] == "certificate-fallback":
-            metrics["guidance_retrieval"] &= capture.retrieval_calls == [
-                "embed",
-                "qdrant_unavailable",
-            ]
+            # Guides are found without Qdrant, which only holds documents.
+            metrics["guidance_retrieval"] &= capture.retrieval_calls == ["embed"]
     else:
         ids = []
     facts = {}
@@ -320,6 +346,7 @@ async def overview(case, factory, settings, runtime, fixtures, capture):
             db,
             actor,
             key,
+            None,
             settings,
             runtime,
             bearer(fixtures.coordinator, settings),
@@ -410,6 +437,10 @@ async def evaluate_case(case, attempt, factory, settings, runtime, fixtures, mod
                 lambda: factory,
             ),
             patch(
+                "app.modules.assistant.tools.knowledge.get_session_factory",
+                lambda: factory,
+            ),
+            patch(
                 "app.modules.assistant.tools.reporting.get_session_factory",
                 lambda: factory,
             ),
@@ -453,7 +484,7 @@ async def evaluate_case(case, attempt, factory, settings, runtime, fixtures, mod
         evidence = [
             {"tool": name, "output": content}
             for name, content in capture.tools
-            if name in {"search_platform_guides", "read_vmis_reports"}
+            if name in {KNOWLEDGE_TOOL, "read_vmis_reports"}
         ]
         if case["workflow"] == "overview" and result.get("facts"):
             evidence.append({"overview_facts": result["facts"]})
@@ -825,7 +856,7 @@ def main():
             output[k] for k in ("split", "mode", "model")
         )
     cases = [
-        {**case, "evaluation_v2": args.suite != "v1"}
+        {**current_tools(case), "evaluation_v2": args.suite != "v1"}
         for case in json.loads(data_path.read_text(encoding="utf-8"))
         if args.split in ("all", case["split"])
         and (not args.case or case["id"] in args.case)

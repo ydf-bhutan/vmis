@@ -11,7 +11,7 @@ from pydantic import ValidationError
 from sqlalchemy.dialects import postgresql
 
 from app.modules.audit.models import AuditOutbox
-from app.modules.audit.schemas import AuditEvent
+from app.modules.audit.schemas.audit_log import AuditEvent
 from app.modules.events.schemas.settings import EventSettingsUpdate
 from app.modules.events.services import settings as service
 
@@ -33,6 +33,7 @@ def _row(**values):
         "auto_finalize_enabled": True,
         "auto_finalize_after_days": 14,
         "minimum_gap_minutes": 60,
+        "admins_earn_service_hours": False,
         "version": 1,
         "updated_at": datetime.now(UTC),
         "updated_by_user_id": None,
@@ -45,6 +46,7 @@ async def test_defaults_apply_until_settings_are_saved():
     settings = await service.read_event_settings(_db())
     assert settings.auto_finalize_enabled is True
     assert settings.auto_finalize_after_days == 14
+    assert settings.admins_earn_service_hours is False
     assert settings.version == 0 and settings.updated_at is None
 
 
@@ -69,6 +71,7 @@ async def test_saving_bumps_the_version_and_audits_changed_fields():
             auto_finalize_enabled=True,
             auto_finalize_after_days=30,
             minimum_gap_minutes=90,
+            admins_earn_service_hours=True,
             version=1,
         ),
     )
@@ -80,8 +83,16 @@ async def test_saving_bumps_the_version_and_audits_changed_fields():
     audit = AuditEvent.model_validate(audit.payload)
     assert audit.entity_type == "event_settings"
     assert audit.changes == {
-        "before": {"auto_finalize_after_days": 14, "minimum_gap_minutes": 60},
-        "after": {"auto_finalize_after_days": 30, "minimum_gap_minutes": 90},
+        "before": {
+            "auto_finalize_after_days": 14,
+            "minimum_gap_minutes": 60,
+            "admins_earn_service_hours": False,
+        },
+        "after": {
+            "auto_finalize_after_days": 30,
+            "minimum_gap_minutes": 90,
+            "admins_earn_service_hours": True,
+        },
         "version": 2,
     }
     db.commit.assert_awaited_once()
@@ -156,8 +167,8 @@ async def test_due_events_are_finalized_by_the_system_and_audited():
 
 @pytest.mark.asyncio
 async def test_finalized_events_reject_service_hour_reviews():
-    from app.modules.service_hours import services as hours
-    from app.modules.service_hours.schemas import ServiceHourReviewInput
+    from app.modules.service_hours.schemas.service_hour import ServiceHourReviewInput
+    from app.modules.service_hours.services import service_hours as hours
 
     event = SimpleNamespace(
         status="ARCHIVED",
@@ -175,7 +186,7 @@ async def test_finalized_events_reject_service_hour_reviews():
 
 @pytest.mark.parametrize("status,blocked", [("ARCHIVED", True), ("COMPLETED", False)])
 def test_attendance_files_are_locked_once_records_are_finalized(status, blocked):
-    from app.modules.events.services import events as event_service
+    from app.modules.events.services import attendance_records as event_service
 
     event = SimpleNamespace(status=status)
     if blocked:

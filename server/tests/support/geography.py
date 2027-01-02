@@ -7,7 +7,7 @@ from functools import lru_cache
 import httpx
 import pytest
 import pytest_asyncio
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
@@ -15,10 +15,16 @@ from app.core.config import get_settings
 from app.db.session import get_db
 from app.main import app
 from app.modules.auth.services.security import create_access_token, hash_password
+from app.modules.locations.models import (
+    Location,
+    LocationType,
+    LocationTypeParentRule,
+)
+from app.modules.permissions.catalog import DEFINITIONS, RETIRED_CODES
 from app.modules.permissions.models import Permission
 from app.modules.roles.models import Role, RolePermission, UserRole
 from app.modules.users.models import User, UserStatus
-from app.seeders.location_permissions import LOCATION_PERMISSIONS
+from app.seeders.seed_bhutan_locations import TYPE_DEFINITIONS
 
 TEST_URL = os.environ.get("TEST_DATABASE_URL")
 
@@ -28,6 +34,12 @@ pytestmark = [
         not TEST_URL,
         reason="Set TEST_DATABASE_URL to a migrated disposable PostgreSQL database",
     ),
+]
+
+LOCATION_PERMISSIONS = [
+    code
+    for code in DEFINITIONS
+    if code.startswith("locations.") and code not in RETIRED_CODES
 ]
 
 PUBLIC = "/api/v1/locations"
@@ -127,63 +139,47 @@ async def request_ok(api, method, url, body=None, status=200, *, auth=True):
     return response.json()["data"]
 
 
-async def country(api, **kwargs):
+async def clear_locations(api):
+    """Empty the seeded hierarchy so a test can build its own; rolled back later."""
+    await api[1].execute(delete(Location))
+    await api[1].execute(delete(LocationTypeParentRule))
+    await api[1].execute(delete(LocationType))
+    await api[1].commit()
+
+
+async def location_type(api, code, **kwargs):
+    [definition] = [row for row in TYPE_DEFINITIONS if row["code"] == code]
+    return await request_ok(api, "POST", ADMIN + "/types", definition | kwargs, 201)
+
+
+async def parent_rule(api, parent, child):
     return await request_ok(
         api,
         "POST",
-        ADMIN + "/countries",
-        {"name": "Test Country", **kwargs},
+        ADMIN + "/parent-rules",
+        {"parent_type_id": parent["id"], "child_type_id": child["id"]},
         201,
     )
 
 
-async def location_type(api, country_id, code, level, **kwargs):
-    return await request_ok(
-        api,
-        "POST",
-        ADMIN + "/types",
-        {
-            "country_id": country_id,
-            "code": code,
-            "name": code.title(),
-            "category": "ADMINISTRATIVE",
-            "level_order": level,
-            **kwargs,
-        },
-        201,
-    )
-
-
-async def area(api, country_id, type_id, name, parent_id=None, **kwargs):
+async def area(api, type_id, name, parent_id=None, **kwargs):
     return await request_ok(
         api,
         "POST",
         ADMIN,
-        {
-            "country_id": country_id,
-            "location_type_id": type_id,
-            "name": name,
-            "parent_id": parent_id,
-            **kwargs,
-        },
+        {"location_type_id": type_id, "name": name, "parent_id": parent_id, **kwargs},
         201,
     )
 
 
 async def graph(api):
-    c = await country(api)
-    root_type = await location_type(api, c["id"], "REGION", 10)
-    child_type = await location_type(api, c["id"], "DISTRICT", 20)
-    leaf_type = await location_type(api, c["id"], "LOCALITY", 30)
-    for p, ch in [(root_type, child_type), (child_type, leaf_type)]:
-        await request_ok(
-            api,
-            "POST",
-            ADMIN + "/parent-rules",
-            {"parent_type_id": p["id"], "child_type_id": ch["id"]},
-            201,
-        )
-    root = await area(api, c["id"], root_type["id"], "Test Root")
-    child = await area(api, c["id"], child_type["id"], "Test Child", root["id"])
-    leaf = await area(api, c["id"], leaf_type["id"], "Test Village", child["id"])
-    return c, root_type, child_type, leaf_type, root, child, leaf
+    await clear_locations(api)
+    root_type = await location_type(api, "DZONGKHAG")
+    child_type = await location_type(api, "GEWOG")
+    leaf_type = await location_type(api, "CHIWOG")
+    await parent_rule(api, root_type, child_type)
+    await parent_rule(api, child_type, leaf_type)
+    root = await area(api, root_type["id"], "Test Root")
+    child = await area(api, child_type["id"], "Test Child", root["id"])
+    leaf = await area(api, leaf_type["id"], "Test Village", child["id"])
+    return root_type, child_type, leaf_type, root, child, leaf

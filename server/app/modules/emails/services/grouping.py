@@ -8,7 +8,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.emails.models import EmailJob
-from app.modules.emails.schemas import EmailEnqueue, TemplateName
+from app.modules.emails.schemas.job import EmailEnqueue, TemplateName
 from app.modules.emails.services.queue import EmailService
 from app.modules.notifications.models import (
     NotificationPreference,

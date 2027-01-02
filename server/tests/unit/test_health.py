@@ -49,9 +49,10 @@ async def test_failed_check_is_not_cached():
         ("tick-healthy", b"healthy", "stale"),
         ("tick-email-critical-healthy", b"healthy", "stale"),
         ("tick-email-healthy", b"failing", "stale"),
+        ("knowledge-healthy", b"healthy", "stale"),
     ],
 )
-async def test_worker_health_covers_both_email_workers(
+async def test_worker_health_covers_every_worker(
     monkeypatch, missing, delivery, status
 ):
     class HealthRedis:

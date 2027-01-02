@@ -7,10 +7,10 @@ fields. Record IDs stay available to the model for follow-up tool calls only.
 from typing import Any
 
 from app.modules.assistant.tools.common import clip, link, local_time
-from app.modules.events.schemas.event import (
+from app.modules.events.schemas.event import EventRead
+from app.modules.events.schemas.participation import (
     EventMyParticipationRead,
     EventOpportunityRead,
-    EventRead,
     EventVolunteerDetailRead,
 )
 
@@ -55,6 +55,16 @@ def opportunity(item: EventOpportunityRead) -> dict[str, Any]:
         "open_to_you": item.audience_matches,
         "link": volunteer_event_link(item.id),
     }
+
+
+def can_give_feedback(item: EventVolunteerDetailRead) -> bool:
+    return (
+        item.status in {"COMPLETED", "ARCHIVED"}
+        and item.current_user_registration_status == "REGISTERED"
+        and item.current_user_attendance_status == "PRESENT"
+        and not item.current_user_attendance_review_required
+        and item.current_user_feedback is None
+    )
 
 
 def volunteer_event(item: EventVolunteerDetailRead) -> dict[str, Any]:
@@ -103,6 +113,24 @@ def volunteer_event(item: EventVolunteerDetailRead) -> dict[str, Any]:
             "has_certificate": item.current_user_has_certificate,
             "feedback_submitted": item.current_user_feedback is not None,
         },
+        "feedback_questions": (
+            [
+                {
+                    "question": question.prompt,
+                    "type": question.response_type,
+                    "required": question.required,
+                    "options": question.options or None,
+                    "rating_max": (
+                        question.rating_max
+                        if question.response_type == "RATING"
+                        else None
+                    ),
+                }
+                for question in item.feedback_questions
+            ]
+            if can_give_feedback(item)
+            else None
+        ),
         "link": volunteer_event_link(item.id),
     }
 

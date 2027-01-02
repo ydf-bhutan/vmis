@@ -14,6 +14,7 @@ celery_app = Celery(
         "app.modules.audit.tasks",
         "app.modules.notifications.tasks",
         "app.modules.files.tasks",
+        "app.modules.knowledge.tasks",
     ],
 )
 celery_app.conf.update(
@@ -40,6 +41,7 @@ celery_app.conf.update(
         Queue(f"{prefix}.email_critical"),
         Queue(f"{prefix}.email"),
         Queue(f"{prefix}.files"),
+        Queue(f"{prefix}.knowledge"),
         Queue(f"{prefix}.maintenance"),
         Queue(f"{prefix}.audit"),
         Queue(f"{prefix}.audit_ingest"),
@@ -54,6 +56,7 @@ celery_app.conf.update(
         },
         "vmis.notifications.email_heartbeat": {"queue": f"{prefix}.email"},
         "vmis.files.*": {"queue": f"{prefix}.files"},
+        "vmis.knowledge.*": {"queue": f"{prefix}.knowledge"},
     },
     task_time_limit=300,
     task_soft_time_limit=270,
@@ -70,6 +73,10 @@ celery_app.conf.update(
         "regular-email-heartbeat": {
             "task": "vmis.notifications.email_heartbeat",
             "schedule": 15,
+        },
+        "knowledge-heartbeat": {
+            "task": "vmis.knowledge.heartbeat",
+            "schedule": 60,
         },
         "notification-reconcile": {
             "task": "vmis.notifications.tick",

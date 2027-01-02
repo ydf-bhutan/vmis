@@ -12,7 +12,6 @@ export function CoordinatorReview({
   requestOrganization,
   districtName,
   organizationTypeName,
-  countryName,
   qualificationName,
   savedDocumentNames = {},
 }: {
@@ -22,7 +21,6 @@ export function CoordinatorReview({
   requestOrganization: boolean
   districtName: string
   organizationTypeName: string
-  countryName: string
   qualificationName: string
   savedDocumentNames?: Partial<Record<keyof ApplicationDocuments, string>>
 }) {
@@ -60,10 +58,7 @@ export function CoordinatorReview({
           ...(requestOrganization
             ? [
                 ["Organization / Institution type", organizationTypeName],
-                [
-                  "Organization / Institution address",
-                  [countryName, districtName].filter(Boolean).join(" / "),
-                ],
+                ["Organization / Institution address", districtName],
                 ["Contact email", draft.organizationEmail],
                 ["Contact number", draft.organizationPhone],
                 [

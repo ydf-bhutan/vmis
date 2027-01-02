@@ -29,7 +29,6 @@ const applicant = {
   account_status: "ACTIVE",
   profile: null,
   volunteering: null,
-  country_name: null,
   address_path: [],
   eligibility: { email_verified: true },
 }
@@ -244,7 +243,9 @@ describe("separate membership and consent review pages", () => {
     expect(
       screen.getAllByText("Community institution", { exact: true })
     ).toHaveLength(1)
-    expect(screen.getAllByText("Pending", { exact: true })).toHaveLength(1)
+    expect(
+      screen.getAllByText("Awaiting review", { exact: true })
+    ).toHaveLength(1)
     expect(
       screen.queryByText("Full name", { exact: true })
     ).not.toBeInTheDocument()

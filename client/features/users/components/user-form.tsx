@@ -11,7 +11,6 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Choice } from "@/features/locations/components/management-controls"
 import { managementError } from "@/features/management/lib/workflow"
-import { useCountryOptions } from "@/features/locations/hooks/use-public-locations"
 import {
   updateManagedPortfolio,
   type ManagedPortfolioInput,
@@ -45,10 +44,14 @@ export function UserForm({
   const client = useQueryClient(),
     actor = useCurrentUser()
   const volunteerAccount = user.roleCodes?.includes("VOLUNTEER")
+  // The server refuses it too, so nobody loses their own access by mistake.
+  const ownAdministratorAccount =
+    actor.data?.id === user.id && Boolean(user.roleCodes?.includes("ADMIN"))
   const roles = useQuery({
     queryKey: ["assignable-roles", actor.data?.id],
     queryFn: getAssignableRoles,
-    enabled: Boolean(actor.data?.id) && !volunteerAccount,
+    enabled:
+      Boolean(actor.data?.id) && !volunteerAccount && !ownAdministratorAccount,
   })
   const [draft, setDraft] = useState<ManagedUserInput>({
     firstName: user.firstName,
@@ -65,7 +68,6 @@ export function UserForm({
     profile ? managedProfileDraft(profile) : null
   )
   const [profileErrors, setProfileErrors] = useState<Record<string, string>>({})
-  const countries = useCountryOptions(false, Boolean(openedProfile))
   const mutation = useMutation({
     mutationFn: async (profileInput: ManagedPortfolioInput | null) => {
       const body = {
@@ -161,6 +163,17 @@ export function UserForm({
     <dl>
       <ProfileField label="Assigned role" value={user.role} />
     </dl>
+  ) : ownAdministratorAccount ? (
+    <>
+      <dl>
+        <ProfileField label="Assigned role" value={user.role} />
+      </dl>
+      <p className="text-sm text-muted-foreground">
+        You cannot remove your own administrator role. Another administrator can
+        change it for you. Changing your email address signs you out until you
+        verify the new one.
+      </p>
+    </>
   ) : (
     <>
       <Choice
@@ -212,16 +225,7 @@ export function UserForm({
           }
           let profileInput: ManagedPortfolioInput | null = null
           if (openedProfile && profileDraft) {
-            const result = managedProfileInput(
-              openedProfile,
-              profileDraft,
-              Boolean(
-                countries.data?.find(
-                  (country) =>
-                    country.id === profileDraft.personal.nationality_country_id
-                )?.is_bhutan
-              )
-            )
+            const result = managedProfileInput(openedProfile, profileDraft)
             setProfileErrors(result.errors)
             if (Object.keys(result.errors).length) {
               setValidation("Check the highlighted profile details.")

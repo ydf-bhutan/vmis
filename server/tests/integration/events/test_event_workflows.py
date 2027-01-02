@@ -15,8 +15,8 @@ from PIL import Image
 from sqlalchemy import delete, select, text, update
 from sqlalchemy.exc import IntegrityError
 
-from app.modules.audit.ingestion import drain_batch
 from app.modules.audit.models import AuditOutbox
+from app.modules.audit.services.ingestion import drain_batch
 from app.modules.badge_rules.models import RecognitionLevel, RecognitionRule
 from app.modules.coordinators.models.area_assignment import (
     AdministrativeAreaCoordinatorAssignment,
@@ -25,7 +25,8 @@ from app.modules.coordinators.models.organization_assignment import (
     OrganizationCoordinatorAssignment,
 )
 from app.modules.emails.models import EmailJob
-from app.modules.emails.services.templates import SuppressedEmail, render
+from app.modules.emails.services.template_accounts import SuppressedEmail
+from app.modules.emails.services.templates import render
 from app.modules.event_types.models import EventType
 from app.modules.events.models import (
     Event,
@@ -264,8 +265,8 @@ async def test_admin_can_grant_and_revoke_event_coordinator_access(events):
 
 
 async def test_creator_credit_requires_completed_event_and_resolved_roster(events):
-    from app.modules.service_hours.contributions import creator_credit_windows
-    from app.modules.service_hours.directory import directory_hours
+    from app.modules.service_hours.services.creator_credit import creator_credit_windows
+    from app.modules.service_hours.services.directory import directory_hours
 
     db = events["db"]
     published = await published_event(events)
@@ -612,7 +613,7 @@ async def test_coordinator_contributions_review_and_overlap(events):
     )
     assert staff_history[0]["event_id"] == published["id"]
     from app.modules.onboarding.services.common import WorkflowActor
-    from app.modules.portfolios.event_experience import list_experience
+    from app.modules.portfolios.services.event_experience import list_experience
     from app.shared import PaginationParams
 
     scoped_actor = WorkflowActor(
@@ -775,8 +776,11 @@ async def test_contribution_audit_keeps_private_review_text_in_domain_history(ev
 async def test_participant_hours_review_stages_private_history_atomically(
     events, monkeypatch, decision
 ):
-    from app.modules.service_hours import services as hours
     from app.modules.service_hours.models import ServiceHourAction, ServiceHourRecord
+    from app.modules.service_hours.services import badge_awards as badge_awards_service
+    from app.modules.service_hours.services import (
+        service_hours as service_hours_service,
+    )
 
     db = events["db"]
     published = await published_event(events)
@@ -808,7 +812,7 @@ async def test_participant_hours_review_stages_private_history_atomically(
     payload = {"decision": decision, "note": "Private assessment note"}
     await flows.call(events, "PATCH", path, payload, as_user="volunteer", expected=403)
 
-    original = hours.capture
+    original = service_hours_service.capture
 
     async def fail_after_staging(db, **fields):
         await original(db, **fields)
@@ -816,7 +820,8 @@ async def test_participant_hours_review_stages_private_history_atomically(
         raise RuntimeError("injected audit staging failure")
 
     with monkeypatch.context() as patch:
-        patch.setattr(hours, "capture", fail_after_staging)
+        for module in (service_hours_service, badge_awards_service):
+            patch.setattr(module, "capture", fail_after_staging)
         with pytest.raises(RuntimeError, match="injected audit staging failure"):
             await flows.call(events, "PATCH", path, payload)
     assert (await db.get(ServiceHourRecord, record_id)).status == "PENDING"
@@ -942,7 +947,6 @@ async def test_event_audience_and_onboarding_gate(events):
     role = await db.scalar(select(Role).where(Role.code == "CLUSTER_COORDINATOR"))
     creator = w["users"]["other_applicant"]
     profile = await db.get(UserProfile, w["users"]["volunteer"])
-    profile.nationality_country_id = None
     profile.cid_status = None
     await assign_account_role(db, creator, role)
     db.add(
@@ -1033,7 +1037,6 @@ async def test_event_audience_and_onboarding_gate(events):
     )
 
     area_id = uuid.UUID(w["area"])
-    country_id = (await db.get(Location, area_id)).country_id
     district_role = await db.scalar(
         select(Role).where(Role.code == "DZONGKHAG_COORDINATOR")
     )
@@ -1048,9 +1051,7 @@ async def test_event_audience_and_onboarding_gate(events):
             source="ADMIN_MANUAL",
         )
     )
-    profile.country_id = country_id
     profile.location_id = area_id
-    profile.nationality_country_id = country_id
     profile.cid_status = "NO_CID"
     await db.commit()
 
@@ -1101,7 +1102,6 @@ async def test_waitlist_promotes_after_confirmed_volunteer_withdraws(events):
     w["settings"].onboarding_consent_policy = "NONE"
     w["settings"].onboarding_allow_independent_volunteers = True
     profile = await db.get(UserProfile, w["users"]["other_volunteer"])
-    profile.nationality_country_id = uuid.UUID(w["country"])
     profile.cid_status = "NO_CID"
     await db.commit()
 
@@ -1761,7 +1761,6 @@ async def test_shortlist_filters_current_location_and_active_membership(events):
     )
     assert child is not None
     profile = await db.get(UserProfile, w["users"]["volunteer"])
-    profile.country_id = child.country_id
     profile.location_id = child.id
     org = await flows.organization(w)
     db.add(
@@ -1788,12 +1787,12 @@ async def test_shortlist_filters_current_location_and_active_membership(events):
     rows = await flows.call(
         w,
         "GET",
-        f"{path}?country_id={child.country_id}&location_id={area_id}&organization_id={org['id']}&page_size=1",
+        f"{path}?location_id={area_id}&organization_id={org['id']}&page_size=1",
     )
     assert [row["user_id"] for row in rows] == [str(w["users"]["volunteer"])]
     rows = await flows.call(w, "GET", f"{path}?organization_id={org['id']}")
     assert str(w["users"]["other_volunteer"]) not in [row["user_id"] for row in rows]
-    assert not await flows.call(w, "GET", f"{path}?country_id={uuid.uuid4()}")
+    assert not await flows.call(w, "GET", f"{path}?location_id={w['other_area']}")
 
 
 async def test_shortlist_age_and_qualification_filters(events, monkeypatch):
@@ -1802,11 +1801,11 @@ async def test_shortlist_age_and_qualification_filters(events, monkeypatch):
     w = events
     db = w["db"]
     monkeypatch.setattr(
-        "app.modules.volunteer_shortlists.repositories.business_today",
+        "app.modules.volunteer_shortlists.repositories.shortlists.business_today",
         lambda: date(2025, 2, 28),
     )
     monkeypatch.setattr(
-        "app.modules.volunteers.routers.directory.business_today",
+        "app.modules.volunteers.repositories.directory.business_today",
         lambda: date(2025, 2, 28),
     )
     qualification = Qualification(name=f"Qualification {uuid.uuid4()}")
@@ -1842,7 +1841,7 @@ async def test_shortlist_age_and_qualification_filters(events, monkeypatch):
     await flows.call(w, "GET", f"{path}?min_age=25&max_age=24", expected=422)
     await flows.call(w, "GET", f"{path}?max_age=121", expected=422)
     monkeypatch.setattr(
-        "app.modules.volunteer_shortlists.repositories.business_today",
+        "app.modules.volunteer_shortlists.repositories.shortlists.business_today",
         lambda: date(2025, 3, 1),
     )
     rows = await flows.call(
@@ -1934,6 +1933,14 @@ async def test_cluster_report_corrections_and_periodic_handoff(events):
         assert summary["total"] == sum(
             summary[k] for k in ("not_submitted", "draft", "returned", "submitted")
         )
+        for key in ("not_submitted", "draft", "returned", "submitted"):
+            listed = await flows.call(
+                w,
+                "GET",
+                f"/events/reports?page_size=100&report_status={key.upper()}",
+                as_user=user,
+            )
+            assert summary[key] == len(listed)
 
     draft = await flows.call(
         w,
@@ -2393,10 +2400,9 @@ def configure_certificate_signing(w, monkeypatch):
         )
         .decode()
     )
+    from app.modules.events.services import certificate_generation, certificate_signing
     from app.modules.events.services import (
-        certificate_generation,
-        certificate_issuance,
-        certificate_signing,
+        certificate_signatures as certificate_issuance,
     )
 
     monkeypatch.setattr(certificate_issuance, "get_settings", lambda: w["settings"])
@@ -2989,7 +2995,6 @@ async def test_certificate_generation_retries_preserve_approved_recipients_and_b
     w["settings"].onboarding_consent_policy = "NONE"
     w["settings"].onboarding_allow_independent_volunteers = True
     other = await db.get(UserProfile, w["users"]["other_volunteer"])
-    other.nationality_country_id = uuid.UUID(w["country"])
     other.cid_status = "NO_CID"
     await db.commit()
     now = datetime.now(UTC)
@@ -3233,16 +3238,49 @@ async def test_certificate_generation_retries_preserve_approved_recipients_and_b
 async def test_daily_attendance_review_correction_and_badge_threshold(
     events, monkeypatch
 ):
-    from app.modules.events.services import events as event_service
-    from app.modules.service_hours import services as hour_service
+    from app.modules.events.services import attendance as attendance_service
+    from app.modules.events.services import (
+        attendance_finalization as attendance_finalization_service,
+    )
+    from app.modules.events.services import (
+        attendance_imports as attendance_imports_service,
+    )
+    from app.modules.events.services import attendance_qr as attendance_qr_service
+    from app.modules.events.services import attendance_scans as attendance_scans_service
+    from app.modules.events.services import (
+        event_change_requests as event_change_requests_service,
+    )
+    from app.modules.events.services import (
+        event_draft_fields as event_draft_fields_service,
+    )
+    from app.modules.events.services import event_drafts as event_drafts_service
+    from app.modules.events.services import event_edits as event_edits_service
+    from app.modules.events.services import event_feedback as event_feedback_service
+    from app.modules.events.services import event_lifecycle as event_lifecycle_service
+    from app.modules.events.services import event_publishing as event_publishing_service
+    from app.modules.events.services import (
+        event_report_views as event_report_views_service,
+    )
+    from app.modules.events.services import event_reports as event_reports_service
+    from app.modules.events.services import event_status as event_status_service
+    from app.modules.events.services import opportunities as opportunities_service
+    from app.modules.events.services import participation as participation_service
+    from app.modules.events.services import registrations as registrations_service
+    from app.modules.events.services import waitlist as waitlist_service
     from app.modules.service_hours.models import ServiceHourAction, ServiceHourRecord
+    from app.modules.service_hours.services import badge_awards as badge_awards_service
+    from app.modules.service_hours.services import (
+        service_hours as service_hours_service,
+    )
+    from app.modules.service_hours.services import (
+        volunteer_progress as volunteer_progress_service,
+    )
 
     w = events
     db = w["db"]
     w["settings"].onboarding_consent_policy = "NONE"
     w["settings"].onboarding_allow_independent_volunteers = True
     other_profile = await db.get(UserProfile, w["users"]["other_volunteer"])
-    other_profile.nationality_country_id = uuid.UUID(w["country"])
     other_profile.cid_status = "NO_CID"
     await db.commit()
     start = (datetime.now(ZoneInfo("Asia/Thimphu")) + timedelta(days=2)).replace(
@@ -3321,8 +3359,34 @@ async def test_daily_attendance_review_correction_and_badge_threshold(
         def now(cls, tz=None):
             return simulated_now.astimezone(tz)
 
-    monkeypatch.setattr(event_service, "datetime", EventClock)
-    monkeypatch.setattr(hour_service, "datetime", EventClock)
+    for module in (
+        event_draft_fields_service,
+        event_drafts_service,
+        event_reports_service,
+        attendance_service,
+        event_edits_service,
+        opportunities_service,
+        registrations_service,
+        waitlist_service,
+        attendance_imports_service,
+        attendance_finalization_service,
+        attendance_qr_service,
+        attendance_scans_service,
+        event_report_views_service,
+        event_feedback_service,
+        participation_service,
+        event_lifecycle_service,
+        event_status_service,
+        event_publishing_service,
+        event_change_requests_service,
+    ):
+        monkeypatch.setattr(module, "datetime", EventClock)
+    for module in (
+        service_hours_service,
+        badge_awards_service,
+        volunteer_progress_service,
+    ):
+        monkeypatch.setattr(module, "datetime", EventClock)
 
     async def scan(index, action, *, expected=200):
         return await flows.call(
@@ -3370,8 +3434,8 @@ async def test_daily_attendance_review_correction_and_badge_threshold(
     assert next(row for row in own if row["event_id"] == event["id"])[
         "attendance_review_required"
     ]
-    assert await event_service.finalize_due_event_attendance(db) == 1
-    assert await event_service.finalize_due_event_attendance(db) == 0
+    assert await attendance_finalization_service.finalize_due_event_attendance(db) == 1
+    assert await attendance_finalization_service.finalize_due_event_attendance(db) == 0
     completed_event = await db.get(Event, uuid.UUID(event["id"]))
     assert completed_event.status == "COMPLETED"
     assert completed_event.attendance_finalized_at is not None

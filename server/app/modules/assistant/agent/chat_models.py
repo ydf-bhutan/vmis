@@ -12,6 +12,23 @@ from pydantic import SecretStr
 
 from app.modules.assistant.providers import ProviderConfig
 
+# Thinking counts towards these limits. With too little room a model that thinks for
+# long returns no answer at all.
+THINKING_OUTPUT_TOKENS = 8192
+LOCAL_OUTPUT_TOKENS = 4096
+
+
+class VimoOllama(ChatOllama):
+    """ChatOllama with the one sampling option it does not pass on."""
+
+    presence_penalty: float | None = None
+
+    def _chat_params(self, messages, stop=None, **kwargs):
+        params = super()._chat_params(messages, stop, **kwargs)
+        if self.presence_penalty is not None:
+            params["options"]["presence_penalty"] = self.presence_penalty
+        return params
+
 
 def build_model(config: ProviderConfig, client: httpx.AsyncClient) -> BaseChatModel:
     key = SecretStr(config.key or "")
@@ -48,13 +65,16 @@ def build_model(config: ProviderConfig, client: httpx.AsyncClient) -> BaseChatMo
         )
         return chat
     if config.provider == "ollama":
-        return ChatOllama(
+        thinks = config.model.lower().split(":", 1)[0] == "qwen3.5"
+        return VimoOllama(
             model=config.model,
             base_url=config.url,
-            num_predict=2048,
-            reasoning=True
-            if config.model.lower().split(":", 1)[0] == "qwen3.5"
-            else None,
+            num_predict=LOCAL_OUTPUT_TOKENS,
+            reasoning=True if thinks else None,
+            # Its precise settings. The defaults avoid words that were already used,
+            # which drops items from lists and changes names and figures.
+            temperature=0.6 if thinks else None,
+            presence_penalty=0 if thinks else None,
             client_kwargs={
                 "timeout": 90,
                 "follow_redirects": False,
@@ -67,7 +87,7 @@ def build_model(config: ProviderConfig, client: httpx.AsyncClient) -> BaseChatMo
             model=config.model,
             api_key=key,
             http_async_client=client,
-            max_tokens=2048,
+            max_tokens=THINKING_OUTPUT_TOKENS,
             max_retries=0,
             timeout=90,
             cache=False,
@@ -82,7 +102,7 @@ def build_model(config: ProviderConfig, client: httpx.AsyncClient) -> BaseChatMo
             model=config.model,
             api_key=key,
             client=sdk,
-            max_tokens=2048,
+            max_tokens=THINKING_OUTPUT_TOKENS,
             max_retries=0,
             cache=False,
         )
@@ -97,6 +117,26 @@ def build_model(config: ProviderConfig, client: httpx.AsyncClient) -> BaseChatMo
         use_responses_api=config.provider == "openai",
         cache=False,
     )
+
+
+def without_reasoning(model: BaseChatModel) -> BaseChatModel:
+    """Spend a short background call's output limit on the answer, not on thinking."""
+    if isinstance(model, ChatOllama) and model.reasoning:
+        model.reasoning = False
+    return model
+
+
+def for_short_step(model: BaseChatModel) -> BaseChatModel:
+    """For steps that pick or copy: no long thinking, and the same result every time."""
+    model = without_reasoning(model)
+    if isinstance(model, VimoOllama):
+        model.temperature = 0
+        model.presence_penalty = 0
+    elif isinstance(model, ChatOpenRouter):
+        # Some models refuse to turn thinking off, so ask for little of it.
+        model.reasoning = {"effort": "low"}
+        model.temperature = 0
+    return model
 
 
 async def close_model(model: BaseChatModel) -> None:

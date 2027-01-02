@@ -1,6 +1,7 @@
 "use client"
 
 import { useId, useState } from "react"
+import { Lock } from "lucide-react"
 import { EmptyState } from "@/components/empty-state"
 import { SearchField } from "@/components/search-field"
 import {
@@ -9,6 +10,7 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -22,9 +24,17 @@ type Props = {
   value: PermissionCode[]
   onChange: (permissions: PermissionCode[]) => void
   error?: string
+  /** Already granted, and cannot be taken away. */
+  required?: PermissionCode[]
 }
 
-export function PermissionSelector({ groups, value, onChange, error }: Props) {
+export function PermissionSelector({
+  groups,
+  value,
+  onChange,
+  error,
+  required = [],
+}: Props) {
   const id = useId()
   const [search, setSearch] = useState("")
   const [open, setOpen] = useState<string[]>(
@@ -32,6 +42,7 @@ export function PermissionSelector({ groups, value, onChange, error }: Props) {
   )
   const query = search.trim().toLocaleLowerCase()
   const selected = new Set(value)
+  const locked = new Set(required)
   const visible = groups
     .map((group) => ({
       ...group,
@@ -55,7 +66,7 @@ export function PermissionSelector({ groups, value, onChange, error }: Props) {
     onChange(
       checked
         ? [...new Set([...value, ...codes])]
-        : value.filter((code) => !affected.has(code))
+        : value.filter((code) => locked.has(code) || !affected.has(code))
     )
   }
 
@@ -85,6 +96,16 @@ export function PermissionSelector({ groups, value, onChange, error }: Props) {
           Give it only to people who need it.
         </li>
       </ul>
+      {locked.size > 0 && (
+        <Alert role="note" className="mt-4">
+          <Lock />
+          <AlertTitle>Some permissions are always on</AlertTitle>
+          <AlertDescription>
+            Permissions marked “Always on” cannot be removed from this role, so
+            that administrators can always manage VMIS.
+          </AlertDescription>
+        </Alert>
+      )}
       {error && (
         <p
           id={`${id}-error`}
@@ -146,6 +167,7 @@ export function PermissionSelector({ groups, value, onChange, error }: Props) {
             const codes = group.permissions.map(({ code }) => code)
             const count = codes.filter((code) => selected.has(code)).length
             const allSelected = count === codes.length
+            const allLocked = codes.every((code) => locked.has(code))
             return (
               <AccordionItem key={group.module} value={group.module}>
                 <div className="flex items-center pl-4 hover:bg-muted/40 sm:pl-5">
@@ -153,6 +175,7 @@ export function PermissionSelector({ groups, value, onChange, error }: Props) {
                     checked={allSelected}
                     indeterminate={count > 0 && !allSelected}
                     onCheckedChange={() => setSelection(codes, !allSelected)}
+                    disabled={allLocked}
                     aria-label={`Select all ${group.title} permissions`}
                   />
                   <div className="min-w-0 flex-1">
@@ -173,6 +196,7 @@ export function PermissionSelector({ groups, value, onChange, error }: Props) {
                   <div className="divide-y border-t">
                     {group.permissions.map((permission) => {
                       const key = `${id}-${permission.code}`
+                      const alwaysOn = locked.has(permission.code)
                       return (
                         <Label
                           key={permission.code}
@@ -182,12 +206,14 @@ export function PermissionSelector({ groups, value, onChange, error }: Props) {
                           <Checkbox
                             id={key}
                             checked={selected.has(permission.code)}
+                            disabled={alwaysOn}
                             onCheckedChange={(checked) =>
                               setSelection([permission.code], checked)
                             }
                             aria-labelledby={`${key}-label`}
                             aria-describedby={
                               [
+                                alwaysOn && `${key}-locked`,
                                 permission.sensitive && `${key}-sensitive`,
                                 permission.description && `${key}-description`,
                               ]
@@ -203,14 +229,25 @@ export function PermissionSelector({ groups, value, onChange, error }: Props) {
                             >
                               {permission.label}
                             </span>
-                            {permission.sensitive && (
-                              <Badge
-                                id={`${key}-sensitive`}
-                                variant="outline"
-                                className="mt-1"
-                              >
-                                Sensitive
-                              </Badge>
+                            {(alwaysOn || permission.sensitive) && (
+                              <span className="mt-1 flex flex-wrap gap-1">
+                                {alwaysOn && (
+                                  <Badge
+                                    id={`${key}-locked`}
+                                    variant="secondary"
+                                  >
+                                    <Lock /> Always on
+                                  </Badge>
+                                )}
+                                {permission.sensitive && (
+                                  <Badge
+                                    id={`${key}-sensitive`}
+                                    variant="outline"
+                                  >
+                                    Sensitive
+                                  </Badge>
+                                )}
+                              </span>
                             )}
                             {permission.description && (
                               <span

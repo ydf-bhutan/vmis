@@ -46,7 +46,7 @@ export function PortfolioRecordDetailPage({
       permissions={
         staff
           ? ["portfolio_records.read_all", "portfolio_records.read_scoped"]
-          : ["profile.read"]
+          : ["portfolio_records.manage_own"]
       }
       mode="any"
     >
@@ -186,40 +186,44 @@ function RecordDetail({ row, staff }: { row: EvidenceRecord; staff: boolean }) {
                             ? "This submission was not accepted. Read the feedback before submitting updated evidence."
                             : "This submission is withdrawn and does not appear on your profile."}
                 </p>
-                {access.can("profile.update") && row.status !== "WITHDRAWN" && (
-                  <div className="flex flex-wrap items-center justify-end gap-2">
-                    {revision && (
-                      <Button
-                        disabled={mutation.isPending}
-                        nativeButton={false}
-                        role="link"
-                        render={
-                          <Link
-                            href={`${workspacePath(false)}/${row.id}/edit`}
-                          />
-                        }
-                      >
-                        Update and resubmit
-                      </Button>
-                    )}
-                    <DropdownMenu>
-                      <DropdownMenuTrigger
-                        disabled={mutation.isPending}
-                        render={<Button variant="outline" size="sm" />}
-                      >
-                        Other actions <ChevronDown />
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="w-max min-w-48 max-w-[calc(100vw-2rem)]">
-                        <DropdownMenuItem
-                          variant="destructive"
-                          onClick={() => chooseAction("withdraw")}
+                {access.can("portfolio_records.manage_own") &&
+                  row.status !== "WITHDRAWN" && (
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      {revision && (
+                        <Button
+                          disabled={mutation.isPending}
+                          nativeButton={false}
+                          role="link"
+                          render={
+                            <Link
+                              href={`${workspacePath(false)}/${row.id}/edit`}
+                            />
+                          }
                         >
-                          Withdraw submission
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
-                )}
+                          Update and resubmit
+                        </Button>
+                      )}
+                      <DropdownMenu>
+                        <DropdownMenuTrigger
+                          disabled={mutation.isPending}
+                          render={<Button variant="outline" size="sm" />}
+                        >
+                          Other actions <ChevronDown />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent
+                          align="end"
+                          className="w-max max-w-[calc(100vw-2rem)] min-w-48"
+                        >
+                          <DropdownMenuItem
+                            variant="destructive"
+                            onClick={() => chooseAction("withdraw")}
+                          >
+                            Withdraw submission
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+                  )}
               </div>
             )}
           </section>

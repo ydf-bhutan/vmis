@@ -14,7 +14,7 @@ from app.core.rate_limit import (
     RateLimiter,
     canonical_client_ip,
 )
-from app.modules.notifications.routers import NotificationStreamResponse
+from app.modules.notifications.routers.notifications import NotificationStreamResponse
 
 pytestmark = pytest.mark.asyncio
 

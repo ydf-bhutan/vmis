@@ -30,7 +30,6 @@ import type {
 
 export function OrganizationPicker({
   locationId,
-  countryId,
   selected,
   selectedName,
   onSelect,
@@ -42,7 +41,6 @@ export function OrganizationPicker({
   label: fieldLabel = "Organization / Institution",
 }: {
   locationId: string
-  countryId: string
   selected: string
   selectedName?: string
   onSelect: (organization: Organization) => void
@@ -76,10 +74,8 @@ export function OrganizationPicker({
     staleTime: 60_000,
   })
   const [localOnly, setLocalOnly] = useState(Boolean(locationId))
-  const searchCountry = unfiltered ? "" : countryId
   const searchLocation = unfiltered || !localOnly ? "" : locationId
   const searchPending = search.trim() !== debounced
-  const unavailable = disabled || (!unfiltered && !countryId)
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(search.trim()), 250)
     return () => clearTimeout(timer)
@@ -88,14 +84,13 @@ export function OrganizationPicker({
     queryKey: [
       "registration",
       "organizations",
-      searchCountry,
       searchLocation,
       debounced,
       page,
     ],
     queryFn: ({ signal }) =>
-      findOrganizations(searchLocation, debounced, page, signal, searchCountry),
-    enabled: open && !unavailable && !searchPending,
+      findOrganizations(searchLocation, debounced, page, signal),
+    enabled: open && !disabled && !searchPending,
     staleTime: 60_000,
   })
   const loading = searchPending || results.isPending || results.isFetching
@@ -132,8 +127,8 @@ export function OrganizationPicker({
         items={rows.map((row) => row.id)}
         filter={null}
         value={selected || null}
-        open={open && !unavailable}
-        disabled={unavailable}
+        open={open && !disabled}
+        disabled={disabled}
         inputValue={search}
         autoHighlight
         itemToStringLabel={(value) =>
@@ -223,7 +218,7 @@ export function OrganizationPicker({
                 }}
               >
                 {localOnly
-                  ? "Search across the country"
+                  ? "Search all Dzongkhags"
                   : "Limit to selected Dzongkhag"}
               </Button>
             </div>
@@ -374,7 +369,7 @@ export function OrganizationPicker({
           size="sm"
           variant="ghost"
           onClick={onRequest}
-          disabled={unavailable}
+          disabled={disabled}
         >
           <Plus aria-hidden="true" />
           Request to add an Organization / Institution

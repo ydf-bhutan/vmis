@@ -25,9 +25,14 @@ from app.modules.assistant.tools.common import (
     vimo_tool,
 )
 from app.modules.assistant.tools.registry import ToolSpec
-from app.modules.events import repositories as event_repo
+from app.modules.events.repositories import events as events_repo
+from app.modules.events.repositories import registrations as registrations_repo
+from app.modules.events.repositories import reports as reports_repo
 from app.modules.events.schemas.event import EventRead
-from app.modules.events.services import events as event_service
+from app.modules.events.services import event_access as event_access_service
+from app.modules.events.services import event_feedback as event_feedback_service
+from app.modules.events.services import event_report_views as event_report_views_service
+from app.modules.events.services import event_views as event_views_service
 from app.shared.responses import PaginationParams
 
 MANAGE = "events.read"
@@ -68,13 +73,13 @@ class EventLookup(BaseModel):
 
 async def visible_event(actor: LiveActor, event_id: UUID) -> EventRead:
     """Load an event with the same read-only visibility check as the event page."""
-    event = await event_repo.get_event(actor.db, event_id)
+    event = await events_repo.get_event(actor.db, event_id)
     if event is None:
         raise HTTPException(404, "Event not found")
-    is_admin, can_review = await event_service.event_visibility_context(
+    is_admin, can_review = await event_access_service.event_visibility_context(
         actor.db, actor.user_id
     )
-    await event_service.require_event_visible(
+    await event_access_service.require_event_visible(
         actor.db,
         event,
         actor.user_id,
@@ -89,8 +94,8 @@ async def visible_event(actor: LiveActor, event_id: UUID) -> EventRead:
         absent,
         review,
         _gender,
-    ) = await event_repo.participant_summary_counts(actor.db, event.id)
-    return event_service.event_read(
+    ) = await registrations_repo.participant_summary_counts(actor.db, event.id)
+    return event_views_service.event_read(
         event,
         registered_count=registered,
         withdrawn_count=withdrawn,
@@ -114,7 +119,7 @@ def attendance(item: EventRead) -> dict:
 
 
 async def feedback_facts(actor: LiveActor, item: EventRead, include_text: bool) -> dict:
-    summary = await event_service.summarize_event_feedback(
+    summary = await event_feedback_service.summarize_event_feedback(
         actor.db, item.id, actor.user_id
     )
     prompts = {
@@ -154,10 +159,10 @@ def build_list(context: AgentContext):
         now = datetime.now(UTC)
         async with live_actor(context, Capability.COORDINATION) as actor:
             require_permissions(actor, MANAGE)
-            is_admin, can_review = await event_service.event_visibility_context(
+            is_admin, can_review = await event_access_service.event_visibility_context(
                 actor.db, actor.user_id
             )
-            events, meta = await event_repo.list_events(
+            events, meta = await events_repo.list_events(
                 actor.db,
                 PaginationParams(page=1, page_size=limit),
                 search=(search or "").strip() or None,
@@ -174,13 +179,13 @@ def build_list(context: AgentContext):
             )
             ids = [event.id for event in events]
             context.record_managed_events(set(ids))
-            counts = await event_repo.participant_counts(actor.db, ids)
-            reports = await event_repo.report_statuses(actor.db, ids)
+            counts = await registrations_repo.participant_counts(actor.db, ids)
+            reports = await reports_repo.report_statuses(actor.db, ids)
         items = []
         for event in events:
             registered, participated = counts.get(event.id, (0, 0))
             view = projections.managed_event(
-                event_service.event_read(
+                event_views_service.event_read(
                     event,
                     registered_count=registered,
                     participated_count=participated,
@@ -213,7 +218,7 @@ def build_overview(context: AgentContext):
             require_permissions(actor, MANAGE)
             item = await visible_event(actor, event_id)
             context.record_managed_events({item.id})
-            report = await event_repo.get_event_report(actor.db, item.id)
+            report = await reports_repo.get_event_report(actor.db, item.id)
         return {
             **projections.managed_event(item),
             "description": clip(item.description, 600),
@@ -272,7 +277,7 @@ def build_report_preparation(context: AgentContext):
             require_permissions(actor, MANAGE)
             item = await visible_event(actor, event_id)
             context.record_managed_events({item.id})
-            report = await event_service.read_event_report(
+            report = await event_report_views_service.read_event_report(
                 actor.db, item.id, actor.user_id
             )
             feedback = await feedback_facts(actor, item, include_text)

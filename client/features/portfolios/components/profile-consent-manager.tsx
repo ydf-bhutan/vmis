@@ -210,7 +210,12 @@ function ConsentEditor({
                 requirements can be determined.{" "}
                 <Link
                   className="text-primary-text underline"
-                  href={profileHref("complete", application)}
+                  href={profileHref(
+                    data.eligibility.participation_basis === "STAFF"
+                      ? "personal"
+                      : "complete",
+                    application
+                  )}
                 >
                   Complete your profile
                 </Link>

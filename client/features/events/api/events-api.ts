@@ -77,6 +77,8 @@ export type EventRecord = {
   absent_count: number
   attendance_review_count: number
   creator_credit_eligible?: boolean | null
+  /** False when the creator is an administrator who does not earn hours. */
+  creator_earns_hours?: boolean | null
   female_count?: number
   male_count?: number
   other_count?: number
@@ -656,13 +658,11 @@ function queryString(filters: EventFilters) {
 export const getAudienceOrganizations = getPublicOrganizationOptions
 
 export async function getAudienceDzongkhags(
-  countryId: string,
   search: string,
   signal?: AbortSignal
 ) {
   if (!search.trim()) {
     const params = new URLSearchParams({
-      country_id: countryId,
       location_type_code: "DZONGKHAG",
       page: "1",
       page_size: "100",
@@ -675,7 +675,6 @@ export async function getAudienceDzongkhags(
 
   const data = await searchLocations(
     {
-      country_id: countryId,
       location_type_code: "DZONGKHAG",
       q: search.trim(),
       limit: 100,
@@ -1499,6 +1498,7 @@ export async function reopenEventRegistration(id: string) {
 export type EventSettings = {
   auto_finalize_enabled: boolean
   minimum_gap_minutes: number
+  admins_earn_service_hours: boolean
   auto_finalize_after_days: number
   version: number
   updated_at: string | null
@@ -1509,6 +1509,7 @@ export type EventSettingsUpdate = Pick<
   | "auto_finalize_enabled"
   | "auto_finalize_after_days"
   | "minimum_gap_minutes"
+  | "admins_earn_service_hours"
   | "version"
 >
 

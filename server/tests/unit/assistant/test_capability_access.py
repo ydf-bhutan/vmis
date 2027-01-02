@@ -5,7 +5,7 @@ import pytest
 from fastapi import HTTPException
 from pydantic import ValidationError
 
-from app.modules.assistant.schemas import AssistantSettingsUpdate
+from app.modules.assistant.schemas.assistant import AssistantSettingsUpdate
 from app.modules.assistant.services.capability_access import (
     Capability,
     require_capability,

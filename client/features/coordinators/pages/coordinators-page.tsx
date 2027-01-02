@@ -1,7 +1,16 @@
 ﻿"use client"
 import { ReviewAvatar } from "@/features/management/components/review-avatar"
 import { StaffPortfolio } from "@/features/portfolios/components/portfolio-content"
-import { ArrowLeft, ClipboardList, UsersRound } from "lucide-react"
+import {
+  ArrowLeft,
+  CirclePause,
+  ClipboardList,
+  MapPinned,
+  School,
+  UsersRound,
+} from "lucide-react"
+import { StatCards } from "@/components/stat-cards"
+import { useStatusCounts } from "@/features/management/components/status-cards"
 import { ProfileSection } from "@/components/profile-section"
 import { CatalogEditorSection } from "@/features/catalog-management/components/catalog-editor-section"
 import { useRecordRoute } from "@/features/management/hooks/use-record-route"
@@ -26,11 +35,11 @@ import { VolunteerShortlists } from "@/features/volunteer-shortlisting/pages/sho
 import { coordinatorShortlistListRoute } from "@/features/volunteer-shortlisting/lib/routes"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { useDebouncedValue } from "@/features/locations/hooks/use-debounced-value"
-import { useCountryOptions } from "@/features/locations/hooks/use-public-locations"
 import type { LocationSummary } from "@/features/locations/types"
 import type { Assignment, Coordinator } from "../types/coordinator"
 import { ScopedClusterCoordinatorsPage } from "./scoped-cluster-coordinators-page"
 import {
+  coordinatorKeys,
   useCoordinators,
   useCoordinator,
   useOrganizationAssignments,
@@ -54,21 +63,36 @@ import {
   Person,
   ReviewConfirmation,
 } from "@/features/management/components/workflow-ui"
+import { LocationChoice } from "@/features/management/components/location-choice"
 import {
-  LocationFilter,
   LocationName,
   OrganizationChoice,
   OrganizationName,
   UserChoice,
 } from "@/features/management/components/management-selectors"
 import {
-  accountStatusFilterOptions,
+  personAccountFilterOptions,
   formatDate,
   formatDay,
   formatHours,
   workflowLabel,
 } from "@/features/management/lib/workflow"
 import { AccountStatusNotice } from "@/features/management/components/account-status-notice"
+
+const typeOptions = [
+  { value: "all", label: "All types" },
+  { value: "ORGANIZATION", label: "Cluster Coordinators" },
+  { value: "ADMINISTRATIVE_AREA", label: "Dzongkhag Coordinators" },
+]
+const cards = [
+  { value: "INACTIVE", label: "Inactive accounts", icon: CirclePause },
+  { value: "ORGANIZATION", label: "Cluster Coordinators", icon: School },
+  {
+    value: "ADMINISTRATIVE_AREA",
+    label: "Dzongkhag Coordinators",
+    icon: MapPinned,
+  },
+]
 
 export function CoordinatorsPage({
   showPublicDirectory = false,
@@ -185,15 +209,9 @@ function CoordinatorList({
       name: string
     } | null>(null),
     [area, setArea] = useState<LocationSummary | null>(null),
-    [areaCountryChoice, setAreaCountryChoice] = useState<string | null>(null),
     [page, setPage] = useState(1),
     [endingFor, setEndingFor] = useState<Coordinator | null>(null)
   const canEndAssignments = access.can("coordinators.assignments.manage")
-  const countries = useCountryOptions(true, type === "ADMINISTRATIVE_AREA")
-  const areaCountry =
-    areaCountryChoice ??
-    countries.data?.find((item) => item.is_bhutan)?.id ??
-    ""
   const term = useDebouncedValue(search.trim()),
     query = useCoordinators({
       search: term,
@@ -204,7 +222,21 @@ function CoordinatorList({
       administrative_area_id: area?.id,
       page,
       page_size: 20,
-    })
+    }),
+    counts = useStatusCounts(
+      coordinatorKeys.all,
+      `/api/v1/admin/coordinators/summary?active=${active}`
+    )
+  function changeType(next: string) {
+    setType(next)
+    setOrganization(null)
+    setArea(null)
+    setPage(1)
+  }
+  function changeAccount(next: string) {
+    setAccountStatus(next)
+    setPage(1)
+  }
   function clear() {
     setSearch("")
     setType("")
@@ -212,7 +244,6 @@ function CoordinatorList({
     setActive(true)
     setOrganization(null)
     setArea(null)
-    setAreaCountryChoice(null)
     setPage(1)
   }
   const hasFilters = Boolean(
@@ -229,6 +260,16 @@ function CoordinatorList({
     query.isSuccess && !query.data.data.length && !hasFilters
   return (
     <>
+      <StatCards
+        label="Coordinators by account and type"
+        className="mb-6"
+        pending={counts.isPending}
+        cards={cards.map(({ label, value, icon }) => ({
+          label,
+          value: counts.data?.[value],
+          icon,
+        }))}
+      />
       <FilterBar
         action={
           !showEmptyCreate &&
@@ -247,13 +288,17 @@ function CoordinatorList({
           ].filter(Boolean).length
         }
         onClear={clear}
-        onRefresh={() => void query.refetch()}
+        onRefresh={() => {
+          void query.refetch()
+          void counts.refetch()
+        }}
         refreshing={query.isFetching}
         advanced={
           type === "ADMINISTRATIVE_AREA" || type === "ORGANIZATION" ? (
             <>
               {type === "ORGANIZATION" && (
                 <OrganizationChoice
+                  filter
                   searchInDropdown
                   value={organization}
                   onChange={(next) => {
@@ -263,13 +308,8 @@ function CoordinatorList({
                 />
               )}
               {type === "ADMINISTRATIVE_AREA" && (
-                <LocationFilter
+                <LocationChoice
                   dzongkhag
-                  countryId={areaCountry}
-                  onCountryChange={(next) => {
-                    setAreaCountryChoice(next)
-                    setPage(1)
-                  }}
                   value={area}
                   onChange={(next) => {
                     setArea(next)
@@ -294,29 +334,14 @@ function CoordinatorList({
         <Choice
           label="Coordinator type"
           value={type || "all"}
-          onChange={(next) => {
-            setType(next === "all" ? "" : next)
-            setOrganization(null)
-            setArea(null)
-            setAreaCountryChoice(null)
-            setPage(1)
-          }}
-          options={[
-            { value: "all", label: "All types" },
-            ...["ORGANIZATION", "ADMINISTRATIVE_AREA"].map((value) => ({
-              value,
-              label: workflowLabel(value),
-            })),
-          ]}
+          onChange={(next) => changeType(next === "all" ? "" : next)}
+          options={typeOptions}
         />
         <Choice
           label="Account status"
           value={accountStatus}
-          onChange={(next) => {
-            setAccountStatus(next)
-            setPage(1)
-          }}
-          options={accountStatusFilterOptions}
+          onChange={changeAccount}
+          options={personAccountFilterOptions}
         />
         <Choice
           label="Assignment"
@@ -975,8 +1000,9 @@ function ManualAssignment({ onClose }: { onClose: () => void }) {
               searchInDropdown
             />
           ) : (
-            <LocationFilter
+            <LocationChoice
               dzongkhag
+              placeholder="Select a Dzongkhag"
               value={area}
               onChange={setArea}
               disabled={mutation.isPending}

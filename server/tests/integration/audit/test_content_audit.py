@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import func, select, update
 
 from app.modules.announcements.models import Announcement
-from app.modules.announcements.services.announcements import publish_due
+from app.modules.announcements.services.publishing import publish_due
 from app.modules.audit.models import AuditOutbox
 from app.modules.onboarding.models import WorkflowEvent
 from app.modules.resource_categories.models import ResourceCategory
@@ -483,7 +483,7 @@ async def test_rejected_resource_category_changes_add_no_event(workflow):
 @pytest.mark.parametrize(
     "module,path,body",
     [
-        ("announcements.services.announcements", "/announcements", announcement()),
+        ("announcements.services.announcement_rules", "/announcements", announcement()),
         (
             "resource_categories.services.resource_categories",
             "/resource-categories",

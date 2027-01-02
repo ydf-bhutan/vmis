@@ -124,13 +124,15 @@ export function AssistantDockLayout({ children }: { children: ReactNode }) {
     >
       <ResizablePanel
         id="vimo-page-panel"
-        defaultSize="62%"
+        defaultSize="70%"
         minSize="44%"
         style={{ overflow: "visible" }}
       >
         {/* The full Vimo page fills what the header and any announcement leave. */}
         <div
           data-slot="dashboard-content"
+          // Pages then use their own width for `sm:`, `lg:` and so on.
+          data-beside-vimo={(visible && desktop) || undefined}
           className={cn(
             "min-w-0",
             onFullPage && "flex h-[calc(100dvh-3.5rem)] min-h-[420px] flex-col"
@@ -143,13 +145,13 @@ export function AssistantDockLayout({ children }: { children: ReactNode }) {
         <ResizableHandle
           withHandle
           aria-label="Resize Vimo panel"
-          className="sticky top-14 z-10 h-[calc(100dvh-3.5rem)] shrink-0 self-start"
+          className="sticky top-14 z-32 h-[calc(100dvh-3.5rem)] shrink-0 self-start"
         />
       )}
       <ResizablePanel
         id="vimo-chat-panel"
-        defaultSize="38%"
-        minSize={280}
+        defaultSize="30%"
+        minSize={300}
         maxSize="56%"
         style={{ overflow: "visible" }}
       >
@@ -159,7 +161,8 @@ export function AssistantDockLayout({ children }: { children: ReactNode }) {
           aria-label="Vimo assistant"
           tabIndex={-1}
           className={cn(
-            "sticky top-14 h-[calc(100dvh-3.5rem)] w-full min-w-0 bg-card outline-none",
+            // Above the seasonal effects, so nothing falls or rests on the chat.
+            "sticky top-14 z-31 h-[calc(100dvh-3.5rem)] w-full min-w-0 bg-card outline-none",
             visible ? "flex" : "hidden"
           )}
           onKeyDown={(event) => {

@@ -7,12 +7,13 @@ import pytest_asyncio
 from sqlalchemy import func, select, text, update
 
 from app.modules.emails.models import EmailJob
-from app.modules.emails.repositories import claim_one
-from app.modules.emails.schemas import EmailEnqueue
+from app.modules.emails.repositories.jobs import claim_one
+from app.modules.emails.schemas.job import EmailEnqueue
 from app.modules.emails.services.queue import EmailService
-from app.modules.emails.services.templates import SuppressedEmail, render
+from app.modules.emails.services.template_accounts import SuppressedEmail
+from app.modules.emails.services.templates import render
 from app.modules.notifications.models import NotificationMessage, NotificationReceipt
-from app.modules.notifications.schemas import NotificationSend
+from app.modules.notifications.schemas.notification import NotificationSend
 from app.modules.notifications.services.cleanup import cleanup
 from app.modules.notifications.services.dispatch import dispatch_batch
 from app.modules.notifications.services.notifications import NotificationService

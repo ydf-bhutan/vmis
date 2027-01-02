@@ -18,7 +18,6 @@ const organizations: Organization[] = Array.from(
   (_, index) => ({
     id: `10000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
     name: `Youth Organization ${String(index + 1).padStart(2, "0")}`,
-    country_id: null,
     location_id: null,
     organization_type_id: "school",
     status: "ACTIVE",
@@ -30,7 +29,6 @@ function Harness() {
   const [selected, setSelected] = useState<Organization | null>(null)
   return (
     <OrganizationPicker
-      countryId=""
       locationId=""
       unfiltered
       selected={selected?.id ?? ""}
@@ -55,7 +53,6 @@ beforeEach(() => {
         const query = url.searchParams.get("search") ?? ""
         expect(size).toBe(20)
         expect(page).toBeGreaterThanOrEqual(1)
-        expect(url.searchParams.has("country_id")).toBe(false)
         expect(url.searchParams.has("location_id")).toBe(false)
         if (failures-- > 0)
           return HttpResponse.json(

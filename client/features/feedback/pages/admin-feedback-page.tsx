@@ -1,5 +1,6 @@
 "use client"
 
+import { StatCards } from "@/components/stat-cards"
 import { SearchField } from "@/components/search-field"
 import { ListToolbar } from "@/components/list-toolbar"
 import { useState, type ComponentProps } from "react"
@@ -263,22 +264,14 @@ function SummaryTab({
     )
   return (
     <div className="space-y-6">
-      <div className="grid gap-3 sm:grid-cols-3">
-        {[
-          ["Submissions", query.data.total_submissions],
-          ["Respondents", query.data.respondents],
-          ["Active questions", query.data.active_questions],
-        ].map(([label, value]) => (
-          <Card key={label}>
-            <CardContent>
-              <p className="text-sm text-muted-foreground">{label}</p>
-              <p className="mt-1 text-2xl font-semibold tabular-nums">
-                {value}
-              </p>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+      <StatCards
+        label="Feedback totals"
+        cards={[
+          { label: "Submissions", value: query.data.total_submissions },
+          { label: "Respondents", value: query.data.respondents },
+          { label: "Active questions", value: query.data.active_questions },
+        ]}
+      />
       <ListToolbar
         onRefresh={() => void query.refetch()}
         refreshing={query.isFetching}
@@ -363,7 +356,10 @@ function SummaryTab({
                         {question.responses} valid responses
                       </p>
                     </div>
-                    <TabsList aria-label={`Chart type for ${question.prompt}`}>
+                    <TabsList
+                      className="shrink-0"
+                      aria-label={`Chart type for ${question.prompt}`}
+                    >
                       <TabsTrigger value="bar">Bar</TabsTrigger>
                       <TabsTrigger value="pie">Pie</TabsTrigger>
                     </TabsList>

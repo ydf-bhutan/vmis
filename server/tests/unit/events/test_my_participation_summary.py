@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock
 import pytest
 from sqlalchemy.dialects import postgresql
 
-from app.modules.events import repositories as repo
+from app.modules.events.repositories import participation as repo
 
 
 @pytest.mark.asyncio

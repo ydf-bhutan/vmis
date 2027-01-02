@@ -6,7 +6,8 @@ docs:
   content: |
     # 02 Public Locations
 
-    Read active geography without a bearer token. Discover seeded Bhutan and Thimphu IDs.
+    Read the active hierarchy without an account. Run these first: they save the
+    type and location IDs that the later folders use.
 
     See each request's Docs tab for its contract and the Locations folder Docs for setup.
   type: text/markdown

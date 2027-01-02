@@ -40,7 +40,6 @@ vi.mock("@/features/registration/hooks/use-registration-directory", () => ({
     data: {
       policies: { coordinator_email_verification_required: true },
       districts: [],
-      countries: [],
       qualifications: [],
       organizationTypes: [],
     },

@@ -20,26 +20,23 @@ from app.modules.coordinators.models import (
 )
 from app.modules.event_types.models import EventType
 from app.modules.events.models import Event, EventRegistration, EventReport
-from app.modules.events.models.event import (
-    EventDzongkhag,
-    EventOrganization,
-    EventSession,
-    EventSessionAttendance,
-)
+from app.modules.events.models.audience import EventDzongkhag, EventOrganization
+from app.modules.events.models.session import EventSession, EventSessionAttendance
 from app.modules.files.constants import FileStatus, FileVisibility, ScanStatus
 from app.modules.files.models import File
 from app.modules.files.routers.dependencies import get_file_service
-from app.modules.locations.models import Country, Location, LocationType
+from app.modules.locations.models import Location, LocationType
 from app.modules.onboarding.services.common import WorkflowActor, get_actor
 from app.modules.organizations.models import (
     Organization,
     OrganizationMembership,
     OrganizationType,
 )
-from app.modules.reports import vimo
-from app.modules.reports.assistant import ReportAccess, read_reporting_evidence
-from app.modules.reports.assistant_schemas import ReportContext, ReportQuestion
-from app.modules.reports.scope import report_scope
+from app.modules.reports.schemas.assistant import ReportContext, ReportQuestion
+from app.modules.reports.services import vimo
+from app.modules.reports.services.assistant import read_reporting_evidence
+from app.modules.reports.services.assistant_access import ReportAccess
+from app.modules.reports.services.scope import report_scope
 from app.modules.roles.models import Role, UserRole
 from app.modules.users.models import User, UserStatus
 
@@ -73,12 +70,10 @@ async def test_ydf_report_endpoints_work_with_live_assignments_and_disposable_po
     admin = user("administrator")
     volunteer = user("volunteer", event_time)
     previous = user("previous", before)
-    country = Country(name=f"Country {token}", structured_locations_enabled=True)
     org_type = OrganizationType(name=f"School {token}", code=f"SCHOOL_{token.upper()}")
     event_type = EventType(name=f"Activity {token}")
     db_session.add_all(
         [
-            country,
             org_type,
             event_type,
             school_coordinator,
@@ -90,7 +85,6 @@ async def test_ydf_report_endpoints_work_with_live_assignments_and_disposable_po
     )
     await db_session.flush()
     loc_type = LocationType(
-        country_id=country.id,
         code="FIXTURE_AREA",
         name="Area",
         category="ADMINISTRATIVE",
@@ -98,15 +92,12 @@ async def test_ydf_report_endpoints_work_with_live_assignments_and_disposable_po
     )
     db_session.add(loc_type)
     await db_session.flush()
-    district = Location(
-        country_id=country.id, location_type_id=loc_type.id, name=f"District {token}"
-    )
+    district = Location(location_type_id=loc_type.id, name=f"District {token}")
     db_session.add(district)
     await db_session.flush()
     school = Organization(
         name=f"School {token}",
         organization_type_id=org_type.id,
-        country_id=country.id,
         location_id=district.id,
     )
     outside = Organization(

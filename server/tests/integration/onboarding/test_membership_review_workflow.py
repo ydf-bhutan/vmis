@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy import select
 
 from app.modules.coordinators.models import OrganizationCoordinatorAssignment as OCA
-from app.modules.emails.services.dispatch import reviewers
+from app.modules.emails.services.reviewers import reviewers
 from app.modules.onboarding.models import WorkflowEvent
 from app.modules.onboarding.services.common import now
 from app.modules.users.models import UserProfile
@@ -47,7 +47,6 @@ async def test_user_directory_respects_live_area_scope(workflow):
         UserProfile, workflow["users"]["other_volunteer"]
     )
     profile.location_id = uuid.UUID(workflow["area"])
-    profile.country_id = uuid.UUID(workflow["country"])
     await workflow["db"].commit()
 
     path = "/users?status=ACTIVE&search=other_"
@@ -507,8 +506,8 @@ async def test_consent_decisions_check_the_document_snapshot(workflow):
 
 
 async def test_decision_history_and_outbox_roll_back_together(workflow, monkeypatch):
-    from app.modules.audit.ingestion import drain_batch
     from app.modules.audit.models import AuditLog, AuditOutbox
+    from app.modules.audit.services.ingestion import drain_batch
     from app.modules.organizations.services import memberships as service
 
     w = workflow
@@ -745,12 +744,8 @@ async def test_review_queues_are_newest_first_across_pages(workflow):
 async def test_dzongkhag_membership_review_uses_live_area_scope(workflow):
     w = workflow
     assigned = await flows.organization(w)
-    outside = await flows.organization(w, "Unlocated institution")
-    await flows.call(
-        w,
-        "PATCH",
-        f"/admin/organizations/{outside['id']}",
-        {"location_id": None, "country_id": None},
+    outside = await flows.organization(
+        w, "Institution elsewhere", location_id=w["other_area"]
     )
     await flows.approve_coordinator(w, area=True)
     await pending(w, assigned["id"])
@@ -798,18 +793,17 @@ async def test_coordinator_manages_only_assigned_organization_and_members(
 ):
     w = workflow
     inside = await flows.organization(w)
-    outside = await flows.organization(w, "Outside coordinator area")
+    outside = await flows.organization(
+        w, "Outside coordinator area", location_id=w["other_area"]
+    )
     if area:
         from app.modules.locations.models import Location, LocationType
 
         root = await w["db"].get(Location, uuid.UUID(w["area"]))
         gewog_type = await w["db"].scalar(
-            select(LocationType).where(
-                LocationType.country_id == root.country_id, LocationType.code == "GEWOG"
-            )
+            select(LocationType).where(LocationType.code == "GEWOG")
         )
         child = Location(
-            country_id=root.country_id,
             location_type_id=gewog_type.id,
             parent_id=root.id,
             name="Synthetic Gewog",
@@ -822,12 +816,6 @@ async def test_coordinator_manages_only_assigned_organization_and_members(
             f"/admin/organizations/{inside['id']}",
             {"location_id": str(child.id)},
         )
-    await flows.call(
-        w,
-        "PATCH",
-        f"/admin/organizations/{outside['id']}",
-        {"location_id": None, "country_id": None},
-    )
     await flows.approve_coordinator(w, inside["id"] if not area else None, area=area)
     rows = await flows.call(w, "GET", "/admin/organizations", as_user="applicant")
     assert inside["id"] in {row["id"] for row in rows}
@@ -852,7 +840,7 @@ async def test_coordinator_manages_only_assigned_organization_and_members(
             w,
             "PATCH",
             f"/admin/organizations/{inside['id']}",
-            {"location_id": None, "country_id": None},
+            {"location_id": w["other_area"]},
             as_user="applicant",
             expected=403,
         )

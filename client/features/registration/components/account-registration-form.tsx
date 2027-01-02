@@ -84,6 +84,7 @@ export function AccountRegistrationForm({ kind }: { kind?: CoordinatorKind }) {
       )
       if (result.account.verified) router.replace(registrationDestination(kind))
     } catch (error) {
+      turnstile.renew()
       setMessage(
         error instanceof Error
           ? error.message

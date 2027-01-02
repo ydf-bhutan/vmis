@@ -1,1 +1,1 @@
-from app.modules.resources.schemas.resource import *
+"""Resource request and response schemas."""

@@ -1,0 +1,75 @@
+info:
+  name: User without permission
+  type: http
+  seq: 2
+http:
+  method: POST
+  url: '{{base_url}}/admin/locations'
+  headers:
+    - name: Accept
+      value: application/json
+    - name: Content-Type
+      value: application/json
+  auth:
+    type: bearer
+    token: '{{unprivileged_access_token}}'
+  body:
+    type: json
+    data: |-
+      {
+        "location_type_id": "{{gewog_type_id}}",
+        "parent_id": "{{thimphu_id}}",
+        "name": "VMIS REJECTED"
+      }
+runtime:
+  scripts:
+    - type: before-request
+      code: |
+        for (const name of ["unprivileged_access_token", "gewog_type_id", "thimphu_id"]) {
+          const value = bru.getVar(name) ?? bru.getEnvVar(name);
+          if (typeof value !== "string" || value.trim().length === 0) {
+            throw new Error("Missing " + name + ". Run the preceding request first or set it in the environment.");
+          }
+        }
+    - type: tests
+      code: |
+        test("Expected HTTP 403", function () {
+          expect(res.getStatus()).to.equal(403);
+        });
+        test("Error detail", function () {
+          expect(res.getBody()).to.have.property("detail");
+        });
+settings:
+  encodeUrl: true
+  timeout: 30000
+  followRedirects: false
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+docs: |
+  # User without permission
+
+  `POST /api/v1/admin/locations`
+
+  Set `unprivileged_access_token` to an active account without the permission. A missing or expired token gives 401 instead.
+
+  ## Authentication
+
+  Bearer access JWT; requires `locations.areas.create`.
+
+  Required variables: `unprivileged_access_token`, `gewog_type_id`, `thimphu_id`.
+
+  ## JSON body
+
+  Unknown fields are rejected.
+
+  ```json
+  {
+    "location_type_id": "{{gewog_type_id}}",
+    "parent_id": "{{thimphu_id}}",
+    "name": "VMIS REJECTED"
+  }
+  ```
+
+  ## Response
+
+  This example expects **HTTP 403**.

@@ -9,14 +9,14 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.modules.assistant.credentials import decrypt_key
 from app.modules.assistant.models import (
     AssistantChatRateLimit,
     AssistantCredential,
     AssistantSettings,
 )
 from app.modules.assistant.providers import ProviderError, resolve_provider
-from app.modules.assistant.schemas import Provider
+from app.modules.assistant.schemas.assistant import Provider
+from app.modules.assistant.services.credentials import decrypt_key
 
 
 async def active_provider(db: AsyncSession, settings: Settings):

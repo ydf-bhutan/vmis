@@ -114,8 +114,13 @@ const roles: { actor: Actor; menu: string[]; blocked: string[] }[] = [
     menu: [
       ...coordinating.filter(
         (label) =>
-          !["My Testimonials", "My public coordinator profile"].includes(label)
+          ![
+            ...personal,
+            "My Testimonials",
+            "My public coordinator profile",
+          ].includes(label)
       ),
+      "Knowledge Base",
       "Testimonials",
       "Coordinators",
       "Certificate Requests",

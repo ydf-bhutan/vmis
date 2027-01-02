@@ -49,6 +49,11 @@ OPERATION_GROUPS = {
 }
 
 
+# Being able to list one's own skills gives no power over anyone else, so staff who
+# do not list theirs can still manage and invite the people who do.
+OWN_RECORDS_ONLY = frozenset({"portfolio_records.manage_own"})
+
+
 def effective_permissions(codes: set[str]) -> set[str]:
     return codes.union(*(GROUP_OPERATIONS.get(code, ()) for code in codes))
 
@@ -58,7 +63,8 @@ def exceeds(codes: Iterable[str], held: set[str]) -> bool:
 
     Compares operations, so a person may pass on a narrower permission than their own.
     """
-    return any(not GROUP_OPERATIONS.get(code, {code}) <= held for code in codes)
+    allowed = held | OWN_RECORDS_ONLY
+    return any(not GROUP_OPERATIONS.get(code, {code}) <= allowed for code in codes)
 
 
 def permission_groups_for(operation: str) -> frozenset[str]:

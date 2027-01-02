@@ -2,7 +2,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.modules.users.schemas.volunteer import VolunteerRegister
-from app.modules.volunteers.schemas import BasicAccountRegister
+from app.modules.volunteers.schemas.profile import BasicAccountRegister
 
 
 @pytest.mark.parametrize("schema", [VolunteerRegister, BasicAccountRegister])

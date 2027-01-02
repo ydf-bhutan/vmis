@@ -49,7 +49,9 @@ export function ToolbarFilter(props: {
           aria-hidden="true"
           className="size-4 shrink-0 text-muted-foreground"
         />
-        <span className="min-w-0 truncate">{props.displayLabel ?? text}</span>
+        <span className="min-w-0 truncate leading-5">
+          {props.displayLabel ?? text}
+        </span>
         <ChevronDown
           aria-hidden="true"
           className="ml-auto size-3.5 shrink-0 text-muted-foreground"

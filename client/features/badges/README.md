@@ -16,9 +16,9 @@ The verified service-hours ledger awards eligible automatic volunteer-hour badge
 
 ## Verification
 
-Frontend: `pnpm typecheck`, focused ESLint/Prettier, and `pnpm build`. Browser fixtures: `node scripts/verify-badges.cjs`, using the existing Playwright at `server/tmp/registration-browser/node_modules` and Chrome. `BADGE_TEST_WEB` selects the local frontend origin. Screenshots are ignored artifacts under `server/tmp/badge-browser/`. Checks cover list/new/edit at 320/768/1440, overflow, filters/pagination, compatibility controls, upload payloads and retry reuse, failure recovery, edits/deletion, and read-only access. Browser API/storage/auth responses are controlled fixtures.
+Frontend: `pnpm typecheck`, focused ESLint/Prettier, and `pnpm build`.
 
-Backend, from `server/`, with `TEST_DATABASE_URL` pointing to a migrated, disposable PostgreSQL test database seeded with Countries/Bhutan geography:
+Backend, from `server/`, with `TEST_DATABASE_URL` pointing to a migrated, disposable PostgreSQL test database seeded with Bhutan geography:
 
 ```powershell
 .venv\Scripts\python.exe -m pytest tests/test_badge_rules.py tests/test_badge_rules_integration.py tests/test_avatars_integration.py tests/test_files_integration.py -q -p no:cacheprovider

@@ -48,8 +48,6 @@ export const initialCoordinatorDraft: CoordinatorDraft = {
   designation: "",
   organizationAffiliationConfirmed: false,
   dzongkhag: "",
-  country: "",
-  countryCode: "",
   gewog: "",
   chiwog: "",
   organizationId: "",

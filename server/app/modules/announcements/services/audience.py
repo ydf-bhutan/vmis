@@ -1,5 +1,7 @@
 """The audience an account belongs to when reading announcements."""
 
+from datetime import UTC, datetime
+
 from sqlalchemy import select
 
 from app.modules.coordinators.services.scope import area_scope, organization_scope
@@ -48,3 +50,22 @@ async def actor_scope(files: FileService, actor: FileActor):
         ancestry = hierarchy_cte(location_seeds, ancestors=True, max_depth=11)
         location_ids.update(await db.scalars(select(ancestry.c.id).distinct()))
     return role_ids, location_ids, organization_ids
+
+
+async def in_audience(files: FileService, actor: FileActor, row) -> bool:
+    """Published to this account: what a reader sees, whatever else they manage."""
+    if (
+        row.status != "PUBLISHED"
+        or not row.published_at
+        or row.published_at > datetime.now(UTC)
+    ):
+        return False
+    role_ids, location_ids, organization_ids = await actor_scope(files, actor)
+    role_targets = {item.role_id for item in row.roles}
+    location_targets = {item.location_id for item in row.locations}
+    organization_targets = {item.organization_id for item in row.organizations}
+    return row.target_all or (
+        (not role_targets or bool(role_targets & role_ids))
+        and (not location_targets or bool(location_targets & location_ids))
+        and (not organization_targets or bool(organization_targets & organization_ids))
+    )

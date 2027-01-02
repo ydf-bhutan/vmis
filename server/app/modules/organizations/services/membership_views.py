@@ -12,7 +12,7 @@ from app.modules.coordinators.services.scope import (
 from app.modules.onboarding.services.common import WorkflowActor, found
 from app.modules.organizations.models import MembershipAction, Organization
 from app.modules.organizations.models import OrganizationMembership as Membership
-from app.modules.organizations.schemas import MembershipResponse
+from app.modules.organizations.schemas.membership import MembershipResponse
 from app.modules.organizations.schemas.membership_review import (
     MembershipActionRead,
     MembershipConsentSummary,
@@ -22,7 +22,7 @@ from app.modules.organizations.schemas.membership_review import (
 )
 from app.modules.users.models import User, UserProfile
 from app.modules.users.repositories.users import undeleted_user_exists
-from app.modules.volunteers.repositories import current_consent
+from app.modules.volunteers.repositories.consents import current_consent
 from app.modules.volunteers.services import consents
 from app.modules.volunteers.services.review_profile import read_review_profile
 

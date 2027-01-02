@@ -1,4 +1,4 @@
-import { Sparkles } from "lucide-react"
+import { VimoMark } from "@/features/assistant/components/vimo-mark"
 import { cn } from "cn"
 
 export function VimoIcon({ className }: { className?: string }) {
@@ -10,7 +10,7 @@ export function VimoIcon({ className }: { className?: string }) {
         className
       )}
     >
-      <Sparkles className="size-1/2" />
+      <VimoMark className="size-[57%]" />
     </span>
   )
 }

@@ -9,8 +9,8 @@ import pytest_asyncio
 from PIL import Image
 from sqlalchemy import select
 
-from app.modules.audit.ingestion import drain_batch
 from app.modules.audit.models import AuditLog
+from app.modules.audit.services.ingestion import drain_batch
 from app.modules.coordinators.models.organization_assignment import (
     OrganizationCoordinatorAssignment,
 )
@@ -314,7 +314,7 @@ async def test_profile_transitions_are_audited_without_profile_text(directory):
 async def test_profile_change_rolls_back_when_evidence_cannot_be_staged(
     directory, monkeypatch
 ):
-    from app.modules.public_coordinators import services
+    from app.modules.public_coordinators.services import public_coordinators as services
 
     w = directory
 

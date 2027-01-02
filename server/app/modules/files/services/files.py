@@ -15,12 +15,13 @@ from app.integrations.object_storage.exceptions import (
     ObjectNotFound,
     ObjectStorageError,
 )
-from app.modules.files import repositories as repo
 from app.modules.files.constants import FileStatus, ScanStatus, UploadStatus, UploadType
 from app.modules.files.models import File, FileUploadSession
-from app.modules.files.policies import UploadPolicyRegistry
 from app.modules.files.policies.access import FileActor, require_file_access
-from app.modules.files.schemas import (
+from app.modules.files.policies.uploads import UploadPolicyRegistry
+from app.modules.files.repositories import files as files_repo
+from app.modules.files.repositories import image_variants as image_variants_repo
+from app.modules.files.schemas.file import (
     DownloadResponse,
     MultipartComplete,
     PartUrlResponse,
@@ -113,7 +114,7 @@ class FileService:
         operation: str = "view",
         lock: bool = False,
     ) -> File:
-        file = await repo.get_file(self.db, file_id, lock=lock)
+        file = await files_repo.get_file(self.db, file_id, lock=lock)
         if file is None:
             raise HTTPException(404, "File not found")
         try:
@@ -126,12 +127,12 @@ class FileService:
     async def _upload(
         self, session_id: uuid.UUID, actor: FileActor, *, lock: bool = True
     ) -> tuple[File, FileUploadSession]:
-        upload = await repo.get_upload(self.db, session_id)
+        upload = await files_repo.get_upload(self.db, session_id)
         if upload is None:
             raise HTTPException(404, "Upload session not found")
         # All file writers and cleanup lock the file first, then reload session state.
         file = await self._file(upload.file_id, actor, operation="upload", lock=lock)
-        upload = await repo.get_upload(self.db, session_id)
+        upload = await files_repo.get_upload(self.db, session_id)
         assert upload
         return file, upload
 
@@ -190,7 +191,7 @@ class FileService:
             metadata = {"file-id": str(file.id)}
             url = None
             async with mutation(self.db):
-                await repo.get_file(self.db, file.id, lock=True)
+                await files_repo.get_file(self.db, file.id, lock=True)
                 if multipart:
                     provider_id = await self.storage.initiate_multipart_upload(
                         bucket, staging_key, data.content_type, metadata
@@ -215,8 +216,8 @@ class FileService:
                 except ObjectStorageError:
                     audit("multipart_compensation_pending", file_id, actor.user_id)
             # Initialization failures remain queryable and cleanable by their durable IDs.
-            failed_file = await repo.get_file(self.db, file_id, lock=True)
-            failed_session = await repo.get_upload(self.db, upload_id)
+            failed_file = await files_repo.get_file(self.db, file_id, lock=True)
+            failed_session = await files_repo.get_upload(self.db, upload_id)
             if failed_file and failed_session:
                 failed_file.status = FileStatus.FAILED
                 failed_session.status = UploadStatus.FAILED
@@ -576,7 +577,7 @@ class FileService:
 
     async def _variant_download(self, file: File, ttl: int) -> str | None:
         """Optimized display image when ready and intact; None means use the original."""
-        variant = await repo.get_ready_image_variant(self.db, file.id)
+        variant = await image_variants_repo.get_ready_image_variant(self.db, file.id)
         if variant is None or not variant.object_key or not variant.mime_type:
             return None
         try:
@@ -620,7 +621,7 @@ class FileService:
         preview: bool = False,
     ) -> DownloadResponse:
         """Internal only: the domain must authorize this exact file, even anonymously."""
-        file = await repo.get_file(self.db, file_id, lock=True)
+        file = await files_repo.get_file(self.db, file_id, lock=True)
         if file is None or not await authorize(file):
             raise HTTPException(404, "File not found")
         result = await self._download(file, preview=preview)
@@ -663,7 +664,7 @@ class FileService:
         file.expires_at = None
         if self.settings.file_image_variants_enabled and is_variant_candidate(file):
             # Same transaction as the domain reference: attached images always get a job.
-            await repo.enqueue_image_variant(self.db, file.id)
+            await image_variants_repo.enqueue_image_variant(self.db, file.id)
         await self.db.flush()
         audit("file_promoted", file.id, actor.user_id)
         return file
@@ -679,7 +680,7 @@ class FileService:
                 )
             file.status = FileStatus.DELETED
             file.deleted_at = utcnow()
-            upload = await repo.get_file_upload(self.db, file.id)
+            upload = await files_repo.get_file_upload(self.db, file.id)
             if upload and upload.status in {
                 UploadStatus.INITIATED,
                 UploadStatus.UPLOADING,

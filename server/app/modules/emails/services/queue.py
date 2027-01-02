@@ -1,12 +1,11 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.emails import repositories
 from app.modules.emails.models import EmailJob
-from app.modules.emails.schemas import (
+from app.modules.emails.repositories import jobs as repositories
+from app.modules.emails.schemas.context import (
     AccountActionContext,
     AccountNoticeContext,
     DecisionDigestContext,
-    EmailEnqueue,
     EmailInput,
     EventReminderContext,
     EventUpdateContext,
@@ -15,7 +14,8 @@ from app.modules.emails.schemas import (
     VerificationContext,
     WorkflowContext,
 )
-from app.modules.notifications.schemas import NotificationContext
+from app.modules.emails.schemas.job import EmailEnqueue
+from app.modules.notifications.schemas.notification import NotificationContext
 
 CONTEXT_TYPES: dict[str, type[EmailInput | NotificationContext]] = {
     "ACCOUNT_ACTION": AccountActionContext,

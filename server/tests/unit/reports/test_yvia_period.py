@@ -8,15 +8,15 @@ import pytest
 from pydantic import ValidationError
 
 from app.modules.events.services.report_export import NS
-from app.modules.reports.yvia_export import build_period_docx
-from app.modules.reports.yvia_period import (
+from app.modules.reports.schemas.yvia_period import (
     Activity,
     PeriodEvidence,
     PeriodKey,
     PeriodNarrative,
     PeriodReport,
-    allowed_actions,
 )
+from app.modules.reports.services.yvia_export import build_period_docx
+from app.modules.reports.services.yvia_period import allowed_actions
 
 
 def test_yvia_export_lists_two_events_and_uses_programme_registrations():

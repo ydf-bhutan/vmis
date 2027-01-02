@@ -5,13 +5,12 @@ import uuid
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.modules.locations.models import Country
 from app.modules.locations.repositories.location_repository import ancestors
 from app.modules.users.models import User
-from app.modules.volunteers.repositories import profile_with_programme
-from app.modules.volunteers.schemas import (
+from app.modules.volunteers.repositories.profiles import profile_with_programme
+from app.modules.volunteers.schemas.consent import ReviewApplicant
+from app.modules.volunteers.schemas.profile import (
     PersonalProfileResponse,
-    ReviewApplicant,
     VolunteerProfileResponse,
 )
 from app.modules.volunteers.services.eligibility import calculate
@@ -24,11 +23,6 @@ async def read_review_profile(
     if user is None or user.deleted_at is not None:
         return None
     profile = await profile_with_programme(db, user.id)
-    country = (
-        await db.get(Country, profile.country_id)
-        if profile and profile.country_id
-        else None
-    )
     path = (
         await ancestors(db, profile.location_id)
         if profile and profile.location_id
@@ -47,6 +41,5 @@ async def read_review_profile(
         if profile and profile.programme_id is not None
         else None,
         eligibility=await calculate(db, settings, user.id),
-        country_name=country.name if country else None,
         address_path=[node.name for node in path],
     )

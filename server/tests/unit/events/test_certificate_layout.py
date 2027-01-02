@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 import pytest
 from pydantic import ValidationError
 
-from app.modules.events.schemas.event import (
+from app.modules.events.schemas.certificate import (
     CertificateLayoutElement,
     CertificateVisualLayout,
     EventCertificateRead,

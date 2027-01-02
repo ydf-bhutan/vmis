@@ -10,8 +10,8 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app.core.config import get_settings
-from app.modules.audit.ingestion import drain_batch
 from app.modules.audit.models import AuditLog, AuditOutbox
+from app.modules.audit.services.ingestion import drain_batch
 from app.modules.onboarding.models import WorkflowEvent
 from app.modules.onboarding.services.common import WorkflowActor, now
 from app.modules.organizations.models import (

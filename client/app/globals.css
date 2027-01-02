@@ -54,6 +54,200 @@
   }
 }
 
+/* Winter snow. One transform animation per flake keeps it on the compositor;
+   a second one, for the sway, would bring back main-thread work. */
+.snowflake {
+  border-radius: 50%;
+  /* Pure white vanishes on the light theme, so flakes are shaded like ice. */
+  background: radial-gradient(
+    circle closest-side,
+    #b9c9dd 20%,
+    #cbd8e7 60%,
+    transparent
+  );
+  animation: snow-fall 24s linear infinite;
+}
+
+@keyframes snow-fall {
+  0% {
+    transform: translate(0, -5vh);
+  }
+  12.5% {
+    transform: translate(calc(var(--snow-sway) * 0.7), 8.75vh);
+  }
+  25% {
+    transform: translate(var(--snow-sway), 22.5vh);
+  }
+  37.5% {
+    transform: translate(calc(var(--snow-sway) * 0.7), 36.25vh);
+  }
+  50% {
+    transform: translate(0, 50vh);
+  }
+  62.5% {
+    transform: translate(calc(var(--snow-sway) * -0.7), 63.75vh);
+  }
+  75% {
+    transform: translate(calc(var(--snow-sway) * -1), 77.5vh);
+  }
+  87.5% {
+    transform: translate(calc(var(--snow-sway) * -0.7), 91.25vh);
+  }
+  100% {
+    transform: translate(0, 105vh);
+  }
+}
+
+.dark .snowflake {
+  background: radial-gradient(circle closest-side, #ffffff 25%, transparent);
+}
+
+/* Snow resting on an edge: it grows upwards once, then stays still. */
+.snow-drift {
+  transform-origin: bottom;
+  animation: snow-settle 90s ease-out both;
+}
+
+.snow-drift-shade {
+  --snow-crest: #edf3f9;
+  --snow-base: #c4d2e3;
+}
+
+.dark .snow-drift-shade {
+  --snow-crest: #ffffff;
+  --snow-base: #c3cfde;
+}
+
+@keyframes snow-settle {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+/* Summer butterflies open and close their wings slowly, and beat them in flight. */
+.butterfly-wings {
+  animation: wing-beat 2.6s ease-in-out infinite alternate;
+}
+
+[data-flying] > .butterfly-wings {
+  animation-duration: 0.14s;
+}
+
+/* A soft highlight passes over the step Vimo is working on. */
+@media (prefers-reduced-motion: no-preference) {
+  .vimo-shimmer {
+    background: linear-gradient(
+        90deg,
+        var(--muted-foreground) 40%,
+        var(--foreground) 50%,
+        var(--muted-foreground) 60%
+      )
+      100% 0 / 250% 100%;
+    background-clip: text;
+    color: transparent;
+    animation: vimo-shimmer 2s linear infinite;
+  }
+}
+
+@media (forced-colors: active) {
+  .vimo-shimmer {
+    background: none;
+    color: CanvasText;
+  }
+}
+
+/* A wavy divider; it flows while Vimo updates its memory of the chat. */
+.vimo-wave {
+  height: 0.5rem;
+  background: color-mix(in oklab, var(--muted-foreground) 45%, transparent);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='8' fill='none' stroke='%23000' stroke-width='1.25'%3E%3Cpath d='M-4 6.5C0 6.5 0 1.5 4 1.5S8 6.5 12 6.5S16 1.5 20 1.5'/%3E%3C/svg%3E")
+    0 50% / 16px 8px repeat-x;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .vimo-wave-moving {
+    animation: vimo-wave 0.9s linear infinite;
+  }
+}
+
+@keyframes vimo-wave {
+  to {
+    mask-position: 16px 50%;
+  }
+}
+
+@keyframes vimo-shimmer {
+  to {
+    background-position: 0 0;
+  }
+}
+
+@keyframes wing-beat {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0.3);
+  }
+}
+
+/* Spring petals and autumn leaves swing as they fall, then rest on cards. */
+.falling-piece {
+  animation: piece-fall 28s linear infinite;
+}
+
+@keyframes piece-fall {
+  0% {
+    transform: translate(0, -5vh) rotate(calc(var(--piece-turn) * -1));
+  }
+  12.5% {
+    transform: translate(calc(var(--piece-sway) * 0.7), 8.75vh)
+      rotate(calc(var(--piece-turn) * -0.7));
+  }
+  25% {
+    transform: translate(var(--piece-sway), 22.5vh) rotate(0deg);
+  }
+  37.5% {
+    transform: translate(calc(var(--piece-sway) * 0.7), 36.25vh)
+      rotate(calc(var(--piece-turn) * 0.7));
+  }
+  50% {
+    transform: translate(0, 50vh) rotate(var(--piece-turn));
+  }
+  62.5% {
+    transform: translate(calc(var(--piece-sway) * -0.7), 63.75vh)
+      rotate(calc(var(--piece-turn) * 0.7));
+  }
+  75% {
+    transform: translate(calc(var(--piece-sway) * -1), 77.5vh) rotate(0deg);
+  }
+  87.5% {
+    transform: translate(calc(var(--piece-sway) * -0.7), 91.25vh)
+      rotate(calc(var(--piece-turn) * -0.7));
+  }
+  100% {
+    transform: translate(0, 105vh) rotate(calc(var(--piece-turn) * -1));
+  }
+}
+
+.resting-piece {
+  animation: piece-land 1.6s ease-out both;
+}
+
+@keyframes piece-land {
+  from {
+    transform: translateY(-26px) rotate(-60deg);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
 /* Fill the viewport and let unusually tall content use the page scroll. */
 .hero-layout {
   display: grid;
@@ -222,6 +416,119 @@
   }
 }
 
+/*
+ * While Vimo is open beside a page, `sm:` to `2xl:` follow the width of that page
+ * instead of the window, so every page lays itself out as it would in a smaller
+ * window. From `lg` up the window also holds the 16rem sidebar, which the page
+ * width leaves out. Without Vimo, and in dialogs and menus, nothing changes.
+ * Pixels, because text sizes chosen by the user must not move these limits.
+ */
+@custom-variant sm {
+  @media (width >= 40rem) {
+    &:where(:not([data-beside-vimo] *)) {
+      @slot;
+    }
+  }
+  @container page (width >= 640px) {
+    @slot;
+  }
+}
+@custom-variant md {
+  @media (width >= 48rem) {
+    &:where(:not([data-beside-vimo] *)) {
+      @slot;
+    }
+  }
+  @container page (width >= 768px) {
+    @slot;
+  }
+}
+@custom-variant lg {
+  @media (width >= 64rem) {
+    &:where(:not([data-beside-vimo] *)) {
+      @slot;
+    }
+  }
+  @container page (width >= 768px) {
+    @slot;
+  }
+}
+@custom-variant xl {
+  @media (width >= 80rem) {
+    &:where(:not([data-beside-vimo] *)) {
+      @slot;
+    }
+  }
+  @container page (width >= 1024px) {
+    @slot;
+  }
+}
+@custom-variant 2xl {
+  @media (width >= 96rem) {
+    &:where(:not([data-beside-vimo] *)) {
+      @slot;
+    }
+  }
+  @container page (width >= 1280px) {
+    @slot;
+  }
+}
+@custom-variant max-sm {
+  @media (width < 40rem) {
+    &:where(:not([data-beside-vimo] *)) {
+      @slot;
+    }
+  }
+  @container page (width < 640px) {
+    @slot;
+  }
+}
+@custom-variant max-md {
+  @media (width < 48rem) {
+    &:where(:not([data-beside-vimo] *)) {
+      @slot;
+    }
+  }
+  @container page (width < 768px) {
+    @slot;
+  }
+}
+@custom-variant max-lg {
+  @media (width < 64rem) {
+    &:where(:not([data-beside-vimo] *)) {
+      @slot;
+    }
+  }
+  @container page (width < 768px) {
+    @slot;
+  }
+}
+@custom-variant max-xl {
+  @media (width < 80rem) {
+    &:where(:not([data-beside-vimo] *)) {
+      @slot;
+    }
+  }
+  @container page (width < 1024px) {
+    @slot;
+  }
+}
+@custom-variant max-2xl {
+  @media (width < 96rem) {
+    &:where(:not([data-beside-vimo] *)) {
+      @slot;
+    }
+  }
+  @container page (width < 1280px) {
+    @slot;
+  }
+}
+
+[data-beside-vimo] {
+  container: page / inline-size;
+  --page-width: 100cqw;
+}
+
 /* `.light` keeps a fixed-color surface, such as a preview, light inside dark. */
 @custom-variant dark (&:is(.dark *):not(.light, .light *));
 
@@ -269,6 +576,7 @@
   --color-primary-text: var(--primary-text);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary: var(--primary);
+  --color-pattern: var(--pattern);
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
@@ -294,6 +602,7 @@
   --popover: #ffffff;
   --popover-foreground: #29231d;
   --primary: #f08a24;
+  --pattern: #f08a24;
   --primary-foreground: #24150a;
   --primary-hover: #d97706;
   --primary-button: #c2410c;
@@ -337,34 +646,36 @@
   --sidebar-ring: #b54708;
 }
 
+/* Cool charcoal surfaces; orange is kept for actions, links and focus. */
 .dark {
   color-scheme: dark;
-  --background: #1b1815;
-  --foreground: #f7f1ea;
-  --card: #25201b;
-  --card-foreground: #f7f1ea;
-  --popover: #25201b;
-  --popover-foreground: #f7f1ea;
-  --primary: #f08a24;
+  --background: #111317;
+  --foreground: #eceef2;
+  --card: #1a1d22;
+  --card-foreground: #eceef2;
+  --popover: #20242a;
+  --popover-foreground: #eceef2;
+  --primary: #f0913a;
+  --pattern: #8c9eff;
   --primary-foreground: #24150a;
   --primary-hover: #d97706;
   --primary-button: #c2410c;
   --primary-button-hover: #9a3412;
   --primary-button-foreground: #ffffff;
-  --primary-text: #ffb76b;
-  --secondary: #332a22;
-  --secondary-foreground: #f7f1ea;
-  --muted: #302820;
-  --muted-foreground: #c3b6a9;
-  --accent: rgb(240 138 36 / 16%);
-  --accent-foreground: #ffe6cc;
+  --primary-text: #f7ab6b;
+  --secondary: #2a2e36;
+  --secondary-foreground: #eceef2;
+  --muted: #252930;
+  --muted-foreground: #a5abb7;
+  --accent: #2a2e36;
+  --accent-foreground: #f4f5f8;
   --highlight: #ffc078;
   --highlight-foreground: #24150a;
   --destructive: oklch(0.704 0.191 22.216);
   --destructive-foreground: #24100c;
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
-  --ring: #ff9a3d;
+  --ring: #f0913a;
   --success: oklch(0.696 0.17 162.48 / 15%);
   --success-foreground: oklch(0.845 0.143 164.978);
   --warning: oklch(0.769 0.188 70.08 / 15%);
@@ -373,19 +684,19 @@
   --info-foreground: oklch(0.809 0.105 251.813);
   --error: oklch(0.637 0.237 25.331 / 15%);
   --error-foreground: var(--destructive);
-  --chart-1: #f08a24;
+  --chart-1: #f0913a;
   --chart-2: #8fb5d0;
   --chart-3: #85b99d;
   --chart-4: #e9c978;
-  --chart-5: #c1b3a4;
-  --sidebar: #25201b;
-  --sidebar-foreground: #f7f1ea;
-  --sidebar-primary: #f08a24;
+  --chart-5: #a5abb7;
+  --sidebar: #16181d;
+  --sidebar-foreground: #eceef2;
+  --sidebar-primary: #f0913a;
   --sidebar-primary-foreground: #24150a;
-  --sidebar-accent: rgb(240 138 36 / 16%);
-  --sidebar-accent-foreground: #ffe6cc;
+  --sidebar-accent: #262a31;
+  --sidebar-accent-foreground: #f4f5f8;
   --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: #ff9a3d;
+  --sidebar-ring: #f0913a;
 }
 
 /* Personal appearance settings, applied to <html> on dashboard pages. */

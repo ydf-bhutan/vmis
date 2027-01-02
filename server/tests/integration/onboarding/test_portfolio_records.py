@@ -10,7 +10,7 @@ from app.modules.coordinators.models import (
     AdministrativeAreaCoordinatorAssignment,
     OrganizationCoordinatorAssignment,
 )
-from app.modules.emails.services.dispatch import reviewers
+from app.modules.emails.services.reviewers import reviewers
 from app.modules.notifications.services.dispatch import dispatch_event
 from app.modules.onboarding.models import WorkflowEvent
 from app.modules.onboarding.services.common import now
@@ -629,6 +629,8 @@ async def test_live_coordinator_scope_admin_override_and_coordinators_require_ad
 
 async def test_admin_cannot_self_approve_and_future_achievement_is_rejected(evidence):
     w = evidence
+    own = ("ADMIN", "portfolio.add_own")
+    await flows.set_permission(w, *own, True)
     data = await payload(w, "ACHIEVEMENT", as_user="admin")
     await flows.call(
         w,
@@ -637,8 +639,11 @@ async def test_admin_cannot_self_approve_and_future_achievement_is_rejected(evid
         {**data, "achieved_on": "2999-01-01"},
         expected=422,
     )
-    row = await submit(w, data, as_user="admin")
-    await decide(w, row, expected=403)
+    try:
+        row = await submit(w, data, as_user="admin")
+        await decide(w, row, expected=403)
+    finally:
+        await flows.set_permission(w, *own, False)
 
 
 async def test_coordinator_applicant_evidence_requires_national_review(evidence):

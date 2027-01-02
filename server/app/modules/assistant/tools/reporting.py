@@ -10,14 +10,14 @@ from app.modules.assistant.services.capability_access import Capability
 from app.modules.assistant.tools.common import allows_private_excerpts, vimo_tool
 from app.modules.assistant.tools.registry import ToolSpec
 from app.modules.permissions.services.authorization import get_current_user
-from app.modules.reports.annual_work_plan import business_today
-from app.modules.reports.assistant import (
-    CatalogMatchError,
+from app.modules.reports.schemas.assistant import ReportContext, ReportQuestion
+from app.modules.reports.services.annual_work_plan import business_today
+from app.modules.reports.services.assistant import read_reporting_evidence
+from app.modules.reports.services.assistant_access import (
     get_vimo_report_access,
-    read_reporting_evidence,
     report_access_is_current,
 )
-from app.modules.reports.assistant_schemas import ReportContext, ReportQuestion
+from app.modules.reports.services.assistant_filters import CatalogMatchError
 
 MAX_REPORT_LOOKUPS = 3
 _SCOPE_CHANGED = (

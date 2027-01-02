@@ -1,10 +1,20 @@
 import type { Portfolio } from "../types"
 
+/** Staff join events without volunteering, but the consent policy still applies. */
+export function managesConsent(eligibility: Portfolio["eligibility"]) {
+  return (
+    eligibility.volunteer_role ||
+    eligibility.application_status === "PENDING" ||
+    (eligibility.participation_basis === "STAFF" &&
+      Boolean(eligibility.consent_required || eligibility.consent_status))
+  )
+}
+
 export function missingProfileDetails(data: Portfolio) {
   return [
     {
-      label: "nationality",
-      complete: Boolean(data.profile?.nationality_country_id),
+      label: "CID details",
+      complete: Boolean(data.profile?.cid_status),
       view: "personal" as const,
     },
     {

@@ -50,7 +50,6 @@ import {
 } from "@/lib/description"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
-import { useCountryOptions } from "@/features/locations/hooks/use-public-locations"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import {
   checkEventSchedule,
@@ -583,7 +582,6 @@ function EventFormEditor({
   )
   const firstScheduleDate = (timeZone: string) =>
     firstAllowedEventDate(timeZone)
-  const countriesQuery = useCountryOptions(true)
   const [questionEditing, setQuestionEditing] = useState(false)
   const [eventId, setEventId] = useState(initialId)
   const savedEventId = useRef(initialId)
@@ -843,8 +841,6 @@ function EventFormEditor({
       // Continue working if browser storage is unavailable.
     }
   }, [eventId, step])
-  const bhutanId =
-    countriesQuery.data?.find((country) => country.is_bhutan)?.id ?? ""
   const delegatedAudience = Boolean(
     initialRecord?.can_co_manage && !access.can("events.manage_all")
   )
@@ -880,16 +876,11 @@ function EventFormEditor({
     enabled: audienceEnabled,
   })
   const dzongkhagsQuery = useQuery({
-    queryKey: [
-      "events",
-      "audience-dzongkhags",
-      bhutanId,
-      audienceSearch.dzongkhag,
-    ],
+    queryKey: ["events", "audience-dzongkhags", audienceSearch.dzongkhag],
     queryFn: ({ signal }) =>
-      getAudienceDzongkhags(bhutanId, audienceSearch.dzongkhag, signal),
+      getAudienceDzongkhags(audienceSearch.dzongkhag, signal),
     placeholderData: keepPreviousData,
-    enabled: audienceEnabled && Boolean(bhutanId),
+    enabled: audienceEnabled,
   })
   const canUpload = access.can(["files.upload", "files.view_own"])
 
@@ -1602,8 +1593,6 @@ function EventFormEditor({
     toggleAudienceTarget,
     organizationsQuery,
     dzongkhagsQuery,
-    countriesQuery,
-    bhutanId,
   }
 
   return (

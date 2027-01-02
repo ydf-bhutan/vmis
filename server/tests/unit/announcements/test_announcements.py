@@ -7,8 +7,11 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 
 from app.modules.announcements.models import Announcement
-from app.modules.announcements.schemas import AnnouncementCreate, ScheduleInput
-from app.modules.announcements.services.announcements import (
+from app.modules.announcements.schemas.announcement import (
+    AnnouncementCreate,
+    ScheduleInput,
+)
+from app.modules.announcements.services.announcement_rules import (
     validate_draft,
     validate_publish,
 )

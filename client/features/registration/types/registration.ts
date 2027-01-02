@@ -17,8 +17,6 @@ export type PersonalDraft = {
 import type { OrganizationDetailsDraft } from "@/features/organizations/types/details"
 
 export type OrganizationDraft = OrganizationDetailsDraft & {
-  country: string
-  countryCode: string
   dzongkhag: string
   gewog: string
   chiwog: string
@@ -32,7 +30,6 @@ export type OrganizationDraft = OrganizationDetailsDraft & {
 }
 export type RegistrationDraft = PersonalDraft &
   OrganizationDraft & {
-    address: string
     motivation: string
     guardianName: string
     guardianRelationship: string

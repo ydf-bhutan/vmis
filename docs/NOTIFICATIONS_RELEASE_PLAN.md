@@ -130,8 +130,8 @@ Make in-app only:
 
 Move into the grouped reviewer email:
 
-- [x] **23.** Public coordinator profile submitted (`public_coordinators/services.py`).
-- [x] **24.** Changes to a published event need approval (`update_draft` in `events/services/events.py`).
+- [x] **23.** Public coordinator profile submitted (`public_coordinators/services/public_coordinators.py`).
+- [x] **24.** Changes to a published event need approval (`update_draft` in `events/services/event_drafts.py`).
 
 Add email:
 
@@ -162,9 +162,9 @@ No migration is needed.
 
 - [x] **34.** Event registration confirmed.
 - [x] **35.** Lost a waitlist place because no longer eligible. Schedule conflicts already sent a notice.
-- [x] **36.** Added as an event contributor or manager (`service_hours/contributions.py`). Contributors who do not manage the event are taken to Service Progress, because they cannot open its page.
+- [x] **36.** Added as an event contributor or manager (`service_hours/services/contributions.py`). Contributors who do not manage the event are taken to Service Progress, because they cannot open its page.
 - [x] **37.** Event finished and feedback is open. Only volunteers who attended and have not answered. Sent when attendance is confirmed, up to 14 days after the event.
-- [x] **38.** Badge earned (`service_hours/services.py`).
+- [x] **38.** Badge earned (`service_hours/services/service_hours.py`).
 - [x] **39.** Announcement published. No change: the dashboard already shows unread announcements in a banner with a count, so a bell notice would repeat it. Email is still open under D1.
 
 All are in-app only. No migration is needed.

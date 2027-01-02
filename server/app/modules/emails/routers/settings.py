@@ -1,12 +1,12 @@
 import uuid
 
 from fastapi import APIRouter, Depends, Response
-from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
 from app.db.session import get_db
 from app.modules.emails.models import EmailJob, EmailSenderPause, EmailSettings
+from app.modules.emails.repositories.jobs import job_counts, last_accepted_at
 from app.modules.emails.schemas.settings import (
     EmailQuotaRead,
     EmailSettingsRead,
@@ -26,6 +26,8 @@ from app.modules.onboarding.services.common import (
 from app.shared import ApiResponse
 
 router = APIRouter(prefix="/api/v1/admin/email-settings", tags=["Email settings"])
+
+
 manager = Depends(require_actor_permission("email_delivery.manage"))
 
 
@@ -120,16 +122,9 @@ async def quota(
     current = now()
     scope = sender_scope(effective)
     pause = await db.get(EmailSenderPause, scope)
-    counts = {
-        status: count
-        for status, count in await db.execute(
-            select(EmailJob.status, func.count()).group_by(EmailJob.status)
-        )
-    }
+    counts = await job_counts(db)
     oldest = await oldest_ready_critical(db, current)
-    accepted = await db.scalar(
-        select(func.max(EmailJob.sent_at)).where(EmailJob.status == "SENT")
-    )
+    accepted = await last_accepted_at(db)
     return {
         "data": {
             "enabled": effective.email_enabled,

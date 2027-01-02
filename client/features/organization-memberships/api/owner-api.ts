@@ -121,6 +121,10 @@ export async function editOrganizationRequest(
   ).data
 }
 
+/** What reviewers see; people themselves wait for approval. */
+export function reviewedMembershipLabel(row: OwnMembership) {
+  return row.status === "PENDING" ? "Awaiting review" : membershipLabel(row)
+}
 export function membershipLabel(row: OwnMembership) {
   if (row.status === "PENDING") return "Awaiting approval"
   if (row.status === "REVISION_REQUIRED") return "Changes requested"

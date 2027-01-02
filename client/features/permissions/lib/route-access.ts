@@ -100,6 +100,16 @@ export const dashboardPageShapes: Record<string, readonly string[]> = {
   "volunteer-progress": [""],
   announcements: ["", "new", ":id", ":id/edit"],
   resources: ["", "new", ":id", ":id/edit"],
+  "knowledge-base": [
+    "",
+    "new",
+    "try",
+    "guides",
+    "guides/:id",
+    ":id",
+    ":id/edit",
+    ":id/text",
+  ],
   testimonials: ["", "new", ":id", "mine", "mine/:id"],
   "audit-logs": ["", ":id"],
   "certificate-templates": [""],
@@ -202,8 +212,8 @@ export function dashboardRouteAccess(pathname: string): RouteAccess | null {
       return {
         all:
           create || edit
-            ? ["profile.read", "profile.update", "files.upload"]
-            : ["profile.read"],
+            ? ["portfolio_records.manage_own", "files.upload"]
+            : ["portfolio_records.manage_own"],
       }
     case "skills-achievements-review":
       return {
@@ -315,6 +325,15 @@ export function dashboardRouteAccess(pathname: string): RouteAccess | null {
         : edit
           ? { all: ["resources.read", "resources.update"] }
           : { self: true }
+    case "knowledge-base":
+      return {
+        all:
+          create || edit
+            ? ["knowledge.read", "knowledge.manage", "files.upload"]
+            : parts[1] === "text"
+              ? ["knowledge.read", "knowledge.manage"]
+              : ["knowledge.read"],
+      }
     case "testimonials":
       return parts[0] === "mine"
         ? { all: ["testimonials.read_own"] }

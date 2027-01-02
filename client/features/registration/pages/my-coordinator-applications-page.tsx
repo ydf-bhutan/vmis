@@ -37,6 +37,7 @@ import {
 import { ListEmptyState } from "@/components/empty-state"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import { usePortfolio } from "@/features/portfolios/hooks"
+import { canApplyAsCoordinator } from "../lib/participation-step"
 import { missingCoordinatorProfileFields } from "../lib/coordinator-profile"
 import {
   Dialog,
@@ -63,6 +64,7 @@ import { useRegistrationDirectory } from "../hooks/use-registration-directory"
 import type { SavedApplicationDraft } from "../types/coordinator-application"
 
 import { formatApplicationDate as formatDate } from "../lib/format-application-date"
+import { administratorNotice } from "../components/coordinator-applicant-gate"
 import { useApplicationCancellation } from "./use-application-cancellation"
 
 const pseaLabels = {
@@ -148,7 +150,10 @@ export function MyCoordinatorApplicationsPage() {
     !directory.isError &&
     !needsVerification
   )
-  const applicationActions = (
+  const administrator = Boolean(
+    user && !canApplyAsCoordinator(user.role_codes ?? [])
+  )
+  const applicationActions = administrator ? undefined : (
     <Button disabled={!canApply} onClick={() => setChoosing(true)}>
       Apply as a coordinator
     </Button>
@@ -158,8 +163,11 @@ export function MyCoordinatorApplicationsPage() {
       <header>
         <PageTitle icon={ClipboardList}>My coordinator applications</PageTitle>
         <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
-          Apply for a coordinator appointment, continue a saved draft, or
-          respond to reviewer feedback.
+          {administrator
+            ? showEmptyActions
+              ? "Coordinator applications are for other account types."
+              : "Applications you sent before you became an administrator."
+            : "Apply for a coordinator appointment, continue a saved draft, or respond to reviewer feedback."}
         </p>
       </header>
 
@@ -177,7 +185,7 @@ export function MyCoordinatorApplicationsPage() {
           </Button>
         </div>
       )}
-      {portfolio.data && needsVerification && (
+      {portfolio.data && needsVerification && !administrator && (
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card p-5">
           <div className="space-y-1">
             <h2 className="text-sm font-semibold">
@@ -365,13 +373,17 @@ export function MyCoordinatorApplicationsPage() {
                     <ActionMenu
                       name="draft"
                       actions={[
-                        {
-                          label: "Continue draft",
-                          run: () =>
-                            router.push(
-                              coordinatorApplicationPaths[draft.kind]
-                            ),
-                        },
+                        ...(administrator
+                          ? []
+                          : [
+                              {
+                                label: "Continue draft",
+                                run: () =>
+                                  router.push(
+                                    coordinatorApplicationPaths[draft.kind]
+                                  ),
+                              },
+                            ]),
                         {
                           label: "Discard draft",
                           destructive: true,
@@ -497,8 +509,16 @@ export function MyCoordinatorApplicationsPage() {
       {showEmptyState && (
         <ListEmptyState
           icon={ClipboardList}
-          title="Apply to become a coordinator"
-          description="Cluster Coordinators support volunteers at a school or Organization / Institution. Dzongkhag Coordinators support coordination across a Dzongkhag. Your appointment is reviewed separately from your volunteer profile."
+          title={
+            administrator
+              ? administratorNotice.title
+              : "Apply to become a coordinator"
+          }
+          description={
+            administrator
+              ? administratorNotice.description
+              : "Cluster Coordinators support volunteers at a school or Organization / Institution. Dzongkhag Coordinators support coordination across a Dzongkhag. Your appointment is reviewed separately from your volunteer profile."
+          }
           filtered={false}
           onReset={() => undefined}
           createAction={applicationActions}

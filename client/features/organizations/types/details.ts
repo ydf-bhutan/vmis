@@ -100,7 +100,6 @@ export const organizationDraftErrorAliases: Record<string, string> = {
   registration_certificate_file_id: "registrationCertificate",
   email: "organizationEmail",
   phone: "organizationPhone",
-  country_id: "country",
   location_id: "dzongkhag",
   logo_file_id: "organizationLogoFileId",
 }
@@ -125,6 +124,5 @@ export const organizationAdminErrorAliases: Record<string, string> = {
   organization_type_id: "organization_type_id",
   email: "email",
   phone: "phone",
-  country_id: "country_id",
   location_id: "location_id",
 }

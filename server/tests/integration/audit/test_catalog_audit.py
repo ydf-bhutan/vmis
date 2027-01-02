@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy import select
 
 from app.modules.audit.models import AuditOutbox
-from app.modules.locations.models import Country, Location, LocationType
+from app.modules.locations.models import Location, LocationType
 from app.modules.onboarding.models import WorkflowEvent
 from app.modules.sdgs.models import Sdg
 from app.modules.skills.models import Skill
@@ -16,6 +16,7 @@ from tests.integration.audit.test_onboarding_audit import promoted, staged
 from tests.integration.badge_rules.test_badge_rules_integration import upload
 from tests.support import onboarding as flows
 from tests.support.badges import payload
+from tests.support.geography import clear_locations
 
 pytestmark = flows.pytestmark
 PRIVATE = "Private wording that must stay out"
@@ -249,16 +250,13 @@ async def test_badge_rule_history(workflow):
 
 
 async def geography(w):
-    country = await flows.call(
-        w, "POST", f"{GEOGRAPHY}/countries", {"name": "Audit country"}, expected=201
-    )
+    await clear_locations((w["client"], w["db"]))
     types = [
         await flows.call(
             w,
             "POST",
             f"{GEOGRAPHY}/types",
             {
-                "country_id": country["id"],
                 "code": code,
                 "name": code.title(),
                 "category": "OTHER",
@@ -266,7 +264,7 @@ async def geography(w):
             },
             expected=201,
         )
-        for code, level in (("REGION", 10), ("DISTRICT", 20))
+        for code, level in (("DZONGKHAG", 10), ("GEWOG", 20))
     ]
 
     async def area(name, kind, parent=None):
@@ -275,7 +273,6 @@ async def geography(w):
             "POST",
             GEOGRAPHY,
             {
-                "country_id": country["id"],
                 "location_type_id": kind["id"],
                 "parent_id": parent and parent["id"],
                 "name": name,
@@ -283,14 +280,14 @@ async def geography(w):
             expected=201,
         )
 
-    return country, types, area
+    return types, area
 
 
 async def test_location_history_names_parents_and_counts_the_branch(workflow):
     w = workflow
-    country, (region, district), area = await geography(w)
-    north, south = await area("North", region), await area("South", region)
-    child = await area("Valley", district, north)
+    (dzongkhag, gewog), area = await geography(w)
+    north, south = await area("North", dzongkhag), await area("South", dzongkhag)
+    child = await area("Valley", gewog, north)
     path = f"{GEOGRAPHY}/{child['id']}"
     edit = {"name": "Upper valley", "latitude": "27.5"}
     for _ in range(2):
@@ -318,9 +315,8 @@ async def test_location_history_names_parents_and_counts_the_branch(workflow):
             {"before": {"parent": "North"}, "after": {"parent": "South"}},
         ),
     ]
-    assert logs[0].changes["location_type"] == "District (DISTRICT)"
+    assert logs[0].changes["location_type"] == "Gewog (GEWOG)"
     assert logs[0].changes["parent"] == "North"
-    assert logs[0].target_snapshot["country_name"] == "Audit country"
     deleted = logs[3].changes["before"]
     assert logs[3].action == "LOCATION_DELETED"
     assert deleted["parent"] == "South" and deleted["parent_id"] == south["id"]
@@ -336,32 +332,25 @@ async def test_location_history_names_parents_and_counts_the_branch(workflow):
         "after": {"is_active": False},
         "child_locations_deactivated": 1,
     }
-    assert country["id"] == closed.target_snapshot["country_id"]
 
 
-async def test_country_type_and_parent_rule_history(workflow):
+async def test_type_and_parent_rule_history(workflow):
     w = workflow
-    country, (region, district), _ = await geography(w)
-    country_path = f"{GEOGRAPHY}/countries/{country['id']}"
-    for _ in range(2):
-        await flows.call(w, "PATCH", country_path, {"official_name": "Audit Republic"})
-    rule = {"parent_type_id": region["id"], "child_type_id": district["id"]}
+    (dzongkhag, gewog), _ = await geography(w)
+    rule = {"parent_type_id": dzongkhag["id"], "child_type_id": gewog["id"]}
     await flows.call(w, "POST", f"{GEOGRAPHY}/parent-rules", rule, expected=201)
     await flows.call(w, "POST", f"{GEOGRAPHY}/parent-rules", rule, expected=409)
-    type_path = f"{GEOGRAPHY}/types/{district['id']}"
+    type_path = f"{GEOGRAPHY}/types/{gewog['id']}"
     await remove(w, type_path, expected=409)
-    await remove(w, f"{GEOGRAPHY}/parent-rules/{region['id']}/{district['id']}")
+    await remove(w, f"{GEOGRAPHY}/parent-rules/{dzongkhag['id']}/{gewog['id']}")
     for _ in range(2):
         await flows.call(w, "PATCH", type_path, {"level_order": 30})
         await flows.call(w, "POST", f"{type_path}/deactivate")
     await remove(w, type_path)
-    await remove(w, f"{GEOGRAPHY}/types/{region['id']}")
-    for _ in range(2):
-        await flows.call(w, "POST", f"{country_path}/deactivate")
-    await remove(w, country_path)
+    await remove(w, f"{GEOGRAPHY}/types/{dzongkhag['id']}")
 
-    logs = await promoted(w, "location_type", district["id"])
-    pair = {"parent_type": "Region", "child_type": "District"}
+    logs = await promoted(w, "location_type", gewog["id"])
+    pair = {"parent_type": "Dzongkhag", "child_type": "Gewog"}
     assert [log.action for log in logs] == [
         "LOCATION_TYPE_CREATED",
         "LOCATION_PARENT_RULE_CREATED",
@@ -372,16 +361,7 @@ async def test_country_type_and_parent_rule_history(workflow):
     ]
     assert logs[1].changes == logs[2].changes == pair
     assert logs[3].changes["before"] == {"level_order": 20}
-    assert all(log.target_snapshot["country_name"] == "Audit country" for log in logs)
-    logs = await promoted(w, "country", country["id"])
-    assert [log.action for log in logs] == [
-        "COUNTRY_CREATED",
-        "COUNTRY_UPDATED",
-        "COUNTRY_STATUS_UPDATED",
-        "COUNTRY_DELETED",
-    ]
-    assert logs[1].changes["after"] == {"official_name": "Audit Republic"}
-    assert logs[3].target_snapshot["name"] == "Audit country"
+    assert all(log.target_snapshot["name"] == "Gewog" for log in logs)
 
 
 async def test_geography_seed_is_attributed_to_the_system(workflow):
@@ -392,15 +372,13 @@ async def test_geography_seed_is_attributed_to_the_system(workflow):
     # A run that changes nothing adds no event.
     assert await staged(w, "geography_import", uuid.UUID(int=1)) == imports
 
-    bhutan = await w["db"].scalar(select(Country).where(Country.is_bhutan))
     gewog = await w["db"].scalar(
         select(Location)
         .join(LocationType, LocationType.id == Location.location_type_id)
-        .where(LocationType.country_id == bhutan.id, LocationType.code == "GEWOG")
+        .where(LocationType.code == "GEWOG")
         .limit(1)
     )
     village = LocationType(
-        country_id=bhutan.id,
         code="VILLAGE",
         name="Village",
         category="LOCALITY",
@@ -409,7 +387,6 @@ async def test_geography_seed_is_attributed_to_the_system(workflow):
     w["db"].add(village)
     await w["db"].flush()
     obsolete = Location(
-        country_id=bhutan.id,
         location_type_id=village.id,
         parent_id=gewog.id,
         name="Legacy village",
@@ -447,7 +424,7 @@ async def test_geography_seed_is_attributed_to_the_system(workflow):
 async def test_denied_catalog_change_adds_no_event(workflow):
     w = workflow
     name = f"Denied {uuid.uuid4().hex}"
-    for path in ("/skills", "/sdgs", f"{GEOGRAPHY}/countries"):
+    for path in ("/skills", "/sdgs", f"{GEOGRAPHY}/types"):
         await flows.call(
             w, "POST", path, {"name": name}, as_user="volunteer", expected=403
         )

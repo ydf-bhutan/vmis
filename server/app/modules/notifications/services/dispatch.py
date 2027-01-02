@@ -9,27 +9,23 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.modules.emails.models import EmailJob
-from app.modules.emails.schemas import EmailEnqueue
-from app.modules.emails.services.dispatch import (
-    ENTITIES,
-    NOTIFY_ACTIONS,
-    review_reference,
-    reviewer_page,
-)
+from app.modules.emails.schemas.job import EmailEnqueue
+from app.modules.emails.services.dispatch import NOTIFY_ACTIONS, review_reference
 from app.modules.emails.services.grouping import (
     queue_decision_emails,
     queue_review_emails,
 )
 from app.modules.emails.services.queue import EmailService
-from app.modules.emails.templates.content import (
+from app.modules.emails.services.reviewers import ENTITIES, reviewer_page
+from app.modules.emails.templates.formatting import sentence_case
+from app.modules.emails.templates.workflow import (
     WORKFLOW_LABELS,
     owner_workflow_path,
     review_path,
-    sentence_case,
 )
 from app.modules.events.models import Event
 from app.modules.notifications.models import NotificationMessage, NotificationPreference
-from app.modules.notifications.schemas import NotificationSend
+from app.modules.notifications.schemas.notification import NotificationSend
 from app.modules.notifications.services.notifications import NotificationService
 from app.modules.notifications.services.reviews import mark_review_handled
 from app.modules.onboarding.models import EmailVerification, WorkflowEvent

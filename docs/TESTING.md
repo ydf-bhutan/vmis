@@ -13,8 +13,8 @@ CI runs backend unit and route-authorization contract tests, Ruff, mypy and scop
 | Layer                         | Evidence / behaviour                                                                                                                           |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | Client static and unit checks | TypeScript, ESLint, Prettier, Next build, Vitest/React Testing Library auth unit tests and scoped coverage                                     |
-| Client contracts              | `client/scripts/verify-locations.cjs`, `verify-management.cjs` use Node assertions/API stubs; management has a browser mode                    |
-| Client browser fixtures       | Checked-in scripts for Vimo, catalogs, badge rules, management, guests, registration, account/avatar, notifications, deletion and record pages |
+| Client contracts              | `client/scripts/verify-locations.cjs` uses Node assertions and API stubs                                                                       |
+| Client browser tests          | [End-to-end tests](../client/tests/e2e/README.md) for each role; a few optional scripts remain in `client/scripts`                             |
 | Backend unit/schema/adapter   | pytest/pytest-asyncio; authentication, validation, policy/config, Stubber/fake storage and management contracts                                |
 | PostgreSQL/API integration    | ASGITransport with overridden sessions/storage, disposable DB transactions/savepoints                                                          |
 | Concurrency                   | Independent sessions/commits for approval, upload, deletion and queue races; explicit cleanup                                                  |
@@ -41,11 +41,10 @@ pnpm exec eslint <changed-files>
 pnpm exec prettier --check <changed-files>
 pnpm build
 node scripts/verify-locations.cjs
-node scripts/verify-management.cjs
 node scripts/verify-assistant.cjs
 ```
 
-The location and management commands above run contract/static checks by default; management's optional `--browser` mode adds a browser scenario with its own prerequisites. The Vimo script uses controlled account/API fixtures to verify chat, failure recovery, settings access and responsive layout; it does not contact a real model or live backend. It depends on ignored local Playwright installation at `server/tmp/registration-browser/node_modules/playwright` and Windows Chrome. Other scripts have their own paths/overrides; there is no universal portable browser-test setup declared by the package manifest.
+The location command runs contract checks. The Vimo script uses controlled account/API fixtures to verify chat, failure recovery, settings access and responsive layout; it does not contact a real model or live backend. It depends on ignored local Playwright installation at `server/tmp/registration-browser/node_modules/playwright` and Windows Chrome. Other scripts have their own paths/overrides; there is no universal portable browser-test setup declared by the package manifest.
 
 For registration country-code scrolling, pagination and phone validation, run `node scripts/verify-registration-countries.cjs` from `client/` with a frontend dev server running. This script uses the project's Playwright dependency, installed Chrome and synthetic HTTP fixtures; it needs no backend. It checks scroll containment, search, manual/keyboard incremental pages, selection/focus, responsive popup bounds and country-specific validation/step blocking. Phone unit cases are in `features/registration/lib/phone.unit.test.ts`; backend schema tests are in `tests/unit/onboarding/test_registration_phones.py`, and HTTP/database checks are in `tests/integration/onboarding/test_registration_phones.py`. See [registration control conventions](../client/features/registration/README.md).
 

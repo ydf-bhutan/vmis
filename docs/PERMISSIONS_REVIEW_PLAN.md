@@ -325,7 +325,7 @@ These tests list today's known problems. Fixing one makes its test fail until th
 | People list, one entry per page | `server/app/modules/users/services/people_options.py` |
 | Names and document details sent with a record | `server/app/modules/users/services/related.py` |
 | Account limits for coordinators | `server/app/modules/users/services/management_scope.py` |
-| Who may view programme activity | `programme_view_role` in `server/app/modules/reports/scope.py` |
+| Who may view programme activity | `programme_view_role` in `server/app/modules/reports/services/scope.py` |
 | Tests with one permission at a time | `server/tests/integration/roles/test_shared_lookups.py` |
 | Check that stops a new duplicate list | `server/tests/contracts/permissions/test_shared_lists.py` |
 

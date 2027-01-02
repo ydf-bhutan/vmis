@@ -6,13 +6,13 @@ from uuid import uuid4
 
 import pytest
 
-from app.modules.service_hours.contributions import (
+from app.modules.service_hours.services.coordinator_credit import coordinator_totals
+from app.modules.service_hours.services.credit_windows import (
     combined_hours,
-    coordinator_totals,
     duration,
     merge_windows,
 )
-from app.modules.service_hours.directory import directory_hours
+from app.modules.service_hours.services.directory import directory_hours
 
 
 def test_overlapping_credits_are_counted_once_in_the_combined_total():

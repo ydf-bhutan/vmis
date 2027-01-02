@@ -7,7 +7,8 @@ from sqlalchemy import select, update
 
 from app.modules.emails.models import EmailJob
 from app.modules.emails.services.dispatch import dispatch_batch
-from app.modules.emails.services.templates import SuppressedEmail, render
+from app.modules.emails.services.template_accounts import SuppressedEmail
+from app.modules.emails.services.templates import render
 from app.modules.notifications.models import (
     NotificationMessage,
     NotificationPreference,

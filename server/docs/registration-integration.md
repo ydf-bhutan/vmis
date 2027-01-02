@@ -13,7 +13,6 @@ From `server/`:
 ```powershell
 uv sync
 uv run alembic upgrade head
-uv run python -m app.seeders.seed_countries
 uv run python -m app.seeders.seed_bhutan_locations
 uv run python -m app.seeders.seed_rbac
 uv run python -m app.seeders.seed_organization_types
@@ -119,12 +118,15 @@ extended for the new fields and two registration endpoints.
 
 ## Validation
 
-The Node Playwright driver `client/scripts/verify-registration.cjs` runs against the
+The results below are from the original release. Its browser driver has been removed; the
+[end-to-end tests](../../client/tests/e2e/README.md) cover registration now.
+
+The Node Playwright driver ran against the
 explicitly opt-in `scripts.registration_validation_api` helper, which refuses a
-nonlocal/non-test DB and requires live SMTP/storage to be disabled. It uses actual
+nonlocal/non-test DB and requires live SMTP/storage to be disabled. It used actual
 FastAPI authentication, policies, registration and PostgreSQL persistence with an
-injected object-storage Protocol fake. The browser's API traffic is directed to this
-isolated server; it never registers QA users in the configured application DB.
+injected object-storage Protocol fake. The browser's API traffic went to this
+isolated server; it never registered QA users in the configured application DB.
 
 Five browser scenarios passed: Volunteer registration/private consent, existing
 Volunteer application on the same account, new Cluster application with one failed

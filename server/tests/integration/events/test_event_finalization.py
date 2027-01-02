@@ -6,11 +6,13 @@ from datetime import UTC, datetime, timedelta
 import pytest_asyncio
 from sqlalchemy import select
 
-from app.modules.audit.ingestion import drain_batch
 from app.modules.audit.models import AuditLog
+from app.modules.audit.services.ingestion import drain_batch
 from app.modules.event_types.models import EventType
 from app.modules.events.models import Event, EventRegistration, EventSettings
-from app.modules.events.services.events import finalize_due_event_attendance
+from app.modules.events.services.attendance_finalization import (
+    finalize_due_event_attendance,
+)
 from app.modules.events.services.settings import finalize_due_events
 from tests.support import onboarding as flows
 
@@ -60,6 +62,7 @@ async def test_admins_manage_event_settings_with_versions(events):
         "auto_finalize_enabled": True,
         "auto_finalize_after_days": 14,
         "minimum_gap_minutes": 60,
+        "admins_earn_service_hours": False,
         "version": 0,
         "updated_at": None,
     }

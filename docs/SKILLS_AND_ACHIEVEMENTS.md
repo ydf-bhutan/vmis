@@ -100,7 +100,8 @@ Permissions are `portfolio_records.read_all`, `review_all`, `read_scoped`,
 `review_scoped`, plus `achievement_categories.manage`. The migration and idempotent
 RBAC seeder grant national/category permissions to ADMIN and scoped review permissions
 to CLUSTER_COORDINATOR and DZONGKHAG_COORDINATOR. Custom roles require explicit grants.
-Owner reads/writes retain profile permissions, a programme/applicant role, and verified email
+Owner reads/writes require `portfolio_records.manage_own`, assigned as *Add their own skills and
+achievements* (every built-in role except ADMIN has it by default), and verified email
 for submission changes. UI gates never replace service authorization.
 
 ## API and verification

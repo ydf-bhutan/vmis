@@ -16,6 +16,7 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
+from app.modules.assistant.services.capability_access import Capability
 
 
 class ActionRejected(Exception):
@@ -67,6 +68,8 @@ class ActionHandler[Arguments: BaseModel](ABC):
     arguments: type[Arguments]
     # Every listed permission is required, in addition to the actions capability.
     permissions: ClassVar[frozenset[str]] = frozenset()
+    # Staff changes also need the capability that covers the records they touch.
+    capability: ClassVar[Capability | None] = None
     # Personal inbox and bookmark changes stay out of the audit history.
     audited: ClassVar[bool] = True
 

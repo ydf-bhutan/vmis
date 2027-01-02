@@ -10,6 +10,8 @@ export type Role = {
   is_active: boolean
   assigned_user_count?: number
   permissions: PermissionCode[]
+  /** Granted permissions that this role cannot lose. */
+  required_permissions?: PermissionCode[]
 }
 
 export type RolesResponse = PaginatedApiResponse<Role>

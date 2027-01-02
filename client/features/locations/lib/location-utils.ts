@@ -34,7 +34,6 @@ export function allowedParentTypes(
   // Match the backend: configured rules take precedence; without rules, levels determine valid edges.
   return types.filter(
     (parent) =>
-      parent.country_id === type.country_id &&
       parent.level_order < type.level_order &&
       (rules.length === 0 ||
         rules.some(

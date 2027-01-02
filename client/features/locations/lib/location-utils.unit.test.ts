@@ -8,13 +8,8 @@ import {
   statusParams,
 } from "./location-utils"
 
-const locationType = (
-  id: string,
-  country: string,
-  level: number
-): LocationType => ({
+const locationType = (id: string, level: number): LocationType => ({
   id,
-  country_id: country,
   level_order: level,
   name: id,
   code: id,
@@ -27,13 +22,12 @@ const locationType = (
 })
 
 describe("location hierarchy rules", () => {
-  const district = locationType("district", "bhutan", 1)
-  const block = locationType("block", "bhutan", 2)
-  const village = locationType("village", "bhutan", 3)
-  const foreign = locationType("foreign", "india", 1)
-  const types = [district, block, village, foreign]
+  const district = locationType("district", 1)
+  const block = locationType("block", 2)
+  const village = locationType("village", 3)
+  const types = [district, block, village]
 
-  it("only offers earlier levels from the same country without configured rules", () => {
+  it("only offers earlier levels without configured rules", () => {
     expect(allowedParentTypes(village, types, [])).toEqual([district, block])
     expect(allowedParentTypes(undefined, types, [])).toEqual([])
   })

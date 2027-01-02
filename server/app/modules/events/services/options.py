@@ -2,7 +2,7 @@ from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.events.repositories.options import active_options
-from app.modules.events.schemas.event import EventEditorOptions
+from app.modules.events.schemas.draft import EventEditorOptions
 
 
 async def editor_options(db: AsyncSession) -> EventEditorOptions:

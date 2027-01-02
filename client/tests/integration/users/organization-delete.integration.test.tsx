@@ -6,6 +6,7 @@ import { OrganizationDetails } from "@/features/organizations/pages/organization
 import { ManagedOrganizationPage } from "@/features/organization-memberships/pages/managed-organization-page"
 import { setAccessToken } from "@/features/auth/lib/access-token"
 import { renderWithProviders } from "@/tests/render"
+import { locationHandlers } from "@/tests/mocks/locations"
 import { server } from "@/tests/mocks/server"
 
 const navigation = vi.hoisted(() => ({ push: vi.fn() }))
@@ -32,7 +33,6 @@ const organization = {
   name: "Community School",
   organization_type_id: "school",
   status: "ACTIVE",
-  country_id: null,
   location_id: null,
   logo_file_id: null,
   email: null,
@@ -68,7 +68,7 @@ beforeEach(() => {
           )
         : HttpResponse.json({ data: null })
     }),
-    http.get(`${origin}/locations/countries`, () => HttpResponse.json(paged)),
+    ...locationHandlers,
     http.get(`${origin}/organization-types`, () =>
       HttpResponse.json({ data: [{ id: "school", name: "School" }] })
     ),
@@ -112,9 +112,12 @@ describe("Organization deletion", () => {
   })
   it("requires confirmation and closes the detail after a successful deletion", async () => {
     const close = vi.fn()
-    renderWithProviders(
+    const { queryClient } = renderWithProviders(
       <OrganizationDetails id="org" onClose={close} onEdit={vi.fn()} />
     )
+    const counts = ["management", "organizations", "status-counts"]
+    queryClient.setQueryDefaults(counts, { gcTime: Infinity })
+    queryClient.setQueryData(counts, { ACTIVE: 1 })
     const user = await openDelete()
     expect(attempts).toBe(0)
     const dialog = screen.getByRole("alertdialog")
@@ -122,6 +125,8 @@ describe("Organization deletion", () => {
     await user.click(within(dialog).getByRole("button", { name: "Delete" }))
     await waitFor(() => expect(close).toHaveBeenCalledOnce())
     expect(attempts).toBe(1)
+    // The list and its number cards load again.
+    expect(queryClient.getQueryState(counts)?.isInvalidated).toBe(true)
   })
   it("keeps the dialog open when related records prevent deletion", async () => {
     fail = true

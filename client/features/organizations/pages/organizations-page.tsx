@@ -1,4 +1,5 @@
 "use client"
+import { BannerPattern } from "@/components/banner-pattern"
 import {
   BulkSelectAll,
   BulkSelectRow,
@@ -58,12 +59,24 @@ import {
   RelatedPerson,
   ReviewConfirmation,
 } from "@/features/management/components/workflow-ui"
+import { LocationChoice } from "@/features/management/components/location-choice"
 import {
   OrganizationTypeChoice,
   TypeName,
-  LocationFilter,
 } from "@/features/management/components/management-selectors"
+import {
+  StatusCards,
+  useStatusCounts,
+} from "@/features/management/components/status-cards"
 import { formatDate } from "@/features/management/lib/workflow"
+
+const statusOptions = [
+  { value: "all", label: "Status" },
+  { value: "ACTIVE", label: "Active" },
+  { value: "SUSPENDED", label: "Suspended" },
+  { value: "ARCHIVED", label: "Archived" },
+]
+
 export function OrganizationsPage() {
   return (
     <PermissionGate
@@ -111,7 +124,18 @@ function OrganizationList() {
       location_id: location?.id,
       page,
       page_size: 20,
-    })
+    }),
+    // Coordinators only see active ones, so the cards would repeat the total.
+    showCounts = access.can("organizations.read"),
+    counts = useStatusCounts(
+      organizationKeys.all,
+      "/api/v1/admin/organizations/summary",
+      { enabled: showCounts && !selected && !editing }
+    )
+  function changeStatus(next: string) {
+    setStatus(next)
+    setPage(1)
+  }
   function clear() {
     setSearch("")
     setStatus("")
@@ -197,6 +221,15 @@ function OrganizationList() {
       title="Organization / Institution Management"
       description="Manage schools, colleges, youth groups, and other participating organizations / institutions."
     >
+      {showCounts && (
+        <StatusCards
+          label="Organizations / Institutions by status"
+          className="mb-6"
+          counts={counts}
+          statuses={["ACTIVE", "SUSPENDED", "ARCHIVED"]}
+          options={statusOptions}
+        />
+      )}
       <FilterBar
         secondaryActions={operations.length > 0 && <CatalogBulkActions />}
         action={
@@ -212,11 +245,14 @@ function OrganizationList() {
           [search.trim(), status, type, location?.id].filter(Boolean).length
         }
         onClear={clear}
-        onRefresh={() => void query.refetch()}
+        onRefresh={() => {
+          void query.refetch()
+          if (showCounts) void counts.refetch()
+        }}
         refreshing={query.isFetching}
         advanced={
           <>
-            <LocationFilter
+            <LocationChoice
               value={location}
               onChange={(next) => {
                 setLocation(next)
@@ -239,17 +275,8 @@ function OrganizationList() {
         <Choice
           label="Status"
           value={status || "all"}
-          onChange={(next) => {
-            setStatus(next === "all" ? "" : next)
-            setPage(1)
-          }}
-          options={[
-            { value: "all", label: "Status" },
-            ...["ACTIVE", "SUSPENDED", "ARCHIVED"].map((value) => ({
-              value,
-              label: value.charAt(0) + value.slice(1).toLowerCase(),
-            })),
-          ]}
+          onChange={(next) => changeStatus(next === "all" ? "" : next)}
+          options={statusOptions}
         />
         <OrganizationTypeChoice
           value={type}
@@ -447,8 +474,9 @@ export function OrganizationDetails({
       >
         {row && (
           <div className="space-y-6">
-            <Card>
-              <CardContent className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+            <Card className="relative">
+              <BannerPattern variant="spaced" />
+              <CardContent className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex min-w-0 items-start gap-4">
                   <OrganizationLogo
                     fileId={row.logo_file_id}
@@ -568,7 +596,6 @@ export function OrganizationDetails({
                           "Address",
                           <OrganizationAddress
                             key="address"
-                            countryId={row.country_id}
                             locationId={row.location_id}
                           />,
                         ],

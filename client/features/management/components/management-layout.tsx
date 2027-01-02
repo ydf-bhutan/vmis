@@ -74,7 +74,7 @@ export function FilterBar({
         details={
           advanced && (
             <CollapsibleContent className="@container/advanced-filters @min-3xl/list-toolbar:rounded-lg @min-3xl/list-toolbar:border @min-3xl/list-toolbar:bg-card">
-              <div className="grid items-start gap-4 py-2 @min-2xl/advanced-filters:grid-cols-2 @min-3xl/list-toolbar:p-4">
+              <div className="grid items-start gap-4 py-2 @min-2xl/advanced-filters:grid-cols-2 @min-3xl/list-toolbar:p-4 @min-5xl/advanced-filters:grid-cols-3">
                 {advanced}
               </div>
             </CollapsibleContent>
@@ -190,7 +190,7 @@ export function RecordsTable({
   const actionIndex = headers.findIndex((header) => /^actions?$/i.test(header))
   return (
     <TableFrame className="@container/records" aria-busy={loading}>
-      <div className="hidden @min-2xl/records:block">
+      <div className="hidden @min-4xl/records:block">
         <Table className="[&_td]:px-3 [&_td]:py-2.5 [&_td]:align-middle [&_td_[data-slot=button][data-variant=link]]:font-medium [&_td_[data-slot=button][data-variant=link]]:text-foreground [&_td:first-child]:max-w-sm [&_td:last-child]:w-16 [&_td:last-child]:text-right">
           <TableHeader>
             <TableRow className="bg-muted/60 hover:bg-muted/60">
@@ -230,7 +230,7 @@ export function RecordsTable({
         </Table>
       </div>
       {sort && (
-        <div className="flex justify-end border-b border-border px-4 py-2 @min-2xl/records:hidden">
+        <div className="flex justify-end border-b border-border px-4 py-2 @min-4xl/records:hidden">
           <TableSortButton
             label={headers[sort.column]}
             direction={sort.direction}
@@ -239,14 +239,14 @@ export function RecordsTable({
         </div>
       )}
       {selection && (
-        <div className="flex items-center gap-3 border-b px-4 py-2 @min-2xl/records:hidden [&:not(:has([data-slot=checkbox]))]:hidden">
+        <div className="flex items-center gap-3 border-b px-4 py-2 @min-4xl/records:hidden [&:not(:has([data-slot=checkbox]))]:hidden">
           {selection}
           <span aria-hidden="true" className="text-sm text-muted-foreground">
             Select this page
           </span>
         </div>
       )}
-      <div className="divide-y divide-border @min-2xl/records:hidden">
+      <div className="divide-y divide-border @min-4xl/records:hidden">
         {loading
           ? [0, 1, 2].map((row) => (
               <div key={row} aria-hidden="true" className="space-y-4 p-4">
@@ -259,7 +259,7 @@ export function RecordsTable({
                   {actionIndex >= 0 && <Skeleton className="size-7 shrink-0" />}
                 </div>
                 {statusIndex >= 0 && <Skeleton className="h-5 w-20" />}
-                <div className="grid grid-cols-2 gap-x-4 gap-y-3">
+                <div className="grid grid-cols-2 gap-x-4 gap-y-3 @min-xl/records:grid-cols-3">
                   {headers.map((header, index) =>
                     index === 0 ||
                     index === statusIndex ||
@@ -285,13 +285,13 @@ export function RecordsTable({
                   aria-label={`Record ${rowIndex + 1}`}
                 >
                   <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0 flex-1 wrap-anywhere [&_[data-slot=button]]:h-auto [&_[data-slot=button]]:max-w-full [&_[data-slot=button]]:p-0 [&_[data-slot=button]]:text-left [&_[data-slot=button]]:whitespace-normal">
+                    <div className="min-w-0 flex-1 wrap-anywhere [&_[data-slot=button]]:h-auto [&_[data-slot=button]]:max-w-full [&_[data-slot=button]]:min-w-0 [&_[data-slot=button]]:shrink [&_[data-slot=button]]:p-0 [&_[data-slot=button]]:text-left [&_[data-slot=button]]:whitespace-normal">
                       {cells[0]}
                     </div>
                     {actionIndex >= 0 && cells[actionIndex]}
                   </div>
                   {statusIndex >= 0 && <div>{cells[statusIndex]}</div>}
-                  <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
+                  <dl className="grid grid-cols-2 gap-x-4 gap-y-3 @min-xl/records:grid-cols-3">
                     {headers.map((header, index) =>
                       index === 0 ||
                       index === statusIndex ||

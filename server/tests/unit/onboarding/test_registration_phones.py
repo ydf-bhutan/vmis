@@ -3,17 +3,14 @@ import uuid
 import pytest
 from pydantic import TypeAdapter, ValidationError
 
-from app.modules.organizations.schemas import (
+from app.modules.organizations.schemas.registration import (
     OrganizationRequestCreate,
     OrganizationRequestUpdate,
 )
-from app.modules.portfolios.schemas import PortfolioPersonalUpdate
+from app.modules.portfolios.schemas.portfolio import PortfolioPersonalUpdate
 from app.modules.users.schemas import VolunteerRegister
-from app.modules.volunteers.schemas import (
-    ConsentCreate,
-    ConsentUpdate,
-    PersonalProfileUpdate,
-)
+from app.modules.volunteers.schemas.consent import ConsentCreate, ConsentUpdate
+from app.modules.volunteers.schemas.profile import PersonalProfileUpdate
 from app.shared.phone import RegistrationPhone
 
 
@@ -74,6 +71,7 @@ def test_invalid_country_patterns_lengths_and_extensions_are_rejected(value):
                 "organization_name": "Synthetic organization",
                 "registration_status": "NOT_REGISTERED",
                 "organization_type_id": uuid.uuid4(),
+                "location_id": uuid.uuid4(),
             },
         ),
         (OrganizationRequestUpdate, "phone", {}),

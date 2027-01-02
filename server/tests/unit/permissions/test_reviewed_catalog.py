@@ -79,6 +79,17 @@ def test_people_may_pass_on_only_what_they_can_do_themselves():
     assert exceeds({"accounts.view", "unknown"}, held)
 
 
+def test_staff_without_own_skills_still_manage_people_who_have_them():
+    admin = effective_permissions(DEFAULT_GRANTS["ADMIN"])
+    assert "portfolio_records.manage_own" not in admin
+    assert {"portfolio_records.review_all", "profile.update"} <= admin
+    for role in ("USER", "VOLUNTEER"):
+        assert "portfolio_records.manage_own" in effective_permissions(
+            DEFAULT_GRANTS[role]
+        )
+        assert not exceeds(DEFAULT_GRANTS[role], admin)
+
+
 @pytest.mark.parametrize("role_code", DEFAULT_GRANTS)
 def test_system_roles_keep_basic_participation_permissions(role_code: str):
     permissions = effective_permissions(ROLE_PERMISSIONS[role_code])

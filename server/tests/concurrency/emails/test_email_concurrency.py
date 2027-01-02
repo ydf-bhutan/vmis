@@ -7,9 +7,9 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from app.modules.emails import repositories
 from app.modules.emails.models import EmailJob, EmailSendReservation
-from app.modules.emails.schemas import EmailEnqueue
+from app.modules.emails.repositories import jobs as repositories
+from app.modules.emails.schemas.job import EmailEnqueue
 from app.modules.emails.services import EmailService
 from app.modules.emails.services.quota import reserve, sender_scope
 from app.modules.emails.services.worker import EmailWorker

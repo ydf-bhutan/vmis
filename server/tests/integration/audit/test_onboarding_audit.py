@@ -5,8 +5,8 @@ import uuid
 import pytest
 from sqlalchemy import select
 
-from app.modules.audit.ingestion import drain_batch
 from app.modules.audit.models import AuditLog, AuditOutbox
+from app.modules.audit.services.ingestion import drain_batch
 from app.modules.permissions.models import Permission
 from app.modules.roles.models import Role
 from app.modules.users.models import UserProfile
@@ -314,7 +314,6 @@ async def test_volunteer_application_decisions_and_role_grant(workflow):
     w = workflow
     applicant = w["users"]["applicant"]
     profile = await w["db"].get(UserProfile, applicant)
-    profile.nationality_country_id = uuid.UUID(w["country"])
     profile.cid_status = "NO_CID"
     await w["db"].commit()
     queue = "/admin/volunteer-applications"

@@ -527,7 +527,7 @@ export function EventDetailsOverviewTab({
                       >
                         <SelectTrigger
                           aria-label="Choose event day"
-                          className="w-[min(20rem,calc(100vw-10rem))]"
+                          className="w-80 min-w-0 shrink"
                         >
                           <SelectValue placeholder="Choose day">
                             {selectedSessionOptionLabel}

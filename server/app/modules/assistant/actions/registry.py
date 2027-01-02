@@ -13,8 +13,13 @@ from app.modules.assistant.actions.handlers.events import (
     UnsaveEvent,
     WithdrawFromEvent,
 )
+from app.modules.assistant.actions.handlers.feedback import SubmitEventFeedback
 from app.modules.assistant.actions.handlers.notifications import (
     MarkNotificationsRead,
+)
+from app.modules.assistant.actions.handlers.registration import (
+    CloseEventRegistration,
+    ReopenEventRegistration,
 )
 
 _HANDLERS: tuple[ActionHandler, ...] = (
@@ -25,6 +30,9 @@ _HANDLERS: tuple[ActionHandler, ...] = (
     UnsaveEvent(),
     MarkNotificationsRead(),
     CreateAnnouncementDraft(),
+    SubmitEventFeedback(),
+    CloseEventRegistration(),
+    ReopenEventRegistration(),
 )
 
 HANDLERS = MappingProxyType({handler.kind: handler for handler in _HANDLERS})

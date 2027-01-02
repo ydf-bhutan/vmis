@@ -9,7 +9,7 @@ import pytest
 from fastapi import HTTPException
 
 from app.core.config import get_settings
-from app.modules.coordinators.schemas import (
+from app.modules.coordinators.schemas.application import (
     CoordinatorApplicationCreate,
     CoordinatorApplicationUpdate,
 )

@@ -1,1 +1,1 @@
-from app.modules.resources.repositories.resources import *
+"""Resource queries."""

@@ -1,5 +1,9 @@
 "use client"
 import {
+  StatusCards,
+  useStatusCounts,
+} from "@/features/management/components/status-cards"
+import {
   BulkSelectionCell,
   BulkSelectionHead,
   CatalogBulkActions,
@@ -49,12 +53,9 @@ import {
   testimonialAction,
   withdrawTestimonial,
 } from "../api/testimonials-api"
+import { testimonialStatusLabel, testimonialStatusOptions } from "../lib/status"
 import { testimonialKeys, useTestimonials } from "../hooks/use-testimonials"
-import type {
-  TestimonialFilters,
-  TestimonialInput,
-  TestimonialStatus,
-} from "../types/testimonial"
+import type { TestimonialFilters, TestimonialInput } from "../types/testimonial"
 
 function formatDate(value: string | null) {
   if (!value) return "-"
@@ -72,10 +73,6 @@ function bhutanDay(days: number) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Thimphu" }).format(
     new Date(Date.now() - days * 86_400_000)
   )
-}
-
-function statusLabel(status: TestimonialStatus) {
-  return status.charAt(0) + status.slice(1).toLowerCase()
 }
 
 const emptyForm: TestimonialInput = {
@@ -326,6 +323,11 @@ export function TestimonialsPage({ view }: { view?: "own" } = {}) {
     submitted_to: rangeError ? "" : filters.submitted_to,
     search: search.trim() ? debounced : "",
   })
+  const counts = useStatusCounts(
+    testimonialKeys.all,
+    "/api/v1/admin/testimonials/summary",
+    { enabled: mode === "admin", refetchInterval: 30_000 }
+  )
   const setFilter = <K extends keyof typeof filters>(
     key: K,
     value: (typeof filters)[K]
@@ -411,9 +413,21 @@ export function TestimonialsPage({ view }: { view?: "own" } = {}) {
         </div>
       </div>
 
+      {mode === "admin" && (
+        <StatusCards
+          label="Testimonials by status"
+          className="mt-7"
+          counts={counts}
+          statuses={["PENDING", "PUBLISHED", "UNPUBLISHED", "REJECTED"]}
+          options={testimonialStatusOptions}
+        />
+      )}
       <ListToolbar
-        onRefresh={() => void query.refetch()}
-        refreshing={query.isFetching}
+        onRefresh={() => {
+          void query.refetch()
+          if (mode === "admin") void counts.refetch()
+        }}
+        refreshing={query.isFetching || counts.isFetching}
         secondaryActions={operations.length > 0 && <CatalogBulkActions />}
         className="mt-7 mb-4"
         actions={!showEmptyCreate ? primaryAction : undefined}
@@ -465,14 +479,7 @@ export function TestimonialsPage({ view }: { view?: "own" } = {}) {
           onChange={(value) =>
             setFilter("status", value as TestimonialFilters["status"])
           }
-          options={[
-            { value: "ALL", label: "All statuses" },
-            { value: "PENDING", label: "Pending" },
-            { value: "PUBLISHED", label: "Published" },
-            { value: "REJECTED", label: "Rejected" },
-            { value: "UNPUBLISHED", label: "Unpublished" },
-            { value: "WITHDRAWN", label: "Withdrawn" },
-          ]}
+          options={testimonialStatusOptions}
         />
         {mode === "admin" && (
           <Choice
@@ -607,7 +614,7 @@ export function TestimonialsPage({ view }: { view?: "own" } = {}) {
                     <StatusBadge>
                       {record.deleted_at
                         ? "Deleted"
-                        : statusLabel(record.status)}
+                        : testimonialStatusLabel(record.status)}
                     </StatusBadge>
                   </TableCell>
                   <TableCell mobileLabel="Submitted">

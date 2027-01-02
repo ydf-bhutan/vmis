@@ -20,7 +20,7 @@ from langchain_core.outputs import ChatGenerationChunk, ChatResult
 from pydantic import PrivateAttr
 
 from app.modules.assistant.providers import ProviderConfig, ThinkingDelta, stream_text
-from app.modules.assistant.schemas import ChatMessage
+from app.modules.assistant.schemas.assistant import ChatMessage
 
 
 class VimoChatModel(BaseChatModel):

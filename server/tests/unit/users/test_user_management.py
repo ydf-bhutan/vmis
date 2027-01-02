@@ -34,6 +34,11 @@ def scope_isolation(monkeypatch):
         "app.modules.users.services.management.get_user_permission_codes",
         AsyncMock(return_value=set()),
     )
+    # Its queries are covered against PostgreSQL in test_administrator_guard.py.
+    monkeypatch.setattr(
+        "app.modules.users.services.management.require_another_administrator",
+        AsyncMock(),
+    )
 
 
 def managed_user_create_fields() -> dict[str, object]:

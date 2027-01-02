@@ -1,4 +1,8 @@
 "use client"
+import {
+  StatusCards,
+  useStatusCounts,
+} from "@/features/management/components/status-cards"
 import Link from "next/link"
 import { OrganizationProfileDetails } from "@/features/organizations/components/organization-profile-details"
 import { OrganizationAddress } from "@/features/organizations/components/organization-address"
@@ -27,6 +31,7 @@ import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { useDebouncedValue } from "@/features/locations/hooks/use-debounced-value"
 import type { LocationSummary } from "@/features/locations/types"
 import {
+  organizationRequestKeys,
   useOrganizationRequests,
   useOrganizationRequest,
   useReviewOrganizationRequest,
@@ -51,17 +56,22 @@ import {
   SubmittedDates,
   submittedRange,
 } from "@/features/management/components/workflow-ui"
+import { LocationChoice } from "@/features/management/components/location-choice"
 import {
   OrganizationTypeChoice,
   TypeName,
-  LocationFilter,
   OrganizationChoice,
 } from "@/features/management/components/management-selectors"
 import {
   formatDate,
   reviewStatuses,
-  workflowLabel,
+  reviewLabel,
 } from "@/features/management/lib/workflow"
+const statusOptions = [
+  { value: "all", label: "Status" },
+  ...reviewStatuses.map((value) => ({ value, label: reviewLabel(value) })),
+]
+
 export function OrganizationRequestsPage() {
   return (
     <PermissionGate
@@ -111,6 +121,10 @@ function RequestList() {
       page_size: 20,
       ...submittedRange(from, to),
     })
+  const counts = useStatusCounts(
+    organizationRequestKeys.all,
+    "/api/v1/admin/organization-registration-requests/summary"
+  )
   function clear() {
     setSearch("")
     setStatus("")
@@ -139,17 +153,27 @@ function RequestList() {
       title="Organization / Institution Registration Requests"
       description="Review requests to add schools, colleges, youth groups, and other organizations / institutions to VMIS."
     >
+      <StatusCards
+        label="Requests by status"
+        className="mb-6"
+        counts={counts}
+        statuses={["PENDING", "REVISION_REQUIRED", "APPROVED", "REJECTED"]}
+        options={statusOptions}
+      />
       <FilterBar
         activeCount={
           [search.trim(), status, type, location?.id, from, to].filter(Boolean)
             .length
         }
         onClear={clear}
-        onRefresh={() => void query.refetch()}
-        refreshing={query.isFetching}
+        onRefresh={() => {
+          void query.refetch()
+          void counts.refetch()
+        }}
+        refreshing={query.isFetching || counts.isFetching}
         advanced={
           <>
-            <LocationFilter
+            <LocationChoice
               value={location}
               onChange={(next) => {
                 setLocation(next)
@@ -185,13 +209,7 @@ function RequestList() {
             setStatus(next === "all" ? "" : next)
             setPage(1)
           }}
-          options={[
-            { value: "all", label: "Status" },
-            ...reviewStatuses.map((value) => ({
-              value,
-              label: workflowLabel(value),
-            })),
-          ]}
+          options={statusOptions}
         />
         <OrganizationTypeChoice
           value={type}
@@ -402,7 +420,6 @@ export function OrganizationRequestDetails({
                         "Address",
                         <OrganizationAddress
                           key="address"
-                          countryId={row.country_id}
                           locationId={row.location_id}
                         />,
                       ],

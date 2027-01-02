@@ -476,7 +476,7 @@ describe("testimonial submission and moderation with real components and transpo
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Review conflict"
     )
-    expect(screen.getByText("Pending", { exact: true })).toBeVisible()
+    expect(screen.getByText("Awaiting review", { exact: true })).toBeVisible()
     expect(screen.getByRole("button", { name: "Publish" })).toBeEnabled()
   })
 
@@ -571,7 +571,9 @@ describe("testimonial submission and moderation with real components and transpo
       "2026-11-05T00:00:00+06:00"
     )
     await user.click(screen.getByRole("combobox", { name: "Status" }))
-    await user.click(await screen.findByRole("option", { name: "Pending" }))
+    await user.click(
+      await screen.findByRole("option", { name: "Awaiting review" })
+    )
     await waitFor(() => expect(requests.at(-1)?.get("status")).toBe("PENDING"))
     await user.type(
       screen.getByRole("textbox", { name: "Search testimonials" }),
@@ -801,7 +803,9 @@ describe("testimonial submission and moderation with real components and transpo
     expect(await dialog.findByRole("alert")).toHaveTextContent(
       "Withdrawal temporarily unavailable"
     )
-    expect(screen.getByText("Pending", { exact: true })).toBeInTheDocument()
+    expect(
+      screen.getByText("Awaiting review", { exact: true })
+    ).toBeInTheDocument()
     fail = false
     await user.click(
       dialog.getByRole("button", { name: "Withdraw testimonial" })
@@ -820,7 +824,7 @@ describe("testimonial submission and moderation with real components and transpo
     const own = renderWithProviders(
       <TestimonialDetailPage id="story-1" view="own" />
     )
-    await screen.findByText("Pending", { exact: true })
+    await screen.findByText("Awaiting review", { exact: true })
     expect(
       screen.queryByRole("button", { name: "Withdraw testimonial" })
     ).not.toBeInTheDocument()
@@ -1028,7 +1032,7 @@ describe("testimonial submission and moderation with real components and transpo
     const own = renderWithProviders(
       <TestimonialDetailPage id="story-1" view="own" />
     )
-    await screen.findByText("Pending", { exact: true })
+    await screen.findByText("Awaiting review", { exact: true })
     expect(
       screen.queryByRole("button", { name: "Other actions" })
     ).not.toBeInTheDocument()

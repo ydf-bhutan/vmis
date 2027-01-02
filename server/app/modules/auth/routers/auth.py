@@ -47,8 +47,10 @@ from app.modules.onboarding.services.common import (
     active_roles,
     get_actor,
 )
+from app.modules.organizations.repositories.memberships import has_own_organizations
 from app.modules.permissions.repositories import get_user_permission_codes
 from app.modules.permissions.services.authorization import get_current_user
+from app.modules.service_hours.services.admin_credit import earns_hours
 from app.modules.users.models import User, UserProfile
 from app.modules.users.services.identity import current_identity
 from app.shared import ApiResponse
@@ -242,12 +244,20 @@ async def me_endpoint(
     session: AsyncSession = Depends(get_db),
 ) -> ApiResponse[CurrentUserRead]:
     permissions = await get_user_permission_codes(session, user.id)
+    roles = await active_roles(session, user.id)
+    administrator = "ADMIN" in roles
     response.headers["Cache-Control"] = "no-store"
     current_user = current_identity(
         user,
         await session.get(UserProfile, user.id),
         permissions,
-        await active_roles(session, user.id),
+        roles,
+        # Only an administrator's menu depends on these, so nobody else pays for
+        # reading them.
+        earns_service_hours=not administrator or await earns_hours(session, user.id),
+        has_own_organizations=await has_own_organizations(session, user.id)
+        if administrator
+        else None,
     )
     return ApiResponse[CurrentUserRead](
         message="Current user retrieved successfully",

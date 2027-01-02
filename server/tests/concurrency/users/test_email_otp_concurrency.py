@@ -14,7 +14,7 @@ from app.db.models import register_models
 from app.modules.audit.models import AuditOutbox
 from app.modules.auth.models import AuthSession
 from app.modules.onboarding.models import EmailVerification, WorkflowEvent
-from app.modules.onboarding.schemas import EmailVerificationConfirm
+from app.modules.onboarding.schemas.status import EmailVerificationConfirm
 from app.modules.onboarding.services.common import WorkflowActor
 from app.modules.onboarding.services.email_verification import (
     confirm,

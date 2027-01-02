@@ -1,5 +1,6 @@
 "use client"
 
+import { StatCards } from "@/components/stat-cards"
 import { useRouter } from "next/navigation"
 import { showScheduleConflict } from "@/features/events/lib/event-form-errors"
 import {
@@ -35,7 +36,6 @@ import {
   Plus,
   Trash2,
   UsersRound,
-  X,
 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -51,7 +51,6 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
 import {
   DropdownMenu,
@@ -521,74 +520,34 @@ function EventsContent() {
         </Tabs>
       )}
 
-      <section aria-label="Event counts" className="mb-6">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-7">
-          {[
-            {
-              label:
-                access.can("events.manage_all") && scope === "all"
-                  ? "All events"
-                  : "My events",
-              value: summaryQuery.data?.total,
-              icon: CalendarDays,
-            },
-            {
-              label: "Completed",
-              value: summaryQuery.data?.completed,
-              icon: Check,
-            },
-            {
-              label: "Cancelled",
-              value: summaryQuery.data?.cancelled,
-              icon: X,
-            },
-            {
-              label: "Awaiting review",
-              value: summaryQuery.data?.awaiting_approval,
-              icon: Clock3,
-            },
-            {
-              label: "Attendance records to review",
-              value: summaryQuery.data?.attendance_to_review,
-              icon: UsersRound,
-            },
-            {
-              label: "Open",
-              value: summaryQuery.data?.open,
-              icon: UsersRound,
-            },
-            {
-              label: "Full",
-              value: summaryQuery.data?.full,
-              icon: UsersRound,
-            },
-          ].map(({ label, value, icon: Icon }) => (
-            <Card
-              key={label}
-              className="gap-2 border border-border bg-card p-3 shadow-none ring-0"
-            >
-              <CardHeader className="flex flex-row items-center justify-between gap-2 p-0">
-                <CardTitle className="text-sm font-normal text-muted-foreground">
-                  {label}
-                </CardTitle>
-                <Icon
-                  aria-hidden="true"
-                  className="size-4 shrink-0 text-muted-foreground"
-                />
-              </CardHeader>
-              <CardContent className="p-0">
-                {summaryQuery.isPending ? (
-                  <Skeleton className="mt-1 h-6 w-10" />
-                ) : (
-                  <p className="mt-1 text-xl font-semibold tabular-nums">
-                    {value ?? "?"}
-                  </p>
-                )}
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      </section>
+      <StatCards
+        label="Event counts"
+        className="mb-6"
+        pending={summaryQuery.isPending}
+        cards={[
+          {
+            label: "Awaiting review",
+            value: summaryQuery.data?.awaiting_approval,
+            icon: Clock3,
+          },
+          {
+            // Counts attendance records, not events.
+            label: "Attendance to review",
+            value: summaryQuery.data?.attendance_to_review,
+            icon: UsersRound,
+          },
+          {
+            label: "Open",
+            value: summaryQuery.data?.open,
+            icon: CalendarDays,
+          },
+          {
+            label: "Completed",
+            value: summaryQuery.data?.completed,
+            icon: Check,
+          },
+        ]}
+      />
 
       <FilterBar
         secondaryActions={operations.length > 0 && <CatalogBulkActions />}
@@ -596,8 +555,13 @@ function EventsContent() {
         onClear={clearAllFilters}
         onRefresh={() => {
           if (!filterError) void eventsQuery.refetch()
+          void summaryQuery.refetch()
         }}
-        refreshing={eventsQuery.isFetching || Boolean(filterError)}
+        refreshing={
+          eventsQuery.isFetching ||
+          summaryQuery.isFetching ||
+          Boolean(filterError)
+        }
         action={
           access.can("events.create") && !showEmptyStateCreateAction ? (
             <Button

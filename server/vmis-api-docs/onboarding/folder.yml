@@ -20,7 +20,6 @@ docs:
     ```powershell
     uv sync
     uv run alembic upgrade head
-    uv run python -m app.seeders.seed_countries
     uv run python -m app.seeders.seed_bhutan_locations
     uv run python -m app.seeders.seed_rbac
     uv run python -m app.seeders.seed_organization_types
@@ -30,7 +29,7 @@ docs:
     Configure `DATABASE_URL`, JWT/cookie/CORS settings and bootstrap Admin credentials
     locally as described in the existing README. These commands act on that configured
     database; the implementation was validated on a separate disposable database.
-    Country/Dzongkhag seeders are existing idempotent geography seeders; no new geography
+    The Dzongkhag seeder is the existing idempotent geography seeder; no new geography
     masters are introduced. Organization types seed six categories and preserve existing
     names/deactivation decisions. RBAC seeders retain existing legacy COORDINATOR roles
     and add APPLICANT, CLUSTER_COORDINATOR and DZONGKHAG_COORDINATOR.

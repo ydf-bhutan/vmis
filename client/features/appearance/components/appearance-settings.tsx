@@ -1,7 +1,15 @@
 "use client"
 
 import { useId, type ReactNode } from "react"
-import { Monitor, Moon, Sun } from "lucide-react"
+import {
+  CalendarDays,
+  Flower2,
+  Leaf,
+  Monitor,
+  Moon,
+  Snowflake,
+  Sun,
+} from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -33,9 +41,18 @@ const textSizes = [
   { value: "extra_large", label: "Extra large", sample: 26 },
 ] as const
 
+const seasons = [
+  { value: "auto", label: "Match calendar", icon: CalendarDays },
+  { value: "winter", label: "Winter", icon: Snowflake },
+  { value: "spring", label: "Spring", icon: Flower2 },
+  { value: "summer", label: "Summer", icon: Sun },
+  { value: "autumn", label: "Autumn", icon: Leaf },
+] as const
+
 export function AppearanceSettings() {
   const { appearance, ready, update } = useAppearance()
   const motionId = useId()
+  const seasonalId = useId()
   const changed = (Object.keys(defaultAppearance) as (keyof Appearance)[]).some(
     (key) => appearance[key] !== defaultAppearance[key]
   )
@@ -130,6 +147,58 @@ export function AppearanceSettings() {
             onCheckedChange={(reduce_motion) => update({ reduce_motion })}
           />
         </div>
+        <Separator />
+        <div className="flex items-center justify-between gap-6">
+          <div className="space-y-1">
+            <Label htmlFor={seasonalId}>Seasonal effects</Label>
+            <p
+              id={`${seasonalId}-description`}
+              className="text-sm text-muted-foreground"
+            >
+              Show snow in winter, petals in spring, butterflies in summer and
+              leaves in autumn. They settle on cards and buttons until you brush
+              them away with your mouse or finger. They stay off while motion is
+              reduced.
+            </p>
+          </div>
+          <Switch
+            id={seasonalId}
+            aria-describedby={`${seasonalId}-description`}
+            checked={appearance.seasonal_effects}
+            disabled={!ready}
+            onCheckedChange={(seasonal_effects) => update({ seasonal_effects })}
+          />
+        </div>
+        <Section
+          title="Season"
+          description="Match calendar changes with the time of year. Pick a season to see it all year."
+        >
+          {(labelId) => (
+            <RadioGroup
+              aria-labelledby={labelId}
+              value={appearance.season}
+              disabled={
+                !ready ||
+                !appearance.seasonal_effects ||
+                appearance.reduce_motion
+              }
+              onValueChange={(value) =>
+                update({ season: value as Appearance["season"] })
+              }
+              className="gap-3 sm:grid-cols-3 xl:grid-cols-5"
+            >
+              {seasons.map(({ value, label, icon: Icon }) => (
+                <Option
+                  key={value}
+                  value={value}
+                  label={label}
+                  icon={<Icon />}
+                  seasonLedge
+                />
+              ))}
+            </RadioGroup>
+          )}
+        </Section>
       </CardContent>
     </Card>
   )
@@ -164,15 +233,21 @@ function Option({
   value,
   label,
   icon,
+  seasonLedge,
   children,
 }: {
   value: string
   label: string
   icon?: ReactNode
-  children: ReactNode
+  /** Lets seasonal effects settle here, so a picked season shows at once. */
+  seasonLedge?: boolean
+  children?: ReactNode
 }) {
   return (
-    <Label className="flex cursor-pointer flex-col items-stretch gap-3 rounded-lg border p-3 transition-colors hover:bg-muted/50 has-data-checked:border-primary-text has-data-checked:bg-accent/50 has-data-disabled:cursor-not-allowed has-data-disabled:opacity-50">
+    <Label
+      data-season-ledge={seasonLedge ? "" : undefined}
+      className="flex cursor-pointer flex-col items-stretch gap-3 rounded-lg border p-3 transition-colors hover:bg-muted/50 has-data-checked:border-primary-text has-data-checked:bg-accent/50 has-data-disabled:cursor-not-allowed has-data-disabled:opacity-50"
+    >
       {children}
       <span className="flex items-center gap-2 text-sm font-medium [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground">
         {icon}

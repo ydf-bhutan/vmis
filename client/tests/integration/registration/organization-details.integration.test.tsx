@@ -35,7 +35,6 @@ function ExistingScope({ kind }: { kind: "cluster" | "dzongkhag" }) {
       supportingFile={null}
       onSupportingChange={() => {}}
       field={() => null}
-      countries={[]}
       districts={[{ id: "district", name: "Thimphu" }]}
       organizationTypes={[]}
       onLocationChange={() => {}}
@@ -67,7 +66,6 @@ function RequestFields() {
           }
         />
       )}
-      countries={[]}
       districts={[]}
       organizationTypes={[]}
       onLocationChange={() => undefined}

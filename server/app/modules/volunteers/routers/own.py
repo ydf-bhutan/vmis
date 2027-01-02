@@ -4,9 +4,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.db.session import get_db
 from app.modules.files.routers.dependencies import get_file_service
-from app.modules.files.schemas import DownloadResponse
+from app.modules.files.schemas.file import DownloadResponse
 from app.modules.files.services import FileService
-from app.modules.onboarding.documentation import operation_description
 from app.modules.onboarding.services.common import (
     WorkflowActor,
     found,
@@ -17,20 +16,23 @@ from app.modules.onboarding.services.review_policy import (
     get_programme_settings as get_settings,
 )
 from app.modules.users.models import UserProfile
-from app.modules.volunteers.repositories import profile_with_programme
-from app.modules.volunteers.schemas import (
+from app.modules.volunteers.repositories.profiles import profile_with_programme
+from app.modules.volunteers.schemas.consent import (
     ConsentCreate,
     ConsentResponse,
     ConsentUpdate,
+)
+from app.modules.volunteers.schemas.directory import VolunteerEligibility
+from app.modules.volunteers.schemas.profile import (
     OwnPersonalProfileResponse,
     PersonalProfileUpdate,
-    VolunteerEligibility,
     VolunteerProfileResponse,
     VolunteerProfileUpdate,
 )
 from app.modules.volunteers.services import consents, eligibility, profiles
 from app.modules.volunteers.services.registration import register_existing_account
 from app.shared import ApiResponse
+from app.shared.api_documentation import operation_description
 
 router = APIRouter(prefix="/api/v1/me", tags=["Volunteer onboarding (own)"])
 

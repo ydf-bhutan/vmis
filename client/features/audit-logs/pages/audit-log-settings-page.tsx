@@ -1,25 +1,25 @@
-﻿"use client"
+"use client"
 
 import { useState, type FormEvent } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { FileClock } from "lucide-react"
+import { Archive, FileClock, History } from "lucide-react"
 import { toast } from "sonner"
 
-import { PageTitle } from "@/components/page-title"
-import { Button } from "@/components/ui/button"
 import { FormActions } from "@/components/form-actions"
 import { useFormChanges } from "@/hooks/use-form-changes"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+  settingHelpId,
+  SettingRow,
+  SettingSelect,
+  SettingSwitch,
+  SettingsError,
+  SettingsFacts,
+  SettingsNote,
+  SettingsPage,
+  SettingsSection,
+  UnitInput,
+} from "@/components/settings"
 import { StatusBadge } from "@/components/ui/status-badge"
-import { Switch } from "@/components/ui/switch"
 import { QueryState } from "@/features/management/components/workflow-ui"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
@@ -32,11 +32,20 @@ import {
   type RetentionSettings,
 } from "../api/audit-settings-api"
 
-const schedules = {
-  hourly: "Hourly, on the hour",
-  daily: "Daily at 00:00",
-  weekly: "Monday at 00:00",
-} as const
+const schedules = [
+  { value: "hourly", label: "Every hour, on the hour" },
+  { value: "daily", label: "Every day at 00:00" },
+  { value: "weekly", label: "Every Monday at 00:00" },
+] as const
+
+/** Puts a long number of days in more familiar terms. */
+function roughly(days: number) {
+  if (!Number.isInteger(days) || days < 60 || days > 3650) return ""
+  const months = Math.round(days / 30.4)
+  if (months < 12) return ` ${days} days is about ${months} months.`
+  const years = Math.round((days / 365) * 10) / 10
+  return ` ${days.toLocaleString()} days is about ${years} ${years === 1 ? "year" : "years"}.`
+}
 
 function time(value: string | null | undefined) {
   return value
@@ -45,7 +54,7 @@ function time(value: string | null | undefined) {
         timeStyle: "medium",
         timeZone: "UTC",
       }).format(new Date(value)) + " UTC"
-    : "None"
+    : "None yet"
 }
 
 export function AuditLogSettingsPage() {
@@ -71,13 +80,11 @@ function AuditSettingsContent() {
   const last = settings?.last_run
 
   return (
-    <main className="mx-auto w-full max-w-[900px] space-y-7 p-5 pb-24 sm:p-7 sm:pb-24 lg:p-8 lg:pb-24">
-      <header className="space-y-1">
-        <PageTitle icon={FileClock}>Audit Log Settings</PageTitle>
-        <p className="text-sm text-muted-foreground">
-          Set how long audit events are kept and review scheduled cleanup.
-        </p>
-      </header>
+    <SettingsPage
+      title="Audit log settings"
+      icon={FileClock}
+      description="The audit log records who did what in VMIS. Choose how long those records are kept and when old ones are deleted."
+    >
       <QueryState
         loading={query.isPending}
         error={settings ? undefined : query.error}
@@ -95,69 +102,70 @@ function AuditSettingsContent() {
                 setReload((value) => value + 1)
               }}
             />
-            <section
-              aria-labelledby="audit-cleanup-status"
-              className="space-y-4 border-t pt-5"
+            <SettingsSection
+              title="Cleanup status"
+              icon={History}
+              description="What the automatic cleanup did last, and when it runs next."
+              action={
+                <StatusBadge>
+                  {settings.enabled ? "Enabled" : "Paused"}
+                </StatusBadge>
+              }
             >
-              <h2 id="audit-cleanup-status" className="font-semibold">
-                Cleanup status
-              </h2>
               {query.isError && (
-                <p role="alert" className="text-sm text-destructive">
+                <p
+                  role="alert"
+                  className="px-4 py-3 text-sm text-destructive @lg:px-5"
+                >
                   Could not refresh cleanup status.
                 </p>
               )}
-              <dl className="grid gap-4 text-sm sm:grid-cols-2">
-                <div>
-                  <dt className="text-muted-foreground">Automatic cleanup</dt>
-                  <dd>
-                    <StatusBadge>
-                      {settings.enabled ? "Enabled" : "Paused"}
-                    </StatusBadge>
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-muted-foreground">Next scheduled run</dt>
-                  <dd>{time(settings.next_run_at)}</dd>
-                </div>
-                <div>
-                  <dt className="text-muted-foreground">Last run started</dt>
-                  <dd>{time(last?.started_at)}</dd>
-                </div>
-                <div>
-                  <dt className="text-muted-foreground">Last successful run</dt>
-                  <dd>{time(settings.last_successful_run?.finished_at)}</dd>
-                </div>
-                <div>
-                  <dt className="text-muted-foreground">Last run outcome</dt>
-                  <dd>
-                    {last ? (
+              <SettingsFacts
+                items={[
+                  {
+                    label: "Next scheduled run",
+                    value: settings.next_run_at
+                      ? time(settings.next_run_at)
+                      : "Not scheduled",
+                  },
+                  {
+                    label: "Last successful run",
+                    value: time(settings.last_successful_run?.finished_at),
+                  },
+                  {
+                    label: "Last run started",
+                    value: time(last?.started_at),
+                  },
+                  {
+                    label: "Last run outcome",
+                    value: last ? (
                       <StatusBadge className="capitalize">
                         {last.status}
                       </StatusBadge>
                     ) : (
-                      "None"
-                    )}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-muted-foreground">
-                    Audit records deleted in last run
-                  </dt>
-                  <dd>{last?.deleted_count.toLocaleString() ?? "None"}</dd>
-                </div>
-              </dl>
+                      "None yet"
+                    ),
+                  },
+                  {
+                    label: "Records deleted in last run",
+                    value: last?.deleted_count.toLocaleString() ?? "None yet",
+                  },
+                ]}
+              />
               {last?.failure_code && (
-                <p role="alert" className="text-sm text-destructive">
+                <p
+                  role="alert"
+                  className="px-4 py-3 text-sm text-destructive @lg:px-5"
+                >
                   A cleanup batch failed and will retry automatically. If it
                   persists, check the maintenance worker using run ID {last.id}.
                 </p>
               )}
-            </section>
+            </SettingsSection>
           </>
         )}
       </QueryState>
-    </main>
+    </SettingsPage>
   )
 }
 
@@ -232,62 +240,20 @@ function RetentionEditor({
   }
 
   return (
-    <form
-      onSubmit={submit}
-      className="space-y-5 border-t pt-5"
-      aria-labelledby="audit-retention-policy"
-    >
-      <h2 id="audit-retention-policy" className="font-semibold">
-        Retention policy
-      </h2>
-      <div className="grid gap-5 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <Label htmlFor="audit-days">Retention period in days *</Label>
-          <Input
-            id="audit-days"
-            type="number"
-            min={7}
-            max={3650}
-            step={1}
-            required
-            value={days}
-            disabled={busy}
-            onChange={(event) => {
-              preview.reset()
-              setDays(event.target.value)
-            }}
-          />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="audit-schedule">
-            Cleanup schedule ({settings.timezone}) *
-          </Label>
-          <Select
-            value={schedule}
-            disabled={busy}
-            onValueChange={(value) => {
-              if (value) {
-                preview.reset()
-                setSchedule(value)
-              }
-            }}
-          >
-            <SelectTrigger id="audit-schedule" className="w-full">
-              <SelectValue>{schedules[schedule]}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {Object.entries(schedules).map(([value, label]) => (
-                <SelectItem key={value} value={value}>
-                  {label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
-      <div className="flex items-center gap-3">
-        <Switch
+    <form onSubmit={submit} className="mb-0 space-y-6">
+      <SettingsSection
+        title="Retention policy"
+        icon={Archive}
+        description="Old records are deleted for good. Export them first if you need a copy."
+      >
+        <SettingSwitch
           id="audit-cleanup"
+          label="Enable scheduled deletion"
+          description={
+            enabled
+              ? "Records older than the retention period are deleted on the schedule below."
+              : "Nothing is deleted. Audit records are kept until you turn this on."
+          }
           checked={enabled}
           disabled={busy}
           onCheckedChange={(checked) => {
@@ -295,38 +261,73 @@ function RetentionEditor({
             setEnabled(checked)
           }}
         />
-        <Label htmlFor="audit-cleanup">Enable scheduled deletion</Label>
-      </div>
-      {needsPreview && (
-        <p className="text-sm text-muted-foreground">
-          Review the cutoff before saving. Cleanup permanently deletes audit
-          entries older than the retention period.
-        </p>
-      )}
-      {matchingPreview && preview.data && (
-        <div role="status" className="space-y-1 rounded-md border p-3 text-sm">
-          <p>Preview cutoff {time(preview.data.cutoff)}</p>
-          <p>
-            {preview.data.eligible_count.toLocaleString()} audit records are
-            currently eligible. The worker recalculates eligibility when the run
-            starts.
-          </p>
-        </div>
-      )}
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error.message}
-        </p>
-      )}
-      {conflict && (
-        <Button
-          type="button"
-          variant="outline"
-          disabled={busy}
-          onClick={() => reload.mutate()}
+        <SettingRow
+          id="audit-days"
+          label="Retention period"
+          description={`How long each record is kept, from 7 to 3,650 days.${roughly(daysValue)}`}
         >
-          Reload saved settings
-        </Button>
+          <UnitInput
+            id="audit-days"
+            type="number"
+            inputMode="numeric"
+            unit="days"
+            min={7}
+            max={3650}
+            step={1}
+            required
+            value={days}
+            disabled={busy}
+            aria-describedby={settingHelpId("audit-days")}
+            aria-invalid={!valid || undefined}
+            onChange={(event) => {
+              preview.reset()
+              setDays(event.target.value)
+            }}
+          />
+        </SettingRow>
+        <SettingSelect
+          id="audit-schedule"
+          label="Cleanup schedule"
+          description={`How often VMIS looks for records to delete. Times use the ${settings.timezone} time zone.`}
+          value={schedule}
+          options={schedules}
+          disabled={busy}
+          onChange={(value) => {
+            preview.reset()
+            setSchedule(value)
+          }}
+        />
+        {needsPreview && !matchingPreview && (
+          <SettingsNote>
+            <p>
+              This change can delete existing records. You will see how many are
+              affected before anything is saved.
+            </p>
+          </SettingsNote>
+        )}
+        {matchingPreview && preview.data && (
+          <div
+            role="status"
+            className="space-y-1 bg-accent/50 px-4 py-4 text-sm leading-5 @lg:px-5"
+          >
+            <p className="font-medium">
+              {preview.data.eligible_count.toLocaleString()} audit records are
+              currently eligible for deletion.
+            </p>
+            <p className="text-muted-foreground">
+              These were recorded before {time(preview.data.cutoff)}. The number
+              is checked again when the cleanup runs.
+            </p>
+          </div>
+        )}
+      </SettingsSection>
+      {error && (
+        <SettingsError
+          message={error.message}
+          reloadLabel="Reload saved settings"
+          onReload={conflict ? () => reload.mutate() : undefined}
+          disabled={busy}
+        />
       )}
       <FormActions
         contentBelow

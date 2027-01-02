@@ -3,7 +3,7 @@ import uuid
 import pytest
 from pydantic import ValidationError
 
-from app.modules.portfolio_records.schemas import CreateSubmission
+from app.modules.portfolio_records.schemas.portfolio_record import CreateSubmission
 
 
 def test_achievement_does_not_require_issuer_or_date():

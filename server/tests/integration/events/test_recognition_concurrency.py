@@ -26,26 +26,32 @@ from app.modules.events.models import (
     EventCertificateRequest,
     EventRegistration,
 )
-from app.modules.events.schemas.event import (
+from app.modules.events.schemas.attendance import (
     EventAttendanceScanInput,
     EventAttendanceUpdateInput,
 )
+from app.modules.events.services import attendance as attendance_service
+from app.modules.events.services import attendance_scans as attendance_scans_service
+from app.modules.events.services import certificate_generation, certificate_signing
 from app.modules.events.services import (
-    certificate_generation,
-    certificate_issuance,
-    certificate_requests,
-    certificate_signing,
-    events,
+    certificate_request_views as certificate_request_views_service,
 )
-from app.modules.locations.models import Country, Location, LocationType
+from app.modules.events.services import (
+    certificate_requests as certificate_requests_service,
+)
+from app.modules.events.services import certificate_signatures as certificate_issuance
+from app.modules.events.services import event_drafts as event_drafts_service
+from app.modules.events.services import registrations as registrations_service
+from app.modules.locations.models import Location, LocationType
 from app.modules.roles.models import Role, UserRole
-from app.modules.service_hours import services as hours
 from app.modules.service_hours.models import (
     CoordinatorServiceContribution,
     ServiceHourAction,
     ServiceHourRecord,
     VolunteerAward,
 )
+from app.modules.service_hours.services import badge_awards as badge_awards_service
+from app.modules.service_hours.services import service_hours as service_hours_service
 from app.modules.users.models import User, UserProfile, UserStatus
 
 
@@ -81,7 +87,7 @@ async def test_capacity_checkout_awards_and_issuance_serialize(
     async def register(event_id, user_id):
         async with AsyncSession(integration_engine, expire_on_commit=False) as db:
             try:
-                return await events.register_for_event(
+                return await registrations_service.register_for_event(
                     db, event_id, user_id, settings=settings
                 )
             except HTTPException as error:
@@ -99,11 +105,13 @@ async def test_capacity_checkout_awards_and_issuance_serialize(
             )
         )
         async with AsyncSession(integration_engine, expire_on_commit=False) as db:
-            return await events.scan_event_attendance(db, payload, user_id)
+            return await attendance_scans_service.scan_event_attendance(
+                db, payload, user_id
+            )
 
     async def request_certificates():
         async with AsyncSession(integration_engine, expire_on_commit=False) as db:
-            return await certificate_requests.submit_certificate_request(
+            return await certificate_requests_service.submit_certificate_request(
                 db,
                 event_ids[0],
                 coordinator_id,
@@ -112,7 +120,7 @@ async def test_capacity_checkout_awards_and_issuance_serialize(
 
     async def approve(request_id, version):
         async with AsyncSession(integration_engine, expire_on_commit=False) as db:
-            return await certificate_requests.decide_certificate_request(
+            return await certificate_requests_service.decide_certificate_request(
                 db,
                 request_id,
                 owner_id,
@@ -129,7 +137,7 @@ async def test_capacity_checkout_awards_and_issuance_serialize(
 
     async def confirm(event_id, user_id):
         async with AsyncSession(integration_engine, expire_on_commit=False) as db:
-            event = await events.get_event(db, event_id, lock=True)
+            event = await event_drafts_service.get_event(db, event_id, lock=True)
             assert event is not None
             registration = await db.scalar(
                 select(EventRegistration).where(
@@ -138,7 +146,7 @@ async def test_capacity_checkout_awards_and_issuance_serialize(
                 )
             )
             assert registration is not None
-            return await events.update_participant_attendance(
+            return await attendance_service.update_participant_attendance(
                 db,
                 event,
                 registration.id,
@@ -148,10 +156,6 @@ async def test_capacity_checkout_awards_and_issuance_serialize(
 
     try:
         async with AsyncSession(integration_engine) as db:
-            nationality = await db.scalar(
-                select(Country.id).where(Country.is_bhutan.is_(True))
-            )
-            assert nationality is not None
             db.add_all(
                 [
                     User(
@@ -220,7 +224,6 @@ async def test_capacity_checkout_awards_and_issuance_serialize(
                         date_of_birth=date(2000, 1, 1),
                         phone="+97517123456",
                         gender="OTHER",
-                        nationality_country_id=nationality,
                         cid_status="NO_CID",
                     )
                     for user_id in user_ids
@@ -286,7 +289,7 @@ async def test_capacity_checkout_awards_and_issuance_serialize(
         assert check_ins[0] == check_ins[1]
         await scan(event_ids[1], winner, "CHECK_IN")
 
-        lock_credit = hours._lock_volunteer_credit
+        lock_credit = badge_awards_service.lock_volunteer_credit
         credits_ready = asyncio.Barrier(2)
 
         async def synchronized_lock(db, user_id):
@@ -320,7 +323,8 @@ async def test_capacity_checkout_awards_and_issuance_serialize(
             await db.commit()
 
         with monkeypatch.context() as patch:
-            patch.setattr(hours, "_lock_volunteer_credit", synchronized_lock)
+            for module in (service_hours_service, badge_awards_service):
+                patch.setattr(module, "lock_volunteer_credit", synchronized_lock)
             await asyncio.gather(*(confirm(event_id, winner) for event_id in event_ids))
         await asyncio.gather(
             *(scan(event_ids[0], winner, "CHECK_OUT") for _ in range(2))
@@ -354,7 +358,9 @@ async def test_capacity_checkout_awards_and_issuance_serialize(
         assert submissions[0].id == submissions[1].id
         request_id = submissions[0].id
         async with AsyncSession(integration_engine, expire_on_commit=False) as db:
-            review = await certificate_requests.review_details(db, request_id)
+            review = await certificate_request_views_service.review_details(
+                db, request_id
+            )
         assert review.recipient_version is not None
         decisions = await asyncio.gather(
             approve(request_id, review.recipient_version),

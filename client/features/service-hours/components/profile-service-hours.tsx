@@ -5,6 +5,7 @@ import { useMutation } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { PageTitle } from "@/components/page-title"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
+import { SettingsNotice } from "@/components/settings"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -131,26 +132,58 @@ export function ProfileServiceHours({
 
   const hasCertificates = data.badges.some((badge) => badge.certificate_status)
 
+  const canEarn = data.can_earn !== false
+  const adminNotice = !canEarn && (
+    <SettingsNotice>
+      <p className="font-medium">
+        Administrators don&apos;t earn service hours or badges
+      </p>
+      <p className="text-muted-foreground">
+        {verifiedHours > 0 || data.badges.length > 0
+          ? "This page shows only what you earned before you became an administrator."
+          : "You can still join events. Your attendance is recorded, but no hours are added."}
+      </p>
+    </SettingsNotice>
+  )
+  if (!canEarn && !verifiedHours && !data.badges.length)
+    return (
+      <div className={pageClassName}>
+        <ServiceProgressTitle />
+        {adminNotice}
+      </div>
+    )
+
   return (
     <div className={pageClassName}>
       <ServiceProgressTitle />
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,3fr)]">
-        <NextMilestoneCard
-          data={data}
-          journey={journey}
-          nextBadge={nextBadge}
-        />
+      {adminNotice}
+      <div
+        className={
+          canEarn
+            ? "grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,3fr)]"
+            : undefined
+        }
+      >
+        {canEarn && (
+          <NextMilestoneCard
+            data={data}
+            journey={journey}
+            nextBadge={nextBadge}
+          />
+        )}
         <ServiceHoursBreakdown
           data={data}
           hasCoordinatorService={hasCoordinatorService}
         />
       </div>
 
-      <BadgeJourneyPath
-        journey={journey}
-        nextBadge={nextBadge}
-        verifiedHours={verifiedHours}
-      />
+      {(canEarn || journey.length > 0) && (
+        <BadgeJourneyPath
+          journey={journey}
+          nextBadge={nextBadge}
+          verifiedHours={verifiedHours}
+        />
+      )}
 
       <CoordinatorContributions hideWhenEmpty={!hasCoordinatorService} />
 

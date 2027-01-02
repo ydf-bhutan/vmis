@@ -46,6 +46,7 @@ Each name below is a real directory under [client/features](../client/features).
 | `portfolios`, `portfolio-records`                                              | Private programme profiles and evidence-backed skills/achievements                                                    |
 | `notifications`                                                                | Own inbox/preferences, mutations and SSE reconciliation                                                               |
 | `assistant`                                                                    | Vimo chat UI, streamed transport, model settings and companion animation                                             |
+| `knowledge` | Knowledge Base: documents, articles, platform guides and trying a question |
 | `landing`, `about`, `gallery`, `resources`, `dzongkhags`                       | Public content plus authenticated resource management, local downloads, district map and aggregate network statistics |
 | `coordinators` public data/components                                          | Static supplied public profiles, separate from its administrative API consumers                                       |
 | `not-found`                                                                    | Shared global 404 presentation                                                                                        |
@@ -54,7 +55,7 @@ Existing READMEs in account, management, locations, badges, notifications, catal
 
 ## Backend domains
 
-All names refer to directories under [server/app/modules](../server/app/modules). Catalogs intentionally remain split domains; `resources` is the managed Resource Library rather than a consolidated catalog module.
+All names refer to directories under [server/app/modules](../server/app/modules). Catalogs intentionally remain split domains; `resources` is the managed Resource Library rather than a consolidated catalog module. Each module separates its layers into `models/`, `repositories/`, `routers/`, `schemas/` and `services/` subfolders; see [server conventions](../server/AGENTS.md#architecture).
 
 | Domains                                                    | Main responsibility                                                                                     |
 | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
@@ -63,7 +64,7 @@ All names refer to directories under [server/app/modules](../server/app/modules)
 | `coordinators`                                             | Applications, assignments and scope predicates                                                          |
 | `volunteers`                                               | Volunteer profile, consent and computed eligibility/directory                                           |
 | `onboarding`                                               | Shared actor/transaction/audit/workflow infrastructure and verification/options/status APIs             |
-| `locations`                                                | Countries, types, allowed parent rules, hierarchy, ancestry and deletion guards                         |
+| `locations`                                                | Bhutan's types, allowed parent rules, hierarchy, ancestry and deletion guards                         |
 | `files`                                                    | Private upload/session validation, policies, signing, promotion, cleanup and scanning extension         |
 | `emails`, `notifications`                                  | Durable delivery/quotas/leases, messages/receipts/preferences, SSE and workers                          |
 | `catalogs`                                                 | Public catalog routing/aggregation; not a second full catalog persistence system                        |
@@ -74,6 +75,7 @@ All names refer to directories under [server/app/modules](../server/app/modules)
 | `portfolios`, `portfolio_records`                          | Private programme profiles, evidence submissions and review policies                                    |
 | `badge_rules`                                              | Recognition levels/rules and artwork                                                                    |
 | `assistant`                                                | Authenticated streamed model chat and provider settings                                                 |
+| `knowledge` | Documents and guides Vimo answers from: upload, background reading, search and index |
 
 `app/db/models.py` and `alembic/env.py` register the mapped schema. New tables need both registrations where applicable, migration evidence and appropriate domain permissions.
 

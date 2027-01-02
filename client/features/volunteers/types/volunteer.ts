@@ -44,6 +44,5 @@ export type VolunteerDetail = Volunteer & {
 export type ReviewApplicant = VolunteerDetail & {
   avatar_file_id?: string | null
   email: string
-  country_name: string | null
   address_path: string[]
 }

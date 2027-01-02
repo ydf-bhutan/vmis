@@ -21,7 +21,7 @@ Evidence: [root overview](../README.md), [application entry point](../server/app
 | Canonical organization   | Approved organization, distinct from a pending organization proposal                                            |
 | Affiliation / membership | Historical user-to-organization relationship; primary ACTIVE affiliation affects eligibility                    |
 | Consent                  | Private guardian submission with human review status; not a generic AI-processing authorization                 |
-| Location                 | Generic country/type/parent hierarchy; Bhutan config uses DZONGKHAG, GEWOG, CHIWOG                              |
+| Location                 | Bhutan only: type/parent hierarchy of DZONGKHAG, GEWOG/THROMDE and CHIWOG/DEMKHONG                             |
 | Verified file            | Bytes/metadata validated under a Files policy; not proof that a certificate's issuer/content is authentic       |
 | Recognition rule         | Configuration of recipients, thresholds, methods and dates; not an issued badge or an award engine              |
 | Vimo                     | Configurable general-chat assistant; VMIS record access and agent tools are not yet implemented                |

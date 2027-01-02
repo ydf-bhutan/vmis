@@ -493,6 +493,7 @@ function RoleEditor({
             groups={groups}
             value={permissions}
             onChange={changePermissions}
+            required={initialRole?.required_permissions}
             error={errors.permissions}
           />
         </div>

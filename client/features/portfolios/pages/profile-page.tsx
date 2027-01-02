@@ -19,6 +19,7 @@ import { coordinatorApplicationPaths } from "@/features/registration/data/regist
 import { ProfileOverview } from "../components/profile-overview"
 import { ProfileCompletionWizard } from "../components/profile-completion-wizard"
 import { ProfileOrganizationStep } from "../components/profile-organization-step"
+import { managesConsent } from "../lib/profile-completion"
 import {
   profileHref,
   type ProfileApplication,
@@ -167,8 +168,7 @@ export function ProfilePage({
               />
             ) : view === "photo" ? (
               <AvatarEditor data={data} onClose={close} />
-            ) : data.eligibility.volunteer_role ||
-              data.eligibility.application_status === "PENDING" ? (
+            ) : managesConsent(data.eligibility) ? (
               <ProfileConsentManager
                 data={data}
                 onClose={close}

@@ -1,7 +1,9 @@
 import {
   BadgeCheck,
   Bell,
+  BookOpenText,
   BriefcaseBusiness,
+  CalendarCog,
   CalendarDays,
   Award,
   ClipboardList,
@@ -13,21 +15,24 @@ import {
   Heart,
   LayoutDashboard,
   LibraryBig,
+  Mail,
   MapPinned,
   Megaphone,
   MessageSquareQuote,
   MessageSquareText,
   Network,
+  Route,
   Settings2,
   Shapes,
   ShieldCheck,
-  Sparkles,
   Trophy,
   UserRound,
+  UserRoundPlus,
   UsersRound,
   Waves,
   type LucideIcon,
 } from "lucide-react"
+import { VimoMark } from "@/features/assistant/components/vimo-mark"
 
 export type NavigationItem = {
   label: string
@@ -41,6 +46,8 @@ export type NavigationItem = {
   /** Coordinators see it only while area review is switched on. */
   organizationReview?: boolean
   reportRole?: ReportingRole | "any" | "viewer"
+  /** Administrators can never use the page, whatever their permissions. */
+  notForAdministrators?: boolean
 }
 
 export type ReportingRole =
@@ -198,7 +205,7 @@ export const catalogGroups: NavigationGroup[] = [
         href: "/dashboard/locations",
         icon: MapPinned,
         permissions: ["locations.read"],
-        description: "Countries, location types, areas and parent rules.",
+        description: "Areas, location types and parent rules.",
       },
     ],
   },
@@ -257,6 +264,7 @@ const myCoordinatorApplicationsItem: NavigationItem = {
   href: "/dashboard/my-coordinator-applications",
   icon: ClipboardList,
   permissions: ["profile.read"],
+  notForAdministrators: true,
   aliases: ["My applications", "Coordinator application status"],
 }
 
@@ -272,7 +280,7 @@ export const navigationGroups: NavigationGroup[] = [
         label: "My Skills & Achievements",
         href: "/dashboard/my-skills-achievements",
         icon: Trophy,
-        permissions: ["profile.read"],
+        permissions: ["portfolio_records.manage_own"],
       },
       {
         label: "Service Progress",
@@ -499,6 +507,14 @@ export const navigationGroups: NavigationGroup[] = [
         permissions: ["roles.read"],
       },
       {
+        label: "Knowledge Base",
+        href: "/dashboard/knowledge-base",
+        icon: BookOpenText,
+        permissions: ["knowledge.read"],
+        description: "Documents and articles Vimo uses to answer questions.",
+        aliases: ["Vimo documents", "Vimo knowledge", "Policies"],
+      },
+      {
         label: "Audit Logs",
         href: "/dashboard/audit-logs",
         icon: FileClock,
@@ -528,15 +544,15 @@ export const navigationGroups: NavigationGroup[] = [
         href: "/dashboard/audit-log-settings",
         icon: FileClock,
         permissions: ["audit_logs.retention.manage"],
-        description: "Manage audit retention and review cleanup runs.",
+        description: "Choose how long audit records are kept.",
       },
       {
         label: "Email Settings",
         href: "/dashboard/email-settings",
-        icon: Settings2,
+        icon: Mail,
         permissions: ["email_delivery.manage", "emails.read"],
         description:
-          "Configure SMTP and sending limits, send a test, and retry failed emails.",
+          "Set up the sender, mail server and limits, and retry failed emails.",
         aliases: [
           "SMTP",
           "Email quota",
@@ -548,17 +564,18 @@ export const navigationGroups: NavigationGroup[] = [
       {
         label: "Vimo Settings",
         href: "/dashboard/assistant-settings",
-        icon: Settings2,
+        icon: VimoMark,
         permissions: ["assistant.settings.read"],
-        description: "Configure the Vimo provider and model.",
+        description:
+          "Turn Vimo on or off, choose its AI provider and set limits.",
       },
       {
         label: "Onboarding Settings",
         href: "/dashboard/onboarding-settings",
-        icon: Settings2,
+        icon: UserRoundPlus,
         permissions: ["onboarding.settings.read"],
         description:
-          "Sign-ups, review routing and guardian consent requirements.",
+          "Sign-ups, volunteer requirements, guardian consent and reviewers.",
         aliases: [
           "Sign-up settings",
           "Registration settings",
@@ -570,15 +587,22 @@ export const navigationGroups: NavigationGroup[] = [
       {
         label: "Event Settings",
         href: "/dashboard/event-settings",
-        icon: Settings2,
+        icon: CalendarCog,
         permissions: ["events.settings.read"],
-        description: "Choose when completed events' records are finalized.",
-        aliases: ["Finalize records", "Archive events", "Event records"],
+        description:
+          "Set the time between events, administrator service hours and when records are finalized.",
+        aliases: [
+          "Finalize records",
+          "Archive events",
+          "Event records",
+          "Administrator service hours",
+          "Badges for administrators",
+        ],
       },
       {
         label: "Report routing",
         href: "/dashboard/report-routing",
-        icon: Settings2,
+        icon: Route,
         permissions: ["reports.configure_routing"],
         reportRole: "ADMIN",
         description: "Choose who receives new cluster reports.",
@@ -586,10 +610,10 @@ export const navigationGroups: NavigationGroup[] = [
       {
         label: "Skills & Achievement Verification",
         href: "/dashboard/portfolio-review-settings",
-        icon: Settings2,
+        icon: BadgeCheck,
         permissions: ["portfolio_records.settings.read"],
         description:
-          "Verification requirements and reviewer routing for skills and achievements.",
+          "Choose whether skills and achievements are checked, and by whom.",
         aliases: [
           "Skills settings",
           "Achievement settings",
@@ -612,7 +636,7 @@ export const vimoPermissions = [
 export const vimoItem: NavigationItem = {
   label: "Vimo Assistant",
   href: "/dashboard/assistant",
-  icon: Sparkles,
+  icon: VimoMark,
   permissions: vimoPermissions,
 }
 
@@ -684,6 +708,7 @@ export function navigationItemVisible(
     (!item.permissions ||
       item.permissions.some((code) => permissions.has(code))) &&
     (!item.membershipReview || membershipReview) &&
+    (!item.notForAdministrators || !roleCodes.has("ADMIN")) &&
     (!item.reportRole ||
       (item.reportRole === "viewer"
         ? canViewProgrammeReports(roleCodes, permissions)

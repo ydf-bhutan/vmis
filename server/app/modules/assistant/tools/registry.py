@@ -43,8 +43,8 @@ def all_specs() -> tuple[ToolSpec, ...]:
         actions,
         brief,
         coordination,
-        guidance,
         inbox,
+        knowledge,
         opportunities,
         participation,
         progress,
@@ -53,7 +53,7 @@ def all_specs() -> tuple[ToolSpec, ...]:
     )
 
     return (
-        *guidance.SPECS,
+        *knowledge.SPECS,
         *brief.SPECS,
         *opportunities.SPECS,
         *participation.SPECS,

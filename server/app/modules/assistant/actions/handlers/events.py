@@ -21,9 +21,10 @@ from app.modules.assistant.actions.base import (
 )
 from app.modules.assistant.tools.common import local_time
 from app.modules.assistant.tools.projections import places
-from app.modules.events import repositories as event_repo
-from app.modules.events.schemas.event import EventVolunteerDetailRead
-from app.modules.events.services import events as event_service
+from app.modules.events.repositories import opportunities as event_repo
+from app.modules.events.schemas.participation import EventVolunteerDetailRead
+from app.modules.events.services import opportunities as opportunities_service
+from app.modules.events.services import registrations as registrations_service
 
 
 class EventArguments(BaseModel):
@@ -57,7 +58,9 @@ def _details(event: EventVolunteerDetailRead) -> list[tuple[str, str]]:
 async def _participant_view(
     db: AsyncSession, actor: ActionActor, event_id: UUID
 ) -> EventVolunteerDetailRead:
-    event = await event_service.volunteer_event_detail(db, event_id, actor.user_id)
+    event = await opportunities_service.volunteer_event_detail(
+        db, event_id, actor.user_id
+    )
     if event.current_user_on_event_team:
         raise ActionRejected(
             "You help run this event, so you can't take part as a participant."
@@ -104,7 +107,7 @@ class RegisterForEvent(ActionHandler[EventArguments]):
         )
 
     async def execute(self, db, actor, arguments, settings: Settings):
-        result = await event_service.register_for_event(
+        result = await registrations_service.register_for_event(
             db, arguments.event_id, actor.user_id, settings=settings
         )
         message = (
@@ -142,7 +145,7 @@ class JoinEventWaitlist(ActionHandler[EventArguments]):
         )
 
     async def execute(self, db, actor, arguments, settings: Settings):
-        result = await event_service.register_for_event(
+        result = await registrations_service.register_for_event(
             db,
             arguments.event_id,
             actor.user_id,
@@ -187,7 +190,7 @@ class WithdrawFromEvent(ActionHandler[WithdrawalArguments]):
         )
 
     async def execute(self, db, actor, arguments, settings: Settings):
-        await event_service.cancel_my_registration(
+        await registrations_service.cancel_my_registration(
             db, arguments.event_id, actor.user_id, arguments.reason, settings=settings
         )
         return ActionOutcome(
@@ -206,7 +209,7 @@ class SaveEvent(ActionHandler[EventArguments]):
     audited = False
 
     async def prepare(self, db, actor, arguments):
-        event = await event_service.volunteer_event_detail(
+        event = await opportunities_service.volunteer_event_detail(
             db, arguments.event_id, actor.user_id
         )
         if await event_repo.get_saved_event(db, arguments.event_id, actor.user_id):
@@ -219,7 +222,9 @@ class SaveEvent(ActionHandler[EventArguments]):
         )
 
     async def execute(self, db, actor, arguments, settings: Settings):
-        await event_service.save_volunteer_event(db, arguments.event_id, actor.user_id)
+        await opportunities_service.save_volunteer_event(
+            db, arguments.event_id, actor.user_id
+        )
         return ActionOutcome(
             "Saved to your events.", "/dashboard/volunteer-events", "Browse events"
         )
@@ -234,7 +239,7 @@ class UnsaveEvent(ActionHandler[EventArguments]):
     audited = False
 
     async def prepare(self, db, actor, arguments):
-        event = await event_service.volunteer_event_detail(
+        event = await opportunities_service.volunteer_event_detail(
             db, arguments.event_id, actor.user_id
         )
         if not await event_repo.get_saved_event(db, arguments.event_id, actor.user_id):
@@ -247,7 +252,7 @@ class UnsaveEvent(ActionHandler[EventArguments]):
         )
 
     async def execute(self, db, actor, arguments, settings: Settings):
-        await event_service.unsave_volunteer_event(
+        await opportunities_service.unsave_volunteer_event(
             db, arguments.event_id, actor.user_id
         )
         return ActionOutcome("Removed from your saved events.")

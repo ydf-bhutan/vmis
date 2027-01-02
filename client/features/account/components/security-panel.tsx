@@ -194,7 +194,7 @@ export function SecurityPanel({
         </CardContent>
       </Card>
       <div className="space-y-5">
-        <DeleteAccount />
+        <DeleteAccount onlyAdministrator={data?.is_only_administrator} />
         <Card className="border border-border py-6 shadow-none ring-0">
           <CardHeader className="px-6">
             <CardTitle className="flex items-center gap-2 font-semibold">

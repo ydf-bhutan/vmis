@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Send } from "lucide-react"
 
+import { SettingsSection } from "@/components/settings"
 import { Button } from "@/components/ui/button"
 import { managementError } from "@/features/management/lib/workflow"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
@@ -12,7 +13,6 @@ import {
   sendTestEmail,
   type TestEmail as TestEmailResult,
 } from "../api/email-settings-api"
-import { SettingsSection } from "./settings-section"
 
 function isWaiting(email: TestEmailResult) {
   return email.status === "PENDING" || email.status === "PROCESSING"
@@ -60,29 +60,33 @@ export function TestEmail() {
   return (
     <SettingsSection
       title="Test email"
+      icon={Send}
       description={`Check that VMIS can send email. The test goes only to your own address${
         user?.email ? ` (${user.email})` : ""
       }. It uses the saved settings, so save any changes first.`}
     >
-      <Button
-        type="button"
-        variant="outline"
-        onClick={() => send.mutate()}
-        disabled={send.isPending}
-        focusableWhenDisabled
-      >
-        <Send />
-        {send.isPending ? "Sending…" : "Send test email"}
-      </Button>
-      {/* Always present so that screen readers announce each change. */}
-      <p role="status" className="text-sm [overflow-wrap:anywhere]">
-        {email && !error ? outcome(email) : null}
-      </p>
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {managementError(error)}
+      <div className="flex flex-col items-start gap-3 px-4 py-4 @lg:flex-row @lg:items-center @lg:gap-4 @lg:px-5">
+        <Button
+          type="button"
+          variant="outline"
+          className="shrink-0"
+          onClick={() => send.mutate()}
+          disabled={send.isPending}
+          focusableWhenDisabled
+        >
+          <Send />
+          {send.isPending ? "Sending…" : "Send test email"}
+        </Button>
+        {/* Always present so that screen readers announce each change. */}
+        <p role="status" className="min-w-0 text-sm [overflow-wrap:anywhere]">
+          {email && !error ? outcome(email) : null}
         </p>
-      )}
+        {error && (
+          <p role="alert" className="min-w-0 text-sm text-destructive">
+            {managementError(error)}
+          </p>
+        )}
+      </div>
     </SettingsSection>
   )
 }

@@ -62,7 +62,6 @@ docs: |
   | `email` | False | email; maxLength=255 or null |
   | `phone` | False | string; minLength=1; maxLength=30 or null |
   | `location_id` | False | uuid or null |
-  | `address_text` | False | string; minLength=1; maxLength=2000 or null |
   | `registration_certificate_file_id` | Conditional | Owned READY PDF certificate UUID, or null |
 
   Profile metadata and registration declarations follow server/docs/organization-profiles.md. PATCH validates the complete persisted record: changing away from REGISTERED must clear the certificate/registration number and include an exemption reason when needed.
@@ -96,7 +95,6 @@ docs: |
       "email": null,
       "phone": null,
       "location_id": null,
-      "address_text": null,
       "supporting_file_id": null,
       "status": "Example",
       "submitted_at": "2026-10-06T00:00:00Z",

@@ -12,7 +12,12 @@ from app.modules.testimonials.models.testimonial import TestimonialStatusEvent
 from app.modules.users.models import User
 from app.modules.users.models.enums import UserStatus
 from app.modules.users.models.user_profile import UserProfile
-from app.shared import PaginationMeta, PaginationParams, paginate_statement
+from app.shared import (
+    PaginationMeta,
+    PaginationParams,
+    paginate_statement,
+    status_counts,
+)
 
 # Staff-added stories have no account; a submitted story counts only while its
 # author's account is live.
@@ -163,6 +168,24 @@ async def list_own(
     return rows, meta
 
 
+def _admin_testimonials():
+    return (
+        select(Testimonial)
+        .outerjoin(User, User.id == Testimonial.submitter_user_id)
+        .outerjoin(UserProfile, UserProfile.user_id == User.id)
+        .where(LIVE_AUTHOR)
+    )
+
+
+async def admin_counts(db: AsyncSession) -> dict[str, int]:
+    return await status_counts(
+        db,
+        _admin_testimonials(),
+        Testimonial.status,
+        ("PENDING", "PUBLISHED", "UNPUBLISHED", "REJECTED"),
+    )
+
+
 async def list_admin(
     db: AsyncSession,
     pagination: PaginationParams,
@@ -174,12 +197,7 @@ async def list_admin(
     submitted_from: datetime | None,
     submitted_to: datetime | None,
 ) -> tuple[list[Testimonial], PaginationMeta]:
-    statement = (
-        eager(select(Testimonial))
-        .outerjoin(User, User.id == Testimonial.submitter_user_id)
-        .outerjoin(UserProfile, UserProfile.user_id == User.id)
-        .where(LIVE_AUTHOR)
-    )
+    statement = eager(_admin_testimonials())
     statement = apply_filters(statement, search=search, status=status)
     if submitted_from:
         statement = statement.where(Testimonial.created_at >= submitted_from)

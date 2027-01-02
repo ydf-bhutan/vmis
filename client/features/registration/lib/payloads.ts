@@ -11,16 +11,15 @@ const genders: Record<string, string> = {
   Other: "OTHER",
   "Prefer not to say": "PREFER_NOT_TO_SAY",
 }
+// The most specific area chosen.
+const areaId = (draft: OrganizationDraft) =>
+  draft.chiwog || draft.gewog || draft.dzongkhag || null
 export function personalPayload(draft: PersonalDraft & OrganizationDraft) {
   return {
     gender: genders[draft.gender],
     date_of_birth: draft.dateOfBirth,
     phone: phoneForApi(draft.phone),
-    country_id: draft.country,
-    location_id:
-      draft.countryCode === "BT"
-        ? draft.chiwog || draft.gewog || draft.dzongkhag || null
-        : null,
+    location_id: areaId(draft),
     marital_status: draft.maritalStatus || null,
   }
 }
@@ -48,11 +47,7 @@ export function organizationPayload(
   return {
     organization_name: draft.organizationName.trim(),
     organization_type_id: draft.organizationType,
-    country_id: draft.country,
-    location_id:
-      draft.countryCode === "BT"
-        ? draft.chiwog || draft.gewog || draft.dzongkhag || null
-        : null,
+    location_id: areaId(draft),
     logo_file_id: draft.organizationLogoFileId || null,
     email: draft.organizationEmail.trim() || null,
     phone: phoneForApi(draft.organizationPhone) || null,

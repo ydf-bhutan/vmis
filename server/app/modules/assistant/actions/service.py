@@ -31,7 +31,7 @@ from app.modules.assistant.services.capability_access import (
     Capability,
     capability_available,
 )
-from app.modules.audit.capture import capture
+from app.modules.audit.services.capture import capture
 from app.modules.permissions.repositories import get_user_permission_codes
 from app.modules.users.models import User
 
@@ -70,6 +70,10 @@ async def propose(
         if not handler.allowed(actor.permissions):
             raise ToolError("This change is unavailable for your account.")
         db = actor.db
+        if handler.capability and not await capability_available(
+            db, handler.capability, actor.permissions
+        ):
+            raise ToolError("This change is unavailable for your account.")
         proposed = await db.scalar(
             select(func.count(AssistantAction.id)).where(
                 AssistantAction.conversation_id == context.turn.conversation_id,
@@ -160,6 +164,10 @@ async def confirm(
         handler is None
         or not handler.allowed(permissions)
         or not await capability_available(db, Capability.ACTIONS, permissions)
+        or (
+            handler.capability is not None
+            and not await capability_available(db, handler.capability, permissions)
+        )
     ):
         await db.rollback()
         raise HTTPException(403, "This change is no longer available for your account.")

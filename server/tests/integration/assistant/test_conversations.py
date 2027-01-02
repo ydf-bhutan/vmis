@@ -17,7 +17,7 @@ from app.db.session import get_db
 from app.main import app
 from app.modules.assistant.actions import service as action_service
 from app.modules.assistant.agent import context as agent_context
-from app.modules.assistant.guidance import search
+from app.modules.assistant.guidance.catalog import GUIDES
 from app.modules.assistant.models import (
     AssistantConversation,
     AssistantConversationTurn,
@@ -25,7 +25,7 @@ from app.modules.assistant.models import (
 )
 from app.modules.assistant.providers import ProviderConfig, ProviderError, ThinkingDelta
 from app.modules.assistant.routers import chat as router
-from app.modules.assistant.schemas import PersistentChatRequest
+from app.modules.assistant.schemas.assistant import PersistentChatRequest
 from app.modules.assistant.services import conversations, memory, streaming
 from app.modules.assistant.tools import reporting as reporting_tool
 from app.modules.auth.services.security import create_access_token
@@ -406,7 +406,7 @@ async def test_saved_stream_reopens_compacts_and_revokes_evidence(
     monkeypatch.setattr(streaming.admission, "release", AsyncMock())
     granted = True
     other_capability = False
-    guide = next(guide for guide in search.GUIDES if guide.permissions)
+    guide = next(guide for guide in GUIDES if guide.permissions)
 
     async def permissions(*_):
         if granted:
@@ -422,6 +422,9 @@ async def test_saved_stream_reopens_compacts_and_revokes_evidence(
         return AIMessage(content="The activity is called Cedar.")
 
     summary_model = SimpleNamespace(ainvoke=AsyncMock(side_effect=summarize))
+    # Small limits: a chat this long is summarized before the next reply.
+    monkeypatch.setattr(memory, "BEFORE_REPLY", memory.Room(size=24_000, turns=6))
+    monkeypatch.setattr(memory, "KEEP", memory.Room(size=6_000, turns=4))
     monkeypatch.setattr(memory, "build_model", lambda *_: summary_model)
     monkeypatch.setattr(router, "get_user_permission_codes", permissions)
     captured = []
@@ -553,10 +556,7 @@ async def test_saved_stream_reopens_compacts_and_revokes_evidence(
         assert (
             "event: done" in (await send("Nine", conversation_id=conversation_id)).text
         )
-        assert (
-            captured[-1][0]
-            == "Conversation summary (background only):\nThe activity is called Cedar."
-        )
+        assert captured[-1][0] == memory.SUMMARY_LABEL + "The activity is called Cedar."
         assert summary_model.ainvoke.await_count == 2
         assert "Restricted guide content" not in str(summary_model.ainvoke.call_args)
         async with factory() as db:
@@ -573,6 +573,10 @@ async def test_saved_stream_reopens_compacts_and_revokes_evidence(
         assert len(page["items"]) == 7
         assert page["items"][0]["status"] == "interrupted"
         assert page["items"][0]["answer"] is None
+        # The line goes above the reply that had to wait for the summary.
+        changes = {item["prompt"]: item["context_change"] for item in page["items"]}
+        assert changes["Eight"] == "compacted"
+        assert changes["Nine"] is None
         assert "Do not persist thinking" not in latest.text
         older = (
             await api_client.get(
@@ -692,5 +696,277 @@ async def test_conversation_lease_rejects_concurrent_turn_and_fences_stale_write
             assert completed.submitted_at <= completed.answered_at
     finally:
         async with factory() as db:
+            await db.execute(delete(User).where(User.id == owner.id))
+            await db.commit()
+
+
+@pytest.mark.asyncio
+async def test_context_commands_are_owner_only_and_keep_the_transcript(
+    api_client, integration_engine, accounts, monkeypatch
+):
+    owner, outsider = accounts
+    factory = async_sessionmaker(integration_engine, expire_on_commit=False)
+    conversation_id = uuid.uuid4()
+    now = datetime.now(UTC)
+    async with factory() as db:
+        db.add_all(accounts)
+        await db.flush()
+        db.add(
+            AssistantConversation(
+                id=conversation_id,
+                owner_id=owner.id,
+                title="Chat",
+                updated_at=now,
+                last_turn=5,
+                summary="Old",
+                summarized_through=1,
+            )
+        )
+        await db.flush()
+        db.add_all(
+            AssistantConversationTurn(
+                conversation_id=conversation_id,
+                id=uuid.uuid4(),
+                position=position,
+                prompt=f"Question {position}",
+                answer="Answer",
+            )
+            for position in range(1, 6)
+        )
+        await db.commit()
+
+    async def request_db():
+        async with factory() as db:
+            yield db
+
+    monkeypatch.setitem(app.dependency_overrides, get_db, request_db)
+
+    def headers(user):
+        token = create_access_token(user.id, get_settings(), auth_version=0)
+        return {"Authorization": f"Bearer {token}"}
+
+    base = f"/api/v1/assistant/conversations/{conversation_id}"
+    try:
+        async with factory() as db:
+            # A row read earlier in the session must not hide another window's reply.
+            stale = await conversations.owned_conversation(
+                db, owner.id, conversation_id
+            )
+            await db.commit()
+            async with factory() as other:
+                row = await other.get(AssistantConversation, conversation_id)
+                row.active_turn_id = uuid.uuid4()
+                row.lease_expires_at = datetime.now(UTC) + timedelta(minutes=1)
+                await other.commit()
+            assert stale.active_turn_id is None
+            with pytest.raises(HTTPException) as replying:
+                await conversations.claim_context(db, owner.id, conversation_id)
+            assert replying.value.status_code == 409
+            await db.rollback()
+            async with factory() as other:
+                row = await other.get(AssistantConversation, conversation_id)
+                row.active_turn_id = row.lease_expires_at = None
+                await other.commit()
+            chat, claim = await conversations.claim_context(
+                db, owner.id, conversation_id
+            )
+            batch = await memory.load_requested_batch(db, chat)
+            assert [turn.position for turn in batch] == [2, 3]
+        busy = await api_client.post(f"{base}/clear-context", headers=headers(owner))
+        assert busy.status_code == 409
+        async with factory() as db:
+            assert await conversations.save_compaction(
+                db,
+                owner.id,
+                conversation_id,
+                claim,
+                conversations.Compaction("New", 3),
+            )
+            assert not await conversations.save_compaction(
+                db,
+                owner.id,
+                conversation_id,
+                uuid.uuid4(),
+                conversations.Compaction("Lost claim", 4),
+            )
+            await conversations.release_context(db, owner.id, conversation_id, claim)
+            chat = await db.get(AssistantConversation, conversation_id)
+            assert (chat.summary, chat.summarized_through) == ("New", 3)
+            assert chat.active_turn_id is None
+
+        denied = await api_client.post(
+            f"{base}/clear-context", headers=headers(outsider)
+        )
+        assert denied.status_code == 404
+        cleared = await api_client.post(f"{base}/clear-context", headers=headers(owner))
+        assert cleared.status_code == 204
+        async with factory() as db:
+            chat = await db.get(AssistantConversation, conversation_id)
+            assert (chat.summary, chat.summarized_through) == (None, 5)
+        turns = await api_client.get(f"{base}/turns", headers=headers(owner))
+        items = turns.json()["data"]["items"]
+        assert len(items) == 5
+        # Kept with the chat, so the line is still there after a reload.
+        assert [item["context_change"] for item in items] == [None] * 4 + ["cleared"]
+    finally:
+        async with factory() as db:
+            await db.execute(delete(User).where(User.id.in_([owner.id, outsider.id])))
+            await db.commit()
+
+
+@pytest.mark.asyncio
+async def test_long_chat_is_summarized_beside_it_after_a_reply(
+    api_client, integration_engine, accounts, monkeypatch
+):
+    owner, _ = accounts
+    factory = async_sessionmaker(integration_engine, expire_on_commit=False)
+    async with factory() as db:
+        db.add(owner)
+        db.add(
+            AssistantSettings(id=1, provider="ollama", model="fixture", enabled=True)
+        )
+        await db.commit()
+
+    async def request_db():
+        async with factory() as db:
+            yield db
+
+    async def permissions(*_):
+        return {"assistant.personal.use"}
+
+    monkeypatch.setitem(app.dependency_overrides, get_db, request_db)
+    config = ProviderConfig("ollama", "fixture", "http://127.0.0.1", None)
+    for module in (router, streaming):
+        monkeypatch.setattr(module, "get_session_factory", lambda: factory)
+    monkeypatch.setattr(router, "active_provider", AsyncMock(return_value=(config, 1)))
+    monkeypatch.setattr(
+        streaming.admission, "acquire", AsyncMock(return_value=(object(), None))
+    )
+    monkeypatch.setattr(streaming.admission, "release", AsyncMock())
+    for module in (router, conversations):
+        monkeypatch.setattr(module, "get_user_permission_codes", permissions)
+    monkeypatch.setattr(memory, "AFTER_REPLY", memory.Room(size=16_000, turns=3))
+    monkeypatch.setattr(memory, "KEEP", memory.Room(size=6_000, turns=2))
+
+    release = asyncio.Event()
+    answers: list[object] = []
+    calls: list[list[int]] = []
+
+    async def compact(_config, _client, _summary, batch, **_):
+        calls.append([turn.position for turn in batch])
+        await release.wait()
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(memory, "compact", compact)
+    captured = []
+
+    async def provider(_config, messages, _client, _context):
+        captured.append([message.content for message in messages])
+        yield "Reply"
+
+    monkeypatch.setattr(streaming, "stream_text", provider)
+    token = create_access_token(owner.id, get_settings(), auth_version=0)
+    headers = {"Authorization": f"Bearer {token}"}
+    conversation_id = uuid.uuid4()
+    base = f"/api/v1/assistant/conversations/{conversation_id}"
+
+    async def send(content):
+        response = await api_client.post(
+            "/api/v1/assistant/chat/stream",
+            headers=headers,
+            json={
+                "conversation_id": str(conversation_id),
+                "turn_id": str(uuid.uuid4()),
+                "create": True,
+                "content": content,
+            },
+        )
+        assert "event: done" in response.text
+
+    async def changes():
+        page = (await api_client.get(f"{base}/turns", headers=headers)).json()["data"]
+        return {
+            item["prompt"]: item["context_change"]
+            for item in page["items"]
+            if item["context_change"]
+        }
+
+    async def background_done():
+        async with asyncio.timeout(5):
+            while app.state.assistant_runtime._background:
+                await asyncio.sleep(0.01)
+
+    async def chat():
+        async with factory() as db:
+            return await db.get(AssistantConversation, conversation_id)
+
+    try:
+        for prompt in ("One", "Two", "Three"):
+            await send(prompt)
+        assert calls == [] and await changes() == {}
+
+        # The reply is finished while the summary is still being made.
+        await send("Four")
+        assert await changes() == {"Four": "compacting"}
+        await send("Five")
+        assert captured[-1][0] == "One"
+        assert calls == [[1, 2]]
+        assert await changes() == {"Four": "compacting"}
+        answers.append(conversations.Compaction("Summary", 2))
+        release.set()
+        await background_done()
+        assert await changes() == {"Four": "compacted"}
+        saved = await chat()
+        assert (saved.summary, saved.summarized_through) == ("Summary", 2)
+
+        # A failed summary leaves no line, and the chat waits before trying again.
+        answers.append(HTTPException(429, "Budget reached"))
+        await send("Six")
+        assert captured[-1][0].endswith("Summary")
+        assert captured[-1][1] == "Three"
+        await background_done()
+        assert calls[-1] == [3, 4]
+        assert await changes() == {"Four": "compacted"}
+        await send("Seven")
+        assert len(calls) == 2
+        async with factory() as db:
+            row = await db.get(AssistantConversation, conversation_id)
+            assert row.compaction_retry_after > datetime.now(UTC)
+            row.compaction_retry_after = None
+            await db.commit()
+
+        # Clearing while a summary is made wins over that summary.
+        release.clear()
+        await send("Eight")
+        assert await changes() == {"Four": "compacted", "Eight": "compacting"}
+        cleared = await api_client.post(f"{base}/clear-context", headers=headers)
+        assert cleared.status_code == 204
+        answers.append(conversations.Compaction("Too late", 6))
+        release.set()
+        await background_done()
+        saved = await chat()
+        assert (saved.summary, saved.summarized_through) == (None, 8)
+        assert await changes() == {"Four": "compacted", "Eight": "cleared"}
+
+        # A worker that stopped halfway does not leave the chat summarizing.
+        async with factory() as db:
+            turn = await db.scalar(
+                select(AssistantConversationTurn).where(
+                    AssistantConversationTurn.conversation_id == conversation_id,
+                    AssistantConversationTurn.position == 7,
+                )
+            )
+            turn.context_change = "compacting"
+            turn.answered_at -= conversations.COMPACTING_DURATION
+            await db.commit()
+            assert not await conversations.is_compacting(db, conversation_id)
+        assert "Seven" not in await changes()
+    finally:
+        release.set()
+        async with factory() as db:
+            await db.execute(delete(AssistantSettings).where(AssistantSettings.id == 1))
             await db.execute(delete(User).where(User.id == owner.id))
             await db.commit()

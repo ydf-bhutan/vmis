@@ -14,10 +14,52 @@ from app.modules.announcements.models import (
     AnnouncementReceipt,
     AnnouncementRole,
 )
+from app.modules.locations.models import Location, LocationType
+from app.modules.organizations.models import Organization
+from app.modules.roles.models import Role
+from app.modules.roles.repositories.roles import audience_role_available
 from app.modules.users.models import User, UserProfile
 from app.modules.users.repositories.users import display_name
 from app.shared import PaginationMeta, PaginationParams, paginate_statement
 from app.shared.responses import paginate_mappings
+
+
+async def audience_choices(
+    db: AsyncSession,
+) -> tuple[list[Role], list[Location], list[Organization]]:
+    roles = list(
+        (
+            await db.scalars(
+                select(Role)
+                .where(audience_role_available())
+                .order_by(Role.name)
+                .limit(100)
+            )
+        ).all()
+    )
+    locations = list(
+        (
+            await db.scalars(
+                select(Location)
+                .join(LocationType, LocationType.id == Location.location_type_id)
+                .where(Location.is_active.is_(True), LocationType.code == "DZONGKHAG")
+                .order_by(Location.name)
+                .limit(100)
+            )
+        ).all()
+    )
+    organizations = list(
+        (
+            await db.scalars(
+                select(Organization)
+                .where(Organization.status == "ACTIVE")
+                .order_by(Organization.name)
+                .limit(500)
+            )
+        ).all()
+    )
+    return roles, locations, organizations
+
 
 # Announcements older than this never count as unread, which bounds every
 # reader's unread count. A reader's window also never starts before their

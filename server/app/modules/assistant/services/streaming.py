@@ -3,7 +3,6 @@
 import asyncio
 import json
 import logging
-import re
 import time
 import uuid
 from collections.abc import AsyncIterator
@@ -20,7 +19,11 @@ from app.core.config import Settings
 from app.db.session import get_session_factory
 from app.modules.assistant.actions.service import cancel_turn_actions
 from app.modules.assistant.agent.context import AgentContext, TurnRef
-from app.modules.assistant.agent.events import ActionProposed
+from app.modules.assistant.agent.events import (
+    ActionProposed,
+    LookupsFinished,
+    ToolProgress,
+)
 from app.modules.assistant.agent.page import parse_page
 from app.modules.assistant.agent.runner import stream_agent as stream_text
 from app.modules.assistant.guidance.catalog import GUIDES, ROUTES
@@ -30,12 +33,13 @@ from app.modules.assistant.providers import (
     ProviderError,
     ThinkingDelta,
 )
-from app.modules.assistant.schemas import (
+from app.modules.assistant.schemas.assistant import (
     ChatRequest,
     PersistentChatRequest,
 )
 from app.modules.assistant.services import (
     admission,
+    background_memory,
     conversations,
     memory,
     observability,
@@ -45,11 +49,12 @@ from app.modules.assistant.services.capability_access import (
     available_capabilities,
 )
 from app.modules.assistant.services.evidence import Evidence
+from app.modules.assistant.services.live_reply import LiveReply
 from app.modules.assistant.services.spending import budget_scope
 from app.modules.assistant.services.usage import accept_operation, finish_operation
 from app.modules.permissions.repositories import get_user_permission_codes
 from app.modules.permissions.services.authorization import get_current_user
-from app.modules.reports.assistant import (
+from app.modules.reports.services.assistant_access import (
     get_report_access,
     report_access_is_current,
 )
@@ -57,6 +62,9 @@ from app.modules.reports.assistant import (
 # Use the application's Uvicorn logger so aggregate outcomes are emitted with
 # the existing server log configuration, without chat content or credentials.
 logger = logging.getLogger("uvicorn.error")
+
+
+StreamItem = str | ActionProposed | ToolProgress | LookupsFinished | Exception | None
 
 
 @dataclass(frozen=True)
@@ -83,25 +91,6 @@ async def load_agent_access(
 
 def _event(kind: str, payload: dict) -> str:
     return f"event: {kind}\ndata: {json.dumps(payload, ensure_ascii=True)}\n\n"
-
-
-def report_reply(
-    answer: str, sources: dict[str, str], required: set[str] | None = None
-) -> str:
-    def checked_link(match: re.Match[str]) -> str:
-        label, href = match.groups()
-        return f"[{sources[href]}]({href})" if href in sources else label
-
-    answer = re.sub(
-        r"!?\[([^\]\n]+)\]\(([^)\s]+)(?: +[^)\n]*)?\)", checked_link, answer
-    )
-    for href, label in sources.items():
-        if required and href in required and f"]({href})" not in answer:
-            answer += f"\n\n[{label}]({href})"
-    if sources and not any(f"]({href})" in answer for href in sources):
-        href, label = next(iter(sources.items()))
-        answer += f"\n\n[{label}]({href})"
-    return answer
 
 
 async def stream_events(
@@ -142,6 +131,7 @@ async def stream_events(
     first_chunk_ms: int | None = None
     first_answer_ms: int | None = None
     last_auth_check = time.monotonic()
+    last_keep_alive = last_auth_check
     persistent = data if isinstance(data, PersistentChatRequest) else None
     conversation = None
     evidence = Evidence()
@@ -151,9 +141,18 @@ async def stream_events(
     compaction_failed = False
     operation_key = None
     saved_answer: list[str] = []
-    queue: asyncio.Queue[str | ActionProposed | Exception | None] = asyncio.Queue(
-        maxsize=1
-    )
+    queue: asyncio.Queue[StreamItem] = asyncio.Queue(maxsize=1)
+
+    def known_report_links() -> dict[str, str]:
+        return {
+            **evidence.report_sources,
+            **{
+                ROUTES[guide.route_key]: guide.title
+                for guide in GUIDES
+                if guide.id in evidence.guides
+            },
+            **(context.guide_links if context else {}),
+        }
 
     async def produce() -> None:
         nonlocal compacted, compaction_failed
@@ -185,8 +184,14 @@ async def stream_events(
             try:
                 if persistent and conversation is not None:
                     async with get_session_factory()() as db:
-                        batch = await memory.load_compaction_batch(db, conversation)
+                        batch = await memory.load_automatic_batch(
+                            db,
+                            conversation,
+                            conversation.last_turn - 1,
+                            memory.BEFORE_REPLY,
+                        )
                     if batch:
+                        await queue.put(ToolProgress("Summarizing older messages"))
                         compacted = await memory.compact(
                             config, runtime.http, conversation.summary, batch
                         )
@@ -217,32 +222,15 @@ async def stream_events(
                     provider_stream = stream_text(
                         config, data.messages, runtime.http, context
                     )
-                report_answer: list[str] = []
-                report_chars = 0
-                try:
-                    async for chunk in provider_stream:
-                        if span is not None:
-                            if isinstance(chunk, ThinkingDelta):
-                                thinking.append(chunk)
-                            elif isinstance(chunk, str):
-                                answer.append(chunk)
-                        if (
-                            report_context
-                            or evidence.reporting_attempted
-                            or evidence.report_scope
-                        ) and isinstance(chunk, str):
-                            if not isinstance(chunk, ThinkingDelta):
-                                report_chars += len(chunk)
-                                if report_chars > 48000:
-                                    raise ProviderError(
-                                        "The response exceeded the allowed length."
-                                    )
-                                report_answer.append(chunk)
-                            continue
-                        await queue.put(chunk)
-                finally:
-                    await provider_stream.aclose()
-                if evidence.report_scope:
+                    turns = data.messages
+                if context is not None:
+                    context.history = turns[:-1]
+                reply = LiveReply(evidence, context, known_report_links)
+                report_checked = False
+
+                async def check_report_access() -> None:
+                    if not evidence.report_scope:
+                        return
                     async with get_session_factory()() as db:
                         actor = await get_current_user(credentials, db, settings)
                         if not await report_access_is_current(
@@ -252,21 +240,29 @@ async def stream_events(
                                 403,
                                 "Report access changed. Try again with your current scope.",
                             )
-                if report_answer:
-                    reply = "".join(report_answer)
-                    if evidence.reporting_attempted:
-                        sources = {
-                            **evidence.report_sources,
-                            **{
-                                ROUTES[guide.route_key]: guide.title
-                                for guide in GUIDES
-                                if evidence.guides.get(guide.id) == guide.version
-                            },
-                        }
-                        reply = report_reply(
-                            reply, sources, evidence.required_report_sources
-                        )
-                    await queue.put(reply)
+
+                try:
+                    async for chunk in provider_stream:
+                        if span is not None:
+                            if isinstance(chunk, ThinkingDelta):
+                                thinking.append(chunk)
+                            elif isinstance(chunk, str):
+                                answer.append(chunk)
+                        if isinstance(chunk, ThinkingDelta) or not isinstance(
+                            chunk, str
+                        ):
+                            await queue.put(chunk)
+                            continue
+                        if text := reply.add(chunk):
+                            if evidence.report_scope and not report_checked:
+                                await check_report_access()
+                                report_checked = True
+                            await queue.put(text)
+                finally:
+                    await provider_stream.aclose()
+                await check_report_access()
+                if text := reply.finish():
+                    await queue.put(text)
                 status = "complete"
             except Exception as exc:  # noqa: BLE001 - Propagate sanitized errors to the consumer.
                 status = "error"
@@ -287,7 +283,7 @@ async def stream_events(
                 )
 
     producer: asyncio.Task[None] | None = None
-    pending: asyncio.Task[str | ActionProposed | Exception | None] | None = None
+    pending: asyncio.Task[StreamItem] | None = None
     try:
         async with get_session_factory()() as db:
             access = await load_agent_access(
@@ -313,6 +309,9 @@ async def stream_events(
                 capabilities=capabilities,
                 evidence=evidence,
                 report_context=persistent.report_context if persistent else None,
+                question=data.messages[-1].content
+                if isinstance(data, ChatRequest)
+                else data.content,
                 turn=TurnRef(persistent.conversation_id, persistent.turn_id)
                 if persistent
                 else None,
@@ -403,6 +402,12 @@ async def stream_events(
                     proposed_actions += 1
                     yield _event("action", chunk.action.model_dump(mode="json"))
                     continue
+                if isinstance(chunk, ToolProgress):
+                    yield _event("progress", {"label": chunk.label})
+                    continue
+                if isinstance(chunk, LookupsFinished):
+                    yield _event("composing", {})
+                    continue
                 if first_chunk_ms is None:
                     first_chunk_ms = round((perf_counter() - started_at) * 1000)
                 output_size += len(chunk)
@@ -419,10 +424,14 @@ async def stream_events(
                         {"message": "The response exceeded the allowed length."},
                     )
                     return
-                yield _event(
-                    "thinking" if isinstance(chunk, ThinkingDelta) else "delta",
-                    {"text": chunk},
-                )
+                if isinstance(chunk, ThinkingDelta):
+                    # Model reasoning can describe tools and instructions, so it
+                    # never leaves the server; only keep the connection open.
+                    if time.monotonic() - last_keep_alive >= 10:
+                        last_keep_alive = time.monotonic()
+                        yield ": keep-alive\n\n"
+                    continue
+                yield _event("delta", {"text": chunk})
         if not answer_size and not proposed_actions:
             outcome = "empty_response"
             yield _event(
@@ -450,6 +459,10 @@ async def stream_events(
                     raise HTTPException(
                         409, "The conversation changed. Reopen it to continue."
                     )
+            # Before "done", so the chat already shows it when it reloads the turns.
+            await background_memory.start(
+                runtime, settings, config, get_session_factory(), user_id, persistent
+            )
         outcome = "complete"
     except HTTPException as exc:
         outcome = "conversation_error"
@@ -470,9 +483,14 @@ async def stream_events(
     except TimeoutError:
         outcome = "timeout"
         yield _event("error", {"message": "The response timed out. Please try again."})
-    except Exception:  # noqa: BLE001 - Do not expose provider or infrastructure details.
+    except Exception as exc:  # noqa: BLE001 - Do not expose provider or infrastructure details.
         outcome = "unexpected_error"
-        logger.error("vimo_stream_unexpected_failure provider=%s", config.provider)
+        # The class name only: messages can carry private text.
+        logger.error(
+            "vimo_stream_unexpected_failure provider=%s error=%s",
+            config.provider,
+            type(exc).__name__,
+        )
         yield _event(
             "error",
             {"message": "The response could not be completed. Please try again."},

@@ -52,11 +52,8 @@ Applicant identity/photos remain limited to existing authorized projections; no
 broader account or private-file access is introduced.
 
 Focused integration coverage lives in
-`tests/integration/users/application-request-review.integration.test.tsx`. Run
-`MANAGEMENT_REVIEW_ONLY=1 node scripts/verify-management.cjs --browser` with the
-frontend running for synthetic review checks at 320, 768 and 1440px. Screenshots
-are written to the ignored `server/tmp/management-browser/` directory; these
-checks do not access a live backend or private storage.
+`tests/integration/users/application-request-review.integration.test.tsx`. The
+[end-to-end tests](../../tests/e2e/README.md) cover reviews in a real browser.
 
 ## Programme Structure UI refresh — 2026-10-08
 
@@ -66,15 +63,13 @@ Below 768px, records appear as cards with labeled fields and the same permitted 
 
 Shared presentation lives in `components/management-layout.tsx` and `components/workflow-ui.tsx`. Existing API bindings, permissions, mutation guards, and review workflows remain in their domain modules.
 
-Validation includes the existing 60 contract assertions and 23 fixture browser workflow scenarios. The visual mode checks all seven pages at 360, 768, and 1440px (21 combinations), keyboard dropdown and filter-panel access, toolbar alignment, reset behavior, and document overflow. Use `MANAGEMENT_VISUAL_ONLY=1 node scripts/verify-management.cjs --browser` for visual checks; screenshots are written to the ignored `server/tmp/management-browser/` directory. Browser data is controlled fixtures, not live database validation.
-
 This frontend adds organization management and operational review after registration. Existing registration/application forms, authentication, location management, uploads, public coordinator pages, colors, typography, and backend source files were not changed. Pre-existing workspace edits were preserved.
 
 ## Architecture and reuse
 
 The client uses Next.js 16 App Router, feature folders, TanStack Query, controlled forms with Zod, Base UI shadcn components, Sonner, and the existing authenticated request helper. Route wrappers remain thin. The dashboard's existing AuthGate wraps every page, with PermissionGate mounted before domain queries. Backend permission codes and state transitions came from the actual routers, schemas, repositories, services, seeders, and generated OpenAPI.
 
-Reused components include PermissionGate, usePermissions, shadcn Button/Card/Input/Textarea/Badge/Avatar/Switch/AlertDialog, location feature Choice/SearchField/QueryState/RecordsTable, DataTablePagination, CountrySelect, LocationSearchSelect, and location path/type hooks. RecordPage composes installed shadcn components into ordinary page content and is shared with location editors. Existing getManagedUser, useOrganizationTypes, useRegistrationDirectory, registration response types, authenticatedApiRequest, apiRequest, and response envelopes are reused.
+Reused components include PermissionGate, usePermissions, shadcn Button/Card/Input/Textarea/Badge/Avatar/Switch/AlertDialog, location feature Choice/SearchField/QueryState/RecordsTable, DataTablePagination, LocationSearchSelect, and location path/type hooks. RecordPage composes installed shadcn components into ordinary page content and is shared with location editors. Existing getManagedUser, useOrganizationTypes, useRegistrationDirectory, registration response types, authenticatedApiRequest, apiRequest, and response envelopes are reused.
 
 No new dependencies, state manager, form library, table library, API client, or test framework were installed.
 
@@ -85,10 +80,10 @@ No new dependencies, state manager, form library, table library, API client, or 
 | `organizations`            | Server search, type/location/status filters and pagination; create/edit validated organization fields; detail location paths and metadata; confirmed activate/suspend/archive actions; paginated coordinator assignments in details. Archived records remain viewable and have no restore action.                                                     |
 | `organization-requests`    | Server search by organization name, type/location/status/date filters, detail applicant/document/review/history, confirmed approval, optional explicit duplicate resolution, required revision/rejection reasons, retained final records.                                                                                                             |
 | `coordinator-applications` | Server reason search, permitted paginated applicant picker, type/status/organization/Dzongkhag/date filters; applicant/target/documents/history; approval/revision/rejection; links to dependent organization requests. Approval calls one transaction endpoint.                                                                                      |
-| `coordinators`             | Server user search, type/target/active-or-ended filters; current roles and complete assignment history in details; confirmed deactivation; source application review; manual assignment of an existing user to an organization or Dzongkhag with one active coordinator per target.                                                                                   |
+| `coordinators`             | Server user search, type/target/active-or-ended filters; current roles and complete assignment history in details; confirmed deactivation; source application review; manual assignment of an existing user to an organization or Dzongkhag with one active coordinator per target.                                                                   |
 | `volunteer-consents`       | Pending by default, server Volunteer search/status/date filters; authorized Volunteer and guardian details; click-authorized signed document; history; verified/revision/rejected outcomes. Global-read accounts use admin endpoints; other permitted accounts use coordinator endpoints. Organization filtering is available only in the admin view. |
 | `organization-memberships` | Policy-gated scoped list, status filter, optional organization filter for global membership managers; detail review; confirmed approval/rejection. Disabled verification hides the navigation link and prevents membership list queries.                                                                                                              |
-| `volunteers`               | Admin/scoped server directory with paginated search and optional Organization / Institution filter for active volunteer members, authorized profiles and consent navigation. Scoped filters require a live authorized organization scope. Membership changes and requests remain in the membership workflow. |
+| `volunteers`               | Admin/scoped server directory with paginated search and optional Organization / Institution filter for active volunteer members, authorized profiles and consent navigation. Scoped filters require a live authorized organization scope. Membership changes and requests remain in the membership workflow.                                          |
 
 Seven entries use the existing Programme Structure group, including replacing its organization placeholder. Their visibility uses actual permission codes; no role implies global scope. Other navigation groups and labels are preserved. Breadcrumb labels were added to the existing dashboard header.
 
@@ -108,14 +103,14 @@ All paths below are relative to `/api/v1`.
 | `/admin/coordinators`                                                                                                            | GET paginated user summaries and GET `/{user_id}` with roles and assignments.                                                                                 |
 | `/admin/organizations/{id}/coordinators`                                                                                         | GET paginated assignments only when organization details are opened.                                                                                          |
 | `/admin/{organization,administrative-area}-coordinator-assignments/{id}/deactivate`                                              | POST confirmed assignment end.                                                                                                                                |
-| `/admin/organizations/{target}/coordinators/{user}/assign` and `/admin/administrative-areas/{target}/coordinators/{user}/assign` | POST manual assignment; policy errors remain visible.                                                                                       |
+| `/admin/organizations/{target}/coordinators/{user}/assign` and `/admin/administrative-areas/{target}/coordinators/{user}/assign` | POST manual assignment; policy errors remain visible.                                                                                                         |
 | `/{admin,coordinator}/volunteer-consents`                                                                                        | GET paginated list/detail; POST `/{id}/verify`, `request-revision`, `reject`; GET `/{id}/document-url` on click. The frontend chooses the appropriate prefix. |
 | `/coordinator/organization-memberships`                                                                                          | GET paginated scoped list; POST `/{id}/approve` without an invented body and `/{id}/reject` with a required comment.                                          |
 | `/{admin,coordinator}/volunteers`                                                                                                | GET paginated directory and GET `/{user_id}` profile/eligibility.                                                                                             |
 | `/users`, `/users/{id}`                                                                                                          | Permitted bounded user selectors and existing user detail function, used only when user-read permission allows them.                                          |
 | `/files/{id}`                                                                                                                    | Metadata in an opened detail view only with `files.view_all`; filenames/types/sizes are rendered without exposing storage keys.                               |
 | `/organizations/{id}`                                                                                                            | Existing public active-organization name fallback for scoped reviewers without administrative organization access.                                            |
-| Existing organization-type, onboarding, and location APIs                                                                        | Reused catalogs/policy, country/type/search selectors and human-readable detail paths.                                                                        |
+| Existing organization-type, onboarding, and location APIs                                                                        | Reused catalogs/policy, type/search selectors and human-readable detail paths.                                                                                |
 
 List queries use backend `page`/`page_size` (20; organization assignments use 10), actual query names, and response metadata. Dates send timezone-aware Bhutan day boundaries. Search follows the existing debounce hook. Filters reset pagination. Lists do not fetch one related object or document URL per row.
 
@@ -192,7 +187,6 @@ features/volunteers/
   pages/volunteers-page.tsx
 app/dashboard/{organizations,organization-requests,coordinator-applications,
   coordinators,volunteer-consents,organization-memberships,volunteers}/page.tsx
-scripts/verify-management.cjs
 scripts/verify-management-live.cjs
 ```
 
@@ -200,20 +194,18 @@ The pre-existing public coordinator feature remains intact. Registration/applica
 
 ## Validation and reproduction
 
-The checked-in scripts use Node assertions, the installed TypeScript compiler, and optional locally available Playwright. No new test framework was added.
+Unit and integration tests cover these pages, and the [end-to-end tests](../../tests/e2e/README.md) cover reviews in a real browser. The live script below is optional.
 
 From `client`:
 
 ```powershell
-node scripts/verify-management.cjs
-node scripts/verify-management.cjs --browser
 node scripts/verify-management-live.cjs
 pnpm typecheck
 pnpm lint
 npm run build
 ```
 
-Browser scripts use `http://localhost:3000` by default and a locally installed Playwright at `server/tmp/registration-browser/node_modules`. Set `PLAYWRIGHT_NODE_MODULES`, `CHROME_PATH`, or `MANAGEMENT_TEST_WEB` when needed. The live script additionally uses `MANAGEMENT_TEST_API`, defaulting to `http://127.0.0.1:8032`.
+The live script uses `http://localhost:3000` by default and a locally installed Playwright at `server/tmp/registration-browser/node_modules`. Set `PLAYWRIGHT_NODE_MODULES`, `CHROME_PATH`, or `MANAGEMENT_TEST_WEB` when needed. It also uses `MANAGEMENT_TEST_API`, defaulting to `http://127.0.0.1:8032`.
 
 The live script requires the existing `scripts.registration_validation_api` helper with explicit `REGISTRATION_BROWSER_VALIDATION=true`, a local disposable database whose name contains `test` or `validation`, and a unique `REGISTRATION_QA_PREFIX` beginning `registration-qa-`. Its test Admin email/username must be `${prefix}-admin@example.com` / `${prefix}-admin`, with the synthetic password declared in the script. Do not use application accounts or the configured application database. The helper refuses live SMTP/storage. Start it with the normal server virtual environment and uvicorn on port 8032 after migrating the disposable database.
 
@@ -222,8 +214,6 @@ For this run the native PostgreSQL validation database was upgraded from the reg
 Verified results on 7 October 2026:
 
 - OpenAPI generated successfully from the actual backend (151 paths).
-- All 60 contract assertions passed, including required reasons, safe document URLs, payloads/endpoints, targeted conflict invalidation, permissions, and account-isolated query keys.
-- All 23 controlled browser scenarios passed with no page errors, including organization creation/edit/archive, pagination/filter reset, empty/error states, scoped endpoint choice, permission denial, review transitions, conflict refresh, policy-disabled membership, assignment history, and 360/768/1440-pixel layouts. Screenshots were inspected.
 - All ten requested live scenarios A–J passed through the new UI against real FastAPI/PostgreSQL: organization approval/revision/rejection, Cluster/Dzongkhag approvals, coordinator resubmission/history, scoped consent document/verification/revision, other-organization 403, and stale approval refresh.
 - Existing backend regression suite: 44 passed across `test_onboarding_integration.py`, `test_onboarding_concurrency.py`, and `test_dashboard_registration_integration.py` against the disposable database. The initial attempt failed because the validation database had not yet applied the dashboard migration branch; it passed after applying existing migrations.
 - Typecheck and production build passed. ESLint had zero errors and five pre-existing unused-symbol warnings in app-sidebar/nav-user.
@@ -243,7 +233,6 @@ Verified results on 7 October 2026:
 Recommended next frontend task: add backend-supported summary projections for applicant/Volunteer names and organization/location labels, plus a scoped organization-options endpoint. Those contracts would allow richer operational tables without per-row lookups. Verify live object-storage download behavior separately in the deployment environment.
 
 Membership and consent review share `review-applicant.tsx` (safe, request-scoped profile projection) and `review-reason.tsx` (bounded rich-text editor and sanitized rendering). Use rich ReviewActions with a captured reviewToken for membership version or consent update timestamp. Rejection/revision needs meaningful text: 2,000 normalized characters, 12,000 HTML characters and 32 nesting levels. Keep consent and membership decisions separate; never fetch a pending applicant through the active-member directory as a workaround. See [workflow guide](../../../docs/MEMBERSHIP_REVIEW.md).
-
 
 The shared `DescriptionEditor` toolbar keeps bold, italic, underline, bulleted and
 numbered lists, links, undo and redo. Use these controls for descriptions and review

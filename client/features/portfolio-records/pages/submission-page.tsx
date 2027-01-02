@@ -50,7 +50,7 @@ export function PortfolioSubmissionPage({
   const query = useEvidenceRecord(id ?? "", false)
   return (
     <PermissionGate
-      permissions={["profile.read", "profile.update", "files.upload"]}
+      permissions={["portfolio_records.manage_own", "files.upload"]}
     >
       <main className="mx-auto w-full max-w-[900px] min-w-0 p-5 sm:p-7 lg:p-8">
         {id ? (

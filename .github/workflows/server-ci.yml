@@ -42,6 +42,8 @@ jobs:
           version: "0.11.28"
           enable-cache: true
           cache-dependency-glob: server/uv.lock
+      # Reads scanned pages in the Knowledge Base tests.
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends tesseract-ocr
       - run: uv sync --locked --python 3.12
       - run: uv run ruff check app alembic tests scripts/registration_validation_api.py
       - run: uv run ruff format --check tests scripts/registration_validation_api.py

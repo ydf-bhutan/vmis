@@ -62,10 +62,6 @@ a draft creates no reviewer notification or appointment. Final submission uses
 the existing validation/approval workflow and consumes the matching owned draft
 in the same transaction. Separate organization proposals remain separate reviews.
 
-Run `node scripts/verify-coordinator-onboarding.cjs` against the local Next server
-for synthetic coordinator signup, OTP refresh, profile prefill, draft/step
-recovery, private document reuse and submission at 1440, 768 and 320 pixels.
-
 The dashboard separates participation tasks from pending reviews. Its checklist
 links to `/dashboard/participation-setup`, which restores the verified user's
 saved data and never registers or signs into an account. Personal details and
@@ -89,24 +85,24 @@ expiry, resend cooldown and
 retry after a successful confirmation followed by a failed sign-in. Full login
 and private onboarding requests begin only after verification.
 
-Country and Bhutan district selectors are searchable. Changing a parent clears
+Dzongkhag, Gewog and Chiwog selectors are searchable. Changing a parent clears
 dependent selections; optional Gewog/Chiwog choices can be cleared explicitly.
 Where a Dzongkhag has a Thromde, the second field becomes "Gewog or Thromde"
 (Thromdes listed first) and the third switches to Demkhong after a Thromde is
 chosen. Draft keys stay `gewog`/`chiwog` and may hold a Thromde/Demkhong ID; the
 deepest selection is sent as `location_id`.
-Organization search starts in a selected district and can expand to the country,
+Organization search starts in a selected district and can expand to all Dzongkhags,
 keeps a visible selected-name summary across result pages/searches, disables stale
 results while a new search loads, and offers an organization request when no
-approved result exists. Country/location/error/retry rules remain server-owned.
+approved result exists. Location, error and retry rules remain server-owned.
 
-`PhoneInput` is the shared phone-number control used by registration fields. It uses the installed shadcn/Base UI combobox and the fixed calling-code dataset from `libphonenumber-js`; calling-code choices do not come from the managed location-country API.
+`PhoneInput` is the shared phone-number control used by registration fields. It uses the installed shadcn/Base UI combobox and the fixed calling-code dataset from `libphonenumber-js`; it is only a phone setting. VMIS keeps no country for people or addresses.
 
 The country-code popup keeps search and its result count outside a bounded, natively scrollable list. It renders 20 matching countries initially, appends 20 near the scroll boundary, and offers a shadcn **Load more** button for keyboard and assistive-technology access. Keyboard highlighting across the last visible option also reveals the next page. Wheel/touch scrolling is isolated from Lenis page scrolling. Search matches country names, ISO codes and calling codes across the complete local dataset, ignores accents/case, and resets pagination and scroll position. Reopening starts at page one with the current country first. Selecting a country retains the national phone digits and returns focus to the phone field.
 
-Local incremental pagination suits this small static dataset: it keeps the popup compact without adding network requests for each page or requiring numbered controls. Managed residence/location-country data remains a separate API catalog.
+Local incremental pagination suits this small static dataset: it keeps the popup compact without adding network requests for each page or requiring numbered controls.
 
-Phone validation uses the full `libphonenumber-js/max` metadata to check number length and country-specific digit patterns. Personal, guardian and organization contacts each retain an independent phone country in the draft, including countries sharing a calling code. Validation runs after blur and at step/submission checks; errors identify the selected country and calling code. A pasted international number updates the phone country, and clearing the number keeps the current selection. Existing profiles infer their phone country from the saved international number. Phone country is independent of residence/organization geography and is not added to API payloads.
+Phone validation uses the full `libphonenumber-js/max` metadata to check number length and country-specific digit patterns. Personal, guardian and organization contacts each retain an independent phone country in the draft, including countries sharing a calling code. Validation runs after blur and at step/submission checks; errors identify the selected country and calling code. A pasted international number updates the phone country, and clearing the number keeps the current selection. Existing profiles infer their phone country from the saved international number. It is not added to API payloads.
 
 Registration, own-profile, guardian-consent and organization-proposal write schemas also validate with the backend `phonenumbers` library and normalize accepted numbers to E.164. Existing Bhutan national-number API inputs remain accepted and are normalized with `+975`; other countries use their explicit international prefix. Invalid numbering plans, prefixes, lengths, extensions and alphabetic input receive 422 errors. Validation checks numbering rules, not whether a number is assigned or owned by the applicant. Optional contacts retain their existing omission/null behavior.
 
@@ -120,7 +116,7 @@ The script imports the project's Playwright dependency and uses installed Chrome
 
 Run `pnpm test:unit features/registration/lib/phone.unit.test.ts` for phone and wizard-validation unit cases. From `server/`, `uv run pytest tests/unit/onboarding/test_registration_phones.py` checks schema boundaries; `uv run pytest tests/integration/onboarding/test_registration_phones.py` additionally requires a migrated disposable `TEST_DATABASE_URL` as described in [testing](../../../docs/TESTING.md). The database tests exercise invalid registration requests and authenticated profile updates with normalized persistence; server CI runs them alongside auth integration.
 
-Organization requests use their selected country and deepest location as **Organization address**, with no separate address textarea. Optional logos use the shared private upload service under `ORGANIZATION_LOGO`: static JPEG/PNG only, at most 2 MiB and 2048 × 2048 pixels, no SVG/GIF/animation. The server fully decodes the image, verifies ownership/READY/purpose and promotes it in the same transaction as the draft or domain reference. Profile and coordinator drafts restore logo references. Request approval carries the logo to a new organization; private logo URL endpoints authorize the exact organization/request. Administration can replace/remove the logo. Migration `0059` adds logo foreign keys, explicitly names organization address columns and preserves old free-text notes as legacy data. Existing-organization selection still requires only name selection; its request flow retains the structured address fields.
+Organization requests use their deepest selected location as **Organization address**, with no separate address textarea. Optional logos use the shared private upload service under `ORGANIZATION_LOGO`: static JPEG/PNG only, at most 2 MiB and 2048 × 2048 pixels, no SVG/GIF/animation. The server fully decodes the image, verifies ownership/READY/purpose and promotes it in the same transaction as the draft or domain reference. Profile and coordinator drafts restore logo references. Request approval carries the logo to a new organization; private logo URL endpoints authorize the exact organization/request. Administration can replace/remove the logo. Migration `0059` adds logo foreign keys, explicitly names organization address columns and preserves old free-text notes as legacy data. Existing-organization selection still requires only name selection; its request flow retains the structured address fields.
 
 Organization / Institution requests include optional establishment year, acronym,
 website, vision and mission. Registration status is explicit: Registered reveals a

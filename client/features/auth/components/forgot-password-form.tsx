@@ -43,6 +43,7 @@ function RecoveryRequestForm({ onComplete }: { onComplete: () => void }) {
       })
       onComplete()
     } catch (cause) {
+      turnstile.renew()
       setError(
         cause instanceof Error
           ? cause.message

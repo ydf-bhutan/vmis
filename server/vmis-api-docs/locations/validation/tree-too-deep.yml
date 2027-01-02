@@ -1,0 +1,64 @@
+info:
+  name: Tree too deep
+  type: http
+  seq: 9
+http:
+  method: GET
+  url: '{{base_url}}/admin/locations/tree?max_depth=11'
+  headers:
+    - name: Accept
+      value: application/json
+  params:
+    - name: max_depth
+      value: '11'
+      type: query
+      description: '1 to 10'
+  auth:
+    type: bearer
+    token: '{{access_token}}'
+runtime:
+  scripts:
+    - type: before-request
+      code: |
+        for (const name of ["access_token"]) {
+          const value = bru.getVar(name) ?? bru.getEnvVar(name);
+          if (typeof value !== "string" || value.trim().length === 0) {
+            throw new Error("Missing " + name + ". Run the preceding request first or set it in the environment.");
+          }
+        }
+    - type: tests
+      code: |
+        test("Expected HTTP 422", function () {
+          expect(res.getStatus()).to.equal(422);
+        });
+        test("Error detail", function () {
+          expect(res.getBody()).to.have.property("detail");
+        });
+settings:
+  encodeUrl: true
+  timeout: 30000
+  followRedirects: false
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+docs: |
+  # Tree too deep
+
+  `GET /api/v1/admin/locations/tree`
+
+  The maximum depth is 10.
+
+  ## Authentication
+
+  Bearer access JWT; requires `locations.read`.
+
+  Required variables: `access_token`.
+
+  ## Parameters
+
+  | Name | Limits and default |
+  | --- | --- |
+  | `max_depth` | 1 to 10 |
+
+  ## Response
+
+  This example expects **HTTP 422**.

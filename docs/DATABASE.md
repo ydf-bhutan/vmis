@@ -11,12 +11,12 @@ needed. A pre-cleanup backup is the rollback path for removed structures.
 
 | Removed structure | Canonical destination and reason |
 | --- | --- |
-| `legacy_countries` | `countries` holds the country catalog. |
+| `legacy_countries` | `countries` held the country catalog until revision `20270102_0185` removed it. |
 | `legacy_dzongkhags`, `legacy_gewogs`, `legacy_villages` | The hierarchy is represented by typed `locations`, with parent rules in `location_type_parent_rules`. |
 | `legacy_organizations` | `organizations` holds typed organization records and lifecycle state. |
 | `legacy_focus_areas`, `legacy_gnh_pillars`, optional `legacy_sdgs` | Canonical framework catalogs own identity and classification metadata. |
 | `legacy_audit_logs` | `audit_logs` is the active audit store. The older archive format is discarded by this cleanup. |
-| `legacy_address_text` on organizations and registration requests, plus `legacyOrganizationAddress` in drafts | The live address contracts use canonical country and location references. The old text has no active consumer. Unrelated draft fields and their file references are preserved. |
+| `legacy_address_text` on organizations and registration requests, plus `legacyOrganizationAddress` in drafts | The live address contracts use canonical location references. The old text has no active consumer. Unrelated draft fields and their file references are preserved. |
 
 The earlier geography consolidation and catalog imports already moved the
 canonical data to their destinations. This revision creates no new table or
@@ -57,8 +57,7 @@ version history and avoid polymorphic references the database cannot validate.
   context intentionally capture what was recorded at a point in time. Bounded
   JSON drafts store incomplete form fields, with a 128 KiB database limit per
   draft and typed foreign keys for owned file and proposal references. Typed
-  reporting references and country
-  consistency witnesses remain relational. Published documents keep the
+  reporting references remain relational. Published documents keep the
   original evidence and signing values when a display name or catalog changes.
 - Foreign keys default to `ON UPDATE NO ACTION` because identifiers are stable.
   Cascade deletes cover owned children only where allowed by the workflow.
@@ -130,7 +129,7 @@ The [physical schema reference](DATABASE_SCHEMA_REFERENCE.md) lists every table'
 | Domain | Tables and purpose |
 | --- | --- |
 | Accounts and access | `users` owns account identity and lifecycle. `user_profiles` stores personal and contact details. `user_roles` stores one current role per account. `roles` and `permissions` define access, joined by `role_permissions`. `auth_sessions` stores refresh sessions. `account_action_tokens` and `email_verifications` store expiring one-time account credentials and verification attempts. |
-| Geography | `countries` defines country identity. `location_types` and `location_type_parent_rules` define allowed levels and parent types. `locations` stores the canonical hierarchy for all administrative levels. |
+| Geography | Covers Bhutan only. `location_types` and `location_type_parent_rules` define allowed levels and parent types. `locations` stores the canonical hierarchy for all administrative levels. |
 | Organizations and memberships | `organization_types` classifies `organizations`. `organization_registration_requests` stores proposals and `organization_registration_request_actions` records decisions. `organization_memberships` records affiliation and `organization_membership_actions` retains its history. |
 | Appointments | `coordinator_application_drafts` stores private drafts. `coordinator_applications` stores submitted applications and `coordinator_application_actions` records review events. `organization_coordinator_assignments` and `administrative_area_coordinator_assignments` hold appointments against two different target types and retain ended terms. `onboarding_review_policy` configures review routing. |
 | Public directory | `public_coordinator_profiles` identifies profiles. `public_coordinator_revisions` stores separately reviewed versions and portrait references. `public_coordinator_events` stores publication history. |
@@ -220,7 +219,7 @@ archives automatically, in dependency order with restricted drops. Keep applied
 migration history intact.
 Seed the configured administrator/RBAC, organization types and reviewed Bhutan
 hierarchy with `app.seeders.seed_rbac`, `app.seeders.seed_organization_types` and
-`app.seeders.seed_bhutan_locations`; the geography seeder also loads countries.
+`app.seeders.seed_bhutan_locations`.
 Use `uv run python -m app.seeders.seed_reference_catalogs` to insert the bundled
 SDGs, GNH pillars, focus areas, qualifications, achievement categories, event
 types, Organization / Institution types, resource categories and skills. Existing
@@ -252,7 +251,6 @@ erDiagram
     users o|--o{ organization_memberships : affiliates
     organizations ||--o{ organization_memberships : contains
     organization_types ||--o{ organizations : classifies
-    countries ||--o{ locations : organizes
     location_types ||--o{ locations : types
     locations o|--o{ locations : parent
     organizations ||--o{ organization_coordinator_assignments : scoped
@@ -320,7 +318,7 @@ The [physical schema reference](DATABASE_SCHEMA_REFERENCE.md#foreign-keys-and-ca
 
 - UUID identity and timezone-aware timestamps are common; geography and simple reference tables have their own definitions. Follow the specific model rather than imposing uniform fields.
 - Normalized case-insensitive identity/name indexes and database unique constraints back service prechecks. A concurrent uniqueness race must still produce controlled rollback/conflict.
-- Composite country/location FKs prevent cross-country mismatches. Geography type/parent rules and active-state policies are validated in services under country locks.
+- Geography type/parent rules and active-state policies are validated in services under one lock for the whole location tree.
 - Membership/assignment/consent partial uniqueness preserves current/primary invariants while retaining history.
 - File READY/deletion/purge/session/checksum states are constrained; physical JSONB `metadata` is exposed as `File.attributes` because SQLAlchemy reserves the name.
 - User deletion is retained soft deletion. Some FK ON DELETE behavior exists for physical deletion, but it does not authorize bypassing domain retention policies.
@@ -332,6 +330,13 @@ The [physical schema reference](DATABASE_SCHEMA_REFERENCE.md#foreign-keys-and-ca
 - Revision `20261217_0166` drops `testimonials.related_activity` and its check `ck_testimonials_related_activity`. Existing values are deleted; the downgrade restores an empty column.
 - Revision `20261217_0162` adds `event_registrations.participation_basis` (`VOLUNTEER` or `STAFF`, default `VOLUNTEER`).
 - Revision `20261217_0161` adds nullable `events.registration_scheduled_closes_at`, the deadline held back when registration is closed early, so reopening can restore it. A check keeps it later than `registration_closes_at`. Existing rows stay empty.
+- Revision `20261231_0179` adds `event_settings.admins_earn_service_hours` (default false). Existing hour, award and certificate rows are unchanged; the rule is applied when they are read. The downgrade drops the column.
+- Revision `20261231_0180` adds the `portfolio.add_own` permission and gives it to every role that has `personal.use`, except ADMIN. No portfolio record changes. The downgrade removes the permission and its grants.
+- Revision `20270101_0181` adds the [Knowledge Base](KNOWLEDGE_BASE_PLAN.md) tables: `knowledge_documents`, `knowledge_document_roles`, `knowledge_versions`, `knowledge_sections`, `knowledge_chunks` and `knowledge_jobs`. PostgreSQL maintains `knowledge_chunks.search` itself. It also adds the `knowledge.administer` permission for ADMIN only. The downgrade drops the tables and their text; uploaded files stay in storage.
+- Revision `20270101_0182` adds `knowledge_guides`, which holds only what administrators changed about the platform guides in the code, and `knowledge_guide_vectors`, a rebuildable cache of their meaning. Downgrading removes those edits.
+- Revision `20270101_0183` adds `context_change` to `assistant_conversation_turns`: where Vimo's memory of a chat was summarized or cleared.
+- Revision `20270101_0184` adds `original_version_id` to `knowledge_versions`: the version with the file that a corrected text belongs to. Existing versions are unchanged.
+- Revision `20270102_0185` keeps VMIS inside [Bhutan](BHUTAN_ONLY_PLAN.md). It drops `countries`, every country column, nationality and the address text of profiles. Addresses outside Bhutan are cleared; accounts, hours and certificates stay. It stops, without changing anything, when an Organization / Institution or a request is outside Bhutan, or when two would become duplicates. Deploy it with the matching client and server. It can only be undone from a backup.
 - Revision `20261217_0160` adds the singleton `event_settings` table (`id = 1`, versioned) holding `auto_finalize_enabled` and `auto_finalize_after_days` (1–90). No row is written; the defaults (on, 14 days) apply until an administrator saves settings. Finalizing an event keeps the stored `ARCHIVED` status.
 - Service transactions own commits. Onboarding promotion, records, action histories, audit and outbox must commit together. Lock order and independent-session concurrency tests matter.
 
@@ -500,7 +505,7 @@ revision reconciliation before upgrading: its unsuffixed IDs refer to different
 DDL from development. Do not stamp or rerun those revisions blindly. Existing
 development databases can follow the normal backed-up upgrade to head.
 
-Revision `20261119_0108` adds nationality country and CID availability to private user profiles. Nationality is required when completing a profile; Bhutanese users must supply an 11-digit CID or explicitly select that they have none. Other nationalities do not supply CID. Nationality is never inferred from residence. Existing CID values are retained; existing profiles must confirm nationality. Apply with the matching client and server after a verified backup.
+Revision `20261119_0108` adds nationality country and CID availability to private user profiles. Nationality is required when completing a profile; Bhutanese users must supply an 11-digit CID or explicitly select that they have none. Other nationalities do not supply CID. Nationality is never inferred from residence. Existing CID values are retained; existing profiles must confirm nationality. Apply with the matching client and server after a verified backup. Revision `20270102_0185` later removed nationality; the CID choice stays.
 
 
 ### Event attendance finalization

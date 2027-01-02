@@ -45,7 +45,7 @@ import { useUnreadCount } from "@/features/notifications/hooks/use-notifications
 import { navigationItemActive, type NavigationGroup } from "../lib/navigation"
 
 const activeStyle =
-  "data-active:bg-orange-50 data-active:font-medium data-active:text-orange-800 dark:data-active:bg-orange-950/40 dark:data-active:text-orange-200"
+  "data-active:bg-orange-50 data-active:font-medium data-active:text-orange-800 dark:data-active:bg-sidebar-accent dark:data-active:text-primary-text"
 
 function NavigationSection({
   group,

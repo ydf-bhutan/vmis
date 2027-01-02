@@ -3,7 +3,7 @@ import uuid
 import pytest
 from pydantic import ValidationError
 
-from app.modules.coordinators.schemas import CoordinatorApplicationCreate
+from app.modules.coordinators.schemas.application import CoordinatorApplicationCreate
 from app.modules.coordinators.schemas.drafts import CoordinatorDraftFields
 
 

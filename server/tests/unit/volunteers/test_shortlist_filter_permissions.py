@@ -6,7 +6,7 @@ import pytest
 from fastapi import HTTPException, Response
 
 from app.modules.onboarding.services.common import WorkflowActor
-from app.modules.volunteer_shortlists import routers
+from app.modules.volunteer_shortlists.routers import shortlists as routers
 from app.shared import PaginationParams
 
 
@@ -100,7 +100,7 @@ async def test_organization_filter_is_not_available_for_coordinators(monkeypatch
 async def test_candidate_filters_are_applied_before_pagination(monkeypatch):
     from sqlalchemy.dialects import postgresql
 
-    from app.modules.volunteer_shortlists import repositories
+    from app.modules.volunteer_shortlists.repositories import shortlists as repositories
 
     seen = {}
 
@@ -111,7 +111,7 @@ async def test_candidate_filters_are_applied_before_pagination(monkeypatch):
     monkeypatch.setattr(repositories, "paginate_statement", paginate)
     db = AsyncMock()
     db.scalars.return_value = []
-    country, location, organization, qualification = (uuid.uuid4() for _ in range(4))
+    location, organization, qualification = (uuid.uuid4() for _ in range(3))
     actor = WorkflowActor(
         user_id=uuid.uuid4(),
         permissions=frozenset({"volunteers.read_all"}),
@@ -123,7 +123,6 @@ async def test_candidate_filters_are_applied_before_pagination(monkeypatch):
         actor,
         uuid.uuid4(),
         PaginationParams(),
-        country_id=country,
         location_id=location,
         organization_id=organization,
         qualification_id=qualification,
@@ -133,12 +132,11 @@ async def test_candidate_filters_are_applied_before_pagination(monkeypatch):
     compiled = seen["query"].compile(dialect=postgresql.dialect())
     sql = str(compiled)
     assert "WITH RECURSIVE" in sql
-    assert "user_profiles.current_country_id" in sql
     assert "user_profiles.current_location_id" in sql
     assert "organization_memberships" in sql
     assert "user_profiles.qualification_id" in sql
     assert "user_profiles.date_of_birth" in sql
-    assert {country, location, organization, qualification, "ACTIVE", 18, 30} <= set(
+    assert {location, organization, qualification, "ACTIVE", 18, 30} <= set(
         compiled.params.values()
     )
 

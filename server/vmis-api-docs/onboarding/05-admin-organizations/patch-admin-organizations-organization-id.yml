@@ -62,7 +62,6 @@ docs: |
   | `email` | False | email; maxLength=255 or null |
   | `phone` | False | string; minLength=1; maxLength=30 or null |
   | `location_id` | False | uuid or null |
-  | `address_text` | False | string; minLength=1; maxLength=2000 or null |
   | `latitude` | False | number; minimum=-90.0; maximum=90.0 or string; pattern=^(?!^[-+.]*$)[+-]?0*\d*\.?\d{0,6}0*$ or null |
   | `longitude` | False | number; minimum=-180.0; maximum=180.0 or string; pattern=^(?!^[-+.]*$)[+-]?0*\d*\.?\d{0,6}0*$ or null |
 
@@ -96,7 +95,6 @@ docs: |
       "email": null,
       "phone": null,
       "location_id": null,
-      "address_text": null,
       "latitude": null,
       "longitude": null,
       "status": "Example",

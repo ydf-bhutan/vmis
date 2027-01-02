@@ -123,7 +123,6 @@ export function VolunteerRegistrationForm() {
             !active.details.membership &&
             record.status === "PENDING" &&
             !record.approved_organization_id &&
-            record.country_id === active.details.country?.id &&
             record.location_id === active.details.profile?.location_id
         )
         let currentConsent: Consent | null = null
@@ -167,7 +166,7 @@ export function VolunteerRegistrationForm() {
         setSavedDetails(active.details)
         setInitialStatus(status)
         const independentSaved = Boolean(
-          active.details.country &&
+          active.details.profile?.location_id &&
           !active.details.membership &&
           !pendingOrganization &&
           !status.volunteer.blocking_reasons.includes(
@@ -240,7 +239,7 @@ export function VolunteerRegistrationForm() {
   const organizationSaved =
     membershipSaved ||
     Boolean(requestCheckpoint.current) ||
-    Boolean(independent && savedDetails?.country)
+    Boolean(independent && savedDetails?.profile?.location_id)
   const stageIds = [
     ...(!personalSaved ? [0] : []),
     ...(!organizationSaved ? [1] : []),
@@ -262,9 +261,7 @@ export function VolunteerRegistrationForm() {
     shouldFocus.current = false
   }, [step, review])
   function update(name: keyof RegistrationDraft, value: string) {
-    setDraft((current) =>
-      changeLocation(current, name, value, directory.data?.countries ?? [])
-    )
+    setDraft((current) => changeLocation(current, name, value))
     setErrors((current) => ({ ...current, [name]: undefined }))
   }
   function goToStep(next: number) {
@@ -325,15 +322,9 @@ export function VolunteerRegistrationForm() {
         const fields =
           step === 0
             ? Object.fromEntries(
-                Object.entries(payload).filter(
-                  ([key]) => !["country_id", "location_id"].includes(key)
-                )
+                Object.entries(payload).filter(([key]) => key !== "location_id")
               )
-            : {
-                country_id: payload.country_id,
-                location_id: payload.location_id,
-                address_text: draft.address.trim() || null,
-              }
+            : { location_id: payload.location_id }
         await registrationRequest("/me/portfolio/personal", "PATCH", fields)
         if (step === 0)
           await registrationRequest("/me/portfolio/participation", "PATCH", {
@@ -451,10 +442,7 @@ export function VolunteerRegistrationForm() {
       if (!authenticated.account.verified)
         throw new Error("Verify your email before continuing.")
       const ownerId = authenticated.account.id
-      const personal = {
-        ...personalPayload(draft),
-        address_text: draft.address.trim() || null,
-      }
+      const personal = personalPayload(draft)
       const baseline = savedDetails?.profile
       const personalChanges = baseline
         ? Object.fromEntries(
@@ -750,18 +738,8 @@ export function VolunteerRegistrationForm() {
                       (row) => row.id === draft.qualification
                     )?.name,
                   ],
-                  [
-                    "Country",
-                    directory.data?.countries.find(
-                      (row) => row.id === draft.country
-                    )?.name,
-                  ],
                   ["Dzongkhag", districtName],
                   ["Organization / Institution", draft.organizationName],
-                  [
-                    "Address details",
-                    draft.countryCode === "BT" ? null : draft.address,
-                  ],
                   ["Motivation", draft.motivation],
                   ["Consent form", consent?.name],
                   ["Parent or guardian", draft.guardianName],
@@ -896,7 +874,6 @@ export function VolunteerRegistrationForm() {
                 {independent ? (
                   <RegistrationLocationFields
                     draft={draft}
-                    countries={directory.data.countries}
                     districts={directory.data.districts}
                     onChange={update}
                     errors={errors}
@@ -926,17 +903,11 @@ export function VolunteerRegistrationForm() {
                     }}
                     field={field}
                     districts={directory.data.districts}
-                    countries={directory.data.countries}
                     onLocationChange={update}
                     organizationTypes={directory.data.organizationTypes}
                     disabled={busy}
                   />
                 )}
-                {draft.countryCode !== "BT" &&
-                  field("address", "Address details (optional)", {
-                    type: "textarea",
-                    maxLength: 2000,
-                  })}
               </>
             )}
             {step === 2 && (

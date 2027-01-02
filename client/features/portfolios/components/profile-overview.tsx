@@ -1,7 +1,6 @@
 "use client"
 
-import { useCountryOptions } from "@/features/locations/hooks/use-public-locations"
-
+import { BannerPattern } from "@/components/banner-pattern"
 import { StatusBadge } from "@/components/ui/status-badge"
 import { Badge } from "@/components/ui/badge"
 import Link from "next/link"
@@ -37,7 +36,13 @@ import {
   ProfileSection,
   ProfileField as Field,
 } from "@/components/profile-section"
+import {
+  canApplyAsCoordinator as mayApplyAsCoordinator,
+  canApplyAsVolunteer,
+} from "@/features/registration/lib/participation-step"
+import { managesConsent } from "../lib/profile-completion"
 import { ProfileRecords } from "@/features/portfolio-records/components/profile-records"
+import { useShowsServiceProgress } from "@/features/service-hours/hooks"
 import { ProfileServiceHours } from "@/features/service-hours/components/profile-service-hours"
 import { MyCertificates } from "@/features/events/components/my-certificates"
 
@@ -88,16 +93,19 @@ export function ProfileOverview({
   data: Portfolio
   application?: ProfileApplication
 }) {
-  const nationalityCountries = useCountryOptions()
   const p = data.profile,
     programme = data.participation
   const [historyOpen, setHistoryOpen] = useState(false)
   const editable = data.account.permissions.includes("profile.update")
   const volunteer = data.eligibility.volunteer_role
+  const showsServiceProgress = useShowsServiceProgress()
   const volunteerApplication = data.eligibility.application_status
   const volunteerPending = volunteerApplication === "PENDING"
-  const canApplyAsVolunteer = data.roles.some(({ code }) =>
-    ["USER", "CLUSTER_COORDINATOR", "DZONGKHAG_COORDINATOR"].includes(code)
+  const roleCodes = data.roles.map(({ code }) => code)
+  const mayVolunteer = canApplyAsVolunteer(roleCodes)
+  const administrator = !mayApplyAsCoordinator(roleCodes)
+  const showsOwnSkills = data.account.permissions.includes(
+    "portfolio_records.manage_own"
   )
   const canApplyAsCoordinator = data.roles.some(({ code }) =>
     ["USER", "VOLUNTEER"].includes(code)
@@ -128,6 +136,12 @@ export function ProfileOverview({
   const otherOrganizations = currentOrganizations.filter(
     (a) => a.id !== membershipAssignment?.id
   )
+  // Administrators manage every Organization / Institution from the directory.
+  const showsOrganizations =
+    !administrator ||
+    Boolean(data.membership) ||
+    appointments.length > 0 ||
+    Boolean(data.organization_setup?.pending_request_id)
   const otherAppointments = appointments.filter((a) => !a.is_current)
   const ParticipationIcon =
     !data.eligibility.consent_required ||
@@ -143,8 +157,9 @@ export function ProfileOverview({
   const organizationsHref = `/dashboard/my-organizations${organizationParams.size ? `?${organizationParams}` : ""}`
   return (
     <div className="space-y-6">
-      <Card>
-        <CardContent className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+      <Card className="relative">
+        <BannerPattern variant="spaced" />
+        <CardContent className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex min-w-0 items-start gap-4">
             <UserAvatar user={data.account} className="size-16 shrink-0" />
             <div className="min-w-0 space-y-2">
@@ -187,8 +202,9 @@ export function ProfileOverview({
         </CardContent>
       </Card>
       {((volunteer && missing.length > 0) || application) && (
-        <Card className="border-primary/30 bg-accent/50">
-          <CardContent className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+        <Card className="relative border-primary/30 bg-accent/50">
+          <BannerPattern />
+          <CardContent className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex min-w-0 items-start gap-3">
               <span
                 className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary-text"
@@ -241,7 +257,7 @@ export function ProfileOverview({
       {editable &&
         !application &&
         ((!volunteer &&
-          (canApplyAsVolunteer ||
+          (mayVolunteer ||
             volunteerPending ||
             volunteerApplication === "REJECTED")) ||
           canApplyAsCoordinator) && (
@@ -265,7 +281,7 @@ export function ProfileOverview({
               </div>
             )}
             <div className="flex flex-wrap gap-2">
-              {!volunteer && !volunteerPending && canApplyAsVolunteer && (
+              {!volunteer && !volunteerPending && mayVolunteer && (
                 <LinkButton primary href={volunteerSetupPath}>
                   {volunteerApplication === "REJECTED"
                     ? "Apply again"
@@ -285,7 +301,7 @@ export function ProfileOverview({
             </div>
           </ProfileSection>
         )}
-      {data.account.permissions.includes("hours.read") &&
+      {showsServiceProgress &&
         (volunteer ||
           data.has_coordinator_contributions ||
           data.roles.some(
@@ -323,19 +339,9 @@ export function ProfileOverview({
           >
             <dl className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
               <Field
-                label="Nationality (country)"
-                value={
-                  nationalityCountries.data?.find(
-                    (country) => country.id === p?.nationality_country_id
-                  )?.name
-                }
+                label="CID number"
+                value={p?.cid_status === "NO_CID" ? "No CID" : p?.cid}
               />
-              {(p?.cid || p?.cid_status) && (
-                <Field
-                  label="CID number"
-                  value={p?.cid_status === "NO_CID" ? "No CID" : p?.cid}
-                />
-              )}
               <Field label="Date of birth" value={date(p?.date_of_birth)} />
               <Field label="Gender" value={displayLabel(p?.gender)} />
               <Field label="Phone number" value={p?.phone} />
@@ -365,151 +371,159 @@ export function ProfileOverview({
               />
             </dl>
           </ProfileSection>
-          <ProfileSection
-            title="Skills & achievements"
-            description="Your skills, certificates and achievements."
-            icon={CheckCircle2}
-          >
-            <ProfileRecords
-              records={data.profile_records ?? data.approved_records}
-            />
-            {editable && (
+          {showsOwnSkills && (
+            <ProfileSection
+              title="Skills & achievements"
+              description="Your skills, certificates and achievements."
+              icon={CheckCircle2}
+            >
+              <ProfileRecords
+                records={data.profile_records ?? data.approved_records}
+              />
               <div className="mt-5 border-t pt-3">
                 <LinkButton href="/dashboard/my-skills-achievements">
                   Manage skills & achievements <ArrowRight />
                 </LinkButton>
               </div>
-            )}
-          </ProfileSection>
+            </ProfileSection>
+          )}
         </div>
         <div className="min-w-0 space-y-6">
-          <ProfileSection title="Organizations / Institutions" icon={Building2}>
-            <div className="space-y-4">
-              {data.membership && (
-                <div className="space-y-2">
-                  <p className="text-sm font-semibold [overflow-wrap:anywhere]">
-                    {data.membership.organization_name}
-                  </p>
-                  <div className="flex flex-wrap gap-1.5">
-                    <Badge variant="secondary">
-                      {data.membership.status === "ACTIVE"
-                        ? "Member"
-                        : "Membership request"}
-                    </Badge>
-                    {membershipAssignment && (
-                      <Badge variant="secondary">Coordinator</Badge>
-                    )}
-                    <StatusBadge>
-                      {displayLabel(data.membership.status)}
-                    </StatusBadge>
-                  </div>
-                  {membershipAssignment && (
-                    <p className="text-xs text-muted-foreground">
-                      Coordinator since {date(membershipAssignment.started_at)}
-                    </p>
-                  )}
-                </div>
-              )}
-              {otherOrganizations.map((appointment) => (
-                <div key={appointment.id} className="space-y-2">
-                  <p className="text-sm font-semibold [overflow-wrap:anywhere]">
-                    {appointment.scope_name}
-                  </p>
-                  <Badge variant="secondary">Coordinator</Badge>
-                  <p className="text-xs text-muted-foreground">
-                    Active since {date(appointment.started_at)}
-                  </p>
-                </div>
-              ))}
-              {currentAreas.map((appointment) => (
-                <div key={appointment.id} className="space-y-2">
-                  <p className="text-sm font-semibold [overflow-wrap:anywhere]">
-                    {appointment.scope_name}
-                  </p>
-                  <Badge variant="secondary">Dzongkhag Coordinator</Badge>
-                  <p className="text-xs text-muted-foreground">
-                    Active since {date(appointment.started_at)}
-                  </p>
-                </div>
-              ))}
-              {data.organization_setup?.pending_request_id &&
-                !data.membership && (
+          {showsOrganizations && (
+            <ProfileSection
+              title="Organizations / Institutions"
+              icon={Building2}
+            >
+              <div className="space-y-4">
+                {data.membership && (
                   <div className="space-y-2">
-                    <p className="text-sm font-medium [overflow-wrap:anywhere]">
-                      {data.organization_setup.pending_request_name}
+                    <p className="text-sm font-semibold [overflow-wrap:anywhere]">
+                      {data.membership.organization_name}
                     </p>
-                    <StatusBadge>
-                      Organization request pending review
-                    </StatusBadge>
+                    <div className="flex flex-wrap gap-1.5">
+                      <Badge variant="secondary">
+                        {data.membership.status === "ACTIVE"
+                          ? "Member"
+                          : "Membership request"}
+                      </Badge>
+                      {membershipAssignment && (
+                        <Badge variant="secondary">Coordinator</Badge>
+                      )}
+                      <StatusBadge>
+                        {displayLabel(data.membership.status)}
+                      </StatusBadge>
+                    </div>
+                    {membershipAssignment && (
+                      <p className="text-xs text-muted-foreground">
+                        Coordinator since{" "}
+                        {date(membershipAssignment.started_at)}
+                      </p>
+                    )}
                   </div>
                 )}
-              {!data.membership &&
-                !currentOrganizations.length &&
-                !currentAreas.length &&
-                !data.organization_setup?.pending_request_id && (
-                  <p className="text-sm leading-6 text-muted-foreground">
-                    {volunteer
-                      ? "Connect with your Organization / Institution to complete your participation requirements."
-                      : "Your affiliations and coordinator appointments will appear here."}
-                  </p>
-                )}
-              {data.account.permissions.includes("profile.read") && (
-                <LinkButton href={organizationsHref}>
-                  {editable
-                    ? "Manage Organizations / Institutions"
-                    : "View Organizations / Institutions"}
-                  <ArrowRight />
-                </LinkButton>
-              )}
-              {(coordinator || appointments.length > 0) && (
-                <div className="space-y-2 border-t pt-3">
-                  {otherAppointments.length > 0 && (
-                    <div className="space-y-3">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        type="button"
-                        aria-expanded={historyOpen}
-                        onClick={() => setHistoryOpen(!historyOpen)}
-                      >
-                        {historyOpen
-                          ? "Hide appointment history"
-                          : "View appointment history"}
-                      </Button>
-                      {historyOpen && (
-                        <ol className="ml-1 space-y-5 border-l border-border pl-5">
-                          {otherAppointments.map((appointment) => (
-                            <li
-                              key={appointment.id}
-                              className="relative min-w-0 space-y-1"
-                            >
-                              <span
-                                aria-hidden="true"
-                                className="absolute top-1 left-[-1.55rem] size-2.5 rounded-full border-2 border-muted-foreground bg-background"
-                              />
-                              <p className="text-sm leading-5 font-semibold [overflow-wrap:anywhere]">
-                                {appointment.scope_name}
-                              </p>
-                              <p className="text-xs leading-5 text-muted-foreground">
-                                From {date(appointment.started_at)}
-                                {appointment.ended_at
-                                  ? ` to ${date(appointment.ended_at)}`
-                                  : ""}
-                              </p>
-                            </li>
-                          ))}
-                        </ol>
-                      )}
+                {otherOrganizations.map((appointment) => (
+                  <div key={appointment.id} className="space-y-2">
+                    <p className="text-sm font-semibold [overflow-wrap:anywhere]">
+                      {appointment.scope_name}
+                    </p>
+                    <Badge variant="secondary">Coordinator</Badge>
+                    <p className="text-xs text-muted-foreground">
+                      Active since {date(appointment.started_at)}
+                    </p>
+                  </div>
+                ))}
+                {currentAreas.map((appointment) => (
+                  <div key={appointment.id} className="space-y-2">
+                    <p className="text-sm font-semibold [overflow-wrap:anywhere]">
+                      {appointment.scope_name}
+                    </p>
+                    <Badge variant="secondary">Dzongkhag Coordinator</Badge>
+                    <p className="text-xs text-muted-foreground">
+                      Active since {date(appointment.started_at)}
+                    </p>
+                  </div>
+                ))}
+                {data.organization_setup?.pending_request_id &&
+                  !data.membership && (
+                    <div className="space-y-2">
+                      <p className="text-sm font-medium [overflow-wrap:anywhere]">
+                        {data.organization_setup.pending_request_name}
+                      </p>
+                      <StatusBadge>
+                        Organization request pending review
+                      </StatusBadge>
                     </div>
                   )}
-                  <LinkButton href="/dashboard/my-coordinator-applications">
-                    View coordinator applications <ArrowRight />
+                {!data.membership &&
+                  !currentOrganizations.length &&
+                  !currentAreas.length &&
+                  !data.organization_setup?.pending_request_id && (
+                    <p className="text-sm leading-6 text-muted-foreground">
+                      {volunteer
+                        ? "Connect with your Organization / Institution to complete your participation requirements."
+                        : "Your affiliations and coordinator appointments will appear here."}
+                    </p>
+                  )}
+                {data.account.permissions.includes("profile.read") && (
+                  <LinkButton href={organizationsHref}>
+                    {editable
+                      ? "Manage Organizations / Institutions"
+                      : "View Organizations / Institutions"}
+                    <ArrowRight />
                   </LinkButton>
-                </div>
-              )}
-            </div>
-          </ProfileSection>
-          {(volunteer || volunteerPending) && (
+                )}
+                {(coordinator || appointments.length > 0) && (
+                  <div className="space-y-2 border-t pt-3">
+                    {otherAppointments.length > 0 && (
+                      <div className="space-y-3">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          type="button"
+                          aria-expanded={historyOpen}
+                          onClick={() => setHistoryOpen(!historyOpen)}
+                        >
+                          {historyOpen
+                            ? "Hide appointment history"
+                            : "View appointment history"}
+                        </Button>
+                        {historyOpen && (
+                          <ol className="ml-1 space-y-5 border-l border-border pl-5">
+                            {otherAppointments.map((appointment) => (
+                              <li
+                                key={appointment.id}
+                                className="relative min-w-0 space-y-1"
+                              >
+                                <span
+                                  aria-hidden="true"
+                                  className="absolute top-1 left-[-1.55rem] size-2.5 rounded-full border-2 border-muted-foreground bg-background"
+                                />
+                                <p className="text-sm leading-5 font-semibold [overflow-wrap:anywhere]">
+                                  {appointment.scope_name}
+                                </p>
+                                <p className="text-xs leading-5 text-muted-foreground">
+                                  From {date(appointment.started_at)}
+                                  {appointment.ended_at
+                                    ? ` to ${date(appointment.ended_at)}`
+                                    : ""}
+                                </p>
+                              </li>
+                            ))}
+                          </ol>
+                        )}
+                      </div>
+                    )}
+                    {!administrator && (
+                      <LinkButton href="/dashboard/my-coordinator-applications">
+                        View coordinator applications <ArrowRight />
+                      </LinkButton>
+                    )}
+                  </div>
+                )}
+              </div>
+            </ProfileSection>
+          )}
+          {managesConsent(data.eligibility) && (
             <ProfileSection title="Guardian consent" icon={ShieldCheck}>
               <div className="space-y-4">
                 <div className="flex items-start gap-2">

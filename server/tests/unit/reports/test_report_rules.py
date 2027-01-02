@@ -5,12 +5,12 @@ import pytest
 from fastapi import HTTPException
 
 from app.modules.onboarding.services.common import WorkflowActor
-from app.modules.reports.consolidation import (
+from app.modules.reports.repositories.queries import attendance_rate, search_pattern
+from app.modules.reports.services.consolidation import (
     assert_submittable,
     decide_consolidated_status,
 )
-from app.modules.reports.repositories import attendance_rate, search_pattern
-from app.modules.reports.scope import ROLE_KINDS, report_scope
+from app.modules.reports.services.scope import ROLE_KINDS, report_scope
 
 
 def test_attendance_rate_uses_registrations_as_denominator():

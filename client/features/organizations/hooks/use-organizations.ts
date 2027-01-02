@@ -50,7 +50,8 @@ export function useDeleteOrganization(onDeleted: () => void) {
       await Promise.all([
         client.invalidateQueries({
           queryKey: organizationKeys.all,
-          predicate: (query) => query.queryKey[3] === "list",
+          predicate: ({ queryKey }) =>
+            queryKey[3] === "list" || queryKey[2] === "status-counts",
         }),
         client.invalidateQueries({
           queryKey: ["registration", "organizations"],

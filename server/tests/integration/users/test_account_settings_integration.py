@@ -5,8 +5,8 @@ from unittest.mock import AsyncMock
 
 from sqlalchemy import select
 
-from app.modules.audit.ingestion import drain_batch
 from app.modules.audit.models import AuditLog
+from app.modules.audit.services.ingestion import drain_batch
 from app.modules.auth.models import AccountActionToken, AuthSession
 from app.modules.auth.services.security import (
     create_access_token,
@@ -81,7 +81,6 @@ async def test_summary_resolves_location_membership(workflow):
         expected=201,
     )
     result = await flows.call(w, "GET", "/me/portfolio", as_user="volunteer")
-    assert result["country"]["is_bhutan"] is True
     assert result["location_path"][-1]["name"] == "Thimphu"
     assert result["location_path"][-1]["type_code"] == "DZONGKHAG"
     assert result["membership"]["organization_name"] == "Workflow Organization"

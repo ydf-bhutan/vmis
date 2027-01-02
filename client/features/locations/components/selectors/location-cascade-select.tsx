@@ -1,15 +1,14 @@
 "use client"
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
-import { CountrySelect } from "@/features/locations/components/selectors/country-select"
 import {
   Choice,
   QueryState,
 } from "@/features/locations/components/management-controls"
 import {
-  useCountryHierarchy,
   useLocationChildren,
+  useLocationHierarchy,
   useLocationPath,
   useRootLocations,
 } from "@/features/locations/hooks/use-public-locations"
@@ -17,22 +16,18 @@ import { nextCascadePath } from "@/features/locations/lib/location-utils"
 import type { LocationSummary, LocationType } from "@/features/locations/types"
 
 export type LocationCascadeSelectProps = {
-  countryId: string
-  onCountryChange?: (id: string) => void
   value: string | null
   onValueChange: (id: string | null, path: LocationSummary[]) => void
   disabled?: boolean
   required?: boolean
   maxDepth?: number
   allowedTypeCodes?: string[]
-  includeCountry?: boolean
   layout?: "stack" | "grid"
   showPath?: boolean
   className?: string
   clearMode?: "button" | "option"
 }
 function CascadeLevel({
-  countryId,
   parent,
   path,
   index,
@@ -43,7 +38,6 @@ function CascadeLevel({
   clearMode,
   onChange,
 }: {
-  countryId: string
   parent: LocationSummary | null
   path: LocationSummary[]
   index: number
@@ -55,13 +49,8 @@ function CascadeLevel({
   onChange: (path: LocationSummary[]) => void
 }) {
   const [page, setPage] = useState(1)
-  const roots = useRootLocations(
-    countryId,
-    { page, page_size: 50 },
-    !parent && !disabled
-  )
+  const roots = useRootLocations({ page, page_size: 50 }, !parent && !disabled)
   const children = useLocationChildren(
-    countryId,
     parent?.id ?? "",
     { page, page_size: 50 },
     Boolean(parent) && !disabled
@@ -106,7 +95,7 @@ function CascadeLevel({
     if (parent && page === 1) return null
     return (
       <div className="space-y-2 text-xs text-muted-foreground">
-        {!parent && <p>No active root locations are available.</p>}
+        {!parent && <p>No active locations are available.</p>}
         {page > 1 && (
           <Button
             type="button"
@@ -193,46 +182,29 @@ function CascadeLevel({
   )
 }
 export function LocationCascadeSelect({
-  countryId,
-  onCountryChange,
   value,
   onValueChange,
   disabled,
   required,
   maxDepth = 12,
   allowedTypeCodes,
-  includeCountry = false,
   layout = "stack",
   showPath = true,
   className,
   clearMode = "option",
 }: LocationCascadeSelectProps) {
-  const hierarchy = useCountryHierarchy(countryId),
+  const hierarchy = useLocationHierarchy(),
     existingPath = useLocationPath(value ?? "")
   // Optimistic navigation is local to this selector, never a global store.
   const [navigation, setNavigation] = useState<{
-    countryId: string
     value: string | null
     path: LocationSummary[]
   } | null>(null)
-  const matchedPath =
-    existingPath.data?.country.id === countryId
-      ? existingPath.data.locations
-      : []
-  const path =
-    navigation?.countryId === countryId && navigation.value === value
-      ? navigation.path
-      : matchedPath
+  const navigated = navigation?.value === value
+  const path = navigated
+    ? navigation.path
+    : (existingPath.data?.locations ?? [])
   const types = hierarchy.data?.types ?? []
-  useEffect(() => {
-    if (
-      value &&
-      existingPath.data &&
-      existingPath.data.country.id !== countryId
-    ) {
-      onValueChange(null, [])
-    }
-  }, [countryId, value, existingPath.data, onValueChange])
   function change(next: LocationSummary[]) {
     const last = next.at(-1)
     const accepted =
@@ -242,95 +214,62 @@ export function LocationCascadeSelect({
         types.find((type) => type.id === last.location_type_id)?.code ?? ""
       )
     const id = accepted ? (last?.id ?? null) : null
-    setNavigation({ countryId, value: id, path: next })
+    setNavigation({ value: id, path: next })
     onValueChange(id, next)
   }
   return (
     <div
       className={`min-w-0 ${layout === "grid" ? "grid grid-cols-1 gap-4 sm:grid-cols-2" : "space-y-4"} ${className ?? ""}`}
     >
-      {includeCountry && (
-        <CountrySelect
-          value={countryId}
-          disabled={disabled || !onCountryChange}
-          onValueChange={(id) => {
-            setNavigation(null)
-            onValueChange(null, [])
-            onCountryChange?.(id)
-          }}
-        />
-      )}
-      {countryId && (
-        <QueryState
-          loading={
-            hierarchy.isPending ||
-            (Boolean(value) &&
-              existingPath.isPending &&
-              !(
-                navigation?.countryId === countryId &&
-                navigation.value === value
-              ))
-          }
-          error={hierarchy.error ?? existingPath.error}
-          retry={() => {
-            void hierarchy.refetch()
-            void existingPath.refetch()
-          }}
-        >
-          {hierarchy.data &&
-          !hierarchy.data.country.structured_locations_enabled ? (
-            <p className="text-sm text-muted-foreground">
-              Structured location data has not been configured for this country.
-            </p>
-          ) : (
-            <>
-              {Array.from(
-                {
-                  length: Math.min(
-                    path.length + 1,
-                    Math.max(1, Math.min(maxDepth, 64))
-                  ),
-                },
-                (_, index) => (
-                  <CascadeLevel
-                    key={`${countryId}:${index ? path[index - 1]?.id : "root"}`}
-                    countryId={countryId}
-                    parent={index ? path[index - 1] : null}
-                    path={path}
-                    index={index}
-                    types={types}
-                    disabled={disabled}
-                    required={
-                      required &&
-                      (index === 0 ||
-                        Boolean(
-                          types.find(
-                            (type) => type.id === path[index]?.location_type_id
-                          )?.is_required
-                        ))
-                    }
-                    allowedTypeCodes={allowedTypeCodes}
-                    clearMode={clearMode}
-                    onChange={change}
-                  />
-                )
-              )}
-              {showPath && path.length > 0 && (
-                <p
-                  className={`text-xs break-words text-muted-foreground ${layout === "grid" ? "col-span-full" : ""}`}
-                >
-                  {[
-                    hierarchy.data?.country.name,
-                    ...path.map((row) => row.name),
-                  ]
-                    .filter(Boolean)
-                    .join(" / ")}
-                </p>
-              )}
-            </>
-          )}
-        </QueryState>
-      )}
+      <QueryState
+        loading={
+          hierarchy.isPending ||
+          (Boolean(value) && existingPath.isPending && !navigated)
+        }
+        error={hierarchy.error ?? existingPath.error}
+        retry={() => {
+          void hierarchy.refetch()
+          void existingPath.refetch()
+        }}
+      >
+        {Array.from(
+          {
+            length: Math.min(
+              path.length + 1,
+              Math.max(1, Math.min(maxDepth, 64))
+            ),
+          },
+          (_, index) => (
+            <CascadeLevel
+              key={index ? path[index - 1]?.id : "root"}
+              parent={index ? path[index - 1] : null}
+              path={path}
+              index={index}
+              types={types}
+              disabled={disabled}
+              required={
+                required &&
+                (index === 0 ||
+                  Boolean(
+                    types.find(
+                      (type) => type.id === path[index]?.location_type_id
+                    )?.is_required
+                  ))
+              }
+              allowedTypeCodes={allowedTypeCodes}
+              clearMode={clearMode}
+              onChange={change}
+            />
+          )
+        )}
+        {showPath && path.length > 0 && (
+          <p
+            className={`text-xs break-words text-muted-foreground ${layout === "grid" ? "col-span-full" : ""}`}
+          >
+            {path.map((row) => row.name).join(" / ")}
+          </p>
+        )}
+      </QueryState>
     </div>
   )
 }

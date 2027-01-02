@@ -10,23 +10,23 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.modules.assistant.credentials import decrypt_key, encrypt_key
 from app.modules.assistant.models import (
     AssistantCredential,
     AssistantProviderModel,
     AssistantSettings,
 )
 from app.modules.assistant.providers import ProviderError, resolve_provider
-from app.modules.assistant.schemas import (
+from app.modules.assistant.schemas.assistant import (
     AssistantSettingsRead,
     AssistantSettingsUpdate,
     Provider,
     ProviderSettingsRead,
 )
 from app.modules.assistant.services.capability_access import Capability
+from app.modules.assistant.services.credentials import decrypt_key, encrypt_key
 from app.modules.assistant.services.spending import monthly_usage
 from app.modules.assistant.services.usage import daily_usage, database_now, periods
-from app.modules.audit.capture import capture
+from app.modules.audit.services.capture import capture
 from app.modules.onboarding.services.common import WorkflowActor, emit, mutation, now
 from app.shared import ApiResponse
 

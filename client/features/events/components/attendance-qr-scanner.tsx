@@ -12,6 +12,7 @@ import {
   AlertDialogPortal,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { BannerPattern } from "@/components/banner-pattern"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -419,9 +420,11 @@ export function AttendanceCheckInCard({
   return (
     <section
       aria-labelledby="attendance-check-in-heading"
-      className="rounded-xl border bg-card p-5"
+      data-season-ledge=""
+      className="relative rounded-xl border bg-card p-5"
     >
-      <div className="flex items-start gap-3">
+      <BannerPattern variant="corner" />
+      <div className="relative flex items-start gap-3">
         <span
           aria-hidden="true"
           className="flex size-9 shrink-0 items-center justify-center rounded-lg border bg-muted/50 text-muted-foreground"
@@ -441,9 +444,9 @@ export function AttendanceCheckInCard({
           </p>
         </div>
       </div>
-      <ScanAttendanceButton className="mt-4 w-full" />
+      <ScanAttendanceButton className="relative mt-4 w-full" />
       {awaiting != null && awaiting > 0 && (
-        <p className="mt-3 border-t pt-3 text-sm text-muted-foreground">
+        <p className="relative mt-3 border-t pt-3 text-sm text-muted-foreground">
           {awaiting} past event {awaiting === 1 ? "day is" : "days are"} waiting
           for an attendance mark.
         </p>

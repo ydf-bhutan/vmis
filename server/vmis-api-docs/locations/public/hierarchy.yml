@@ -1,0 +1,63 @@
+info:
+  name: Hierarchy
+  type: http
+  seq: 1
+http:
+  method: GET
+  url: '{{base_url}}/locations/hierarchy'
+  headers:
+    - name: Accept
+      value: application/json
+runtime:
+  scripts:
+    - type: after-response
+      code: |
+        const data = res.getBody()?.data;
+        bru.deleteVar("dzongkhag_type_id");
+        {
+          const value = data?.types?.find((row) => row.code === "DZONGKHAG")?.id;
+          if (typeof value !== "string") throw new Error("dzongkhag_type_id was not found. Check the response and the location seed.");
+          bru.setVar("dzongkhag_type_id", value);
+        }
+        bru.deleteVar("gewog_type_id");
+        {
+          const value = data?.types?.find((row) => row.code === "GEWOG")?.id;
+          if (typeof value !== "string") throw new Error("gewog_type_id was not found. Check the response and the location seed.");
+          bru.setVar("gewog_type_id", value);
+        }
+        bru.deleteVar("thromde_type_id");
+        {
+          const value = data?.types?.find((row) => row.code === "THROMDE")?.id;
+          if (typeof value !== "string") throw new Error("thromde_type_id was not found. Check the response and the location seed.");
+          bru.setVar("thromde_type_id", value);
+        }
+    - type: tests
+      code: |
+        test("Expected HTTP 200", function () {
+          expect(res.getStatus()).to.equal(200);
+        });
+        test("VMIS success envelope", function () {
+          expect(res.getBody().success).to.equal(true);
+          expect(res.getBody()).to.have.property("data");
+        });
+settings:
+  encodeUrl: true
+  timeout: 30000
+  followRedirects: false
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+docs: |
+  # Hierarchy
+
+  `GET /api/v1/locations/hierarchy`
+
+  Return the active location types in order and the parent rules between them.
+
+  ## Authentication
+
+  No bearer token is sent.
+  On success saves `dzongkhag_type_id`, `gewog_type_id`, `thromde_type_id`.
+
+  ## Response
+
+  This example expects **HTTP 200**.

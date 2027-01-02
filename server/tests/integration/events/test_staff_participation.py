@@ -10,7 +10,7 @@ from app.core.config import get_settings
 from app.main import app
 from app.modules.event_types.models import EventType
 from app.modules.events.models import Event, EventRegistration
-from app.modules.events.services import events as event_service
+from app.modules.events.services import registrations as event_service
 from app.modules.notifications.models import NotificationMessage, NotificationReceipt
 from app.modules.users.models import User, UserProfile
 from tests.support import onboarding as flows
@@ -31,7 +31,6 @@ async def staff(files_api, monkeypatch):
         # Adults with complete profiles; consent is not the subject here.
         for label in ("admin", "applicant"):
             profile = await db.get(UserProfile, w["users"][label])
-            profile.nationality_country_id = uuid.UUID(w["country"])
             profile.cid_status = "NO_CID"
             profile.date_of_birth = profile.date_of_birth.replace(year=1990)
         await db.commit()
@@ -237,3 +236,41 @@ async def test_new_event_team_members_are_told(staff):
         (user.id, "/dashboard/volunteer-progress", None),
         (user.id, f"/dashboard/events/{event.id}", None),
     ]
+
+
+async def test_staff_submit_required_consent_without_a_volunteer_application(staff):
+    w = staff
+    settings = w["settings"].model_copy(update={"onboarding_consent_policy": "ALL"})
+    app.dependency_overrides[get_settings] = _provide(settings)
+    event = await _event(w)
+    refused = await _register(w, event, "admin", expected=403)
+    assert refused["detail"]["blocking_reasons"] == [
+        "PARENT_GUARDIAN_CONSENT_NOT_VERIFIED"
+    ]
+
+    def body(document):
+        return {
+            "guardian_name": "Sonam Dorji",
+            "guardian_relationship": "Parent",
+            "guardian_phone": "+97517123456",
+            "document_file_id": document,
+        }
+
+    submitted = await flows.call(
+        w,
+        "POST",
+        "/me/volunteer-consent",
+        body(await flows.ready_document(w, "admin")),
+        expected=201,
+    )
+    assert submitted["status"] == "PENDING"
+
+    # Basic accounts still have to apply first.
+    await flows.call(
+        w,
+        "POST",
+        "/me/volunteer-consent",
+        body(await flows.ready_document(w, "applicant")),
+        as_user="applicant",
+        expected=403,
+    )

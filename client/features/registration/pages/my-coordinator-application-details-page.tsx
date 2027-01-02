@@ -32,6 +32,7 @@ import { useRegistrationDirectory } from "../hooks/use-registration-directory"
 import { myCoordinatorApplicationsPath } from "../data/registration-paths"
 import type { Application } from "../types/api"
 import { formatApplicationDate as formatDate } from "../lib/format-application-date"
+import { canApplyAsCoordinator } from "../lib/participation-step"
 import { useApplicationCancellation } from "./use-application-cancellation"
 
 function PseaSubmission({
@@ -464,11 +465,12 @@ export function MyCoordinatorApplicationDetailsPage({
                       >
                         Cancel application
                       </Button>
-                      {viewing.status === "REVISION_REQUIRED" && (
-                        <Button onClick={() => setEditing(viewing.id)}>
-                          Make requested corrections
-                        </Button>
-                      )}
+                      {viewing.status === "REVISION_REQUIRED" &&
+                        canApplyAsCoordinator(user?.role_codes ?? []) && (
+                          <Button onClick={() => setEditing(viewing.id)}>
+                            Make requested corrections
+                          </Button>
+                        )}
                     </div>
                   )}
                 </>

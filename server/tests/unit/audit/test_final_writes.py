@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 
 APP = Path(__file__).resolve().parents[3] / "app"
-WORKER = {"modules/audit/ingestion.py", "modules/audit/retention.py"}
+WORKER = {"modules/audit/services/ingestion.py", "modules/audit/services/retention.py"}
 WRITES = {"AuditLog", "insert", "update", "delete"}
 RAW_WRITE = re.compile(
     r"\b(insert\s+into|update|delete\s+from|truncate(\s+table)?)\s+(public\.)?audit_logs\b",

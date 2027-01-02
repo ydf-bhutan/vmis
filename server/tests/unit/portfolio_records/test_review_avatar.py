@@ -6,7 +6,7 @@ import pytest
 from fastapi import HTTPException
 
 from app.modules.onboarding.services.common import WorkflowActor
-from app.modules.portfolio_records import routers
+from app.modules.portfolio_records.routers import portfolio_records as routers
 
 
 @pytest.mark.asyncio

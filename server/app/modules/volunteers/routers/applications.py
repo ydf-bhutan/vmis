@@ -11,6 +11,7 @@ from app.modules.onboarding.services.common import (
 )
 from app.modules.onboarding.services.review_policy import get_programme_settings
 from app.modules.volunteers.models.application import ApplicationStatus
+from app.modules.volunteers.repositories.applications import application_counts
 from app.modules.volunteers.schemas.applications import (
     ApplicationDetail,
     ApplicationSummary,
@@ -40,6 +41,11 @@ async def list_queue(
     db: AsyncSession = Depends(get_db),
 ):
     return await registration.review_queue(db, pagination, status)
+
+
+@router.get("/summary", response_model=ApiResponse[dict[str, int]])
+async def queue_summary(db: AsyncSession = Depends(get_db)):
+    return {"data": await application_counts(db)}
 
 
 @router.get("/{identifier}", response_model=ApiResponse[ApplicationDetail])

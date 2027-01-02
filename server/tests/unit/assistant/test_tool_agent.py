@@ -14,17 +14,23 @@ from pydantic import BaseModel
 from app.modules.assistant.actions.schemas import ActionRead
 from app.modules.assistant.agent import runner
 from app.modules.assistant.agent.context import MAX_TOOL_CALLS
-from app.modules.assistant.agent.events import ActionProposed
+from app.modules.assistant.agent.events import (
+    PROGRESS_LABELS,
+    ActionProposed,
+    LookupsFinished,
+    ToolProgress,
+    progress_for,
+)
+from app.modules.assistant.agent.middleware import model_middleware
 from app.modules.assistant.agent.prompts import report_month_references
 from app.modules.assistant.providers import ProviderConfig
-from app.modules.assistant.schemas import ChatMessage
+from app.modules.assistant.schemas.assistant import ChatMessage
 from app.modules.assistant.services.capability_access import Capability
-from app.modules.assistant.services.streaming import report_reply
 from app.modules.assistant.tools import actions as action_tools
 from app.modules.assistant.tools import common
 from app.modules.assistant.tools import reporting as reporting_tool
-from app.modules.assistant.tools.registry import build_tools
-from app.modules.reports.assistant_schemas import ReportContext, ReportQuestion
+from app.modules.assistant.tools.registry import all_specs, build_tools
+from app.modules.reports.schemas.assistant import ReportContext, ReportQuestion
 from tests.support.vimo import make_context
 
 CONFIG = ProviderConfig(
@@ -76,7 +82,7 @@ def names(context):
 
 def test_tools_follow_capabilities_permissions_and_turn():
     guidance_only = make_context(capabilities={Capability.GUIDANCE})
-    assert names(guidance_only) == {"search_platform_guides"}
+    assert names(guidance_only) == {"search_knowledge_base"}
 
     volunteer = make_context(
         permissions=VOLUNTEER,
@@ -100,6 +106,38 @@ def test_tools_follow_capabilities_permissions_and_turn():
         "request_mark_notifications_read",
     } <= names(with_turn)
     assert "request_announcement_draft" not in names(with_turn)
+
+
+def test_registration_changes_need_coordination_and_the_event_permission():
+    changes = {"request_close_registration", "request_reopen_registration"}
+    both = {Capability.ACTIONS, Capability.COORDINATION}
+    assert changes <= names(
+        make_context(permissions={"events.update"}, capabilities=both, turn=True)
+    )
+    without_coordination = make_context(
+        permissions={"events.update"}, capabilities={Capability.ACTIONS}, turn=True
+    )
+    assert not changes & names(without_coordination)
+    assert not changes & names(make_context(capabilities=both, turn=True))
+
+
+def test_every_lookup_has_its_own_progress_label():
+    lookups = {s.name for s in all_specs() if not s.name.startswith("request_")}
+    assert lookups == set(PROGRESS_LABELS)
+    # An invented tool name must never reach the user.
+    assert progress_for("made_up").label == "Checking VMIS"
+
+
+def test_prompt_caching_applies_only_to_anthropic():
+    def names_for(provider):
+        config = ProviderConfig(provider, "m", "https://provider.example", "synthetic")
+        return [type(item).__name__ for item in model_middleware(config)]
+
+    assert names_for("openai") == ["SpendingMiddleware"]
+    assert names_for("anthropic") == [
+        "SpendingMiddleware",
+        "AnthropicPromptCachingMiddleware",
+    ]
 
 
 def test_coordination_and_reporting_tools_need_their_own_grants():
@@ -250,30 +288,33 @@ async def test_model_maps_reporting_question_to_scoped_tool(monkeypatch):
         ]
     tool_message = next(m for m in calls[1]["messages"] if m["role"] == "tool")
     assert json.loads(tool_message["content"])["totals"]["unique_participants"] == 4
-    assert result == ["Four unique participants."]
+    progress, finished, answer = result
+    assert finished == LookupsFinished()
+    assert progress == ToolProgress("Reading live reports")
+    assert answer == "Four unique participants."
     assert read.await_args.args[2].compare_with.date_from == date(2025, 12, 1)
     assert read.await_args.args[3] == client_context
     assert not read.await_args.kwargs["include_excerpt"]
     evidence = context.evidence
     assert evidence.snapshot()["report_scope"] == "fixture-scope"
-    assert report_reply(
-        result[0] + " [Invalid](/dashboard/users)", evidence.report_sources
-    ) == (
-        "Four unique participants. Invalid\n\n[Activity reports](/dashboard/reports/events)"
-    )
+    assert evidence.report_sources == {"/dashboard/reports/events": "Activity reports"}
 
 
 @pytest.mark.asyncio
-async def test_slow_tool_times_out_without_leaking_details(monkeypatch):
+async def test_slow_tool_times_out_without_leaking_details():
     class Empty(BaseModel):
         pass
 
     async def slow():
         await asyncio.sleep(1)
 
-    monkeypatch.setattr(common, "TOOL_TIMEOUT_SECONDS", 0.01)
     tool = common.vimo_tool(
-        make_context(), name="slow", description="Slow", args_schema=Empty, run=slow
+        make_context(),
+        name="slow",
+        description="Slow",
+        args_schema=Empty,
+        run=slow,
+        seconds=0.01,
     )
     assert "temporarily unavailable" in await tool.ainvoke({})
 
@@ -295,21 +336,3 @@ def test_report_month_references_use_actual_leap_year_and_keep_mention_order():
         {"date_from": "2024-02-01", "date_to": "2024-02-29"},
     ]
     assert report_month_references("Count attendance on February 4, 2025.") == []
-
-
-def test_report_comparison_keeps_links_to_both_periods():
-    current = "/dashboard/reports/events?date_from=2026-01-01"
-    previous = "/dashboard/reports/events?date_from=2025-12-01"
-    unrelated = "/dashboard/events/other"
-    assert report_reply(
-        f"Attendance rose by two. [Current]({current})",
-        {
-            current: "Activity reports",
-            previous: "Comparison activity reports",
-            unrelated: "Other record",
-        },
-        {current, previous},
-    ) == (
-        f"Attendance rose by two. [Activity reports]({current})\n\n"
-        f"[Comparison activity reports]({previous})"
-    )

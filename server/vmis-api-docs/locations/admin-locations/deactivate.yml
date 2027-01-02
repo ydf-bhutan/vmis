@@ -1,0 +1,66 @@
+info:
+  name: Deactivate
+  type: http
+  seq: 10
+http:
+  method: POST
+  url: '{{base_url}}/admin/locations/{{location_id}}/deactivate'
+  headers:
+    - name: Accept
+      value: application/json
+  params:
+    - name: cascade
+      value: 'true'
+      type: query
+      description: 'Default false'
+      disabled: true
+  auth:
+    type: bearer
+    token: '{{access_token}}'
+runtime:
+  scripts:
+    - type: before-request
+      code: |
+        for (const name of ["access_token", "location_id"]) {
+          const value = bru.getVar(name) ?? bru.getEnvVar(name);
+          if (typeof value !== "string" || value.trim().length === 0) {
+            throw new Error("Missing " + name + ". Run the preceding request first or set it in the environment.");
+          }
+        }
+    - type: tests
+      code: |
+        test("Expected HTTP 200", function () {
+          expect(res.getStatus()).to.equal(200);
+        });
+        test("VMIS success envelope", function () {
+          expect(res.getBody().success).to.equal(true);
+          expect(res.getBody()).to.have.property("data");
+        });
+settings:
+  encodeUrl: true
+  timeout: 30000
+  followRedirects: false
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+docs: |
+  # Deactivate
+
+  `POST /api/v1/admin/locations/{location_id}/deactivate`
+
+  Deactivate the test Gewog. `cascade=true` also deactivates the locations below it.
+
+  ## Authentication
+
+  Bearer access JWT; requires `locations.areas.deactivate`.
+
+  Required variables: `access_token`, `location_id`.
+
+  ## Parameters
+
+  | Name | Limits and default |
+  | --- | --- |
+  | `cascade` | Default false |
+
+  ## Response
+
+  This example expects **HTTP 200**.

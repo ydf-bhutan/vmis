@@ -40,12 +40,9 @@ export function ReviewApplicantDetails({
         ["Gender", profile?.gender],
         ["Account status", workflowLabel(applicant.account_status)],
         ["Email verified", applicant.eligibility.email_verified ? "Yes" : "No"],
-        ["Country", applicant.country_name],
         [
           "Current address",
-          [...applicant.address_path, profile?.address_text]
-            .filter(Boolean)
-            .join(", ") || "Not provided",
+          applicant.address_path.join(" / ") || "Not provided",
         ],
         ["Marital status", profile?.marital_status],
         ["Bio", profile?.bio],

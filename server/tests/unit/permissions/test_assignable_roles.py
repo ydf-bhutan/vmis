@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from app.modules.users.routers import lookups
+from app.modules.users.services import assignable_roles
 
 
 def role(name, *codes):
@@ -32,7 +33,7 @@ async def test_role_choices_match_what_the_person_may_assign(
         ("user_has_active_role", admin),
         ("get_user_permission_codes", {"profile.read", "roles.assign"}),
     ):
-        monkeypatch.setattr(lookups, name, AsyncMock(return_value=value))
+        monkeypatch.setattr(assignable_roles, name, AsyncMock(return_value=value))
     response = await lookups.assignable_roles(SimpleNamespace(id=uuid.uuid4()), db)
     assert [item.model_dump() for item in response.data] == [
         {"id": rows[0].id, "name": "User", "is_active": True}

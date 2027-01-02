@@ -13,17 +13,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.db.session import get_session_factory
 from app.modules.assistant.providers import ProviderConfig
+from app.modules.assistant.schemas.assistant import ChatMessage
 from app.modules.assistant.services.capability_access import (
     Capability,
     require_capability,
 )
 from app.modules.assistant.services.evidence import MANAGED_EVENT_LIMIT, Evidence
+from app.modules.assistant.services.knowledge_answer import Passage
 from app.modules.permissions.repositories import get_user_permission_codes
 from app.modules.permissions.services.authorization import get_current_user
-from app.modules.reports.assistant_schemas import ReportContext
+from app.modules.reports.schemas.assistant import ReportContext
 from app.modules.users.models import User
 
 MAX_TOOL_CALLS = 10
+MAX_GUIDE_LINKS = 2
 
 
 class ToolError(Exception):
@@ -61,8 +64,22 @@ class AgentContext:
     report_context: ReportContext | None = None
     turn: TurnRef | None = None
     page: PageContext | None = None
+    # The user's latest message, for checking what was found against it.
+    question: str = ""
+    # The chat before it, which can start with a summary in the user's words.
+    history: list[ChatMessage] = field(default_factory=list)
+    # Everything the tools returned in this reply, for checking its figures.
+    returned: list[str] = field(default_factory=list)
     tool_calls: int = 0
+    knowledge_misses: int = 0
+    # Pages of the guides used in this reply, by address.
+    guide_links: dict[str, str] = field(default_factory=dict)
     turn_events: set[uuid.UUID] = field(default_factory=set)
+
+    @property
+    def told(self) -> list[str]:
+        """What the user said earlier in this chat."""
+        return [item.content for item in self.history if item.role == "user"]
 
     def can(self, capability: Capability) -> bool:
         return capability in self.capabilities
@@ -74,6 +91,23 @@ class AgentContext:
                 "The lookup limit for this reply was reached. Answer with the "
                 "information already returned."
             )
+
+    def record_knowledge(self, passages: list[Passage], guides: dict[str, str]) -> None:
+        self.evidence.passages.extend(passages)
+        self.guide_links.update(guides)
+
+    def record_knowledge_miss(self) -> None:
+        self.knowledge_misses += 1
+        self.evidence.knowledge_missed = True
+
+    def missing_guide_links(self, reply: str) -> str:
+        """Links to the pages a guide describes, when the reply names none of them."""
+        if any(f"]({url})" in reply for url in self.guide_links):
+            return ""
+        return "".join(
+            f"\n\n[{title}]({url})"
+            for url, title in list(self.guide_links.items())[:MAX_GUIDE_LINKS]
+        )
 
     def record_managed_events(self, event_ids: set[uuid.UUID]) -> None:
         """Record events this reply depends on, bounded so replay checks stay cheap."""

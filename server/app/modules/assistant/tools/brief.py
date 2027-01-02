@@ -2,18 +2,19 @@
 
 from pydantic import BaseModel
 
-from app.modules.announcements import repositories as announcement_repo
+from app.modules.announcements.repositories import announcements as announcement_repo
 from app.modules.announcements.services.audience import actor_scope
 from app.modules.assistant.agent.context import AgentContext, LiveActor, live_actor
 from app.modules.assistant.services.capability_access import Capability
 from app.modules.assistant.tools import projections
 from app.modules.assistant.tools.common import link, vimo_tool
 from app.modules.assistant.tools.registry import ToolSpec
-from app.modules.events import repositories as event_repo
-from app.modules.events.services import events as event_service
+from app.modules.events.repositories import events as event_repo
+from app.modules.events.services import event_access as event_access_service
+from app.modules.events.services import participation as participation_service
 from app.modules.files.policies.access import FileActor
 from app.modules.files.services.files import FileService
-from app.modules.notifications import repositories as notification_repo
+from app.modules.notifications.repositories import inbox as notification_repo
 from app.shared.responses import PaginationParams
 
 
@@ -34,8 +35,8 @@ async def personal_items(context: AgentContext, actor: LiveActor) -> dict:
         db, user_id, scope, since=since, limit=1
     )
     if "activities.read" in actor.permissions:
-        summary = await event_service.my_participation_summary(db, user_id)
-        upcoming, _ = await event_service.list_my_participation(
+        summary = await participation_service.my_participation_summary(db, user_id)
+        upcoming, _ = await participation_service.list_my_participation(
             db,
             user_id,
             PaginationParams(page=1, page_size=3),
@@ -51,7 +52,7 @@ async def personal_items(context: AgentContext, actor: LiveActor) -> dict:
 
 
 async def coordination_items(actor: LiveActor) -> dict:
-    is_admin, can_review = await event_service.event_visibility_context(
+    is_admin, can_review = await event_access_service.event_visibility_context(
         actor.db, actor.user_id
     )
     managed = await event_repo.summary(

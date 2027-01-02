@@ -1,12 +1,13 @@
 info:
-  name: 06 Admin Locations
+  name: 05 Admin Locations
   type: folder
-  seq: 6
+  seq: 5
 docs:
   content: |
-    # 06 Admin Locations
+    # 05 Admin Locations
 
-    Create QA roots/child, exercise real parent moves, read the tree, and change leaf lifecycle.
+    Create a test Gewog below Thimphu, change it, move it to Paro and back, and read the
+    tree. Use a disposable database.
 
     See each request's Docs tab for its contract and the Locations folder Docs for setup.
   type: text/markdown

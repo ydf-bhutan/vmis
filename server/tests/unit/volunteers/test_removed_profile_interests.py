@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from app.modules.volunteers.schemas import VolunteerProfileUpdate
+from app.modules.volunteers.schemas.profile import VolunteerProfileUpdate
 
 
 def test_profile_update_rejects_removed_interests():

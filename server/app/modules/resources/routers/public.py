@@ -10,8 +10,8 @@ from app.core.read_cache import CacheSlot, ReadCacheDependency, cached_read
 from app.db.session import get_db
 from app.modules.files.routers.dependencies import get_file_service
 from app.modules.files.services.files import FileService
-from app.modules.resources import repositories as repo
-from app.modules.resources.schemas import (
+from app.modules.resources.repositories import resources as repo
+from app.modules.resources.schemas.resource import (
     PublicResourceDownload,
     PublicResourceRead,
     PublicResourceSummary,

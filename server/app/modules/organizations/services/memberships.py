@@ -5,12 +5,12 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.modules.audit.capture import capture
+from app.modules.audit.services.capture import capture
 from app.modules.coordinators.services.scope import (
     managed_membership_scope,
     require_organization_scope,
 )
-from app.modules.notifications.schemas import NotificationSend
+from app.modules.notifications.schemas.notification import NotificationSend
 from app.modules.notifications.services.notifications import NotificationService
 from app.modules.onboarding.models import WorkflowEvent
 from app.modules.onboarding.services.common import (
@@ -24,10 +24,10 @@ from app.modules.onboarding.services.common import (
     require_submission_owner,
     transition,
 )
-from app.modules.organizations import repositories as repo
 from app.modules.organizations.models import MembershipAction
 from app.modules.organizations.models import OrganizationMembership as Membership
-from app.modules.organizations.schemas import MembershipCreate
+from app.modules.organizations.repositories import organizations as repo
+from app.modules.organizations.schemas.membership import MembershipCreate
 from app.modules.organizations.services.organizations import active_organization
 from app.modules.users.models import User, UserProfile, UserStatus
 from app.shared.review_text import review_plain_text, review_reason

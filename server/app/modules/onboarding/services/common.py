@@ -10,8 +10,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db
-from app.modules.audit.capture import AuditRecorder, capture
-from app.modules.coordinators.eligibility import effective_account_roles
+from app.modules.audit.services.capture import AuditRecorder, capture
+from app.modules.coordinators.repositories.eligibility import effective_account_roles
 from app.modules.files.policies.access import FileActor
 from app.modules.onboarding.models import WorkflowEvent
 from app.modules.permissions.repositories.permissions import get_user_permission_codes

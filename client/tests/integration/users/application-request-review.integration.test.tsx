@@ -9,6 +9,7 @@ import {
 import { OrganizationRequestDetails } from "@/features/organization-requests/pages/organization-requests-page"
 import { setAccessToken } from "@/features/auth/lib/access-token"
 import { renderWithProviders } from "@/tests/render"
+import { locationHandlers } from "@/tests/mocks/locations"
 import { server } from "@/tests/mocks/server"
 
 vi.mock("next/navigation", () => ({
@@ -63,7 +64,6 @@ function requestRecord() {
     people: { [applicantId]: "Pema Wangmo" },
     organization_name: "Community School",
     organization_type_id: "school",
-    country_id: null,
     location_id: null,
     logo_file_id: null,
     email: "school@example.test",
@@ -142,9 +142,7 @@ beforeEach(() => {
     http.get(`${origin}/organization-types`, () =>
       HttpResponse.json({ data: [{ id: "school", name: "School" }] })
     ),
-    http.get(`${origin}/locations/countries`, () =>
-      HttpResponse.json(paged([]))
-    ),
+    ...locationHandlers,
     http.get(`${origin}/onboarding/options`, () =>
       HttpResponse.json({ data: {} })
     ),
@@ -233,7 +231,9 @@ describe.each<Kind>(["coordinator", "organization"])(
         await screen.findByRole("button", { name: approvals[kind] })
       ).toBeVisible()
       expect(await screen.findByText("Pema Wangmo")).toBeVisible()
-      expect(screen.getAllByText("Pending", { exact: true })).toHaveLength(1)
+      expect(
+        screen.getAllByText("Awaiting review", { exact: true })
+      ).toHaveLength(1)
       const details = screen.getByRole("button", {
         name:
           kind === "coordinator"

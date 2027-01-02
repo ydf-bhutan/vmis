@@ -1,5 +1,6 @@
 import * as React from "react"
 import { cn } from "cn"
+import { useTightTable } from "@/hooks/use-tight-table"
 import styles from "./table.module.css"
 
 type MobileCell = "title" | "status" | "selection" | "action" | "wide"
@@ -22,8 +23,10 @@ function Table({
   responsive,
   ...props
 }: React.ComponentProps<"table"> & { responsive?: boolean }) {
+  const container = useTightTable(responsive)
   return (
     <div
+      ref={container}
       data-slot="table-container"
       className={cn(
         "relative w-full max-w-full min-w-0 overflow-x-auto overscroll-x-contain focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",

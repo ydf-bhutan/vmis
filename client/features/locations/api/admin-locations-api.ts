@@ -2,10 +2,6 @@ import { authenticatedApiRequest } from "@/lib/api/authenticated-request"
 import type { ApiResponse, PaginatedApiResponse } from "@/lib/api/types"
 import { queryString } from "@/features/locations/lib/location-utils"
 import type {
-  Country,
-  CountryFilters,
-  CountryInput,
-  CountryUpdate,
   LocationType,
   TypeFilters,
   LocationTypeInput,
@@ -21,7 +17,7 @@ import type {
 } from "@/features/locations/types"
 
 const base = "/api/v1/admin/locations"
-const recordPath = (kind: "countries" | "types" | "areas", id: string) =>
+const recordPath = (kind: "types" | "areas", id: string) =>
   `${base}${kind === "areas" ? "" : `/${kind}`}/${encodeURIComponent(id)}`
 const write = async <T>(path: string, method: string, data?: unknown) =>
   (
@@ -30,25 +26,6 @@ const write = async <T>(path: string, method: string, data?: unknown) =>
       ...(data === undefined ? {} : { body: JSON.stringify(data) }),
     })
   ).data
-export const getAdminCountries = (
-  params: CountryFilters = {},
-  signal?: AbortSignal
-) =>
-  authenticatedApiRequest<PaginatedApiResponse<Country>>(
-    `${base}/countries${queryString(params)}`,
-    { signal }
-  )
-export const getAdminCountry = async (id: string, signal?: AbortSignal) =>
-  (
-    await authenticatedApiRequest<ApiResponse<Country>>(
-      recordPath("countries", id),
-      { signal }
-    )
-  ).data
-export const createCountry = (data: CountryInput) =>
-  write<Country>(`${base}/countries`, "POST", data)
-export const updateCountry = (id: string, data: CountryUpdate) =>
-  write<Country>(recordPath("countries", id), "PATCH", data)
 export const getAdminTypes = (params: TypeFilters = {}, signal?: AbortSignal) =>
   authenticatedApiRequest<PaginatedApiResponse<LocationType>>(
     `${base}/types${queryString(params)}`,
@@ -66,13 +43,12 @@ export const createLocationType = (data: LocationTypeInput) =>
 export const updateLocationType = (id: string, data: LocationTypeUpdate) =>
   write<LocationType>(recordPath("types", id), "PATCH", data)
 export const getParentRules = async (
-  countryId: string,
   includeInactive = false,
   signal?: AbortSignal
 ) =>
   (
     await authenticatedApiRequest<ApiResponse<ParentRule[]>>(
-      `${base}/parent-rules${queryString({ country_id: countryId, include_inactive: includeInactive })}`,
+      `${base}/parent-rules${queryString({ include_inactive: includeInactive })}`,
       { signal }
     )
   ).data
@@ -84,10 +60,8 @@ export const deleteParentRule = (parentId: string, childId: string) =>
     `${base}/parent-rules/${encodeURIComponent(parentId)}/${encodeURIComponent(childId)}`,
     "DELETE"
   )
-export const deleteRecord = (
-  resource: "countries" | "types" | "areas",
-  id: string
-) => write<null>(recordPath(resource, id), "DELETE")
+export const deleteRecord = (resource: "types" | "areas", id: string) =>
+  write<null>(recordPath(resource, id), "DELETE")
 export const getAdminLocations = (
   params: LocationFilters = {},
   signal?: AbortSignal
@@ -112,12 +86,12 @@ export const moveLocation = (id: string, parentId: string | null) =>
     parent_id: parentId,
   })
 export const setRecordActive = (
-  kind: "countries" | "types" | "areas",
+  kind: "types" | "areas",
   id: string,
   active: boolean,
   cascade = false
 ) =>
-  write<Country | LocationType | Location>(
+  write<LocationType | Location>(
     `${recordPath(kind, id)}/${active ? "activate" : "deactivate"}${!active && kind === "areas" ? queryString({ cascade }) : ""}`,
     "POST"
   )
@@ -154,34 +128,14 @@ export const getLocationDescendants = async (
       { signal }
     )
   ).data
-export async function getAdminCountryOptions(
-  includeInactive = false,
-  signal?: AbortSignal
-) {
-  const rows: Country[] = []
-  for (let page = 1; ; page++) {
-    const result = await getAdminCountries(
-      { page, page_size: 100, include_inactive: includeInactive },
-      signal
-    )
-    rows.push(...result.data)
-    if (!result.meta.has_next) return rows
-  }
-}
 export async function getAdminTypeOptions(
-  countryId: string,
   includeInactive = false,
   signal?: AbortSignal
 ) {
   const rows: LocationType[] = []
   for (let page = 1; ; page++) {
     const result = await getAdminTypes(
-      {
-        country_id: countryId,
-        page,
-        page_size: 100,
-        include_inactive: includeInactive,
-      },
+      { page, page_size: 100, include_inactive: includeInactive },
       signal
     )
     rows.push(...result.data)

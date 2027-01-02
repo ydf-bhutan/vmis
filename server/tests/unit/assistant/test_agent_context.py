@@ -1,5 +1,5 @@
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
@@ -12,9 +12,13 @@ from app.modules.assistant.agent.context import (
     ToolError,
 )
 from app.modules.assistant.agent.page import parse_page
-from app.modules.assistant.agent.prompts import SECTIONS, system_prompt
+from app.modules.assistant.agent.prompts import (
+    SECTIONS,
+    relative_periods,
+    system_prompt,
+)
 from app.modules.assistant.models import AssistantAction
-from app.modules.assistant.schemas import PersistentChatRequest
+from app.modules.assistant.schemas.assistant import PersistentChatRequest
 from app.modules.assistant.services.capability_access import Capability
 from app.modules.assistant.services.evidence import MANAGED_EVENT_LIMIT
 from tests.support.vimo import fake_live_actor, make_context
@@ -29,6 +33,9 @@ EVENT = uuid.UUID("0b6f7f8e-4f53-4c1f-9f7a-3d2d5b1e9a10")
         (f"/dashboard/events/{EVENT}/report", PageContext("managed_event", EVENT)),
         ("/dashboard/notifications/", PageContext("notifications")),
         ("/dashboard/events", PageContext("managed_events")),
+        (f"/dashboard/announcements/{EVENT}", PageContext("announcement", EVENT)),
+        (f"/dashboard/announcements/{EVENT}/edit", None),
+        ("/dashboard", PageContext("overview")),
         ("/dashboard/users", None),
         ("/dashboard/events/not-a-uuid", None),
         (None, None),
@@ -69,6 +76,36 @@ def test_prompt_describes_only_capabilities_the_turn_can_use():
 
     empty = make_context(capabilities=())
     assert "No VMIS tools are enabled" in system_prompt(empty, "Hi")
+
+
+def test_relative_periods_handle_week_month_and_year_boundaries():
+    # Friday 1 January 2027: the week and the previous month cross the year.
+    periods = relative_periods(date(2027, 1, 1))
+    assert periods["this week"] == ["2026-12-28", "2027-01-03"]
+    assert periods["last week"] == ["2026-12-21", "2026-12-27"]
+    assert periods["next week"] == ["2027-01-04", "2027-01-10"]
+    assert periods["this weekend"] == ["2027-01-02", "2027-01-03"]
+    assert periods["last month"] == ["2026-12-01", "2026-12-31"]
+    assert periods["last year"] == ["2026-01-01", "2026-12-31"]
+    assert relative_periods(date(2028, 2, 29))["this month"] == [
+        "2028-02-01",
+        "2028-02-29",
+    ]
+    assert relative_periods(date(2026, 12, 31))["this month"][1] == "2026-12-31"
+
+
+def test_prompt_keeps_fixed_text_before_dates_so_providers_can_cache_it():
+    context = make_context(capabilities={Capability.PERSONAL})
+    prompt = system_prompt(context, "What is on this week?")
+    assert prompt.index(SECTIONS[Capability.PERSONAL]) < prompt.index("Today is ")
+
+
+def test_announcement_page_hint_names_the_announcement():
+    context = make_context(capabilities={Capability.PERSONAL})
+    context.page = parse_page(f"/dashboard/announcements/{EVENT}")
+    prompt = system_prompt(context, "Summarize this")
+    assert f"announcement_id is {EVENT}" in prompt
+    assert "this announcement" in prompt
 
 
 def test_prompt_page_hint_never_contains_the_raw_path():
@@ -128,6 +165,9 @@ def test_action_registry_is_an_explicit_allowlist():
         "event.unsave",
         "notifications.mark_all_read",
         "announcement.create_draft",
+        "event.submit_feedback",
+        "event.close_registration",
+        "event.reopen_registration",
     }
     tool_names = [handler.tool_name for handler in HANDLERS.values()]
     assert len(tool_names) == len(set(tool_names))

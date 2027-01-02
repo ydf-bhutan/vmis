@@ -7,8 +7,8 @@ import pytest
 import pytest_asyncio
 from sqlalchemy import select
 
-from app.modules.audit.ingestion import drain_batch
 from app.modules.audit.models import AuditLog
+from app.modules.audit.services.ingestion import drain_batch
 from app.modules.event_types.models import EventType
 from app.modules.events.models import Event, EventRegistration
 from app.scripts import seed_test_events

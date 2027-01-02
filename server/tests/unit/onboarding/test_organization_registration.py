@@ -10,7 +10,7 @@ from fastapi import HTTPException
 
 from app.core.config import get_settings
 from app.modules.onboarding.services.common import WorkflowActor
-from app.modules.organizations.schemas import (
+from app.modules.organizations.schemas.registration import (
     OrganizationRequestApprove,
     OrganizationRequestCreate,
     OrganizationRequestUpdate,
@@ -35,7 +35,6 @@ def proposal(owner_id=None, **changes):
         organization_name="YDF Group",
         organization_type_id=uuid.uuid4(),
         location_id=uuid.uuid4(),
-        country_id=uuid.uuid4(),
         registration_number=None,
         registration_status="NOT_REGISTERED",
         registration_certificate_file_id=None,
@@ -48,7 +47,6 @@ def proposal(owner_id=None, **changes):
         logo_file_id=None,
         email=None,
         phone=None,
-        address_text=None,
         supporting_file_id=None,
         approved_organization_id=None,
     )
@@ -160,6 +158,7 @@ async def test_submit_rejects_matching_organization_without_writing(monkeypatch)
         registration_status="NOT_REGISTERED",
         organization_name="YDF Group",
         organization_type_id=uuid.uuid4(),
+        location_id=uuid.uuid4(),
     )
     with pytest.raises(HTTPException) as error:
         await service.submit(db, actor(), data, AsyncMock())
@@ -173,9 +172,8 @@ async def test_submit_records_proposal_after_validating_target(monkeypatch):
     db = AsyncMock()
     db.add = Mock()
     applicant = actor()
-    country_id = uuid.uuid4()
     monkeypatch.setattr(service, "lock_users", AsyncMock())
-    monkeypatch.setattr(service, "validate_fields", AsyncMock(return_value=country_id))
+    monkeypatch.setattr(service, "validate_fields", AsyncMock())
     monkeypatch.setattr(service.repo, "duplicate", AsyncMock(return_value=None))
     attach = AsyncMock()
     history = AsyncMock()
@@ -185,13 +183,13 @@ async def test_submit_records_proposal_after_validating_target(monkeypatch):
         registration_status="NOT_REGISTERED",
         organization_name="YDF Group",
         organization_type_id=uuid.uuid4(),
+        location_id=uuid.uuid4(),
         email="contact@example.com",
     )
 
     row = await service.submit(db, applicant, data, AsyncMock())
 
     assert row.applicant_user_id == applicant.user_id
-    assert row.country_id == country_id
     assert row.email == "contact@example.com"
     history.assert_awaited_once_with(db, applicant, row, "SUBMITTED")
     attach.assert_awaited_once()
@@ -211,6 +209,7 @@ async def test_submit_without_email_still_creates_proposal(monkeypatch):
         registration_status="NOT_REGISTERED",
         organization_name="YDF Group",
         organization_type_id=uuid.uuid4(),
+        location_id=uuid.uuid4(),
     )
     assert (await service.submit(db, actor(), data, AsyncMock())).email is None
 
@@ -233,17 +232,17 @@ async def test_only_revision_required_proposal_can_be_edited(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_location_edit_revalidates_country(monkeypatch):
+async def test_location_edit_is_validated(monkeypatch):
     db = AsyncMock()
     db.no_autoflush = nullcontext()
     applicant = actor()
     row = proposal(applicant.user_id, status="REVISION_REQUIRED")
-    new_location, resolved_country = uuid.uuid4(), uuid.uuid4()
+    new_location = uuid.uuid4()
     monkeypatch.setattr(service, "lock_users", AsyncMock())
     monkeypatch.setattr(service, "owned", AsyncMock(return_value=row))
     monkeypatch.setattr(service, "attach_certificate", AsyncMock())
     monkeypatch.setattr(service, "history", AsyncMock())
-    validate = AsyncMock(return_value=resolved_country)
+    validate = AsyncMock()
     monkeypatch.setattr(service, "validate_fields", validate)
 
     await service.edit(
@@ -255,23 +254,21 @@ async def test_location_edit_revalidates_country(monkeypatch):
     )
 
     assert row.location_id == new_location
-    assert row.country_id == resolved_country
-    validate.assert_awaited_once_with(db, row.organization_type_id, new_location, None)
+    validate.assert_awaited_once_with(db, row.organization_type_id, new_location)
     db.commit.assert_awaited_once()
 
 
 @pytest.mark.asyncio
-async def test_name_edit_preserves_existing_country(monkeypatch):
+async def test_name_edit_keeps_the_location(monkeypatch):
     db = AsyncMock()
     db.no_autoflush = nullcontext()
     applicant = actor()
     row = proposal(applicant.user_id, status="REVISION_REQUIRED")
-    original_country = row.country_id
     monkeypatch.setattr(service, "lock_users", AsyncMock())
     monkeypatch.setattr(service, "owned", AsyncMock(return_value=row))
     monkeypatch.setattr(service, "attach_certificate", AsyncMock())
     monkeypatch.setattr(service, "history", AsyncMock())
-    validate = AsyncMock(return_value=original_country)
+    validate = AsyncMock()
     monkeypatch.setattr(service, "validate_fields", validate)
 
     await service.edit(
@@ -283,9 +280,7 @@ async def test_name_edit_preserves_existing_country(monkeypatch):
     )
 
     assert row.organization_name == "Updated"
-    validate.assert_awaited_once_with(
-        db, row.organization_type_id, row.location_id, original_country
-    )
+    validate.assert_awaited_once_with(db, row.organization_type_id, row.location_id)
 
 
 @pytest.mark.asyncio

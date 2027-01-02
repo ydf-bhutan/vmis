@@ -174,6 +174,7 @@ async def app_notification_workers(settings: Settings):
             f"{settings.notification_namespace}.audit_ingest,{settings.notification_namespace}.audit",
             f"{settings.notification_namespace}.email_critical",
             f"{settings.notification_namespace}.email",
+            f"{settings.notification_namespace}.knowledge",
         ]
         for index, queues in enumerate(groups):
             args = [

@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+from dataclasses import dataclass
 from time import perf_counter
 from uuid import UUID
 
@@ -11,12 +12,16 @@ from fastapi import HTTPException
 from langchain_core.messages import HumanMessage, SystemMessage
 from langsmith import tracing_context
 from pydantic import ValidationError
-from sqlalchemy import select
+from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.assistant.actions.schemas import ActionRead
 from app.modules.assistant.actions.service import actions_for_turns
-from app.modules.assistant.agent.chat_models import build_model, close_model
+from app.modules.assistant.agent.chat_models import (
+    build_model,
+    close_model,
+    without_reasoning,
+)
 from app.modules.assistant.models import (
     AssistantConversation,
 )
@@ -24,7 +29,7 @@ from app.modules.assistant.models import (
     AssistantConversationTurn as Turn,
 )
 from app.modules.assistant.providers import ProviderConfig
-from app.modules.assistant.schemas import ChatMessage
+from app.modules.assistant.schemas.assistant import ChatMessage
 from app.modules.assistant.services.capability_access import Capability
 from app.modules.assistant.services.conversations import (
     Compaction,
@@ -33,14 +38,39 @@ from app.modules.assistant.services.conversations import (
 )
 from app.modules.assistant.services.evidence import REPORT_EVIDENCE_KEYS, Evidence
 from app.modules.assistant.services.spending import budgeted
-from app.modules.reports.assistant_schemas import ReportContext
+from app.modules.reports.schemas.assistant import ReportContext
 from app.modules.users.models import User
 
-RECENT_TURNS = 6
-KEEP_AFTER_COMPACTION = 4
+
+@dataclass(frozen=True)
+class Room:
+    """How much of a chat; a token is about four bytes of English text."""
+
+    size: int
+    turns: int
+
+
+# Past this, older turns are summarized in the background once a reply is finished.
+AFTER_REPLY = Room(size=16_000, turns=20)
+# The most the model receives. A chat this long is summarized before the next reply.
+BEFORE_REPLY = Room(size=24_000, turns=30)
+# What stays word for word after summarizing, and never fewer turns than this.
+KEEP = Room(size=6_000, turns=8)
+KEEP_AT_LEAST = 2
+# What one summary call reads.
+BATCH_BYTES = 24_000
 COMPACTION_BATCH = 6
+# A requested compaction keeps only the latest exchanges word for word.
+KEEP_AFTER_REQUEST = 2
 SUMMARY_BYTES = 4000
-RECENT_TEXT_BYTES = 1800
+# Before a reply the user is waiting, so automatic compaction gives up early.
+COMPACTION_SECONDS = 20
+RECENT_TEXT_BYTES = 4000
+# Plain wording matters: small models otherwise look up what the user already said.
+SUMMARY_LABEL = (
+    "What I told you earlier in this chat. Answer from this when I ask about it; you "
+    "do not need to look it up:\n"
+)
 logger = logging.getLogger("uvicorn.error")
 
 
@@ -63,19 +93,28 @@ async def load_recent(
     conversation: AssistantConversation,
     through: int,
 ) -> tuple[list[Turn], ReplayAccess, dict[UUID, list[ActionRead]]]:
-    latest = conversation.last_turn - 1
-    recent = list(
-        await db.scalars(
-            select(Turn)
-            .where(
-                Turn.conversation_id == conversation.id,
-                Turn.position > max(through, latest - RECENT_TURNS),
-                Turn.position <= latest,
-                Turn.answer.is_not(None),
-            )
-            .order_by(Turn.position)
+    newest = await db.scalars(
+        select(Turn)
+        .where(
+            Turn.conversation_id == conversation.id,
+            Turn.position > through,
+            Turn.position < conversation.last_turn,
+            Turn.answer.is_not(None),
         )
+        .order_by(Turn.position.desc())
+        .limit(BEFORE_REPLY.turns)
     )
+    recent: list[Turn] = []
+    room = BEFORE_REPLY.size
+    for turn in newest:
+        room -= sum(
+            min(len(text.encode()), RECENT_TEXT_BYTES)
+            for text in (turn.prompt, turn.answer or "")
+        )
+        if room < 0 and len(recent) >= KEEP_AT_LEAST:
+            break
+        recent.append(turn)
+    recent.reverse()
     access = await replay_access(db, actor, recent)
     actions = await actions_for_turns(
         db, actor.id, conversation.id, [turn.id for turn in recent]
@@ -83,19 +122,76 @@ async def load_recent(
     return recent, access, actions
 
 
-async def load_compaction_batch(
-    db: AsyncSession, conversation: AssistantConversation
+def last_to_summarize(sizes: list[tuple[int, int]], limit: Room) -> int | None:
+    """The newest turn to summarize, or None while the chat fits.
+
+    `sizes` holds the position and size of every turn not yet summarized, newest first.
+    """
+    if len(sizes) <= limit.turns and sum(size for _, size in sizes) <= limit.size:
+        return None
+    used = 0
+    for index, (position, size) in enumerate(sizes):
+        used += size
+        if index >= KEEP_AT_LEAST and (index >= KEEP.turns or used > KEEP.size):
+            return position
+    return None
+
+
+async def load_automatic_batch(
+    db: AsyncSession, conversation: AssistantConversation, latest: int, limit: Room
 ) -> list[Turn]:
-    latest = conversation.last_turn - 1
+    """Older turns to summarize once the chat outgrows the limit."""
     through = conversation.summarized_through
     if (
         conversation.compaction_retry_after is not None
         and conversation.updated_at < conversation.compaction_retry_after
     ):
         return []
-    if latest - through <= RECENT_TURNS:
+    unread = (
+        Turn.conversation_id == conversation.id,
+        Turn.position > through,
+        Turn.position <= latest,
+    )
+    # An interrupted turn has no answer and is not sent to the model.
+    size = case(
+        (Turn.answer.is_(None), 0),
+        else_=func.least(func.octet_length(Turn.prompt), RECENT_TEXT_BYTES)
+        + func.least(func.octet_length(Turn.answer), RECENT_TEXT_BYTES),
+    )
+    rows = await db.execute(
+        select(Turn.position, size).where(*unread).order_by(Turn.position.desc())
+    )
+    bound = last_to_summarize([(row[0], row[1]) for row in rows], limit)
+    if bound is None:
         return []
-    bound = min(through + COMPACTION_BATCH, latest - KEEP_AFTER_COMPACTION)
+    batch: list[Turn] = []
+    room = BATCH_BYTES
+    for turn in await db.scalars(
+        select(Turn)
+        .where(*unread, Turn.position <= bound)
+        .order_by(Turn.position)
+        .limit(BEFORE_REPLY.turns)
+    ):
+        entry = _compaction_entry(turn) or {}
+        room -= sum(len(text.encode()) for text in entry.values() if text)
+        if room < 0 and batch:
+            break
+        batch.append(turn)
+    return batch
+
+
+def can_compact(conversation: AssistantConversation) -> bool:
+    return conversation.last_turn - conversation.summarized_through > KEEP_AFTER_REQUEST
+
+
+async def load_requested_batch(
+    db: AsyncSession, conversation: AssistantConversation
+) -> list[Turn]:
+    """Older turns to summarize because the owner asked, between replies."""
+    if not can_compact(conversation):
+        return []
+    through = conversation.summarized_through
+    bound = min(through + COMPACTION_BATCH, conversation.last_turn - KEEP_AFTER_REQUEST)
     return list(
         await db.scalars(
             select(Turn)
@@ -109,29 +205,38 @@ async def load_compaction_batch(
     )
 
 
+def _compaction_entry(turn: Turn) -> dict[str, str | None] | None:
+    """What a summary may keep of a turn; it is not access-checked again later."""
+    if turn.answer is None:
+        return None
+    entry: dict[str, str | None] = {"user": _clip(turn.prompt, 3500)}
+    if not turn.evidence:
+        return entry | {"assistant": _clip(turn.answer, 2400) or None}
+    # Keep what the user asked, but not an answer built on guides or documents.
+    if turn.evidence.keys() <= {"guides", "documents"}:
+        return entry | {"assistant": None}
+    return None
+
+
 async def compact(
     config: ProviderConfig,
     client: httpx.AsyncClient,
     summary: str | None,
     batch: list[Turn],
+    timeout: float = COMPACTION_SECONDS,
 ) -> Compaction | None:
     if not batch:
         return None
     entries = [
-        {
-            "user": _clip(turn.prompt, 3500),
-            "assistant": _clip(turn.answer, 2400) if turn.answer else None,
-        }
-        for turn in batch
-        if turn.answer is not None and not turn.evidence
+        entry for turn in batch if (entry := _compaction_entry(turn)) is not None
     ]
     if not entries:
         return Compaction(summary or "", batch[-1].position)
     started_at = perf_counter()
     outcome = "interrupted"
     try:
-        async with asyncio.timeout(20):
-            model = build_model(config, client)
+        async with asyncio.timeout(timeout):
+            model = without_reasoning(build_model(config, client))
             try:
                 with tracing_context(enabled=False):
                     async with budgeted(config) as usage:
@@ -162,9 +267,10 @@ async def compact(
             finally:
                 await close_model(model)
         text = response.text.replace("\x00", "").strip()
-        if text and len(text.encode("utf-8")) <= SUMMARY_BYTES:
+        if text:
             outcome = "complete"
-            return Compaction(text, batch[-1].position)
+            # Small models overshoot the requested length; a clipped summary is usable.
+            return Compaction(_clip(text, SUMMARY_BYTES), batch[-1].position)
         outcome = "invalid_response"
     except HTTPException:
         raise
@@ -236,12 +342,20 @@ def messages_for_model(
             or recorded.get("user_lookup")
         ):
             continue
-        if recorded.get("guides") and Capability.GUIDANCE not in access.capabilities:
+        documents = recorded.get("documents", {})
+        guides = recorded.get("guides", {})
+        if (guides or documents) and Capability.GUIDANCE not in access.capabilities:
+            continue
+        # A newer version may say something else, so the model must search again.
+        if any(
+            access.documents[key] != version for key, version in documents.items()
+        ) or any(access.guides[key] != version for key, version in guides.items()):
             continue
         answer = (turn.answer or "").strip()
         notes = _action_notes(actions.get(turn.id, []))
         if answer or notes:
-            evidence.guides.update(recorded.get("guides", {}))
+            evidence.guides.update(guides)
+            evidence.documents.update(documents)
             # A reply built on managed events keeps depending on them.
             evidence.managed_events.update(
                 UUID(event_id) for event_id in recorded.get("managed_events") or []
@@ -260,7 +374,7 @@ def messages_for_model(
         turns.append(
             ChatMessage(
                 role="user",
-                content="Conversation summary (background only):\n" + summary,
+                content=SUMMARY_LABEL + summary,
             )
         )
     return list(reversed(turns))

@@ -110,19 +110,12 @@ async def test_exempt_draft_omits_stale_registration_fields_and_blank_optional_d
     workflow,
 ):
     w = workflow
-    country = str(
-        await w["db"].scalar(
-            text("SELECT country_id FROM locations WHERE id=:id"),
-            {"id": uuid.UUID(w["area"])},
-        )
-    )
     body = {
         "version": 0,
         "step": "organization",
         "data": {
             "personal": {
                 "firstName": "Exempt",
-                "nationalityCountryId": w["country"],
                 "cidStatus": "NO_CID",
                 "dateOfBirth": "2000-01-01",
                 "gender": "Other",
@@ -137,8 +130,6 @@ async def test_exempt_draft_omits_stale_registration_fields_and_blank_optional_d
                 "organizationYearOfEstablishment": "   ",
                 "organizationVision": "  ",
                 "requestLocation": {
-                    "country": country,
-                    "countryCode": "BT",
                     "dzongkhag": w["area"],
                 },
             },
@@ -273,12 +264,6 @@ async def test_exempt_government_record_needs_a_reason_and_no_certificate(workfl
 
 async def test_profile_draft_restores_and_submits_new_organization_details(workflow):
     w = workflow
-    country = str(
-        await w["db"].scalar(
-            text("SELECT country_id FROM locations WHERE id=:id"),
-            {"id": uuid.UUID(w["area"])},
-        )
-    )
     certificate = await flows.ready_document(
         w, "applicant", "ORGANIZATION_REGISTRATION_CERTIFICATE"
     )
@@ -293,8 +278,6 @@ async def test_profile_draft_restores_and_submits_new_organization_details(workf
         "organizationMission": "Mission from draft",
         "registrationStatus": "REGISTERED",
         "requestLocation": {
-            "country": country,
-            "countryCode": "BT",
             "dzongkhag": w["area"],
         },
     }
@@ -305,7 +288,6 @@ async def test_profile_draft_restores_and_submits_new_organization_details(workf
         "data": {
             "personal": {
                 "firstName": "Profile",
-                "nationalityCountryId": w["country"],
                 "cidStatus": "NO_CID",
                 "lastName": "Applicant",
                 "dateOfBirth": "2000-01-01",

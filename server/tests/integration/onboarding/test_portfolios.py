@@ -3,12 +3,11 @@
 import uuid
 
 import pytest
-from sqlalchemy import delete, func, select, text, update
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import delete, func, select, text
 
-from app.modules.audit.ingestion import drain_batch
 from app.modules.audit.models import AuditLog, AuditOutbox
-from app.modules.locations.models import Country, Location
+from app.modules.audit.services.ingestion import drain_batch
+from app.modules.locations.models import Location
 from app.modules.onboarding.models import WorkflowEvent
 from app.modules.organizations.models import OrganizationMembership
 from app.modules.permissions.models import Permission
@@ -26,7 +25,7 @@ async def test_personal_and_organization_steps_complete_without_programme_detail
     workflow, owner
 ):
     w = workflow
-    body = {"personal": complete_body(w["country"])["personal"]}
+    body = {"personal": complete_body()["personal"]}
     personal = await flows.call(w, "PUT", "/me/portfolio", body, as_user=owner)
     assert personal["participation"] is None
     assert personal["organization_setup"]["complete"]
@@ -191,11 +190,10 @@ async def test_profile_organization_rejects_foreign_owner_and_reviewer_fields(wo
     )
 
 
-def complete_body(country_id, **participation):
+def complete_body(**participation):
     return {
         "personal": {
             "first_name": "  Complete  ",
-            "nationality_country_id": country_id,
             "cid_status": "NO_CID",
             "last_name": "Profile",
             "date_of_birth": "2000-01-01",
@@ -224,7 +222,6 @@ async def test_complete_profile_saves_all_sections_without_changing_access(
         )
     )
     body = complete_body(
-        w["country"],
         qualification_id=str(qualification_id),
         education_details="University studies",
     )
@@ -282,7 +279,7 @@ async def test_complete_profile_rolls_back_all_sections_and_events_on_catalog_fa
         w,
         "PUT",
         "/me/portfolio",
-        complete_body(w["country"], qualification_id=str(uuid.uuid4())),
+        complete_body(qualification_id=str(uuid.uuid4())),
         as_user="applicant",
         expected=422,
     )
@@ -321,19 +318,19 @@ async def test_complete_profile_requires_owner_permissions_and_rejects_privilege
         ("personal", "phone", "123"),
         ("personal", "first_name", "   "),
     ]:
-        body = complete_body(w["country"])
+        body = complete_body()
         body[section][key] = value
         await flows.call(
             w, "PUT", "/me/portfolio", body, as_user="applicant", expected=422
         )
-    body = complete_body(w["country"])
+    body = complete_body()
     del body["personal"]["date_of_birth"]
     await flows.call(w, "PUT", "/me/portfolio", body, as_user="applicant", expected=422)
     await flows.call(
         w,
         "PUT",
         "/me/portfolio",
-        complete_body(w["country"]),
+        complete_body(),
         as_user="anonymous",
         expected=401,
     )
@@ -352,74 +349,52 @@ async def test_complete_profile_requires_owner_permissions_and_rejects_privilege
         w,
         "PUT",
         "/me/portfolio",
-        complete_body(w["country"]),
+        complete_body(),
         as_user="applicant",
         expected=403,
     )
 
 
-async def test_current_address_hierarchy_and_phone_persist_with_country_integrity(
-    workflow,
-):
+async def test_current_address_and_phone_persist_and_can_be_cleared(workflow):
     w = workflow
     area = await w["db"].get(Location, uuid.UUID(w["area"]))
-    country = await w["db"].get(Country, area.country_id)
-    india = await w["db"].scalar(select(Country).where(Country.name == "India"))
-    india_id = india.id
     await flows.call(
         w,
         "PATCH",
         "/me/portfolio/personal",
         {
-            "country_id": str(country.id),
             "location_id": str(area.id),
             "phone": "+91 98765 43210",
         },
         as_user="volunteer",
     )
     result = await flows.call(w, "GET", "/me/portfolio", as_user="volunteer")
-    assert result["country"]["is_bhutan"] is True
     assert result["location_path"][-1]["id"] == str(area.id)
     assert result["profile"]["phone"] == "+919876543210"
-    # The persisted columns explicitly represent current address geography.
     stored = (
         await w["db"].execute(
             text(
-                "SELECT current_country_id, current_location_id, phone FROM user_profiles WHERE user_id=:id"
+                "SELECT current_location_id, phone FROM user_profiles WHERE user_id=:id"
             ),
             {"id": w["users"]["volunteer"]},
         )
     ).one()
-    assert stored == (country.id, area.id, "+919876543210")
+    assert stored == (area.id, "+919876543210")
     await flows.call(
         w,
         "PATCH",
         "/me/portfolio/personal",
-        {
-            "country_id": str(india_id),
-            "location_id": str(area.id),
-        },
+        {"location_id": str(uuid.uuid4())},
         as_user="volunteer",
-        expected=422,
+        expected=404,
     )
-    with pytest.raises(IntegrityError, match="fk_user_profiles_location_country"):
-        async with w["db"].begin_nested():
-            await w["db"].execute(
-                update(UserProfile)
-                .where(UserProfile.user_id == w["users"]["volunteer"])
-                .values(country_id=india_id)
-            )
-    # Changing country removes the old country's hierarchy, without requiring text.
     result = await flows.call(
         w,
         "PATCH",
         "/me/portfolio/personal",
-        {
-            "country_id": str(india_id),
-        },
+        {"location_id": None},
         as_user="volunteer",
     )
-    assert result["country_id"] == str(india_id)
     assert result["location_id"] is None
 
 
@@ -450,7 +425,7 @@ async def test_owners_persist_canonical_programme_fields_without_gaining_roles(
         w,
         "PATCH",
         "/me/portfolio/personal",
-        {"address_text": "Portfolio-only address"},
+        {"location_id": w["area"]},
         as_user=owner,
     )
     result = await flows.call(
@@ -459,7 +434,7 @@ async def test_owners_persist_canonical_programme_fields_without_gaining_roles(
     assert result["account"]["id"] == str(w["users"][owner])
     assert result["participation"]["qualification_id"] == str(qualification.id)
     assert result["participation"]["qualification"] == qualification.name
-    assert result["profile"]["address_text"] == "Portfolio-only address"
+    assert result["profile"]["location_id"] == w["area"]
     assert (
         list(
             await w["db"].scalars(
@@ -650,7 +625,7 @@ async def test_administrator_reads_and_edits_any_profile(workflow):
     target = w["users"]["applicant"]
     path = f"/admin/users/{target}/portfolio"
     own = (await flows.call(w, "GET", "/me/portfolio", as_user="admin"))["profile"]
-    personal = complete_body(w["country"])["personal"]
+    personal = complete_body()["personal"]
     changes = {key: personal[key] for key in ("date_of_birth", "gender", "phone")}
     saved = await flows.call(
         w,
@@ -659,7 +634,6 @@ async def test_administrator_reads_and_edits_any_profile(workflow):
         {
             "personal": {
                 **changes,
-                "nationality_country_id": w["country"],
                 "cid_status": "HAS_CID",
                 "cid": "11223344556",
             },

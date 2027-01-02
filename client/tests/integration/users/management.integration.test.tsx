@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react"
+import { screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { http, HttpResponse } from "msw/http"
 import { beforeEach, describe, expect, it, vi } from "vitest"
@@ -7,6 +7,7 @@ import { UserDetailsPage } from "@/features/users/pages/user-details-page"
 import { UsersPage } from "@/features/users/pages/users-page"
 import type { ApiManagedUser } from "@/features/users/types/managed-user"
 import { renderWithProviders } from "@/tests/render"
+import { locationHandlers } from "@/tests/mocks/locations"
 import { server } from "@/tests/mocks/server"
 
 const origin = "https://api.vmis.test"
@@ -88,6 +89,50 @@ describe("managed user list and status updates", () => {
       .type(screen.getByRole("textbox", { name: "Search users" }), "Sonam")
     expect(screen.getByText("Sonam Wangmo")).toBeVisible()
     expect(screen.queryByText("Pema Dorji")).not.toBeInTheDocument()
+  })
+
+  it("counts every account by status, also while searching", async () => {
+    const people = (
+      ["PENDING", "ACTIVE", "SUSPENDED", "DEACTIVATED"] as const
+    ).map((status) => ({
+      ...user,
+      id: status,
+      email: `${status.toLowerCase()}@example.test`,
+      full_name: `Person ${status.toLowerCase()}`,
+      status,
+    }))
+    server.use(http.get(`${origin}/api/v1/users`, () => page(people, 1, false)))
+    renderWithProviders(<UsersPage />)
+    await screen.findByText("Person active")
+    const cards = within(
+      screen.getByRole("region", { name: "User accounts by status" })
+    )
+    // Suspended and deactivated accounts are both inactive on this page.
+    expect(
+      cards.getAllByRole("definition").map((number) => number.textContent)
+    ).toEqual(["1", "1", "2"])
+    expect(cards.queryByRole("button")).toBeNull()
+
+    // A search narrows the list, not the numbers.
+    await userEvent
+      .setup()
+      .type(screen.getByRole("textbox", { name: "Search users" }), "suspended")
+    expect(screen.queryByText("Person active")).not.toBeInTheDocument()
+    expect(cards.getByText("Inactive")).toBeInTheDocument()
+    expect(cards.getByText("2")).toBeInTheDocument()
+  })
+
+  it("shows no numbers when the accounts cannot be loaded", async () => {
+    server.use(
+      http.get(`${origin}/api/v1/users`, () =>
+        HttpResponse.json({ detail: "No" }, { status: 400 })
+      )
+    )
+    renderWithProviders(<UsersPage />)
+    const group = await screen.findByRole("region", {
+      name: "User accounts by status",
+    })
+    await waitFor(() => expect(within(group).getAllByText("—")).toHaveLength(3))
   })
 
   it("updates status through the API and refreshes the displayed state", async () => {
@@ -396,13 +441,6 @@ describe("account row menu", () => {
 })
 
 describe("administrator profile details", () => {
-  const bhutan = {
-    id: "country-bt",
-    name: "Bhutan",
-    code: "BT",
-    is_bhutan: true,
-    is_active: true,
-  }
   const portfolio = {
     account: { id: "user-1", email: user.email, permissions: [] },
     roles: [],
@@ -413,14 +451,11 @@ describe("administrator profile details", () => {
       last_name: "Dorji",
       cid: "11223344556",
       cid_status: "HAS_CID",
-      nationality_country_id: "country-bt",
       date_of_birth: "2000-01-31",
       gender: "FEMALE",
       phone: "+97517234567",
       marital_status: "Single",
-      country_id: null,
       location_id: null,
-      address_text: null,
       bio: "Enjoys mentoring",
     },
     participation: {
@@ -430,7 +465,6 @@ describe("administrator profile details", () => {
       education_details: "Sherubtse College",
       motivation: null,
     },
-    country: null,
     location_path: [],
     membership: {
       organization_id: "org-1",
@@ -470,12 +504,7 @@ describe("administrator profile details", () => {
           meta: { page: 1, page_size: 100, total: 0, has_next: false },
         })
       ),
-      http.get(`${origin}/api/v1/locations/countries`, () =>
-        HttpResponse.json({
-          data: [bhutan],
-          meta: { page: 1, page_size: 100, total: 1, has_next: false },
-        })
-      ),
+      ...locationHandlers,
       http.put(`${origin}/api/v1/users/user-1`, () => {
         calls.push("account")
         return HttpResponse.json({ data: user })
@@ -508,7 +537,6 @@ describe("administrator profile details", () => {
       "Sherubtse College",
       "Enjoys mentoring",
       "Yangchenphug HSS",
-      "Bhutan",
     ])
       expect(await screen.findByText(text)).toBeVisible()
     const actor = userEvent.setup()

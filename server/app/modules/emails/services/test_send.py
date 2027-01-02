@@ -8,9 +8,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.modules.audit.capture import capture
+from app.modules.audit.services.capture import capture
 from app.modules.emails.models import EmailJob
-from app.modules.emails.schemas import EmailEnqueue
+from app.modules.emails.schemas.job import EmailEnqueue
 from app.modules.emails.services.labels import TEST_KEY
 from app.modules.emails.services.queue import EmailService
 from app.modules.emails.services.settings import effective_email_settings

@@ -13,7 +13,7 @@ from app.core.config import get_settings
 from app.modules.files.constants import GENERAL_PRIVATE_DOCUMENT, FileStatus
 from app.modules.files.models import File, FileUploadSession
 from app.modules.files.policies.access import FileActor
-from app.modules.files.schemas import UploadCreate
+from app.modules.files.schemas.file import UploadCreate
 from app.modules.files.services.files import FileService
 from app.modules.users.models import User, UserStatus
 from tests.support.fake_object_storage import FakeObjectStorage

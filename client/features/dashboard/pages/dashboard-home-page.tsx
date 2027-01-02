@@ -13,9 +13,14 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { AttendanceCheckInCard } from "@/features/events/components/attendance-qr-scanner"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
+import {
+  canApplyAsCoordinator,
+  canApplyAsVolunteer,
+} from "@/features/registration/lib/participation-step"
 import { ParticipationStatus } from "@/features/registration/components/participation-status"
 import { useMyOnboarding } from "@/features/registration/hooks/use-my-onboarding"
 import { useRegistrationOptions } from "@/features/registration/hooks/use-registration-options"
+import { useShowsServiceProgress } from "@/features/service-hours/hooks"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import { DashboardAssignment } from "../components/dashboard-assignment"
 import {
@@ -109,6 +114,7 @@ function DashboardContent() {
   const profile = access.can("profile.read")
   const onboarding = useMyOnboarding(profile)
   const volunteer = onboarding.data?.volunteer
+  const showsServiceProgress = useShowsServiceProgress()
   const enrolled = volunteer?.volunteer_role === true
   const volunteerApplication = volunteer?.application_status
   const applications = onboarding.data?.coordinator_applications ?? []
@@ -125,6 +131,7 @@ function DashboardContent() {
     !role &&
     volunteer &&
     !enrolled &&
+    canApplyAsVolunteer(user?.role_codes ?? []) &&
     volunteerApplication !== "PENDING" &&
     volunteerApplication !== "REJECTED"
   const showParticipationStatus =
@@ -172,7 +179,7 @@ function DashboardContent() {
     : showSchedule && !role && !onboardingPending
   // Check-in only helps people who can be registered for events.
   const showCheckIn = showSchedule && (enrolled || Boolean(role))
-  const showServiceHours = enrolled && access.can("hours.read")
+  const showServiceHours = enrolled && showsServiceProgress
   const showProfileLink =
     !enrolled &&
     profile &&
@@ -191,9 +198,12 @@ function DashboardContent() {
 
   return (
     <div className="space-y-6">
-      {profile && onboarding.data && (!role || applications.length > 0) && (
-        <CoordinatorNextStep applications={applications} />
-      )}
+      {profile &&
+        onboarding.data &&
+        canApplyAsCoordinator(user?.role_codes ?? []) &&
+        (!role || applications.length > 0) && (
+          <CoordinatorNextStep applications={applications} />
+        )}
       {showSetup && user?.id && (
         <VolunteerSetup
           accountId={user.id}

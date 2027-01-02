@@ -8,7 +8,7 @@ permissions and the geography `locations.read_inactive` guard are unchanged.
 | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | Event Types, Skills, Occupations, SDGs, GNH Pillars, Focus Areas, Badge Rules | `sort_by=name&sort_order=asc` or `desc`                                                                                             |
 | Admin Qualifications                                                          | `sort_order=asc` or `desc`; defaults to ascending name                                                                              |
-| Admin Countries and location-area table                                       | `sort=name` or `sort=-name`                                                                                                         |
+| Admin locations table                                                         | `sort=name` or `sort=-name`                                                                                                         |
 | Admin Location Types                                                          | optional `sort=name` or `sort=-name`; omission retains level / display order / name hierarchy                                       |
 | Organization Types and Resource Categories                      | Existing full-reference-list consumers sort before client pagination; Organization Types also supports its existing sequence number |
 

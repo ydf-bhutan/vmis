@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.db.session import get_db
 from app.modules.files.routers.dependencies import get_file_service
-from app.modules.files.schemas import DownloadResponse
+from app.modules.files.schemas.file import DownloadResponse
 from app.modules.files.services.files import FileService
 from app.modules.onboarding.services.common import (
     WorkflowActor,
@@ -18,7 +18,7 @@ from app.modules.onboarding.services.review_policy import (
     get_programme_settings as get_settings,
 )
 from app.modules.permissions.services import require_permission
-from app.modules.portfolios.access import (
+from app.modules.portfolios.services.access import (
     can_manage_profile,
     can_view_coordinator_profile,
     can_view_volunteer_profile,

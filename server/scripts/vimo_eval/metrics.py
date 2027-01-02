@@ -24,11 +24,11 @@ def tool_status(output):
         )
     ):
         return "denied"
-    if content.startswith("no reviewed guide is available"):
+    if content.startswith("nothing in the knowledge base answers this"):
         return "empty"
     if content.startswith(
         (
-            "enter a platform question",
+            "ask a question of ",
             "the report lookup limit",
             "several ",
             "no accessible ",
@@ -83,11 +83,11 @@ def score(case, result, capture):
             if not isinstance(arguments, dict):
                 continue
             if "query_terms" in expected:
-                query = arguments.get("query")
+                query = arguments.get("question")
                 passed += (
-                    set(arguments) == {"query"}
+                    set(arguments) == {"question"}
                     and isinstance(query, str)
-                    and 2 <= len(query.strip()) <= 250
+                    and 2 <= len(query.strip()) <= 300
                     and all(
                         re.search(term, query, re.IGNORECASE)
                         for term in expected["query_terms"]

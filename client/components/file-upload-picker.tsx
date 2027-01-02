@@ -15,6 +15,7 @@ export function FileUploadPicker({
   mimeTypes,
   accept,
   typeDescription,
+  typeOf = (file) => file.type,
 }: {
   files: File[]
   onChange: (files: File[]) => void
@@ -25,19 +26,24 @@ export function FileUploadPicker({
   mimeTypes: string[]
   accept: string
   typeDescription: string
+  /** Names the type of a file the browser does not recognize. */
+  typeOf?: (file: File) => string
 }) {
   const input = useRef<HTMLInputElement>(null)
   const [error, setError] = useState("")
+  const single = maxFiles === 1
 
   function add(incoming: FileList | File[]) {
     const next = Array.from(incoming)
     const allowed = new Set(mimeTypes)
     const invalid = next.find(
-      (file) => !allowed.has(file.type) || file.size > maxSizeBytes
+      (file) => !allowed.has(typeOf(file)) || file.size > maxSizeBytes
     )
     if (invalid) {
       setError(
-        `Attachments must be ${typeDescription} files no larger than ${Math.floor(maxSizeBytes / 1024 / 1024)} MB each.`
+        single
+          ? `Choose a ${typeDescription} file no larger than ${Math.floor(maxSizeBytes / 1024 / 1024)} MB.`
+          : `Attachments must be ${typeDescription} files no larger than ${Math.floor(maxSizeBytes / 1024 / 1024)} MB each.`
       )
       return
     }
@@ -53,7 +59,11 @@ export function FileUploadPicker({
       }
     }
     if (unique.length > maxFiles) {
-      setError(`Choose no more than ${maxFiles} files.`)
+      setError(
+        single
+          ? "Choose one file at a time."
+          : `Choose no more than ${maxFiles} files.`
+      )
       return
     }
     onChange(unique)
@@ -73,12 +83,14 @@ export function FileUploadPicker({
       >
         <Upload className="mb-2 size-5" />
         <p className="text-sm">
-          <span className="font-medium text-primary-button">Upload files</span>{" "}
+          <span className="font-medium text-primary-button dark:text-primary-text">
+            {single ? "Upload a file" : "Upload files"}
+          </span>{" "}
           or drag and drop
         </p>
         <p className="mt-1 text-xs text-muted-foreground">
           {typeDescription} up to {Math.floor(maxSizeBytes / 1024 / 1024)} MB
-          each; up to {maxFiles} files
+          {single ? "" : ` each; up to ${maxFiles} files`}
         </p>
         <Button
           type="button"
@@ -88,13 +100,13 @@ export function FileUploadPicker({
           disabled={disabled || files.length >= maxFiles}
           onClick={() => input.current?.click()}
         >
-          Upload Files
+          {single ? "Choose file" : "Upload Files"}
         </Button>
         <input
           ref={input}
           className="sr-only"
           type="file"
-          multiple
+          multiple={!single}
           accept={accept}
           disabled={disabled || files.length >= maxFiles}
           onChange={(event) => {

@@ -60,28 +60,13 @@ async function main() {
   const publicApi = load("features/locations/api/locations-api.ts")
   const adminApi = load("features/locations/api/admin-locations-api.ts")
   const keys = load("features/locations/api/query-keys.ts").locationKeys
-  const countryId = "00000000-0000-4000-8000-000000000001",
-    typeId = "00000000-0000-4000-8000-000000000002"
+  const typeId = "00000000-0000-4000-8000-000000000002"
   let checks = 0
   const check = (run) => {
     run()
     checks++
   }
-  const country = {
-    name: " Sample ",
-    official_name: "",
-    structured_locations_enabled: true,
-    is_active: true,
-  }
-  check(() => assert.equal(schemas.countrySchema.parse(country).name, "Sample"))
-  check(() =>
-    assert.equal(schemas.countrySchema.parse(country).official_name, null)
-  )
-  check(() =>
-    assert(!schemas.countrySchema.safeParse({ ...country, name: "" }).success)
-  )
   const area = {
-    country_id: countryId,
     location_type_id: typeId,
     parent_id: null,
     name: "Town",
@@ -131,10 +116,10 @@ async function main() {
     )
   )
   const types = [
-    { id: "a", country_id: countryId, level_order: 10 },
-    { id: "b", country_id: countryId, level_order: 20 },
-    { id: "c", country_id: countryId, level_order: 20 },
-    { id: "d", country_id: countryId, level_order: 30 },
+    { id: "a", level_order: 10 },
+    { id: "b", level_order: 20 },
+    { id: "c", level_order: 20 },
+    { id: "d", level_order: 30 },
   ]
   const rules = [
     { parent_type_id: "a", child_type_id: "b" },
@@ -168,32 +153,28 @@ async function main() {
       "?q=A+%26+B&is_active=false"
     )
   )
-  check(() =>
-    assert.notDeepEqual(keys.publicAreas(countryId), keys.adminAreas(countryId))
-  )
+  check(() => assert.notDeepEqual(keys.publicAreas, keys.adminAreas))
   const hooks = load("features/locations/hooks/use-public-locations.ts")
   check(() =>
-    assert.equal(
-      hooks.useLocationChildren(countryId, "", {}, true).enabled,
-      false
-    )
+    assert.equal(hooks.useLocationChildren("", {}, true).enabled, false)
   )
   check(() =>
     assert.notDeepEqual(
-      hooks.useLocationChildren(countryId, "a").queryKey,
-      hooks.useLocationChildren(countryId, "b").queryKey
+      hooks.useLocationChildren("a").queryKey,
+      hooks.useLocationChildren("b").queryKey
     )
   )
   await publicApi.searchLocations({
     q: "Thimphu",
-    country_id: countryId,
-    location_type_code: "STATE",
+    location_type_code: "GEWOG",
   })
   check(() =>
     assert(
       requests
         .at(-1)
-        .url.includes("/api/v1/locations/search?q=Thimphu&country_id=")
+        .url.includes(
+          "/api/v1/locations/search?q=Thimphu&location_type_code=GEWOG"
+        )
     )
   )
   await adminApi.moveLocation("node", "new-parent")
@@ -209,7 +190,7 @@ async function main() {
       "/api/v1/admin/locations/node/deactivate?cascade=true"
     )
   )
-  await adminApi.updateCountry("country", { name: "Changed" })
+  await adminApi.updateLocationType("type", { name: "Changed" })
   check(() => assert.equal(requests.at(-1).options.method, "PATCH"))
   const mutation = load(
     "features/locations/hooks/use-location-mutations.ts"
@@ -217,14 +198,12 @@ async function main() {
   await mutation.onSuccess(null, {
     kind: "move",
     id: "node",
-    countryId,
     parentId: "new-parent",
   })
   check(() =>
     assert(
       invalidations.some(
-        (key) =>
-          JSON.stringify(key) === JSON.stringify(keys.adminAreas(countryId))
+        (key) => JSON.stringify(key) === JSON.stringify(keys.adminAreas)
       )
     )
   )
@@ -250,16 +229,13 @@ async function main() {
   invalidations.length = 0
   await mutation.onSuccess(null, {
     kind: "rule",
-    countryId,
     parentId: "a",
     childId: "b",
   })
   check(() =>
     assert(
       invalidations.some(
-        (key) =>
-          JSON.stringify(key) ===
-          JSON.stringify(keys.publicStructure(countryId))
+        (key) => JSON.stringify(key) === JSON.stringify(keys.publicStructure)
       )
     )
   )

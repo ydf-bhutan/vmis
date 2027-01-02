@@ -9,6 +9,12 @@
     "profile.read",
     "profile.update"
   ],
+  "portfolio.add_own": [
+    "files.delete_own",
+    "files.upload",
+    "files.view_own",
+    "portfolio_records.manage_own"
+  ],
   "events.take_part": [
     "activities.read",
     "hours.read",
@@ -166,6 +172,13 @@
     "resources.read",
     "resources.update"
   ],
+  "knowledge.administer": [
+    "files.delete_own",
+    "files.upload",
+    "files.view_own",
+    "knowledge.manage",
+    "knowledge.read"
+  ],
   "announcements.administer": [
     "announcements.archive",
     "announcements.create",
@@ -239,11 +252,6 @@
     "locations.areas.delete",
     "locations.areas.move",
     "locations.areas.update",
-    "locations.countries.activate",
-    "locations.countries.create",
-    "locations.countries.deactivate",
-    "locations.countries.delete",
-    "locations.countries.update",
     "locations.parent_rules.manage",
     "locations.read",
     "locations.read_inactive",

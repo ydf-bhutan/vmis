@@ -59,7 +59,6 @@ docs: |
   | `location_id` | False | uuid or null |
   | `marital_status` | False | Single, Married, Other, Prefer not to say or null |
   | `qualification` | False | string; maxLength=255 or null |
-  | `address_text` | False | string; maxLength=2000 or null |
 
   Unknown fields are rejected. PATCH distinguishes omitted fields from explicit null; required fields cannot be cleared. Workflow status and reviewer fields are server-controlled.
 
@@ -89,8 +88,7 @@ docs: |
       "phone": null,
       "location_id": null,
       "marital_status": null,
-      "qualification": null,
-      "address_text": null
+      "qualification": null
     }
   }
   ```

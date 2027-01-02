@@ -10,7 +10,8 @@ from app.modules.auth.models import AccountActionToken
 from app.modules.auth.services.account_link_tokens import token_for
 from app.modules.auth.services.auth import set_password_from_account_token
 from app.modules.emails.models import EmailJob
-from app.modules.emails.services.templates import SuppressedEmail, render
+from app.modules.emails.services.template_accounts import SuppressedEmail
+from app.modules.emails.services.templates import render
 from app.modules.users.models import User, UserStatus
 from app.modules.users.services.management import _issue_account_link
 

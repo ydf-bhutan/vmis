@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.rate_limit import admit_identity, delay_recovery_response
-from app.modules.audit.capture import capture
+from app.modules.audit.services.capture import capture
 from app.modules.auth.services.account_links import queue_account_link
 from app.modules.emails.services.settings import effective_email_settings
 from app.modules.users.models import UserStatus

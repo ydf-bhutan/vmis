@@ -22,8 +22,8 @@ flowchart TD
     api --> agent["LangChain and LangGraph · Conversational agent"]
     api --> workflow["Action confirmation and Y-VIA draft endpoints"]
     agent <-->|"Model calls and tool requests"| model["Configured language model"]
-    agent --> guides["Reviewed guidance search"]
-    guides --> catalog["VMIS guide catalog · Keyword fallback"]
+    agent --> guides["Knowledge Base search"]
+    guides --> catalog["Published documents and VMIS guides · PostgreSQL"]
     guides <--> retrieval["Ollama embeddings and Qdrant search"]
     agent --> reports["Scoped report evidence"]
     reports --> db
@@ -40,26 +40,28 @@ The dashboard sends an authenticated request to the FastAPI backend. Chat replie
 
 | Agent tool                    | What it does                                                                                                                                                                                                 |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `search_platform_guides`      | Finds reviewed instructions and approved VMIS links for workflows the user can access.                                                                                                                       |
+| `search_knowledge_base`       | Searches the documents staff published and the guides to VMIS, limited to what the user may see. VMIS runs it itself when the model replies without looking anything up. |
 | Personal tools                | `get_my_daily_brief`, `list_my_events`, `get_my_service_progress`, `list_my_certificates`, `check_my_notifications`, `read_announcements`, `find_volunteer_opportunities`, `get_event_details` and `search_resource_library` read the signed-in user's own records and published content. |
 | Coordination tools            | `list_managed_events`, `get_managed_event_overview`, `summarize_event_feedback` and `prepare_event_report` cover only events the user currently coordinates.                                                    |
 | Change requests               | `request_*` tools offer a registration, waitlist, withdrawal, saved event, notification or announcement draft change. Nothing changes until the user confirms the card.                                         |
 | `read_vmis_reports`           | Reads authorized reporting evidence for questions, comparisons, and drafts. It can use activity summaries, Y-VIA and UPSHIFT reports, and work plans where permitted. Replies link to relevant VMIS records. |
 
-### Platform guidance
+### Knowledge Base answers
 
 ```mermaid
 flowchart LR
-    request["How do I use VMIS?"] --> tool["Agent calls guide search"]
+    request["How do I use VMIS? What do our rules say?"] --> tool["Agent searches the Knowledge Base"]
     tool --> access["VMIS checks access"]
-    access --> keyword["Keyword search of reviewed catalog"]
-    access --> semantic["Embedding model converts query · Qdrant finds similar guides"]
+    access --> keyword["Keyword search of documents and guides"]
+    access --> semantic["Embedding model converts query · Finds text with a similar meaning"]
     keyword --> results["Rank matches and recheck access"]
     semantic --> results
-    results --> answer["Model explains steps and links to VMIS"]
+    results --> lines["Model picks the lines that answer"]
+    lines -->|"Found"| answer["Answer with its source or VMIS link"]
+    lines -->|"None"| unknown["Vimo says it could not find it"]
 ```
 
-Ollama receives the search phrase as text. Qdrant receives its numerical embedding and a filter of eligible guide IDs. VMIS returns up to three approved guides from its own catalog, including their text and navigation links, to the language model. If semantic search fails, the tool can still use keyword results. If neither search finds an allowed guide, the model is instructed to say so. [Guide tool](../server/app/modules/assistant/tools/guidance.py) · [Guide search](../server/app/modules/assistant/guidance/search.py)
+Ollama receives the question as text and turns it into numbers that describe its meaning. VMIS compares them with the guides, and Qdrant compares them with the uploaded documents this person may use. PostgreSQL also compares the words, so search still works when Ollama or Qdrant is down. The model then names the lines that answer the question, and VMIS copies them. If no line does, VMIS says it could not find the answer. [Search tool](../server/app/modules/assistant/tools/knowledge.py) · [Guide search](../server/app/modules/knowledge/services/guides.py) · [Document search](../server/app/modules/knowledge/services/search.py)
 
 ### Personal assistance and coordination
 
@@ -93,17 +95,17 @@ flowchart LR
     answer --> verify["VMIS rechecks access before releasing the answer"]
 ```
 
-The model can request a dataset, dates, and filters. VMIS sends evidence within the authorized scope, such as counts, dates, workflow status, financial totals, topic indicators, and links to VMIS records. The report tool excludes private contact fields, rosters, and file contents. Only Ollama configured on a loopback address can receive limited narrative excerpts through this tool. The separate Y-VIA overview action sends the reporting period and aggregate counts to generate draft text. Users review drafts and save or submit them through the existing reports interface. [Report evidence](../server/app/modules/reports/assistant.py) · [Report tool and excerpt rules](../server/app/modules/assistant/tools/reporting.py) · [Y-VIA overview](../server/app/modules/reports/vimo.py)
+The model can request a dataset, dates, and filters. VMIS sends evidence within the authorized scope, such as counts, dates, workflow status, financial totals, topic indicators, and links to VMIS records. The report tool excludes private contact fields, rosters, and file contents. Only Ollama configured on a loopback address can receive limited narrative excerpts through this tool. The separate Y-VIA overview action sends the reporting period and aggregate counts to generate draft text. Users review drafts and save or submit them through the existing reports interface. [Report evidence](../server/app/modules/reports/services/assistant.py) · [Report tool and excerpt rules](../server/app/modules/assistant/tools/reporting.py) · [Y-VIA overview](../server/app/modules/reports/services/vimo.py)
 
 ## Implementation details to know
 
 - **Provider configuration.** Vimo Settings selects one active provider and model. Adapters cover OpenAI, Anthropic, Gemini, Ollama, and OpenAI-compatible options including Groq and OpenRouter. Model support for tools and structured outputs varies. Ollama can also serve a local chat model. [Provider setup](../client/features/assistant/README.md#configure)
-- **Retrieval.** Ollama turns guide text and questions into numeric representations called embeddings. Qdrant searches the authorized guide index by similarity. Vimo combines these matches with keyword results from its reviewed catalog. Keyword search remains available when embeddings or Qdrant are unavailable. [Guidance search](../server/app/modules/assistant/guidance/search.py)
+- **Retrieval.** Ollama turns guide text and questions into numeric representations called embeddings. Qdrant finds similar document text, limited to what the person may see, and VMIS compares the guides itself. Both are combined with keyword results from PostgreSQL. Keyword search remains available when embeddings or Qdrant are unavailable. [Knowledge search](../server/app/modules/knowledge/services/search.py)
 - **History and memory.** PostgreSQL stores each user's private conversations. For a reply, Vimo uses bounded excerpts from up to six recent turn pairs and, when available, a rolling summary. Compaction summarizes older completed turns without tool-derived evidence. Answers built on tool results stay out of compaction summaries. Saved answers remain subject to current record access, and enabled capabilities govern reuse of saved guide content and report filters. [Conversation access](../server/app/modules/assistant/services/conversations.py) · [Memory and compaction](../server/app/modules/assistant/services/memory.py)
 
 ## Security and usage limits
 
-The backend applies the user's VMIS role permissions, Vimo capability grant, and relevant assignment or record scope. A user with **Manage Vimo settings** can pause guidance, personal assistance, event coordination, reporting and confirmed changes separately and configure usage limits. Provider keys are encrypted server-side and kept out of browser responses. [Capability checks](../server/app/modules/assistant/services/capability_access.py) · [Settings authorization](../server/app/modules/assistant/routers/settings.py) · [Credential handling](../server/app/modules/assistant/credentials.py)
+The backend applies the user's VMIS role permissions, Vimo capability grant, and relevant assignment or record scope. A user with **Manage Vimo settings** can pause guidance, personal assistance, event coordination, reporting and confirmed changes separately and configure usage limits. Provider keys are encrypted server-side and kept out of browser responses. [Capability checks](../server/app/modules/assistant/services/capability_access.py) · [Settings authorization](../server/app/modules/assistant/routers/settings.py) · [Credential handling](../server/app/modules/assistant/services/credentials.py)
 
 ### What leaves VMIS
 

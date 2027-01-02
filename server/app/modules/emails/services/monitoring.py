@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.modules.emails.models import EmailJob, EmailSenderPause
 from app.modules.emails.services.quota import SENDER_FAILURES, sender_scope
-from app.modules.notifications.schemas import NotificationSend
+from app.modules.notifications.schemas.notification import NotificationSend
 from app.modules.notifications.services.notifications import NotificationService
 from app.modules.onboarding.models import WorkflowEvent
 from app.modules.permissions.repositories import permission_users

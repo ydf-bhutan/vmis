@@ -11,7 +11,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.core.config import Settings
 from app.core.rate_limit import admit_identity
-from app.modules.audit.capture import capture
+from app.modules.audit.services.capture import capture
 from app.modules.auth.models import AuthSession
 from app.modules.auth.repositories.account_actions import (
     invalidate_account_action_tokens,
@@ -22,7 +22,7 @@ from app.modules.auth.services.account_notices import (
     queue_account_notice,
 )
 from app.modules.auth.services.security import hash_password
-from app.modules.notifications.schemas import NotificationSend
+from app.modules.notifications.schemas.notification import NotificationSend
 from app.modules.notifications.services.notifications import NotificationService
 from app.modules.permissions.catalog import exceeds
 from app.modules.permissions.repositories.permissions import (
@@ -44,6 +44,10 @@ from app.modules.users.schemas import (
     ManagedUserRead,
     ManagedUserUpdate,
     UserRoleRead,
+)
+from app.modules.users.services.administrators import (
+    lock_managed_account,
+    require_another_administrator,
 )
 from app.modules.users.services.usernames import generated_username
 from app.shared import PaginationMeta, PaginationParams
@@ -280,6 +284,7 @@ async def update_user(
 ) -> ManagedUserRead:
     from app.modules.users.services.management_scope import require_write
 
+    await lock_managed_account(session, assigned_by, user_id)
     user = await get_managed_user(session, user_id, for_update=True)
     if user is None:
         raise HTTPException(404, "User not found")
@@ -317,6 +322,10 @@ async def update_user(
     )
     email_changed = user.email != str(data.email)
     if email_changed:
+        # A mistyped address could never be verified, so nobody could sign in.
+        await require_another_administrator(
+            session, user.id, "changing this email address"
+        )
         user.email_verified_at = None
         user.auth_version = (user.auth_version or 0) + 1
         await session.execute(
@@ -344,6 +353,7 @@ async def update_user(
                 409, "End the coordinator's appointments before changing their role"
             )
         await require_assignable_role(session, assigned_by, role)
+        await require_another_administrator(session, user.id, "changing this role")
         await assign_account_role(session, user.id, role, assigned_by=assigned_by.id)
         new_role = role
     user.updated_at = datetime.now(UTC)
@@ -394,6 +404,7 @@ async def set_user_status(
     new_status: UserStatus,
     current_user: User,
 ) -> ManagedUserRead:
+    await lock_managed_account(session, current_user, user_id)
     user = await get_managed_user(session, user_id, for_update=True)
     if user is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "User not found")
@@ -401,6 +412,10 @@ async def set_user_status(
     if user.id == current_user.id and new_status == UserStatus.DEACTIVATED:
         raise HTTPException(
             status.HTTP_409_CONFLICT, "You cannot deactivate your own account"
+        )
+    if new_status == UserStatus.DEACTIVATED:
+        await require_another_administrator(
+            session, user.id, "deactivating this account"
         )
     previous = user.status
     user.status = new_status

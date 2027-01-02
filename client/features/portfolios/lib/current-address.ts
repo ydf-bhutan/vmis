@@ -1,11 +1,5 @@
-﻿import type { Portfolio } from "../types"
+import type { Portfolio } from "../types"
 
 export function currentAddress(data: Portfolio): string {
-  return [
-    data.country?.name,
-    ...data.location_path.map((node) => node.name),
-    !data.country?.is_bhutan ? data.profile?.address_text : null,
-  ]
-    .filter(Boolean)
-    .join(" / ")
+  return data.location_path.map((node) => node.name).join(" / ")
 }

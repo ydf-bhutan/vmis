@@ -9,7 +9,8 @@ import pytest
 
 from app.modules.auth.models import AccountActionToken
 from app.modules.auth.services.account_link_tokens import token_for as account_token_for
-from app.modules.emails.services.templates import SuppressedEmail, render
+from app.modules.emails.services.template_accounts import SuppressedEmail
+from app.modules.emails.services.templates import render
 from app.modules.emails.templates import (
     account_action_email,
     account_notice_email,
@@ -22,12 +23,10 @@ from app.modules.emails.templates import (
     with_notification_copy,
     workflow_email,
 )
-from app.modules.emails.templates.content import (
-    ACCOUNT_NOTICES,
-    WORKFLOW_LABELS,
-    readable_expiry,
-)
+from app.modules.emails.templates.account import ACCOUNT_NOTICES
+from app.modules.emails.templates.formatting import readable_expiry
 from app.modules.emails.templates.layout import safe_action_url
+from app.modules.emails.templates.workflow import WORKFLOW_LABELS
 from app.modules.notifications.models import NotificationMessage
 from app.modules.onboarding.models import EmailVerification, WorkflowEvent
 from app.modules.onboarding.services.email_verification import hash_code, token_for
@@ -494,7 +493,11 @@ async def test_reviewer_template_is_suppressed_when_scope_is_lost(monkeypatch):
         context={"event_id": str(uuid.uuid4())},
     )
     reviewers = AsyncMock(return_value=[user])
-    monkeypatch.setattr("app.modules.emails.services.templates.reviewers", reviewers)
+    for module in (
+        "app.modules.emails.services.template_digests",
+        "app.modules.emails.services.templates",
+    ):
+        monkeypatch.setattr(f"{module}.reviewers", reviewers)
     message = await render(db, job, settings)
     assert (
         "Review submission" in message.get_body(preferencelist=("html",)).get_content()

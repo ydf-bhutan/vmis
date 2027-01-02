@@ -5,6 +5,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { setAccessToken } from "@/features/auth/lib/access-token"
 import { CoordinatorsPage } from "@/features/coordinators/pages/coordinators-page"
 import { VolunteersPage } from "@/features/volunteers/pages/volunteers-page"
+import {
+  dzongkhagType,
+  locationHandlers,
+  thimphu,
+} from "@/tests/mocks/locations"
 import { server } from "@/tests/mocks/server"
 import { renderWithProviders } from "@/tests/render"
 
@@ -45,12 +50,7 @@ beforeEach(() => {
   permissions = ["volunteers.read_scoped", "coordinators.assignments.read"]
   setAccessToken("synthetic-staff-access")
   server.use(
-    http.get(`${origin}/locations/countries`, () =>
-      HttpResponse.json({
-        data: [{ id: "bhutan", name: "Bhutan", is_bhutan: true }],
-        meta: { ...paged.meta, total_items: 1, has_next: false },
-      })
-    ),
+    ...locationHandlers,
     http.get(`${origin}/auth/me`, () =>
       HttpResponse.json({
         data: {
@@ -154,7 +154,6 @@ describe("directory filters", () => {
       expect(params?.get("max_age")).toBe("30")
       expect(params?.get("min_hours")).toBe("5")
       expect(params?.get("max_hours")).toBe("20")
-      expect(params?.get("country_id")).toBe("bhutan")
       expect(params?.get("page")).toBe("1")
     })
     await user.click(screen.getByRole("button", { name: "Clear filters" }))
@@ -167,10 +166,112 @@ describe("directory filters", () => {
         "max_age",
         "min_hours",
         "max_hours",
-        "country_id",
       ])
         expect(params?.has(key)).toBe(false)
     })
+  })
+
+  it("shows the cards and lists the people behind each number", async () => {
+    navigation.pathname = "/dashboard/volunteers"
+    server.use(
+      http.get(`${origin}/coordinator/volunteers/summary`, () =>
+        HttpResponse.json({
+          data: {
+            NO_ADDRESS: 4,
+            NO_ORGANIZATION: 2,
+            INACTIVE: 1,
+            ACTIVE: 1234,
+          },
+        })
+      )
+    )
+    renderWithProviders(<VolunteersPage />)
+    const user = userEvent.setup()
+    await screen.findAllByText("Pema Dorji")
+    const cards = screen.getByRole("region", {
+      name: "Volunteers by account and missing details",
+    })
+    await within(cards).findByText("1,234")
+    expect(
+      within(cards)
+        .getAllByRole("term")
+        .map((term) => term.textContent)
+    ).toEqual([
+      "No address",
+      "No Organization / Institution",
+      "Inactive accounts",
+      "Active accounts",
+    ])
+    expect(within(cards).queryByRole("button")).toBeNull()
+
+    await user.click(screen.getByRole("button", { name: "More filters" }))
+    await user.click(screen.getByRole("combobox", { name: "Current address" }))
+    await user.click(await screen.findByRole("option", { name: "Thimphu" }))
+    await waitFor(() =>
+      expect(requests.at(-1)?.searchParams.get("location_id")).toBe(thimphu.id)
+    )
+    // An address and "No address" exclude each other, so the newer choice wins.
+    await user.click(screen.getByRole("button", { name: "Missing details" }))
+    await user.click(
+      await screen.findByRole("menuitemradio", { name: "No address" })
+    )
+    await waitFor(() =>
+      expect(requests.at(-1)?.searchParams.get("missing")).toBe("ADDRESS")
+    )
+    expect(requests.at(-1)?.searchParams.has("location_id")).toBe(false)
+    await user.click(screen.getByRole("button", { name: "Account status" }))
+    await user.click(
+      await screen.findByRole("menuitemradio", { name: "Inactive accounts" })
+    )
+    await waitFor(() =>
+      expect(requests.at(-1)?.searchParams.get("account_status")).toBe(
+        "INACTIVE"
+      )
+    )
+    await user.click(screen.getByRole("button", { name: "Clear filters" }))
+    await waitFor(() =>
+      expect(requests.at(-1)?.searchParams.has("missing")).toBe(false)
+    )
+  })
+
+  it("shows no cards above the members of one Organization / Institution", async () => {
+    navigation.pathname = "/dashboard/volunteers"
+    renderWithProviders(
+      <VolunteersPage organizationId="school" organizationName="School" />
+    )
+    await screen.findAllByText("Pema Dorji")
+    expect(
+      screen.queryByRole("region", { name: /^Volunteers by account/ })
+    ).toBeNull()
+    expect(screen.queryByRole("button", { name: "Missing details" })).toBeNull()
+  })
+
+  it("finds a Dzongkhag for coordinators by part of its name", async () => {
+    navigation.pathname = "/dashboard/coordinators"
+    renderWithProviders(<CoordinatorsPage />)
+    const user = userEvent.setup()
+    await screen.findAllByText("Pema Dorji")
+    await user.click(screen.getByRole("button", { name: "Coordinator type" }))
+    await user.click(
+      await screen.findByRole("menuitemradio", {
+        name: "Dzongkhag Coordinators",
+      })
+    )
+    await user.click(screen.getByRole("button", { name: "More filters" }))
+    await user.click(screen.getByRole("combobox", { name: "Dzongkhag" }))
+    const search = await screen.findByRole("combobox", {
+      name: "Search Dzongkhags",
+    })
+    await user.type(search, "par")
+    expect(await screen.findByText("No matching Dzongkhag.")).toBeVisible()
+    await user.clear(search)
+    await user.type(search, "thim")
+    await user.click(await screen.findByRole("option", { name: "Thimphu" }))
+    await waitFor(() =>
+      expect(requests.at(-1)?.searchParams.get("administrative_area_id")).toBe(
+        thimphu.id
+      )
+    )
   })
 
   it("does not show sensitive filters without the matching permissions", async () => {
@@ -215,34 +316,10 @@ describe("directory filters", () => {
       )
     ).toBe(false)
   })
-  it("waits for the Bhutan default before loading volunteer results", async () => {
-    navigation.pathname = "/dashboard/volunteers"
-    let resolveCountries!: () => void
-    const pending = new Promise<void>((resolve) => {
-      resolveCountries = resolve
-    })
-    server.use(
-      http.get(`${origin}/locations/countries`, async () => {
-        await pending
-        return HttpResponse.json({
-          data: [{ id: "bhutan", name: "Bhutan", is_bhutan: true }],
-          meta: { ...paged.meta, total_items: 1, has_next: false },
-        })
-      })
-    )
-    renderWithProviders(<VolunteersPage />)
-    await screen.findByRole("heading", { name: "Volunteers" })
-    expect(requests).toHaveLength(0)
-    resolveCountries()
-    await waitFor(() =>
-      expect(requests.at(-1)?.searchParams.get("country_id")).toBe("bhutan")
-    )
-  })
   it("filters volunteers by account status, resets paging, and clears search and filters", async () => {
     navigation.pathname = "/dashboard/volunteers"
     renderWithProviders(<VolunteersPage />)
     expect((await screen.findAllByText("Pema Dorji")).length).toBeGreaterThan(0)
-    expect(requests[0].searchParams.get("country_id")).toBe("bhutan")
     const user = userEvent.setup()
     await user.click(screen.getByRole("button", { name: "Go to next page" }))
     await waitFor(() =>
@@ -281,7 +358,7 @@ describe("directory filters", () => {
     const user = userEvent.setup()
     await user.click(screen.getByRole("button", { name: "Coordinator type" }))
     await user.click(
-      await screen.findByRole("menuitemradio", { name: "Cluster Coordinator" })
+      await screen.findByRole("menuitemradio", { name: "Cluster Coordinators" })
     )
     await user.click(screen.getByRole("button", { name: /^Assignment:/ }))
     await user.click(
@@ -308,7 +385,7 @@ describe("directory filters", () => {
     expect(requests.at(-1)?.searchParams.has("assignment_type")).toBe(false)
   })
 
-  it("lets scoped reviewers filter by an accessible Organization / Institution and current country", async () => {
+  it("lets scoped reviewers filter by an accessible Organization / Institution and location", async () => {
     navigation.pathname = "/dashboard/volunteers"
     permissions.push("organizations.read_scoped")
     server.use(
@@ -318,35 +395,12 @@ describe("directory filters", () => {
           meta: { ...paged.meta, total_items: 1, has_next: false },
         })
       ),
-      http.get(`${origin}/locations/countries`, () =>
-        HttpResponse.json({
-          data: [
-            { id: "bhutan", name: "Bhutan", is_bhutan: true },
-            { id: "india", name: "India", is_bhutan: false },
-          ],
-          meta: { ...paged.meta, total_items: 1, has_next: false },
-        })
-      ),
-      http.get(`${origin}/locations/countries/:id/types`, () =>
-        HttpResponse.json({
-          data: [
-            {
-              id: "district",
-              country_id: "bhutan",
-              code: "DZONGKHAG",
-              name: "Dzongkhag",
-              is_active: true,
-            },
-          ],
-        })
-      ),
       http.get(`${origin}/locations/search`, () =>
         HttpResponse.json({
           data: [
             {
               id: "thimphu",
-              country_id: "bhutan",
-              location_type_id: "district",
+              location_type_id: dzongkhagType.id,
               name: "Thimphu",
               is_active: true,
             },
@@ -356,7 +410,6 @@ describe("directory filters", () => {
       http.get(`${origin}/locations/thimphu/path`, () =>
         HttpResponse.json({
           data: {
-            country: { name: "Bhutan" },
             locations: [{ id: "thimphu", name: "Thimphu" }],
           },
         })
@@ -379,30 +432,7 @@ describe("directory filters", () => {
         "school"
       )
     )
-    expect(requests.at(-1)?.searchParams.get("country_id")).toBe("bhutan")
-    expect(
-      screen.getByRole("combobox", { name: "Current country" })
-    ).toHaveTextContent("Bhutan")
-    await user.click(screen.getByRole("combobox", { name: "Current country" }))
-    await user.click(await screen.findByRole("option", { name: "India" }))
-    await waitFor(() =>
-      expect(requests.at(-1)?.searchParams.get("country_id")).toBe("india")
-    )
-    await user.click(screen.getByRole("combobox", { name: "Current country" }))
-    await user.click(
-      await screen.findByRole("option", { name: "All countries" })
-    )
-    await waitFor(() =>
-      expect(requests.at(-1)?.searchParams.has("country_id")).toBe(false)
-    )
-    expect(requests.at(-1)?.searchParams.get("organization_id")).toBe("school")
-    await user.click(screen.getByRole("combobox", { name: "Current country" }))
-    await user.click(await screen.findByRole("option", { name: "Bhutan" }))
-    await waitFor(() =>
-      expect(requests.at(-1)?.searchParams.get("country_id")).toBe("bhutan")
-    )
-    expect(requests.at(-1)?.searchParams.get("organization_id")).toBe("school")
-    await user.click(screen.getByRole("combobox", { name: "Current location" }))
+    await user.click(screen.getByRole("combobox", { name: "Current address" }))
     await user.type(
       await screen.findByRole("combobox", { name: "Search locations" }),
       "Thimphu"
@@ -413,9 +443,8 @@ describe("directory filters", () => {
     )
     await user.click(screen.getByRole("button", { name: "Clear filters" }))
     await waitFor(() =>
-      expect(requests.at(-1)?.searchParams.has("country_id")).toBe(false)
+      expect(requests.at(-1)?.searchParams.has("organization_id")).toBe(false)
     )
-    expect(requests.at(-1)?.searchParams.has("organization_id")).toBe(false)
     expect(requests.at(-1)?.searchParams.has("location_id")).toBe(false)
   })
 
@@ -435,7 +464,7 @@ describe("directory filters", () => {
     await screen.findAllByText("Pema Dorji")
     await user.click(screen.getByRole("button", { name: "Coordinator type" }))
     await user.click(
-      await screen.findByRole("menuitemradio", { name: "Cluster Coordinator" })
+      await screen.findByRole("menuitemradio", { name: "Cluster Coordinators" })
     )
     await user.click(screen.getByRole("button", { name: "More filters" }))
     await user.click(
@@ -459,9 +488,12 @@ describe("directory filters", () => {
   it("distinguishes locations with the same name by their parent path", async () => {
     navigation.pathname = "/dashboard/volunteers"
     server.use(
-      http.get(`${origin}/locations/countries/:id/types`, () =>
+      http.get(`${origin}/locations/hierarchy`, () =>
         HttpResponse.json({
-          data: [{ id: "village", name: "Village", code: "CHIWOG" }],
+          data: {
+            types: [{ id: "village", name: "Village", code: "CHIWOG" }],
+            parent_rules: [],
+          },
         })
       ),
       http.get(`${origin}/locations/search`, () =>
@@ -469,14 +501,12 @@ describe("directory filters", () => {
           data: [
             {
               id: "place-a",
-              country_id: "bhutan",
               location_type_id: "village",
               name: "Lungten",
               is_active: true,
             },
             {
               id: "place-b",
-              country_id: "bhutan",
               location_type_id: "village",
               name: "Lungten",
               is_active: true,
@@ -487,7 +517,6 @@ describe("directory filters", () => {
       http.get(`${origin}/locations/:id/path`, ({ params }) =>
         HttpResponse.json({
           data: {
-            country: { name: "Bhutan" },
             locations: [
               {
                 id: "parent",
@@ -503,7 +532,7 @@ describe("directory filters", () => {
     const user = userEvent.setup()
     await screen.findAllByText("Pema Dorji")
     await user.click(screen.getByRole("button", { name: "More filters" }))
-    await user.click(screen.getByRole("combobox", { name: "Current location" }))
+    await user.click(screen.getByRole("combobox", { name: "Current address" }))
     await user.type(
       await screen.findByRole("combobox", { name: "Search locations" }),
       "Lungten"
@@ -512,40 +541,6 @@ describe("directory filters", () => {
     await user.click(option)
     await waitFor(() =>
       expect(requests.at(-1)?.searchParams.get("location_id")).toBe("place-b")
-    )
-  })
-
-  it("defaults the Dzongkhag coordinator country selector to Bhutan", async () => {
-    navigation.pathname = "/dashboard/coordinators"
-    server.use(
-      http.get(`${origin}/locations/countries/bhutan/types`, () =>
-        HttpResponse.json({
-          data: [
-            {
-              id: "district",
-              country_id: "bhutan",
-              code: "DZONGKHAG",
-              name: "Dzongkhag",
-              is_active: true,
-            },
-          ],
-        })
-      )
-    )
-    renderWithProviders(<CoordinatorsPage />)
-    const user = userEvent.setup()
-    await screen.findAllByText("Pema Dorji")
-    await user.click(screen.getByRole("button", { name: "Coordinator type" }))
-    await user.click(
-      await screen.findByRole("menuitemradio", {
-        name: "Dzongkhag Coordinator",
-      })
-    )
-    await user.click(screen.getByRole("button", { name: "More filters" }))
-    await waitFor(() =>
-      expect(
-        screen.getByRole("combobox", { name: "Country (select Bhutan)" })
-      ).toHaveTextContent("Bhutan")
     )
   })
 })

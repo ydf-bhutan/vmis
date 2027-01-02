@@ -5,8 +5,8 @@ from fastapi import HTTPException
 from sqlalchemy import exists, select
 
 from app.integrations.object_storage.exceptions import ObjectStorageError
-from app.modules.events import repositories
 from app.modules.events.models import Event
+from app.modules.events.repositories import public as repositories
 from app.modules.events.schemas.event import PublicEventDetail, PublicEventSummary
 from app.modules.events.services.report_export import _plain
 from app.modules.files.constants import GENERAL_PRIVATE_IMAGE

@@ -1,4 +1,4 @@
-﻿"use client"
+"use client"
 import { ReviewAvatar } from "@/features/management/components/review-avatar"
 import { PortfolioContent } from "@/features/portfolios/components/portfolio-content"
 import { usePortfolio } from "@/features/portfolios/hooks"
@@ -9,7 +9,6 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
 import { SkillPicker } from "@/features/portfolio-records/components/skill-picker"
 import { QualificationPicker } from "@/features/portfolios/components/qualification-picker"
@@ -17,23 +16,19 @@ import {
   ageRangeError,
   hoursRangeError,
 } from "@/features/volunteers/lib/person-filter-ranges"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { useDebouncedValue } from "@/features/locations/hooks/use-debounced-value"
-import { useVolunteers } from "../hooks/use-volunteers"
+import { useVolunteers, volunteerKeys } from "../hooks/use-volunteers"
+import {
+  StatusCards,
+  useStatusCounts,
+} from "@/features/management/components/status-cards"
 import { OrganizationChoice } from "@/features/management/components/management-selectors"
-import { VolunteerLocationChoice } from "@/features/volunteers/components/volunteer-location-choice"
-import { useCountryOptions } from "@/features/locations/hooks/use-public-locations"
-import { accountStatusFilterOptions } from "@/features/management/lib/workflow"
+import { LocationChoice } from "@/features/management/components/location-choice"
+import { personAccountFilterOptions } from "@/features/management/lib/workflow"
 import type { LocationSummary } from "@/features/locations/types"
 import {
   ManagementPage,
@@ -58,6 +53,20 @@ import {
   shortlistPermissions,
 } from "@/features/volunteer-shortlisting/lib/routes"
 import { VolunteerShortlists } from "@/features/volunteer-shortlisting/pages/shortlisting-page"
+
+const missingOptions = [
+  { value: "all", label: "Any details" },
+  { value: "ADDRESS", label: "No address" },
+  { value: "ORGANIZATION", label: "No Organization / Institution" },
+]
+// The same names as the choices in the filter menus.
+const cardOptions = [
+  ...missingOptions.map((option) => ({
+    ...option,
+    value: `NO_${option.value}`,
+  })),
+  ...personAccountFilterOptions,
+]
 
 export function VolunteersPage({
   organizationId,
@@ -178,6 +187,7 @@ function VolunteerDirectory({
   const [search, setSearch] = useState("")
   const [page, setPage] = useState(1)
   const [accountStatus, setAccountStatus] = useState("all")
+  const [missing, setMissing] = useState("all")
   const [qualification, setQualification] = useState({ id: "", name: "" })
   const [skill, setSkill] = useState({ id: "", name: "" })
   const [minAge, setMinAge] = useState("")
@@ -188,11 +198,7 @@ function VolunteerDirectory({
     id: string
     name: string
   } | null>(null)
-  const [countryChoice, setCountryChoice] = useState<string | null>(null)
   const [location, setLocation] = useState<LocationSummary | null>(null)
-  const countries = useCountryOptions(false)
-  const country =
-    countryChoice ?? countries.data?.find((item) => item.is_bhutan)?.id ?? ""
   const access = usePermissions()
   const canHours = access.can("hours.read_others")
   const canFilterOrganization = !organizationId
@@ -220,7 +226,7 @@ function VolunteerDirectory({
       page_size: 20,
       organization_id: organizationId ?? organization?.id,
       account_status: accountStatus === "all" ? undefined : accountStatus,
-      country_id: country || undefined,
+      missing: missing === "all" ? undefined : missing,
       location_id: location?.id,
       qualification_id: qualification.id || undefined,
       skill_id: skill.id || undefined,
@@ -229,13 +235,19 @@ function VolunteerDirectory({
       min_hours: canHours ? minHoursTerm || undefined : undefined,
       max_hours: canHours ? maxHoursTerm || undefined : undefined,
     },
-    (countryChoice !== null || !countries.isPending) && !filtersSettling
+    !filtersSettling
+  )
+  // The cards describe the whole directory, not one Organization / Institution.
+  const counts = useStatusCounts(
+    volunteerKeys.all,
+    `/api/v1/${mode}/volunteers/summary`,
+    { enabled: !organizationId }
   )
   const activeCount = [
     search.trim(),
     accountStatus !== "all",
+    missing !== "all",
     organization?.id,
-    country,
     location?.id,
     qualification.id,
     skill.id,
@@ -248,8 +260,8 @@ function VolunteerDirectory({
   function clearFilters() {
     setSearch("")
     setAccountStatus("all")
+    setMissing("all")
     setOrganization(null)
-    setCountryChoice("")
     setLocation(null)
     setQualification({ id: "", name: "" })
     setSkill({ id: "", name: "" })
@@ -261,176 +273,148 @@ function VolunteerDirectory({
   }
   return (
     <>
+      {!organizationId && (
+        <StatusCards
+          label="Volunteers by account and missing details"
+          className="mb-6"
+          counts={counts}
+          statuses={["NO_ADDRESS", "NO_ORGANIZATION", "INACTIVE", "ACTIVE"]}
+          options={cardOptions}
+        />
+      )}
       <FilterBar
         activeCount={activeCount}
         onClear={clearFilters}
         onRefresh={() => {
           if (!filtersSettling) void query.refetch()
+          if (!organizationId) void counts.refetch()
         }}
         refreshing={query.isFetching || filtersSettling}
         advanced={
           <>
-            <div className="grid min-w-0 gap-4 sm:grid-cols-2 lg:col-span-2 xl:grid-cols-3">
-              {canFilterOrganization && (
-                <OrganizationChoice
-                  searchInDropdown
-                  value={organization}
-                  onChange={(next) => {
-                    setOrganization(next)
+            {canFilterOrganization && (
+              <OrganizationChoice
+                filter
+                searchInDropdown
+                value={organization}
+                onChange={(next) => {
+                  setOrganization(next)
+                  if (missing === "ORGANIZATION") setMissing("all")
+                  setPage(1)
+                }}
+              />
+            )}
+            <LocationChoice
+              label="Current address"
+              value={location}
+              onChange={(next) => {
+                setLocation(next)
+                if (missing === "ADDRESS") setMissing("all")
+                setPage(1)
+              }}
+            />
+            <QualificationPicker
+              filter
+              value={qualification.id}
+              valueName={qualification.name}
+              onChange={(id, name) => {
+                setQualification({ id, name })
+                setPage(1)
+              }}
+            />
+            <SkillPicker
+              optional
+              value={skill.id}
+              name={skill.name}
+              onChange={(id, name) => {
+                setSkill({ id, name })
+                setPage(1)
+              }}
+            />
+            <fieldset className="min-w-0 space-y-2">
+              <legend className="mb-2 text-sm leading-none font-medium">
+                Age
+              </legend>
+              <div className="grid grid-cols-2 gap-3">
+                <Input
+                  aria-label="Minimum age"
+                  type="number"
+                  min="0"
+                  max="120"
+                  step="1"
+                  placeholder="Minimum age"
+                  value={minAge}
+                  aria-invalid={!!ageError}
+                  aria-describedby={
+                    ageError ? "directory-age-error" : undefined
+                  }
+                  onChange={(event) => {
+                    setMinAge(event.target.value)
                     setPage(1)
                   }}
                 />
-              )}
-              <div className="min-w-0 space-y-2">
-                <Label htmlFor="volunteer-country">Current country</Label>
-                <Select
-                  value={country || "__all__"}
-                  onValueChange={(next) => {
-                    setCountryChoice(next === "__all__" ? "" : (next ?? ""))
-                    setLocation(null)
+                <Input
+                  aria-label="Maximum age"
+                  type="number"
+                  min="0"
+                  max="120"
+                  step="1"
+                  placeholder="Maximum age"
+                  value={maxAge}
+                  aria-invalid={!!ageError}
+                  aria-describedby={
+                    ageError ? "directory-age-error" : undefined
+                  }
+                  onChange={(event) => {
+                    setMaxAge(event.target.value)
                     setPage(1)
                   }}
-                >
-                  <SelectTrigger
-                    id="volunteer-country"
-                    className="w-full min-w-0 bg-card"
-                    disabled={countries.isPending || countries.isError}
-                  >
-                    <SelectValue>
-                      {country
-                        ? (countries.data?.find((item) => item.id === country)
-                            ?.name ?? "Select a country")
-                        : "All countries"}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent
-                    searchable
-                    className="max-w-[calc(100vw-2rem)]"
-                  >
-                    {[
-                      { id: "__all__", name: "All countries" },
-                      ...(countries.data ?? []),
-                    ].map((item) => (
-                      <SelectItem
-                        key={item.id}
-                        value={item.id}
-                        className="[&>span]:min-w-0 [&>span]:shrink [&>span]:break-words [&>span]:whitespace-normal"
-                      >
-                        {item.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                />
               </div>
-              <VolunteerLocationChoice
-                countryId={country}
-                value={location}
-                onChange={(next) => {
-                  setLocation(next)
-                  setPage(1)
-                }}
-              />
-              <QualificationPicker
-                filter
-                value={qualification.id}
-                valueName={qualification.name}
-                onChange={(id, name) => {
-                  setQualification({ id, name })
-                  setPage(1)
-                }}
-              />
-              <SkillPicker
-                optional
-                value={skill.id}
-                name={skill.name}
-                onChange={(id, name) => {
-                  setSkill({ id, name })
-                  setPage(1)
-                }}
-              />
+            </fieldset>
+            {canHours && (
               <fieldset className="min-w-0 space-y-2">
-                <legend className="mb-2 text-sm font-medium">Age</legend>
+                <legend className="mb-2 text-sm leading-none font-medium">
+                  Verified participation hours
+                </legend>
                 <div className="grid grid-cols-2 gap-3">
                   <Input
-                    aria-label="Minimum age"
+                    aria-label="Minimum hours"
                     type="number"
                     min="0"
-                    max="120"
-                    step="1"
-                    placeholder="Minimum age"
-                    value={minAge}
-                    aria-invalid={!!ageError}
+                    max="1000000"
+                    step="0.01"
+                    placeholder="Minimum hours"
+                    value={minHours}
+                    aria-invalid={!!hoursError}
                     aria-describedby={
-                      ageError ? "directory-age-error" : undefined
+                      hoursError ? "directory-hours-error" : undefined
                     }
                     onChange={(event) => {
-                      setMinAge(event.target.value)
+                      setMinHours(event.target.value)
                       setPage(1)
                     }}
                   />
                   <Input
-                    aria-label="Maximum age"
+                    aria-label="Maximum hours"
                     type="number"
                     min="0"
-                    max="120"
-                    step="1"
-                    placeholder="Maximum age"
-                    value={maxAge}
-                    aria-invalid={!!ageError}
+                    max="1000000"
+                    step="0.01"
+                    placeholder="Maximum hours"
+                    value={maxHours}
+                    aria-invalid={!!hoursError}
                     aria-describedby={
-                      ageError ? "directory-age-error" : undefined
+                      hoursError ? "directory-hours-error" : undefined
                     }
                     onChange={(event) => {
-                      setMaxAge(event.target.value)
+                      setMaxHours(event.target.value)
                       setPage(1)
                     }}
                   />
                 </div>
               </fieldset>
-              {canHours && (
-                <fieldset className="min-w-0 space-y-2">
-                  <legend className="mb-2 text-sm font-medium">
-                    Verified participation hours
-                  </legend>
-                  <div className="grid grid-cols-2 gap-3">
-                    <Input
-                      aria-label="Minimum hours"
-                      type="number"
-                      min="0"
-                      max="1000000"
-                      step="0.01"
-                      placeholder="Minimum hours"
-                      value={minHours}
-                      aria-invalid={!!hoursError}
-                      aria-describedby={
-                        hoursError ? "directory-hours-error" : undefined
-                      }
-                      onChange={(event) => {
-                        setMinHours(event.target.value)
-                        setPage(1)
-                      }}
-                    />
-                    <Input
-                      aria-label="Maximum hours"
-                      type="number"
-                      min="0"
-                      max="1000000"
-                      step="0.01"
-                      placeholder="Maximum hours"
-                      value={maxHours}
-                      aria-invalid={!!hoursError}
-                      aria-describedby={
-                        hoursError ? "directory-hours-error" : undefined
-                      }
-                      onChange={(event) => {
-                        setMaxHours(event.target.value)
-                        setPage(1)
-                      }}
-                    />
-                  </div>
-                </fieldset>
-              )}
-            </div>
+            )}
           </>
         }
         action={
@@ -459,12 +443,25 @@ function VolunteerDirectory({
         <Choice
           label="Account status"
           value={accountStatus}
-          options={accountStatusFilterOptions}
+          options={personAccountFilterOptions}
           onChange={(next) => {
             setAccountStatus(next)
             setPage(1)
           }}
         />
+        {!organizationId && (
+          <Choice
+            label="Missing details"
+            value={missing}
+            options={missingOptions}
+            onChange={(next) => {
+              setMissing(next)
+              if (next === "ADDRESS") setLocation(null)
+              if (next === "ORGANIZATION") setOrganization(null)
+              setPage(1)
+            }}
+          />
+        )}
       </FilterBar>
       {ageError && (
         <p
@@ -483,22 +480,6 @@ function VolunteerDirectory({
         >
           {hoursError} Open Filters to update the hours range.
         </p>
-      )}
-      {countries.isError && countryChoice === null && (
-        <div
-          role="alert"
-          className="mb-4 flex flex-wrap items-center gap-3 text-sm text-muted-foreground"
-        >
-          <span>Could not load countries. Showing all countries.</span>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => void countries.refetch()}
-          >
-            Retry
-          </Button>
-        </div>
       )}
       {!ageError && !hoursError && (
         <QueryState

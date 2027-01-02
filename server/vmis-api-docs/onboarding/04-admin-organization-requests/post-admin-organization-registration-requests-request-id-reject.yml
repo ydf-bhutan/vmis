@@ -88,7 +88,6 @@ docs: |
       "email": null,
       "phone": null,
       "location_id": null,
-      "address_text": null,
       "supporting_file_id": null,
       "status": "Example",
       "submitted_at": "2026-10-06T00:00:00Z",

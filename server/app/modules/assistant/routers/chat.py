@@ -6,7 +6,7 @@ from fastapi.security import HTTPAuthorizationCredentials
 
 from app.core.config import get_settings
 from app.db.session import get_session_factory
-from app.modules.assistant.schemas import ChatRequest, PersistentChatRequest
+from app.modules.assistant.schemas.assistant import ChatRequest, PersistentChatRequest
 from app.modules.assistant.services.capability_access import may_use_vimo
 from app.modules.assistant.services.provider_access import (
     active_provider,

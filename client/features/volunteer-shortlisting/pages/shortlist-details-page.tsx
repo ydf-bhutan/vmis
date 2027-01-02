@@ -13,13 +13,6 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { StatusBadge } from "@/components/ui/status-badge"
 import {
   DropdownMenu,
@@ -32,12 +25,11 @@ import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { SkillPicker } from "@/features/portfolio-records/components/skill-picker"
 import { QualificationPicker } from "@/features/portfolios/components/qualification-picker"
 import { OrganizationChoice } from "@/features/management/components/management-selectors"
-import { VolunteerLocationChoice } from "@/features/volunteers/components/volunteer-location-choice"
+import { LocationChoice } from "@/features/management/components/location-choice"
 import {
   ageRangeError,
   hoursRangeError,
 } from "@/features/volunteers/lib/person-filter-ranges"
-import { useCountryOptions } from "@/features/locations/hooks/use-public-locations"
 import type { LocationSummary } from "@/features/locations/types"
 import { useDebouncedValue } from "@/features/locations/hooks/use-debounced-value"
 import {
@@ -102,10 +94,6 @@ function Details({ id, kind }: { id: string; kind: ShortlistKind }) {
   const access = usePermissions()
   const canHours = access.can("hours.read_others")
   const canFilterOrganization = kind === "volunteer"
-  const [countryChoice, setCountryChoice] = useState<string | null>(null)
-  const countries = useCountryOptions(false)
-  const country =
-    countryChoice ?? countries.data?.find((item) => item.is_bhutan)?.id ?? ""
   const [location, setLocation] = useState<LocationSummary | null>(null)
   const [organization, setOrganization] = useState<{
     id: string
@@ -153,7 +141,6 @@ function Details({ id, kind }: { id: string; kind: ShortlistKind }) {
   if (qualification.id) params.set("qualification_id", qualification.id)
   if (minAgeTerm && !ageError) params.set("min_age", minAgeTerm)
   if (maxAgeTerm && !ageError) params.set("max_age", maxAgeTerm)
-  if (country) params.set("country_id", country)
   if (location) params.set("location_id", location.id)
   if (canFilterOrganization && organization)
     params.set("organization_id", organization.id)
@@ -171,11 +158,7 @@ function Details({ id, kind }: { id: string; kind: ShortlistKind }) {
       params.toString(),
     ],
     queryFn: ({ signal }) => listCandidates(id, params, signal, kind),
-    enabled:
-      !!detail.data &&
-      !detail.error &&
-      !filtersSettling &&
-      (countryChoice !== null || !countries.isPending),
+    enabled: !!detail.data && !detail.error && !filtersSettling,
   })
   const affected = [["management", "volunteer-shortlists"]] as const
   const membership = useMutation(
@@ -214,7 +197,6 @@ function Details({ id, kind }: { id: string; kind: ShortlistKind }) {
     Array.from(params).filter(([key]) =>
       [
         "skill_id",
-        "country_id",
         "location_id",
         "organization_id",
         "qualification_id",
@@ -226,7 +208,6 @@ function Details({ id, kind }: { id: string; kind: ShortlistKind }) {
     )
   )
   const catalogLabels: Record<string, string | undefined> = {
-    country_id: countries.data?.find((item) => item.id === country)?.name,
     location_id: location?.name,
     organization_id: organization?.name,
     qualification_id: qualification.name,
@@ -242,7 +223,6 @@ function Details({ id, kind }: { id: string; kind: ShortlistKind }) {
     search.trim() ||
     view !== "all" ||
     assignmentType !== "all" ||
-    country ||
     location ||
     organization ||
     qualification.id ||
@@ -260,7 +240,6 @@ function Details({ id, kind }: { id: string; kind: ShortlistKind }) {
   }
   function clear() {
     setAssignmentType("all")
-    setCountryChoice("")
     setLocation(null)
     setOrganization(null)
     setQualification({ id: "", name: "" })
@@ -401,11 +380,7 @@ function Details({ id, kind }: { id: string; kind: ShortlistKind }) {
                     allowEvidenceRanking={canHours}
                     criteria={selectionCriteria}
                     criteriaLabels={selectionLabels}
-                    disabled={
-                      pending ||
-                      filtersSettling ||
-                      (countryChoice === null && countries.isPending)
-                    }
+                    disabled={pending || filtersSettling}
                     onApplied={applySelectionResult}
                   />
                 )}
@@ -440,7 +415,6 @@ function Details({ id, kind }: { id: string; kind: ShortlistKind }) {
                   search.trim(),
                   view !== "all",
                   assignmentType !== "all",
-                  country,
                   location?.id,
                   organization?.id,
                   qualification.id,
@@ -453,52 +427,8 @@ function Details({ id, kind }: { id: string; kind: ShortlistKind }) {
               }
               advanced={
                 <>
-                  <div className="min-w-0 space-y-2">
-                    <Label htmlFor="shortlist-country">Current country</Label>
-                    <Select
-                      value={country || "__all__"}
-                      onValueChange={(value) => {
-                        setCountryChoice(
-                          value === "__all__" ? "" : (value ?? "")
-                        )
-                        setLocation(null)
-                        setPage(1)
-                      }}
-                    >
-                      <SelectTrigger
-                        id="shortlist-country"
-                        className="w-full min-w-0 bg-card"
-                        disabled={countries.isPending || countries.isError}
-                      >
-                        <SelectValue>
-                          {country
-                            ? (countries.data?.find(
-                                (item) => item.id === country
-                              )?.name ?? "Select a country")
-                            : "All countries"}
-                        </SelectValue>
-                      </SelectTrigger>
-                      <SelectContent
-                        searchable
-                        className="max-w-[calc(100vw-2rem)]"
-                      >
-                        {[
-                          { id: "__all__", name: "All countries" },
-                          ...(countries.data ?? []),
-                        ].map((item) => (
-                          <SelectItem key={item.id} value={item.id}>
-                            {item.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <QueryState
-                      error={countries.error}
-                      retry={() => void countries.refetch()}
-                    />
-                  </div>
-                  <VolunteerLocationChoice
-                    countryId={country}
+                  <LocationChoice
+                    label="Current address"
                     value={location}
                     onChange={(value) => {
                       setLocation(value)
@@ -506,16 +436,15 @@ function Details({ id, kind }: { id: string; kind: ShortlistKind }) {
                     }}
                   />
                   {canFilterOrganization && (
-                    <div className="min-w-0 lg:col-span-2">
-                      <OrganizationChoice
-                        searchInDropdown
-                        value={organization}
-                        onChange={(value) => {
-                          setOrganization(value)
-                          setPage(1)
-                        }}
-                      />
-                    </div>
+                    <OrganizationChoice
+                      filter
+                      searchInDropdown
+                      value={organization}
+                      onChange={(value) => {
+                        setOrganization(value)
+                        setPage(1)
+                      }}
+                    />
                   )}
                   <QualificationPicker
                     filter
@@ -536,7 +465,9 @@ function Details({ id, kind }: { id: string; kind: ShortlistKind }) {
                     }}
                   />
                   <fieldset className="min-w-0 space-y-2">
-                    <legend className="mb-2 text-sm font-medium">Age</legend>
+                    <legend className="mb-2 text-sm leading-none font-medium">
+                      Age
+                    </legend>
                     <div className="grid grid-cols-2 gap-3">
                       <Input
                         aria-label="Minimum age"
@@ -576,7 +507,7 @@ function Details({ id, kind }: { id: string; kind: ShortlistKind }) {
                   </fieldset>
                   {canHours && (
                     <fieldset className="min-w-0 space-y-2">
-                      <legend className="mb-2 text-sm font-medium">
+                      <legend className="mb-2 text-sm leading-none font-medium">
                         {hoursLabel}
                       </legend>
                       <div className="grid grid-cols-2 gap-3">

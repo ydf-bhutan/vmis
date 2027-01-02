@@ -1,7 +1,8 @@
 """Shared success response and page-based pagination contracts."""
 
 import math
-from typing import Literal
+from collections.abc import Iterable
+from typing import Any, Literal
 
 from fastapi import Query
 from pydantic import BaseModel, Field
@@ -72,6 +73,28 @@ async def paginate_mappings(
         statement.offset(pagination.offset).limit(pagination.page_size)
     )
     return list(result.mappings().all()), meta
+
+
+async def status_counts(
+    session: AsyncSession, statement: Select, status: Any, statuses: Iterable[str]
+) -> dict[str, int]:
+    """How many records of a list have each of these statuses, in one query.
+
+    Pass the statement the list itself starts from, so that both always cover the
+    same records.
+    """
+    rows = (
+        statement.order_by(None)
+        .with_only_columns(status.label("status"), maintain_column_froms=True)
+        .subquery()
+    )
+    counts: dict[str, int] = {
+        value: count
+        for value, count in await session.execute(
+            select(rows.c.status, func.count()).group_by(rows.c.status)
+        )
+    }
+    return {value: counts.get(value, 0) for value in statuses}
 
 
 async def _pagination_meta(

@@ -9,7 +9,8 @@ from sqlalchemy import BigInteger, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.events.models import Event, EventRegistration, EventSession
-from app.modules.events.schemas.event import EventDraftInput, EventScheduleCheck
+from app.modules.events.schemas.draft import EventDraftInput
+from app.modules.events.schemas.session import EventScheduleCheck
 from app.modules.events.services.settings import read_event_settings
 from app.modules.service_hours.models import (
     CoordinatorServiceContribution as Contribution,

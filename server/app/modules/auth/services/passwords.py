@@ -5,7 +5,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
-from app.modules.audit.capture import capture
+from app.modules.audit.services.capture import capture
 from app.modules.auth.models import AccountActionToken, AuthSession
 from app.modules.auth.schemas.auth import ChangePasswordRequest
 from app.modules.auth.services.account_notices import queue_account_notice

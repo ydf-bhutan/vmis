@@ -14,7 +14,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.portfolio_records.routers.categories",
+    "endpoint": "app.modules.portfolio_records.routers.portfolio_records.categories",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -23,7 +23,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.portfolio_records.routers.create_category",
+    "endpoint": "app.modules.portfolio_records.routers.portfolio_records.create_category",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -32,7 +32,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.portfolio_records.routers.category",
+    "endpoint": "app.modules.portfolio_records.routers.portfolio_records.category",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -41,7 +41,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.portfolio_records.routers.update_category",
+    "endpoint": "app.modules.portfolio_records.routers.portfolio_records.update_category",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -50,7 +50,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.portfolio_records.routers.update_category_status",
+    "endpoint": "app.modules.portfolio_records.routers.portfolio_records.update_category_status",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -116,7 +116,7 @@
       "audit_logs.retention.manage"
     ],
     "any": [],
-    "endpoint": "app.modules.audit.settings_router.read_settings",
+    "endpoint": "app.modules.audit.routers.retention.read_settings",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -127,7 +127,7 @@
       "audit_logs.retention.manage"
     ],
     "any": [],
-    "endpoint": "app.modules.audit.settings_router.save_settings",
+    "endpoint": "app.modules.audit.routers.retention.save_settings",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -138,7 +138,7 @@
       "audit_logs.retention.manage"
     ],
     "any": [],
-    "endpoint": "app.modules.audit.settings_router.ingestion_status",
+    "endpoint": "app.modules.audit.routers.retention.ingestion_status",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -149,7 +149,7 @@
       "audit_logs.retention.manage"
     ],
     "any": [],
-    "endpoint": "app.modules.audit.settings_router.preview",
+    "endpoint": "app.modules.audit.routers.retention.preview",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -160,7 +160,7 @@
       "audit_logs.read"
     ],
     "any": [],
-    "endpoint": "app.modules.audit.router.list_logs",
+    "endpoint": "app.modules.audit.routers.audit_logs.list_logs",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -172,7 +172,7 @@
       "audit_logs.read"
     ],
     "any": [],
-    "endpoint": "app.modules.audit.router.export_logs",
+    "endpoint": "app.modules.audit.routers.audit_logs.export_logs",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -183,7 +183,7 @@
       "audit_logs.read"
     ],
     "any": [],
-    "endpoint": "app.modules.audit.router.get_log",
+    "endpoint": "app.modules.audit.routers.audit_logs.get_log",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -195,6 +195,17 @@
     ],
     "any": [],
     "endpoint": "app.modules.coordinators.routers.applications.admin_list",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/coordinator-applications/summary",
+    "authenticated": true,
+    "all": [
+      "coordinators.applications.read_all"
+    ],
+    "any": [],
+    "endpoint": "app.modules.coordinators.routers.applications.admin_summary",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -282,6 +293,17 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/admin/coordinators/summary",
+    "authenticated": true,
+    "all": [
+      "coordinators.assignments.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.coordinators.routers.assignments.coordinator_summary",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/admin/coordinators/{user_id}",
     "authenticated": true,
     "all": [
@@ -310,7 +332,7 @@
       "coordinators.assignments.read"
     ],
     "any": [],
-    "endpoint": "app.modules.portfolios.routers.coordinator_event_experience",
+    "endpoint": "app.modules.portfolios.routers.portfolios.coordinator_event_experience",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -319,7 +341,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.portfolios.routers.coordinator_portfolio",
+    "endpoint": "app.modules.portfolios.routers.portfolios.coordinator_portfolio",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -396,7 +418,7 @@
       "emails.read"
     ],
     "any": [],
-    "endpoint": "app.modules.emails.routers.jobs",
+    "endpoint": "app.modules.emails.routers.jobs.jobs",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -407,7 +429,7 @@
       "emails.read"
     ],
     "any": [],
-    "endpoint": "app.modules.emails.routers.stats",
+    "endpoint": "app.modules.emails.routers.jobs.stats",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -418,7 +440,7 @@
       "emails.manage"
     ],
     "any": [],
-    "endpoint": "app.modules.emails.routers.cancel",
+    "endpoint": "app.modules.emails.routers.jobs.cancel",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -429,7 +451,7 @@
       "emails.manage"
     ],
     "any": [],
-    "endpoint": "app.modules.emails.routers.retry",
+    "endpoint": "app.modules.emails.routers.jobs.retry",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -440,7 +462,7 @@
       "feedback.view"
     ],
     "any": [],
-    "endpoint": "app.modules.feedback.routers.get_feedback_analytics",
+    "endpoint": "app.modules.feedback.routers.feedback.get_feedback_analytics",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -451,7 +473,7 @@
       "feedback.export"
     ],
     "any": [],
-    "endpoint": "app.modules.feedback.routers.export_feedback",
+    "endpoint": "app.modules.feedback.routers.feedback.export_feedback",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -462,7 +484,7 @@
       "feedback.view"
     ],
     "any": [],
-    "endpoint": "app.modules.feedback.routers.list_qualitative_feedback",
+    "endpoint": "app.modules.feedback.routers.feedback.list_qualitative_feedback",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -473,7 +495,7 @@
       "feedback.settings.manage"
     ],
     "any": [],
-    "endpoint": "app.modules.feedback.routers.get_feedback_settings",
+    "endpoint": "app.modules.feedback.routers.feedback.get_feedback_settings",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -484,7 +506,7 @@
       "feedback.settings.manage"
     ],
     "any": [],
-    "endpoint": "app.modules.feedback.routers.update_feedback_settings",
+    "endpoint": "app.modules.feedback.routers.feedback.update_feedback_settings",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -495,7 +517,7 @@
       "feedback.settings.manage"
     ],
     "any": [],
-    "endpoint": "app.modules.feedback.routers.publish_feedback_settings",
+    "endpoint": "app.modules.feedback.routers.feedback.publish_feedback_settings",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -506,7 +528,7 @@
       "feedback.view"
     ],
     "any": [],
-    "endpoint": "app.modules.feedback.routers.list_feedback_submissions",
+    "endpoint": "app.modules.feedback.routers.feedback.list_feedback_submissions",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -517,7 +539,7 @@
       "feedback.delete"
     ],
     "any": [],
-    "endpoint": "app.modules.feedback.routers.delete_feedback_submission",
+    "endpoint": "app.modules.feedback.routers.feedback.delete_feedback_submission",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -528,7 +550,7 @@
       "feedback.view"
     ],
     "any": [],
-    "endpoint": "app.modules.feedback.routers.get_feedback_submission",
+    "endpoint": "app.modules.feedback.routers.feedback.get_feedback_submission",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -551,83 +573,6 @@
     ],
     "any": [],
     "endpoint": "app.modules.locations.routers.admin.create_location",
-    "policy": "permission-and-domain-scope"
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/admin/locations/countries",
-    "authenticated": true,
-    "all": [
-      "locations.read"
-    ],
-    "any": [],
-    "endpoint": "app.modules.locations.routers.admin.list_countries",
-    "policy": "permission-and-domain-scope"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/admin/locations/countries",
-    "authenticated": true,
-    "all": [
-      "locations.countries.create"
-    ],
-    "any": [],
-    "endpoint": "app.modules.locations.routers.admin.create_country",
-    "policy": "permission-and-domain-scope"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/admin/locations/countries/{country_id}",
-    "authenticated": true,
-    "all": [
-      "locations.countries.delete"
-    ],
-    "any": [],
-    "endpoint": "app.modules.locations.routers.admin.delete_country",
-    "policy": "permission-and-domain-scope"
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/admin/locations/countries/{country_id}",
-    "authenticated": true,
-    "all": [
-      "locations.read"
-    ],
-    "any": [],
-    "endpoint": "app.modules.locations.routers.admin.get_country",
-    "policy": "permission-and-domain-scope"
-  },
-  {
-    "method": "PATCH",
-    "path": "/api/v1/admin/locations/countries/{country_id}",
-    "authenticated": true,
-    "all": [
-      "locations.countries.update"
-    ],
-    "any": [],
-    "endpoint": "app.modules.locations.routers.admin.update_country",
-    "policy": "permission-and-domain-scope"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/admin/locations/countries/{country_id}/activate",
-    "authenticated": true,
-    "all": [
-      "locations.countries.activate"
-    ],
-    "any": [],
-    "endpoint": "app.modules.locations.routers.admin.activate_country",
-    "policy": "permission-and-domain-scope"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/admin/locations/countries/{country_id}/deactivate",
-    "authenticated": true,
-    "all": [
-      "locations.countries.deactivate"
-    ],
-    "any": [],
-    "endpoint": "app.modules.locations.routers.admin.deactivate_country",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -847,7 +792,7 @@
       "notifications.send"
     ],
     "any": [],
-    "endpoint": "app.modules.notifications.routers.send_notification",
+    "endpoint": "app.modules.notifications.routers.notifications.send_notification",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -858,7 +803,7 @@
       "notifications.manage"
     ],
     "any": [],
-    "endpoint": "app.modules.notifications.routers.stats",
+    "endpoint": "app.modules.notifications.routers.notifications.stats",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -906,6 +851,20 @@
       ]
     ],
     "endpoint": "app.modules.organizations.routers.requests.admin_requests",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/organization-registration-requests/summary",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "organizations.requests.read_all",
+        "organizations.requests.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.organizations.routers.requests.admin_request_summary",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1072,6 +1031,20 @@
     "policy": "permission-and-domain-scope"
   },
   {
+    "method": "GET",
+    "path": "/api/v1/admin/organizations/summary",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "organizations.read",
+        "organizations.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.organizations.routers.admin.organization_summary",
+    "policy": "permission-and-domain-scope"
+  },
+  {
     "method": "DELETE",
     "path": "/api/v1/admin/organizations/{organization_id}",
     "authenticated": true,
@@ -1160,7 +1133,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.portfolio_records.routers.read_settings",
+    "endpoint": "app.modules.portfolio_records.routers.portfolio_records.read_settings",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1169,7 +1142,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.portfolio_records.routers.update_settings",
+    "endpoint": "app.modules.portfolio_records.routers.portfolio_records.update_settings",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1180,7 +1153,7 @@
       "coordinators.assignments.read"
     ],
     "any": [],
-    "endpoint": "app.modules.public_coordinators.routers.admin_list",
+    "endpoint": "app.modules.public_coordinators.routers.public_coordinators.admin_list",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1191,7 +1164,7 @@
       "coordinators.assignments.read"
     ],
     "any": [],
-    "endpoint": "app.modules.public_coordinators.routers.admin_detail",
+    "endpoint": "app.modules.public_coordinators.routers.public_coordinators.admin_detail",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1202,7 +1175,7 @@
       "coordinators.assignments.manage"
     ],
     "any": [],
-    "endpoint": "app.modules.public_coordinators.routers.admin_save",
+    "endpoint": "app.modules.public_coordinators.routers.public_coordinators.admin_save",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1213,7 +1186,7 @@
       "coordinators.assignments.read"
     ],
     "any": [],
-    "endpoint": "app.modules.public_coordinators.routers.admin_portrait",
+    "endpoint": "app.modules.public_coordinators.routers.public_coordinators.admin_portrait",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1224,7 +1197,7 @@
       "coordinators.assignments.manage"
     ],
     "any": [],
-    "endpoint": "app.modules.public_coordinators.routers.review",
+    "endpoint": "app.modules.public_coordinators.routers.public_coordinators.review",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1235,7 +1208,7 @@
       "coordinators.assignments.manage"
     ],
     "any": [],
-    "endpoint": "app.modules.public_coordinators.routers.admin_action",
+    "endpoint": "app.modules.public_coordinators.routers.public_coordinators.admin_action",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1312,7 +1285,7 @@
       "reports.read"
     ],
     "any": [],
-    "endpoint": "app.modules.reports.routers.get_annual_work_plan",
+    "endpoint": "app.modules.reports.routers.annual_work_plan.get_annual_work_plan",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1323,7 +1296,7 @@
       "reports.read"
     ],
     "any": [],
-    "endpoint": "app.modules.reports.routers.put_annual_work_plan",
+    "endpoint": "app.modules.reports.routers.annual_work_plan.put_annual_work_plan",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1334,7 +1307,7 @@
       "reports.read"
     ],
     "any": [],
-    "endpoint": "app.modules.reports.routers.export_annual_work_plan",
+    "endpoint": "app.modules.reports.routers.annual_work_plan.export_annual_work_plan",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1345,7 +1318,7 @@
       "reports.read"
     ],
     "any": [],
-    "endpoint": "app.modules.reports.routers.create_consolidated",
+    "endpoint": "app.modules.reports.routers.consolidated.create_consolidated",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1356,7 +1329,7 @@
       "reports.read"
     ],
     "any": [],
-    "endpoint": "app.modules.reports.routers.preview_consolidated",
+    "endpoint": "app.modules.reports.routers.consolidated.preview_consolidated",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1367,7 +1340,7 @@
       "reports.read"
     ],
     "any": [],
-    "endpoint": "app.modules.reports.routers.remove_consolidated",
+    "endpoint": "app.modules.reports.routers.consolidated.remove_consolidated",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1378,7 +1351,7 @@
       "reports.read"
     ],
     "any": [],
-    "endpoint": "app.modules.reports.routers.get_consolidated",
+    "endpoint": "app.modules.reports.routers.consolidated.get_consolidated",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1389,7 +1362,7 @@
       "reports.read"
     ],
     "any": [],
-    "endpoint": "app.modules.reports.routers.update_consolidated",
+    "endpoint": "app.modules.reports.routers.consolidated.update_consolidated",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1400,7 +1373,7 @@
       "reports.read"
     ],
     "any": [],
-    "endpoint": "app.modules.reports.routers.transition_consolidated",
+    "endpoint": "app.modules.reports.routers.consolidated.transition_consolidated",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1411,7 +1384,7 @@
       "reports.read"
     ],
     "any": [],
-    "endpoint": "app.modules.reports.routers.export_report_rows",
+    "endpoint": "app.modules.reports.routers.report_rows.export_report_rows",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1422,7 +1395,7 @@
       "reports.read"
     ],
     "any": [],
-    "endpoint": "app.modules.reports.routers.export_report_docx",
+    "endpoint": "app.modules.reports.routers.report_rows.export_report_docx",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1433,7 +1406,7 @@
       "reports.read"
     ],
     "any": [],
-    "endpoint": "app.modules.reports.routers.export_report_workbook",
+    "endpoint": "app.modules.reports.routers.report_rows.export_report_workbook",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1444,7 +1417,7 @@
       "reports.read"
     ],
     "any": [],
-    "endpoint": "app.modules.reports.routers.get_overview",
+    "endpoint": "app.modules.reports.routers.overview.get_overview",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1455,7 +1428,7 @@
       "reports.read"
     ],
     "any": [],
-    "endpoint": "app.modules.reports.routers.export_overview_workbook",
+    "endpoint": "app.modules.reports.routers.overview.export_overview_workbook",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1466,7 +1439,7 @@
       "reports.read"
     ],
     "any": [],
-    "endpoint": "app.modules.reports.routers.record_pdf_export",
+    "endpoint": "app.modules.reports.routers.overview.record_pdf_export",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1477,7 +1450,7 @@
       "reports.read"
     ],
     "any": [],
-    "endpoint": "app.modules.reports.routers.list_system_report_records",
+    "endpoint": "app.modules.reports.routers.system.list_system_report_records",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1488,7 +1461,7 @@
       "reports.read"
     ],
     "any": [],
-    "endpoint": "app.modules.reports.routers.create_system_report_record",
+    "endpoint": "app.modules.reports.routers.system.create_system_report_record",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1499,7 +1472,7 @@
       "reports.read"
     ],
     "any": [],
-    "endpoint": "app.modules.reports.routers.remove_system_report_record",
+    "endpoint": "app.modules.reports.routers.system.remove_system_report_record",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1510,7 +1483,7 @@
       "reports.read"
     ],
     "any": [],
-    "endpoint": "app.modules.reports.routers.read_system_report_record",
+    "endpoint": "app.modules.reports.routers.system.read_system_report_record",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1521,7 +1494,7 @@
       "reports.read"
     ],
     "any": [],
-    "endpoint": "app.modules.reports.routers.update_system_report_record",
+    "endpoint": "app.modules.reports.routers.system.update_system_report_record",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1532,7 +1505,7 @@
       "reports.read"
     ],
     "any": [],
-    "endpoint": "app.modules.reports.routers.export_system_report_docx",
+    "endpoint": "app.modules.reports.routers.system.export_system_report_docx",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1543,7 +1516,7 @@
       "reports.read"
     ],
     "any": [],
-    "endpoint": "app.modules.reports.routers.export_system_report_workbook",
+    "endpoint": "app.modules.reports.routers.system.export_system_report_workbook",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1554,7 +1527,7 @@
       "reports.read"
     ],
     "any": [],
-    "endpoint": "app.modules.reports.routers.get_upshift_month",
+    "endpoint": "app.modules.reports.routers.upshift.get_upshift_month",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1565,7 +1538,7 @@
       "reports.read"
     ],
     "any": [],
-    "endpoint": "app.modules.reports.routers.put_upshift_month",
+    "endpoint": "app.modules.reports.routers.upshift.put_upshift_month",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1576,7 +1549,7 @@
       "reports.read"
     ],
     "any": [],
-    "endpoint": "app.modules.reports.routers.export_upshift_month",
+    "endpoint": "app.modules.reports.routers.upshift.export_upshift_month",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1587,7 +1560,7 @@
       "reports.read"
     ],
     "any": [],
-    "endpoint": "app.modules.reports.routers.get_upshift_session_evidence",
+    "endpoint": "app.modules.reports.routers.upshift.get_upshift_session_evidence",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1598,7 +1571,7 @@
       "reports.read"
     ],
     "any": [],
-    "endpoint": "app.modules.reports.routers.remove_yvia_period",
+    "endpoint": "app.modules.reports.routers.yvia_period.remove_yvia_period",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1609,7 +1582,7 @@
       "reports.read"
     ],
     "any": [],
-    "endpoint": "app.modules.reports.routers.get_yvia_period",
+    "endpoint": "app.modules.reports.routers.yvia_period.get_yvia_period",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1620,7 +1593,7 @@
       "reports.read"
     ],
     "any": [],
-    "endpoint": "app.modules.reports.routers.put_yvia_period",
+    "endpoint": "app.modules.reports.routers.yvia_period.put_yvia_period",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1631,7 +1604,7 @@
       "reports.read"
     ],
     "any": [],
-    "endpoint": "app.modules.reports.routers.get_yvia_period_attachment",
+    "endpoint": "app.modules.reports.routers.yvia_period.get_yvia_period_attachment",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1642,7 +1615,7 @@
       "reports.read"
     ],
     "any": [],
-    "endpoint": "app.modules.reports.routers.draft_yvia_overview",
+    "endpoint": "app.modules.reports.routers.yvia_period.draft_yvia_overview",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1653,7 +1626,7 @@
       "reports.read"
     ],
     "any": [],
-    "endpoint": "app.modules.reports.routers.export_yvia_period",
+    "endpoint": "app.modules.reports.routers.yvia_period.export_yvia_period",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1664,7 +1637,7 @@
       "reports.read"
     ],
     "any": [],
-    "endpoint": "app.modules.reports.routers.list_yvia_periods",
+    "endpoint": "app.modules.reports.routers.yvia_period.list_yvia_periods",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1675,7 +1648,7 @@
       "reports.read"
     ],
     "any": [],
-    "endpoint": "app.modules.reports.routers.list_report_rows",
+    "endpoint": "app.modules.reports.routers.report_rows.list_report_rows",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1686,7 +1659,7 @@
       "reports.read"
     ],
     "any": [],
-    "endpoint": "app.modules.reports.routers.change_report_status",
+    "endpoint": "app.modules.reports.routers.report_rows.change_report_status",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1709,6 +1682,17 @@
     ],
     "any": [],
     "endpoint": "app.modules.testimonials.routers.testimonials.add_testimonial",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/testimonials/summary",
+    "authenticated": true,
+    "all": [
+      "testimonials.read_all"
+    ],
+    "any": [],
+    "endpoint": "app.modules.testimonials.routers.testimonials.admin_testimonial_summary",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1763,7 +1747,7 @@
       "users.read"
     ],
     "any": [],
-    "endpoint": "app.modules.portfolios.routers.managed_user_portfolio",
+    "endpoint": "app.modules.portfolios.routers.portfolios.managed_user_portfolio",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1774,7 +1758,7 @@
       "users.update"
     ],
     "any": [],
-    "endpoint": "app.modules.portfolios.routers.update_managed_user_portfolio",
+    "endpoint": "app.modules.portfolios.routers.portfolios.update_managed_user_portfolio",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1786,6 +1770,17 @@
     ],
     "any": [],
     "endpoint": "app.modules.volunteers.routers.applications.list_queue",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/volunteer-applications/summary",
+    "authenticated": true,
+    "all": [
+      "volunteers.applications_review"
+    ],
+    "any": [],
+    "endpoint": "app.modules.volunteers.routers.applications.queue_summary",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1822,6 +1817,20 @@
       ]
     ],
     "endpoint": "app.modules.volunteers.routers.review.list_consents",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/volunteer-consents/summary",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "volunteers.consents.read_all",
+        "volunteers.consents.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.volunteers.routers.review.consent_summary",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1915,6 +1924,20 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/admin/volunteers/summary",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "volunteers.read_all",
+        "volunteers.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.volunteers.routers.directory.directory_summary",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/admin/volunteers/{user_id}",
     "authenticated": true,
     "all": [],
@@ -1952,7 +1975,7 @@
         "volunteers.read_scoped"
       ]
     ],
-    "endpoint": "app.modules.portfolios.routers.volunteer_event_experience",
+    "endpoint": "app.modules.portfolios.routers.portfolios.volunteer_event_experience",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1961,7 +1984,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.portfolios.routers.volunteer_portfolio",
+    "endpoint": "app.modules.portfolios.routers.portfolios.volunteer_portfolio",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -2078,7 +2101,7 @@
       "announcements.update"
     ],
     "any": [],
-    "endpoint": "app.modules.announcements.routers.announcements.add_attachment",
+    "endpoint": "app.modules.announcements.routers.attachments.add_attachment",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -2087,7 +2110,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.announcements.routers.announcements.download_attachment",
+    "endpoint": "app.modules.announcements.routers.attachments.download_attachment",
     "policy": "authenticated-domain-authorization"
   },
   {
@@ -2198,6 +2221,24 @@
     "policy": "owner-scoped"
   },
   {
+    "method": "POST",
+    "path": "/api/v1/assistant/conversations/{conversation_id}/clear-context",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.assistant.routers.conversations.clear_context",
+    "policy": "owner-scoped"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/assistant/conversations/{conversation_id}/compact",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.assistant.routers.conversations.compact_conversation",
+    "policy": "owner-scoped"
+  },
+  {
     "method": "GET",
     "path": "/api/v1/assistant/conversations/{conversation_id}/turns",
     "authenticated": true,
@@ -2221,7 +2262,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.onboarding.routers.confirm_email",
+    "endpoint": "app.modules.onboarding.routers.onboarding.confirm_email",
     "policy": "authenticated-owner-or-role-workflow"
   },
   {
@@ -2230,7 +2271,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.onboarding.routers.request_email",
+    "endpoint": "app.modules.onboarding.routers.onboarding.request_email",
     "policy": "authenticated-owner-or-role-workflow"
   },
   {
@@ -2239,7 +2280,7 @@
     "authenticated": false,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.onboarding.routers.resume_verification",
+    "endpoint": "app.modules.onboarding.routers.onboarding.resume_verification",
     "policy": "public-auth-or-reference"
   },
   {
@@ -2248,7 +2289,7 @@
     "authenticated": false,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.onboarding.routers.cancel_verification",
+    "endpoint": "app.modules.onboarding.routers.onboarding.cancel_verification",
     "policy": "public-auth-or-reference"
   },
   {
@@ -2257,7 +2298,7 @@
     "authenticated": false,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.onboarding.routers.verification_session",
+    "endpoint": "app.modules.onboarding.routers.onboarding.verification_session",
     "policy": "public-auth-or-reference"
   },
   {
@@ -2356,7 +2397,7 @@
     "authenticated": false,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.onboarding.routers.basic_account",
+    "endpoint": "app.modules.onboarding.routers.onboarding.basic_account",
     "policy": "public-auth-or-reference"
   },
   {
@@ -2502,6 +2543,17 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/coordinator/organization-memberships/summary",
+    "authenticated": true,
+    "all": [
+      "organizations.memberships.read_scoped"
+    ],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.memberships.scoped_summary",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/coordinator/organization-memberships/{membership_id}",
     "authenticated": true,
     "all": [
@@ -2578,6 +2630,20 @@
       ]
     ],
     "endpoint": "app.modules.volunteers.routers.review.list_consents",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/coordinator/volunteer-consents/summary",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "volunteers.consents.read_all",
+        "volunteers.consents.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.volunteers.routers.review.consent_summary",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -2671,6 +2737,20 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/coordinator/volunteers/summary",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "volunteers.read_all",
+        "volunteers.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.volunteers.routers.directory.directory_summary",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/coordinator/volunteers/{user_id}",
     "authenticated": true,
     "all": [],
@@ -2703,7 +2783,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.portfolios.routers.volunteer_portfolio",
+    "endpoint": "app.modules.portfolios.routers.portfolios.volunteer_portfolio",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -2802,7 +2882,7 @@
       "activities.read"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.scan_event_attendance",
+    "endpoint": "app.modules.events.routers.attendance.scan_event_attendance",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -2824,7 +2904,18 @@
       "certificates.review_events"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.list_certificate_requests",
+    "endpoint": "app.modules.events.routers.certificate_requests.list_certificate_requests",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/certificate-requests/summary",
+    "authenticated": true,
+    "all": [
+      "certificates.review_events"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.certificate_requests.certificate_request_counts",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -2835,7 +2926,7 @@
       "certificates.review_events"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.get_certificate_request_review",
+    "endpoint": "app.modules.events.routers.certificate_requests.get_certificate_request_review",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -2846,7 +2937,7 @@
       "certificates.review_events"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.approve_certificate_request",
+    "endpoint": "app.modules.events.routers.certificate_requests.approve_certificate_request",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -2857,7 +2948,7 @@
       "certificates.review_events"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.reject_certificate_request",
+    "endpoint": "app.modules.events.routers.certificate_requests.reject_certificate_request",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -2868,7 +2959,7 @@
       "certificates.review_events"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.retry_certificate_request",
+    "endpoint": "app.modules.events.routers.certificate_requests.retry_certificate_request",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -2879,7 +2970,7 @@
       "certificate_templates.read"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.list_certificate_templates",
+    "endpoint": "app.modules.events.routers.certificate_templates.list_certificate_templates",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -2890,7 +2981,7 @@
       "certificate_templates.create"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.create_certificate_template_version",
+    "endpoint": "app.modules.events.routers.certificate_templates.create_certificate_template_version",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -2905,7 +2996,7 @@
         "events.update"
       ]
     ],
-    "endpoint": "app.modules.events.routers.events.preview_active_certificate_template",
+    "endpoint": "app.modules.events.routers.certificate_templates.preview_active_certificate_template",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -2916,7 +3007,7 @@
       "certificate_templates.create"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.preview_certificate_template",
+    "endpoint": "app.modules.events.routers.certificate_templates.preview_certificate_template",
     "policy": "permission-declared"
   },
   {
@@ -2927,7 +3018,7 @@
       "certificate_templates.create"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.preview_certificate_template_pdf",
+    "endpoint": "app.modules.events.routers.certificate_templates.preview_certificate_template_pdf",
     "policy": "permission-declared"
   },
   {
@@ -2938,7 +3029,7 @@
       "certificate_templates.delete"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.delete_certificate_template_version",
+    "endpoint": "app.modules.events.routers.certificate_templates.delete_certificate_template_version",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -2949,7 +3040,7 @@
       "certificate_templates.activate"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.activate_certificate_template_version",
+    "endpoint": "app.modules.events.routers.certificate_templates.activate_certificate_template_version",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -2960,7 +3051,7 @@
       "certificate_templates.read"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.get_certificate_template_asset",
+    "endpoint": "app.modules.events.routers.certificate_templates.get_certificate_template_asset",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -2971,7 +3062,7 @@
       "certificates.revoke"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.list_issued_certificates",
+    "endpoint": "app.modules.events.routers.certificates.list_issued_certificates",
     "policy": "permission-declared"
   },
   {
@@ -2982,7 +3073,7 @@
       "profile.read"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.download_my_badge_certificate",
+    "endpoint": "app.modules.events.routers.certificates.download_my_badge_certificate",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -2993,7 +3084,7 @@
       "profile.read"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.list_my_certificates",
+    "endpoint": "app.modules.events.routers.certificates.list_my_certificates",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3004,7 +3095,7 @@
       "profile.read"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.download_my_certificate",
+    "endpoint": "app.modules.events.routers.certificates.download_my_certificate",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3013,7 +3104,7 @@
     "authenticated": false,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.verify_public_certificate",
+    "endpoint": "app.modules.events.routers.certificates.verify_public_certificate",
     "policy": "public-auth-or-reference"
   },
   {
@@ -3022,7 +3113,7 @@
     "authenticated": false,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.preview_public_certificate",
+    "endpoint": "app.modules.events.routers.certificates.preview_public_certificate",
     "policy": "public-auth-or-reference"
   },
   {
@@ -3031,7 +3122,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.revoke_issued_certificate",
+    "endpoint": "app.modules.events.routers.certificates.revoke_issued_certificate",
     "policy": "authenticated-permission-and-domain-scope"
   },
   {
@@ -3042,7 +3133,7 @@
       "events.read"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.verify_certificate_cid",
+    "endpoint": "app.modules.events.routers.certificates.verify_certificate_cid",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3053,7 +3144,7 @@
       "activities.read"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.my_event_feedback",
+    "endpoint": "app.modules.events.routers.feedback.my_event_feedback",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3064,7 +3155,7 @@
       "activities.read"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.my_event_participation",
+    "endpoint": "app.modules.events.routers.opportunities.my_event_participation",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3075,7 +3166,7 @@
       "activities.read"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.my_event_participation_summary",
+    "endpoint": "app.modules.events.routers.opportunities.my_event_participation_summary",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3086,7 +3177,7 @@
       "activities.read"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.volunteer_event_opportunities",
+    "endpoint": "app.modules.events.routers.opportunities.volunteer_event_opportunities",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3101,7 +3192,7 @@
         "events.update"
       ]
     ],
-    "endpoint": "app.modules.events.routers.events.options",
+    "endpoint": "app.modules.events.routers.settings.options",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3112,7 +3203,7 @@
       "events.read"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.list_submitted_event_reports",
+    "endpoint": "app.modules.events.routers.reports.list_submitted_event_reports",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3123,7 +3214,7 @@
       "events.read"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.event_report_summary",
+    "endpoint": "app.modules.events.routers.reports.event_report_summary",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3134,7 +3225,7 @@
       "activities.read"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.saved_volunteer_events",
+    "endpoint": "app.modules.events.routers.opportunities.saved_volunteer_events",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3159,7 +3250,7 @@
       "events.settings.read"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.get_event_settings",
+    "endpoint": "app.modules.events.routers.settings.get_event_settings",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3170,7 +3261,7 @@
       "events.settings.update"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.update_event_settings",
+    "endpoint": "app.modules.events.routers.settings.update_event_settings",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3185,7 +3276,7 @@
         "events.update"
       ]
     ],
-    "endpoint": "app.modules.events.routers.events.event_submission_policy",
+    "endpoint": "app.modules.events.routers.settings.event_submission_policy",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3240,7 +3331,7 @@
       "events.archive"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.archive_event",
+    "endpoint": "app.modules.events.routers.lifecycle.archive_event",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3260,7 +3351,7 @@
       "events.read"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.get_event_attendance_qrs",
+    "endpoint": "app.modules.events.routers.attendance.get_event_attendance_qrs",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3271,7 +3362,7 @@
       "activities.read"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.my_event_attendance_status",
+    "endpoint": "app.modules.events.routers.attendance.my_event_attendance_status",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3282,7 +3373,7 @@
       "events.cancel"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.cancel_event",
+    "endpoint": "app.modules.events.routers.lifecycle.cancel_event",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3293,7 +3384,7 @@
       "events.update"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.get_event_certificate_requests",
+    "endpoint": "app.modules.events.routers.certificate_requests.get_event_certificate_requests",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3304,7 +3395,7 @@
       "events.update"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.submit_event_certificate_request",
+    "endpoint": "app.modules.events.routers.certificate_requests.submit_event_certificate_request",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3316,7 +3407,7 @@
       "events.update"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.issue_event_certificates_directly",
+    "endpoint": "app.modules.events.routers.certificate_requests.issue_event_certificates_directly",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3327,7 +3418,7 @@
       "activities.read"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.my_event_certificate",
+    "endpoint": "app.modules.events.routers.certificates.my_event_certificate",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3338,7 +3429,7 @@
       "activities.read"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.download_my_event_certificate",
+    "endpoint": "app.modules.events.routers.certificates.download_my_event_certificate",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3347,7 +3438,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.list_event_certificates",
+    "endpoint": "app.modules.events.routers.certificates.list_event_certificates",
     "policy": "authenticated-permission-and-domain-scope"
   },
   {
@@ -3358,7 +3449,7 @@
       "events.read"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.get_event_change_request",
+    "endpoint": "app.modules.events.routers.lifecycle.get_event_change_request",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3369,7 +3460,7 @@
       "events.approve"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.review_event_change_request",
+    "endpoint": "app.modules.events.routers.lifecycle.review_event_change_request",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3384,7 +3475,7 @@
         "hours.verify"
       ]
     ],
-    "endpoint": "app.modules.service_hours.routers.event_contributions",
+    "endpoint": "app.modules.service_hours.routers.service_hours.event_contributions",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3395,7 +3486,7 @@
       "events.update"
     ],
     "any": [],
-    "endpoint": "app.modules.service_hours.routers.assign_event_contributor",
+    "endpoint": "app.modules.service_hours.routers.service_hours.assign_event_contributor",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3406,7 +3497,7 @@
       "hours.verify"
     ],
     "any": [],
-    "endpoint": "app.modules.service_hours.routers.review_coordinator_contribution",
+    "endpoint": "app.modules.service_hours.routers.service_hours.review_coordinator_contribution",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3417,7 +3508,7 @@
       "events.update"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.delete_event_feedback",
+    "endpoint": "app.modules.events.routers.feedback.delete_event_feedback",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3428,7 +3519,7 @@
       "events.read"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.event_feedback",
+    "endpoint": "app.modules.events.routers.feedback.event_feedback",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3439,7 +3530,7 @@
       "events.update"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.update_event_feedback_questions",
+    "endpoint": "app.modules.events.routers.feedback.update_event_feedback_questions",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3450,7 +3541,7 @@
       "events.read"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.event_feedback_answers",
+    "endpoint": "app.modules.events.routers.feedback.event_feedback_answers",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3461,7 +3552,7 @@
       "events.read"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.export_event_feedback",
+    "endpoint": "app.modules.events.routers.feedback.export_event_feedback",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3472,7 +3563,7 @@
       "registrations.create"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.submit_my_event_feedback",
+    "endpoint": "app.modules.events.routers.feedback.submit_my_event_feedback",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3483,7 +3574,7 @@
       "events.read"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.event_feedback_summary",
+    "endpoint": "app.modules.events.routers.feedback.event_feedback_summary",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3494,7 +3585,7 @@
       "events.update"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.delete_event_feedback_response",
+    "endpoint": "app.modules.events.routers.feedback.delete_event_feedback_response",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3505,7 +3596,7 @@
       "registrations.read"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.event_participants",
+    "endpoint": "app.modules.events.routers.participants.event_participants",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3516,7 +3607,7 @@
       "registrations.read"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.event_session_attendance_summary",
+    "endpoint": "app.modules.events.routers.participants.event_session_attendance_summary",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3527,7 +3618,7 @@
       "checkins.record"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.import_participant_attendance",
+    "endpoint": "app.modules.events.routers.participants.import_participant_attendance",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3538,7 +3629,7 @@
       "checkins.record"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.bulk_update_participant_attendance",
+    "endpoint": "app.modules.events.routers.participants.bulk_update_participant_attendance",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3549,7 +3640,7 @@
       "registrations.read"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.export_event_participants",
+    "endpoint": "app.modules.events.routers.participants.export_event_participants",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3560,7 +3651,7 @@
       "registrations.read"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.get_event_participant",
+    "endpoint": "app.modules.events.routers.participants.get_event_participant",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3571,7 +3662,7 @@
       "checkins.record"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.update_participant_attendance",
+    "endpoint": "app.modules.events.routers.participants.update_participant_attendance",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3582,7 +3673,7 @@
       "registrations.read"
     ],
     "any": [],
-    "endpoint": "app.modules.service_hours.routers.get_participant_service_hours",
+    "endpoint": "app.modules.service_hours.routers.service_hours.get_participant_service_hours",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3593,7 +3684,7 @@
       "hours.verify"
     ],
     "any": [],
-    "endpoint": "app.modules.service_hours.routers.review_participant_service_hours",
+    "endpoint": "app.modules.service_hours.routers.service_hours.review_participant_service_hours",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3604,7 +3695,7 @@
       "events.publish"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.publish_event",
+    "endpoint": "app.modules.events.routers.lifecycle.publish_event",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3615,7 +3706,7 @@
       "events.update"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.close_event_registration",
+    "endpoint": "app.modules.events.routers.lifecycle.close_event_registration",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3626,7 +3717,7 @@
       "events.update"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.reopen_event_registration",
+    "endpoint": "app.modules.events.routers.lifecycle.reopen_event_registration",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3637,7 +3728,7 @@
       "registrations.create"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.register_for_event",
+    "endpoint": "app.modules.events.routers.opportunities.register_for_event",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3648,7 +3739,7 @@
       "registrations.cancel"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.cancel_my_event_registration",
+    "endpoint": "app.modules.events.routers.opportunities.cancel_my_event_registration",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3659,7 +3750,7 @@
       "registrations.create"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.join_event_waitlist",
+    "endpoint": "app.modules.events.routers.opportunities.join_event_waitlist",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3670,7 +3761,7 @@
       "events.update"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.delete_event_report_draft",
+    "endpoint": "app.modules.events.routers.reports.delete_event_report_draft",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3681,7 +3772,7 @@
       "events.read"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.get_event_report",
+    "endpoint": "app.modules.events.routers.reports.get_event_report",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3692,7 +3783,7 @@
       "events.update"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.save_event_report",
+    "endpoint": "app.modules.events.routers.reports.save_event_report",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3703,7 +3794,7 @@
       "events.read"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.get_event_report_attachment_download_url",
+    "endpoint": "app.modules.events.routers.reports.get_event_report_attachment_download_url",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3714,7 +3805,7 @@
       "events.read"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.export_event_report",
+    "endpoint": "app.modules.events.routers.reports.export_event_report",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3725,7 +3816,7 @@
       "events.update"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.revise_event_report",
+    "endpoint": "app.modules.events.routers.reports.revise_event_report",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3736,7 +3827,7 @@
       "events.approve"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.review_event",
+    "endpoint": "app.modules.events.routers.lifecycle.review_event",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3747,7 +3838,7 @@
       "activities.read"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.unsave_volunteer_event",
+    "endpoint": "app.modules.events.routers.opportunities.unsave_volunteer_event",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3758,7 +3849,7 @@
       "activities.read"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.save_volunteer_event",
+    "endpoint": "app.modules.events.routers.opportunities.save_volunteer_event",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3769,7 +3860,7 @@
       "events.update"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.update_event_service_hours",
+    "endpoint": "app.modules.events.routers.lifecycle.update_event_service_hours",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3780,7 +3871,7 @@
       "registrations.read"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.list_session_attendance_attachments",
+    "endpoint": "app.modules.events.routers.attendance.list_session_attendance_attachments",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3791,7 +3882,7 @@
       "checkins.record"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.attach_session_attendance_file",
+    "endpoint": "app.modules.events.routers.attendance.attach_session_attendance_file",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3802,7 +3893,7 @@
       "checkins.record"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.remove_session_attendance_file",
+    "endpoint": "app.modules.events.routers.attendance.remove_session_attendance_file",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3813,7 +3904,7 @@
       "registrations.read"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.get_session_attendance_file_download_url",
+    "endpoint": "app.modules.events.routers.attendance.get_session_attendance_file_download_url",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3824,7 +3915,7 @@
       "events.publish"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.unpublish_event",
+    "endpoint": "app.modules.events.routers.lifecycle.unpublish_event",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3835,7 +3926,7 @@
       "activities.read"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.volunteer_event_detail",
+    "endpoint": "app.modules.events.routers.opportunities.volunteer_event_detail",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3846,7 +3937,7 @@
       "checkins.record"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.promote_event_waitlist",
+    "endpoint": "app.modules.events.routers.participants.promote_event_waitlist",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3855,7 +3946,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.feedback.routers.get_feedback_form",
+    "endpoint": "app.modules.feedback.routers.feedback.get_feedback_form",
     "policy": "authenticated-domain-authorization"
   },
   {
@@ -3864,7 +3955,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.feedback.routers.submit_feedback",
+    "endpoint": "app.modules.feedback.routers.feedback.submit_feedback",
     "policy": "authenticated-domain-authorization"
   },
   {
@@ -3873,7 +3964,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.feedback.routers.list_my_feedback_submissions",
+    "endpoint": "app.modules.feedback.routers.feedback.list_my_feedback_submissions",
     "policy": "authenticated-owner-or-role-workflow"
   },
   {
@@ -3884,7 +3975,7 @@
       "feedback.delete_own"
     ],
     "any": [],
-    "endpoint": "app.modules.feedback.routers.delete_my_feedback_submission",
+    "endpoint": "app.modules.feedback.routers.feedback.delete_my_feedback_submission",
     "policy": "permission-and-owner-scope"
   },
   {
@@ -3893,7 +3984,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.feedback.routers.get_my_feedback_submission",
+    "endpoint": "app.modules.feedback.routers.feedback.get_my_feedback_submission",
     "policy": "authenticated-owner-or-role-workflow"
   },
   {
@@ -4148,6 +4239,237 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/knowledge/documents",
+    "authenticated": true,
+    "all": [
+      "knowledge.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.knowledge.routers.documents.list_documents",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/knowledge/documents",
+    "authenticated": true,
+    "all": [
+      "knowledge.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.knowledge.routers.documents.create_document",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/knowledge/documents/options",
+    "authenticated": true,
+    "all": [
+      "knowledge.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.knowledge.routers.documents.get_options",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/knowledge/documents/summary",
+    "authenticated": true,
+    "all": [
+      "knowledge.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.knowledge.routers.documents.get_summary",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/knowledge/documents/{document_id}",
+    "authenticated": true,
+    "all": [
+      "knowledge.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.knowledge.routers.documents.delete_document",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/knowledge/documents/{document_id}",
+    "authenticated": true,
+    "all": [
+      "knowledge.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.knowledge.routers.documents.get_document",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/knowledge/documents/{document_id}",
+    "authenticated": true,
+    "all": [
+      "knowledge.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.knowledge.routers.documents.update_document",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/knowledge/documents/{document_id}/archive",
+    "authenticated": true,
+    "all": [
+      "knowledge.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.knowledge.routers.documents.archive_document",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/knowledge/documents/{document_id}/publish",
+    "authenticated": true,
+    "all": [
+      "knowledge.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.knowledge.routers.documents.publish_document",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/knowledge/documents/{document_id}/restore",
+    "authenticated": true,
+    "all": [
+      "knowledge.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.knowledge.routers.documents.restore_document",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/knowledge/documents/{document_id}/versions",
+    "authenticated": true,
+    "all": [
+      "knowledge.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.knowledge.routers.documents.add_document_version",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/knowledge/documents/{document_id}/versions/{version_id}/download",
+    "authenticated": true,
+    "all": [
+      "knowledge.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.knowledge.routers.documents.download_version",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/knowledge/documents/{document_id}/versions/{version_id}/retry",
+    "authenticated": true,
+    "all": [
+      "knowledge.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.knowledge.routers.documents.retry_version",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/knowledge/documents/{document_id}/versions/{version_id}/sections",
+    "authenticated": true,
+    "all": [
+      "knowledge.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.knowledge.routers.documents.list_sections",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/knowledge/documents/{document_id}/versions/{version_id}/text",
+    "authenticated": true,
+    "all": [
+      "knowledge.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.knowledge.routers.documents.get_text",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/knowledge/documents/{document_id}/versions/{version_id}/text",
+    "authenticated": true,
+    "all": [
+      "knowledge.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.knowledge.routers.documents.correct_text",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/knowledge/guides",
+    "authenticated": true,
+    "all": [
+      "knowledge.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.knowledge.routers.guides.list_guides",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/knowledge/guides/{guide_id}",
+    "authenticated": true,
+    "all": [
+      "knowledge.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.knowledge.routers.guides.get_guide",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/knowledge/guides/{guide_id}",
+    "authenticated": true,
+    "all": [
+      "knowledge.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.knowledge.routers.guides.update_guide",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/knowledge/guides/{guide_id}/restore",
+    "authenticated": true,
+    "all": [
+      "knowledge.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.knowledge.routers.guides.restore_guide",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/knowledge/search",
+    "authenticated": true,
+    "all": [
+      "knowledge.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.knowledge.routers.search.try_question",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/locations/areas",
     "authenticated": false,
     "all": [],
@@ -4157,38 +4479,11 @@
   },
   {
     "method": "GET",
-    "path": "/api/v1/locations/countries",
-    "authenticated": false,
-    "all": [],
-    "any": [],
-    "endpoint": "app.modules.locations.routers.public.list_countries",
-    "policy": "public-auth-or-reference"
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/locations/countries/{country_id}",
-    "authenticated": false,
-    "all": [],
-    "any": [],
-    "endpoint": "app.modules.locations.routers.public.get_country",
-    "policy": "public-auth-or-reference"
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/locations/countries/{country_id}/hierarchy",
+    "path": "/api/v1/locations/hierarchy",
     "authenticated": false,
     "all": [],
     "any": [],
     "endpoint": "app.modules.locations.routers.public.hierarchy",
-    "policy": "public-auth-or-reference"
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/locations/countries/{country_id}/types",
-    "authenticated": false,
-    "all": [],
-    "any": [],
-    "endpoint": "app.modules.locations.routers.public.country_types",
     "policy": "public-auth-or-reference"
   },
   {
@@ -4460,7 +4755,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.notifications.routers.preferences",
+    "endpoint": "app.modules.notifications.routers.notifications.preferences",
     "policy": "authenticated-owner-or-role-workflow"
   },
   {
@@ -4469,7 +4764,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.notifications.routers.preference",
+    "endpoint": "app.modules.notifications.routers.notifications.preference",
     "policy": "authenticated-owner-or-role-workflow"
   },
   {
@@ -4478,7 +4773,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.notifications.routers.inbox",
+    "endpoint": "app.modules.notifications.routers.notifications.inbox",
     "policy": "authenticated-owner-or-role-workflow"
   },
   {
@@ -4487,7 +4782,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.notifications.routers.read_all",
+    "endpoint": "app.modules.notifications.routers.notifications.read_all",
     "policy": "authenticated-owner-or-role-workflow"
   },
   {
@@ -4496,7 +4791,7 @@
     "authenticated": false,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.notifications.routers.stream",
+    "endpoint": "app.modules.notifications.routers.notifications.stream",
     "policy": "bearer-stream"
   },
   {
@@ -4505,7 +4800,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.notifications.routers.count",
+    "endpoint": "app.modules.notifications.routers.notifications.count",
     "policy": "authenticated-owner-or-role-workflow"
   },
   {
@@ -4514,7 +4809,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.notifications.routers.dismiss",
+    "endpoint": "app.modules.notifications.routers.notifications.dismiss",
     "policy": "authenticated-owner-or-role-workflow"
   },
   {
@@ -4523,7 +4818,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.notifications.routers.read_one",
+    "endpoint": "app.modules.notifications.routers.notifications.read_one",
     "policy": "authenticated-owner-or-role-workflow"
   },
   {
@@ -4532,7 +4827,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.onboarding.routers.status",
+    "endpoint": "app.modules.onboarding.routers.onboarding.status",
     "policy": "authenticated-owner-or-role-workflow"
   },
   {
@@ -4653,7 +4948,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.portfolios.routers.own_portfolio",
+    "endpoint": "app.modules.portfolios.routers.portfolios.own_portfolio",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -4662,7 +4957,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.portfolios.routers.complete",
+    "endpoint": "app.modules.portfolios.routers.portfolios.complete",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -4671,7 +4966,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.portfolio_records.routers.own_records",
+    "endpoint": "app.modules.portfolio_records.routers.portfolio_records.own_records",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -4680,7 +4975,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.portfolio_records.routers.submit",
+    "endpoint": "app.modules.portfolio_records.routers.portfolio_records.submit",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -4689,7 +4984,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.portfolio_records.routers.category_options",
+    "endpoint": "app.modules.portfolio_records.routers.portfolio_records.category_options",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -4698,7 +4993,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.portfolio_records.routers.own_policy",
+    "endpoint": "app.modules.portfolio_records.routers.portfolio_records.own_policy",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -4707,7 +5002,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.portfolio_records.routers.own_record",
+    "endpoint": "app.modules.portfolio_records.routers.portfolio_records.own_record",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -4716,7 +5011,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.portfolio_records.routers.own_document",
+    "endpoint": "app.modules.portfolio_records.routers.portfolio_records.own_document",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -4725,7 +5020,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.portfolio_records.routers.resubmit",
+    "endpoint": "app.modules.portfolio_records.routers.portfolio_records.resubmit",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -4734,7 +5029,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.portfolio_records.routers.withdraw",
+    "endpoint": "app.modules.portfolio_records.routers.portfolio_records.withdraw",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -4743,7 +5038,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.portfolios.routers.discard_draft",
+    "endpoint": "app.modules.portfolios.routers.portfolios.discard_draft",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -4752,7 +5047,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.portfolios.routers.read_draft",
+    "endpoint": "app.modules.portfolios.routers.portfolios.read_draft",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -4761,7 +5056,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.portfolios.routers.save_draft",
+    "endpoint": "app.modules.portfolios.routers.portfolios.save_draft",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -4770,7 +5065,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.portfolios.routers.finish_draft",
+    "endpoint": "app.modules.portfolios.routers.portfolios.finish_draft",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -4779,7 +5074,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.portfolios.routers.organization",
+    "endpoint": "app.modules.portfolios.routers.portfolios.organization",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -4788,7 +5083,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.portfolios.routers.participation",
+    "endpoint": "app.modules.portfolios.routers.portfolios.participation",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -4797,7 +5092,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.portfolios.routers.personal",
+    "endpoint": "app.modules.portfolios.routers.portfolios.personal",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -4828,7 +5123,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.public_coordinators.routers.eligibility",
+    "endpoint": "app.modules.public_coordinators.routers.public_coordinators.eligibility",
     "policy": "authenticated-self"
   },
   {
@@ -4837,7 +5132,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.public_coordinators.routers.own",
+    "endpoint": "app.modules.public_coordinators.routers.public_coordinators.own",
     "policy": "authenticated-self"
   },
   {
@@ -4846,7 +5141,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.public_coordinators.routers.own_save",
+    "endpoint": "app.modules.public_coordinators.routers.public_coordinators.own_save",
     "policy": "authenticated-self"
   },
   {
@@ -4855,7 +5150,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.public_coordinators.routers.own_portrait",
+    "endpoint": "app.modules.public_coordinators.routers.public_coordinators.own_portrait",
     "policy": "authenticated-self"
   },
   {
@@ -4864,7 +5159,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.public_coordinators.routers.own_action",
+    "endpoint": "app.modules.public_coordinators.routers.public_coordinators.own_action",
     "policy": "authenticated-self"
   },
   {
@@ -4875,7 +5170,7 @@
       "hours.read"
     ],
     "any": [],
-    "endpoint": "app.modules.service_hours.routers.my_service_hours",
+    "endpoint": "app.modules.service_hours.routers.service_hours.my_service_hours",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -4886,7 +5181,7 @@
       "hours.read"
     ],
     "any": [],
-    "endpoint": "app.modules.service_hours.routers.acknowledge_my_badge_celebration",
+    "endpoint": "app.modules.service_hours.routers.service_hours.acknowledge_my_badge_celebration",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -4897,7 +5192,7 @@
       "hours.read"
     ],
     "any": [],
-    "endpoint": "app.modules.service_hours.routers.my_contributions",
+    "endpoint": "app.modules.service_hours.routers.service_hours.my_contributions",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -4908,7 +5203,7 @@
       "hours.read"
     ],
     "any": [],
-    "endpoint": "app.modules.service_hours.routers.submit_my_contribution",
+    "endpoint": "app.modules.service_hours.routers.service_hours.submit_my_contribution",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -5066,7 +5361,7 @@
     "authenticated": false,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.onboarding.routers.registration_options",
+    "endpoint": "app.modules.onboarding.routers.onboarding.registration_options",
     "policy": "public-auth-or-reference"
   },
   {
@@ -5192,7 +5487,16 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.portfolio_records.routers.staff_records",
+    "endpoint": "app.modules.portfolio_records.routers.portfolio_records.staff_records",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/portfolio-records/summary",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.portfolio_records.routers.portfolio_records.staff_records_summary",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -5201,7 +5505,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.portfolio_records.routers.staff_record",
+    "endpoint": "app.modules.portfolio_records.routers.portfolio_records.staff_record",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -5210,7 +5514,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.portfolio_records.routers.staff_avatar",
+    "endpoint": "app.modules.portfolio_records.routers.portfolio_records.staff_avatar",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -5219,7 +5523,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.portfolio_records.routers.decision",
+    "endpoint": "app.modules.portfolio_records.routers.portfolio_records.decision",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -5228,7 +5532,7 @@
     "authenticated": true,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.portfolio_records.routers.staff_document",
+    "endpoint": "app.modules.portfolio_records.routers.portfolio_records.staff_document",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -5244,7 +5548,7 @@
         "reports.submit_district"
       ]
     ],
-    "endpoint": "app.modules.reports.programme_routers.list_reports",
+    "endpoint": "app.modules.reports.routers.programme.list_reports",
     "policy": "authenticated-permission-and-domain-scope"
   },
   {
@@ -5258,7 +5562,7 @@
         "reports.submit_district"
       ]
     ],
-    "endpoint": "app.modules.reports.programme_routers.submit_report",
+    "endpoint": "app.modules.reports.routers.programme.submit_report",
     "policy": "authenticated-permission-and-domain-scope"
   },
   {
@@ -5269,7 +5573,7 @@
       "reports.read"
     ],
     "any": [],
-    "endpoint": "app.modules.reports.programme_routers.get_analytics",
+    "endpoint": "app.modules.reports.routers.programme.get_analytics",
     "policy": "authenticated-permission-and-domain-scope"
   },
   {
@@ -5280,7 +5584,7 @@
       "reports.read"
     ],
     "any": [],
-    "endpoint": "app.modules.reports.programme_routers.get_evidence",
+    "endpoint": "app.modules.reports.routers.programme.get_evidence",
     "policy": "authenticated-permission-and-domain-scope"
   },
   {
@@ -5294,7 +5598,7 @@
         "reports.submit_district"
       ]
     ],
-    "endpoint": "app.modules.reports.programme_routers.get_options",
+    "endpoint": "app.modules.reports.routers.programme.get_options",
     "policy": "authenticated-permission-and-domain-scope"
   },
   {
@@ -5305,7 +5609,7 @@
       "reports.configure_routing"
     ],
     "any": [],
-    "endpoint": "app.modules.reports.programme_routers.get_routing",
+    "endpoint": "app.modules.reports.routers.programme.get_routing",
     "policy": "authenticated-permission-and-domain-scope"
   },
   {
@@ -5316,7 +5620,7 @@
       "reports.configure_routing"
     ],
     "any": [],
-    "endpoint": "app.modules.reports.programme_routers.set_routing",
+    "endpoint": "app.modules.reports.routers.programme.set_routing",
     "policy": "authenticated-permission-and-domain-scope"
   },
   {
@@ -5327,7 +5631,7 @@
       "reports.read"
     ],
     "any": [],
-    "endpoint": "app.modules.reports.programme_routers.get_programme_sessions",
+    "endpoint": "app.modules.reports.routers.programme.get_programme_sessions",
     "policy": "authenticated-permission-and-domain-scope"
   },
   {
@@ -5343,7 +5647,7 @@
         "reports.submit_district"
       ]
     ],
-    "endpoint": "app.modules.reports.programme_routers.get_pdf",
+    "endpoint": "app.modules.reports.routers.programme.get_pdf",
     "policy": "authenticated-permission-and-domain-scope"
   },
   {
@@ -5354,7 +5658,7 @@
       "reports.forward"
     ],
     "any": [],
-    "endpoint": "app.modules.reports.programme_routers.forward",
+    "endpoint": "app.modules.reports.routers.programme.forward",
     "policy": "authenticated-permission-and-domain-scope"
   },
   {
@@ -5363,7 +5667,7 @@
     "authenticated": false,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.public_coordinators.routers.directory",
+    "endpoint": "app.modules.public_coordinators.routers.public_coordinators.directory",
     "policy": "public-auth-or-reference"
   },
   {
@@ -5372,7 +5676,7 @@
     "authenticated": false,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.public_coordinators.routers.options",
+    "endpoint": "app.modules.public_coordinators.routers.public_coordinators.options",
     "policy": "public-auth-or-reference"
   },
   {
@@ -5381,7 +5685,7 @@
     "authenticated": false,
     "all": [],
     "any": [],
-    "endpoint": "app.modules.public_coordinators.routers.public_portrait",
+    "endpoint": "app.modules.public_coordinators.routers.public_coordinators.public_portrait",
     "policy": "public-auth-or-reference"
   },
   {
@@ -6059,7 +6363,7 @@
         "volunteers.read_scoped"
       ]
     ],
-    "endpoint": "app.modules.volunteer_shortlists.routers.lists",
+    "endpoint": "app.modules.volunteer_shortlists.routers.shortlists.lists",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -6074,7 +6378,7 @@
         "volunteers.read_scoped"
       ]
     ],
-    "endpoint": "app.modules.volunteer_shortlists.routers.create",
+    "endpoint": "app.modules.volunteer_shortlists.routers.shortlists.create",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -6089,7 +6393,7 @@
         "volunteers.read_scoped"
       ]
     ],
-    "endpoint": "app.modules.volunteer_shortlists.routers.delete_shortlist",
+    "endpoint": "app.modules.volunteer_shortlists.routers.shortlists.delete_shortlist",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -6104,7 +6408,7 @@
         "volunteers.read_scoped"
       ]
     ],
-    "endpoint": "app.modules.volunteer_shortlists.routers.detail",
+    "endpoint": "app.modules.volunteer_shortlists.routers.shortlists.detail",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -6119,7 +6423,7 @@
         "volunteers.read_scoped"
       ]
     ],
-    "endpoint": "app.modules.volunteer_shortlists.routers.update",
+    "endpoint": "app.modules.volunteer_shortlists.routers.shortlists.update",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -6134,7 +6438,7 @@
         "volunteers.read_scoped"
       ]
     ],
-    "endpoint": "app.modules.volunteer_shortlists.routers.apply_selection",
+    "endpoint": "app.modules.volunteer_shortlists.routers.shortlists.apply_selection",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -6149,7 +6453,7 @@
         "volunteers.read_scoped"
       ]
     ],
-    "endpoint": "app.modules.volunteer_shortlists.routers.preview_selection",
+    "endpoint": "app.modules.volunteer_shortlists.routers.shortlists.preview_selection",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -6164,7 +6468,7 @@
         "volunteers.read_scoped"
       ]
     ],
-    "endpoint": "app.modules.volunteer_shortlists.routers.selection_report",
+    "endpoint": "app.modules.volunteer_shortlists.routers.shortlists.selection_report",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -6179,7 +6483,7 @@
         "volunteers.read_scoped"
       ]
     ],
-    "endpoint": "app.modules.volunteer_shortlists.routers.selection_results",
+    "endpoint": "app.modules.volunteer_shortlists.routers.shortlists.selection_results",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -6194,7 +6498,7 @@
         "volunteers.read_scoped"
       ]
     ],
-    "endpoint": "app.modules.volunteer_shortlists.routers.candidates",
+    "endpoint": "app.modules.volunteer_shortlists.routers.shortlists.candidates",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -6209,7 +6513,7 @@
         "volunteers.read_scoped"
       ]
     ],
-    "endpoint": "app.modules.volunteer_shortlists.routers.members",
+    "endpoint": "app.modules.volunteer_shortlists.routers.shortlists.members",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -6224,7 +6528,7 @@
         "volunteers.read_scoped"
       ]
     ],
-    "endpoint": "app.modules.volunteer_shortlists.routers.status",
+    "endpoint": "app.modules.volunteer_shortlists.routers.shortlists.status",
     "policy": "permission-and-domain-scope"
   },
   {

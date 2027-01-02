@@ -13,7 +13,7 @@ ENV PATH=/opt/vmis/.venv/bin:$PATH \
 WORKDIR /opt/vmis
 COPY --from=dependencies /opt/vmis/.venv ./.venv
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends fonts-liberation \
+    && apt-get install -y --no-install-recommends fonts-liberation tesseract-ocr tesseract-ocr-eng tesseract-ocr-osd \
     && python -m playwright install --with-deps chromium \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --system vmis \

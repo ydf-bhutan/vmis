@@ -2,7 +2,6 @@
 
 import { StatusBadge } from "@/components/ui/status-badge"
 import { useQuery } from "@tanstack/react-query"
-import { useCountryOptions } from "@/features/locations/hooks/use-public-locations"
 import { publicCatalog } from "@/features/registration/api/registration-api"
 import { Button } from "@/components/ui/button"
 import { QueryState } from "@/features/locations/components/management-controls"
@@ -50,41 +49,27 @@ export function SetupOrganizationFields({
   onLogoBusyChange?: (busy: boolean) => void
   requestOnly?: boolean
 }) {
-  const countries = useCountryOptions()
   const requestDraft = organizationRequestDraft(value)
   const districts = useQuery({
-    queryKey: [
-      "profile",
-      "request-organization-districts",
-      requestDraft.country,
-    ],
+    queryKey: ["registration", "dzongkhags"],
     queryFn: ({ signal }) =>
       publicCatalog<DirectoryItem>(
-        `/locations/areas?country_id=${encodeURIComponent(requestDraft.country)}&location_type_code=DZONGKHAG`,
+        "/locations/areas?location_type_code=DZONGKHAG",
         signal
       ),
-    enabled:
-      value.mode === "request" &&
-      Boolean(requestDraft.country) &&
-      requestDraft.countryCode === "BT",
+    enabled: value.mode === "request",
   })
   function changeLocation(
-    name: "country" | "dzongkhag" | "gewog" | "chiwog",
+    name: "dzongkhag" | "gewog" | "chiwog",
     next: string
   ) {
     onChange((current) => {
       const location = { ...organizationRequestDraft(current), [name]: next }
-      if (name === "country") {
-        location.countryCode =
-          countries.data?.find((item) => item.id === next)?.is_bhutan ? "BT" : ""
-        location.dzongkhag = location.gewog = location.chiwog = ""
-      } else if (name === "dzongkhag") location.gewog = location.chiwog = ""
+      if (name === "dzongkhag") location.gewog = location.chiwog = ""
       else if (name === "gewog") location.chiwog = ""
       return {
         ...current,
         requestLocation: {
-          country: location.country,
-          countryCode: location.countryCode,
           dzongkhag: location.dzongkhag,
           gewog: location.gewog,
           chiwog: location.chiwog,
@@ -264,8 +249,7 @@ export function SetupOrganizationFields({
                   props
                 )
               }
-              districts={districts.data ?? []}
-              countries={countries.data ?? []}
+              districts={districts.data}
               onLocationChange={changeLocation}
               organizationTypes={options.data.types}
               disabled={disabled}
@@ -278,11 +262,8 @@ export function SetupOrganizationFields({
           )}
           {value.mode === "request" && (
             <QueryState
-              error={countries.error ?? districts.error}
-              retry={() => {
-                void countries.refetch()
-                void districts.refetch()
-              }}
+              error={districts.error}
+              retry={() => void districts.refetch()}
             />
           )}
         </QueryState>

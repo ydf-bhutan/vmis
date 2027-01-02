@@ -12,10 +12,7 @@ import { FormActions } from "@/components/form-actions"
 import { useFormChanges, type FormChanges } from "@/hooks/use-form-changes"
 import { confirmLeave } from "@/lib/leave-guard"
 import { useLocationMutation } from "@/features/locations/hooks/use-location-mutations"
-import {
-  countrySchema,
-  locationTypeSchema,
-} from "@/features/locations/schemas/location-schemas"
+import { locationTypeSchema } from "@/features/locations/schemas/location-schemas"
 import { Choice } from "@/features/locations/components/management-controls"
 import {
   errorMessage,
@@ -23,7 +20,6 @@ import {
 } from "@/features/locations/lib/location-utils"
 import {
   locationCategories,
-  type Country,
   type LocationType,
 } from "@/features/locations/types"
 
@@ -152,117 +148,15 @@ export function FormFooter({
   )
 }
 
-export function CountryForm({
-  row,
-  onClose,
-}: {
-  row?: Country
-  onClose: () => void
-}) {
-  const mutation = useLocationMutation()
-  const [values, setValues] = useState({
-    name: row?.name ?? "",
-    official_name: row?.official_name ?? "",
-    structured_locations_enabled: row?.structured_locations_enabled ?? false,
-    is_active: row?.is_active ?? true,
-  })
-  const [errors, setErrors] = useState<FormErrors>({}),
-    [error, setError] = useState("")
-  const changes = useFormChanges(values, (next) => {
-    setValues(next)
-    setErrors({})
-    setError("")
-  })
-  async function submit(event: FormEvent) {
-    event.preventDefault()
-    if (mutation.isPending) return
-    setError("")
-    const result = countrySchema.safeParse(values)
-    if (!result.success) {
-      setErrors(fieldErrors(result.error))
-      return
-    }
-    setErrors({})
-    const { is_active, ...editable } = result.data
-    try {
-      await mutation.mutateAsync({
-        kind: "country",
-        id: row?.id,
-        data: row ? editable : { ...editable, is_active },
-      })
-      onClose()
-    } catch (cause) {
-      setError(errorMessage(cause))
-    }
-  }
-  return (
-    <RecordPage
-      title={row ? "Edit Country" : "Add Country"}
-      description="Manage the country name and structured location support."
-      onClose={onClose}
-      pending={mutation.isPending}
-    >
-      <form noValidate onSubmit={submit} className="space-y-5">
-        <fieldset disabled={mutation.isPending} className="space-y-4">
-          {(["name", "official_name"] as const).map((key) => (
-            <TextField
-              key={key}
-              label={
-                {
-                  name: "Name",
-                  official_name: "Official Name",
-                }[key]
-              }
-              value={values[key]}
-              required={key === "name"}
-              maxLength={CATALOG_NAME_MAX_LENGTH}
-              error={errors[key]}
-              onChange={(value) =>
-                setValues({
-                  ...values,
-                  [key]: value,
-                })
-              }
-            />
-          ))}
-          <ToggleField
-            label="Structured Locations Enabled"
-            checked={values.structured_locations_enabled}
-            onChange={(value) =>
-              setValues({ ...values, structured_locations_enabled: value })
-            }
-          />
-          {!row && (
-            <ToggleField
-              label="Active"
-              checked={values.is_active}
-              onChange={(value) => setValues({ ...values, is_active: value })}
-            />
-          )}
-        </fieldset>
-        <FormFooter
-          pending={mutation.isPending}
-          error={error}
-          onClose={onClose}
-          changes={changes}
-          editing={Boolean(row)}
-        />
-      </form>
-    </RecordPage>
-  )
-}
 export function LocationTypeForm({
   row,
-  country,
   onClose,
 }: {
   row?: LocationType
-  country: Country
   onClose: () => void
 }) {
   const mutation = useLocationMutation()
   const [values, setValues] = useState({
-    country_id: country.id,
     name: row?.name ?? "",
     code: row?.code ?? "",
     category: row?.category ?? "ADMINISTRATIVE",
@@ -288,13 +182,12 @@ export function LocationTypeForm({
       return
     }
     setErrors({})
-    const { country_id, is_active, ...editable } = result.data
+    const { is_active, ...editable } = result.data
     try {
       await mutation.mutateAsync({
         kind: "type",
         id: row?.id,
-        countryId: country.id,
-        data: row ? editable : { ...editable, country_id, is_active },
+        data: row ? editable : { ...editable, is_active },
       })
       onClose()
     } catch (cause) {
@@ -304,15 +197,12 @@ export function LocationTypeForm({
   return (
     <RecordPage
       title={row ? "Edit Location Type" : "Add Location Type"}
-      description="Location types define country-specific terminology such as Dzongkhag, State, District or Chiwog."
+      description="Location types are the levels of the hierarchy, such as Dzongkhag, Gewog or Chiwog."
       onClose={onClose}
       pending={mutation.isPending}
     >
       <form noValidate onSubmit={submit} className="space-y-5">
         <fieldset disabled={mutation.isPending} className="space-y-4">
-          <p className="text-sm text-muted-foreground">
-            Country: {country.name}
-          </p>
           {(["name", "code", "level_order", "sort_order"] as const).map(
             (key) => (
               <TextField

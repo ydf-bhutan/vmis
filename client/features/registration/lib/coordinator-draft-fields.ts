@@ -15,8 +15,6 @@ const draftKeys = [
   "qualification",
   "designation",
   "organizationAffiliationConfirmed",
-  "country",
-  "countryCode",
   "dzongkhag",
   "gewog",
   "chiwog",

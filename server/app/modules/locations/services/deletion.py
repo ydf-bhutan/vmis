@@ -7,22 +7,21 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import Base
-from app.modules.locations.models import Country, Location, LocationType
+from app.modules.locations.models import Location, LocationType
 from app.modules.locations.services.common import (
     conflict,
     found,
-    lock_country,
+    lock_locations,
     mutation,
 )
 from app.modules.locations.services.evidence import GeographyRow, record_deleted
 
-Resource = Literal["countries", "types", "areas"]
-MODELS: dict[Resource, type[Country] | type[LocationType] | type[Location]] = {
-    "countries": Country,
+Resource = Literal["types", "areas"]
+MODELS: dict[Resource, type[LocationType] | type[Location]] = {
     "types": LocationType,
     "areas": Location,
 }
-LABELS = {"countries": "country", "types": "location type", "areas": "location"}
+LABELS = {"types": "location type", "areas": "location"}
 
 
 async def require_unreferenced(session: AsyncSession, row) -> None:
@@ -65,13 +64,7 @@ async def remove(
 ) -> None:
     model = MODELS[resource]
     async with mutation(session):
-        initial = cast(
-            Country | LocationType | Location,
-            found(await session.get(model, identifier), LABELS[resource].title()),
-        )
-        await lock_country(
-            session, initial.id if isinstance(initial, Country) else initial.country_id
-        )
+        await lock_locations(session)
         row = found(
             await session.scalar(
                 select(model)

@@ -1,0 +1,54 @@
+info:
+  name: Activate
+  type: http
+  seq: 11
+http:
+  method: POST
+  url: '{{base_url}}/admin/locations/{{location_id}}/activate'
+  headers:
+    - name: Accept
+      value: application/json
+  auth:
+    type: bearer
+    token: '{{access_token}}'
+runtime:
+  scripts:
+    - type: before-request
+      code: |
+        for (const name of ["access_token", "location_id"]) {
+          const value = bru.getVar(name) ?? bru.getEnvVar(name);
+          if (typeof value !== "string" || value.trim().length === 0) {
+            throw new Error("Missing " + name + ". Run the preceding request first or set it in the environment.");
+          }
+        }
+    - type: tests
+      code: |
+        test("Expected HTTP 200", function () {
+          expect(res.getStatus()).to.equal(200);
+        });
+        test("VMIS success envelope", function () {
+          expect(res.getBody().success).to.equal(true);
+          expect(res.getBody()).to.have.property("data");
+        });
+settings:
+  encodeUrl: true
+  timeout: 30000
+  followRedirects: false
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+docs: |
+  # Activate
+
+  `POST /api/v1/admin/locations/{location_id}/activate`
+
+  Activate the test Gewog. Its type and parent must be active.
+
+  ## Authentication
+
+  Bearer access JWT; requires `locations.areas.activate`.
+
+  Required variables: `access_token`, `location_id`.
+
+  ## Response
+
+  This example expects **HTTP 200**.

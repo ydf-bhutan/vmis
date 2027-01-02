@@ -1,0 +1,67 @@
+info:
+  name: Areas by type
+  type: http
+  seq: 3
+http:
+  method: GET
+  url: '{{base_url}}/locations/areas?location_type_code=GEWOG'
+  headers:
+    - name: Accept
+      value: application/json
+  params:
+    - name: location_type_code
+      value: 'GEWOG'
+      type: query
+      description: 'Type code'
+    - name: page
+      value: '1'
+      type: query
+      description: 'Page number; default 1'
+      disabled: true
+    - name: page_size
+      value: '20'
+      type: query
+      description: '1 to 100; default 20'
+      disabled: true
+runtime:
+  scripts:
+    - type: tests
+      code: |
+        test("Expected HTTP 200", function () {
+          expect(res.getStatus()).to.equal(200);
+        });
+        test("VMIS success envelope", function () {
+          expect(res.getBody().success).to.equal(true);
+          expect(res.getBody()).to.have.property("data");
+        });
+        test("Pagination metadata", function () {
+          expect(res.getBody().meta).to.have.all.keys("page", "page_size", "total_items", "total_pages", "has_next", "has_previous");
+        });
+settings:
+  encodeUrl: true
+  timeout: 30000
+  followRedirects: false
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+docs: |
+  # Areas by type
+
+  `GET /api/v1/locations/areas`
+
+  List every active location of one type.
+
+  ## Authentication
+
+  No bearer token is sent.
+
+  ## Parameters
+
+  | Name | Limits and default |
+  | --- | --- |
+  | `location_type_code` | Type code |
+  | `page` | Page number; default 1 |
+  | `page_size` | 1 to 100; default 20 |
+
+  ## Response
+
+  This example expects **HTTP 200**.

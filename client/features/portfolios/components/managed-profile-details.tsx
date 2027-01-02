@@ -10,7 +10,6 @@ import {
 } from "lucide-react"
 import { ProfileField, ProfileSection } from "@/components/profile-section"
 import { StatusBadge } from "@/components/ui/status-badge"
-import { useCountryOptions } from "@/features/locations/hooks/use-public-locations"
 import { formatDay, workflowLabel } from "@/features/management/lib/workflow"
 import { ProfileRecords } from "@/features/portfolio-records/components/profile-records"
 import { currentAddress } from "../lib/current-address"
@@ -23,7 +22,6 @@ function label(value?: string | null) {
 }
 
 export function ManagedProfileDetails({ data }: { data: Portfolio }) {
-  const countries = useCountryOptions()
   const p = data.profile
   return (
     <>
@@ -37,19 +35,9 @@ export function ManagedProfileDetails({ data }: { data: Portfolio }) {
           <ProfileField label="Gender" value={label(p?.gender)} />
           <ProfileField label="Marital status" value={p?.marital_status} />
           <ProfileField
-            label="Nationality"
-            value={
-              countries.data?.find(
-                (country) => country.id === p?.nationality_country_id
-              )?.name
-            }
+            label="CID number"
+            value={p?.cid_status === "NO_CID" ? "No CID" : p?.cid}
           />
-          {(p?.cid || p?.cid_status) && (
-            <ProfileField
-              label="CID number"
-              value={p.cid_status === "NO_CID" ? "No CID" : p.cid}
-            />
-          )}
           <ProfileField
             label="Current address"
             value={currentAddress(data)}

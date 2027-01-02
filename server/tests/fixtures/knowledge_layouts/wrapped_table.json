@@ -1,0 +1,51 @@
+[
+ {
+  "kind": "heading",
+  "text": "Who does what"
+ },
+ {
+  "kind": "row",
+  "heading": "Who does what",
+  "cells": [
+   "Role",
+   "Duties",
+   "Reports to"
+  ]
+ },
+ {
+  "kind": "row",
+  "heading": "Who does what",
+  "cells": [
+   "Store keeper",
+   "Lends the tools, checks every item when it comes back and keeps the list of repairs up to date",
+   "The valley office, once a month"
+  ]
+ },
+ {
+  "kind": "row",
+  "heading": "Who does what",
+  "cells": [
+   "Trail leader",
+   "Plans the route, counts the group and decides when the work has to stop",
+   "The safety officer on the same day"
+  ]
+ },
+ {
+  "kind": "row",
+  "heading": "Who does what",
+  "cells": [
+   "Caretaker",
+   "Measures the flow of one spring and clears leaves from the channel",
+   "The water team every quarter"
+  ]
+ },
+ {
+  "kind": "row",
+  "heading": "Who does what",
+  "cells": [
+   "Librarian",
+   "Packs the travelling box, mends torn pages and orders new titles",
+   "The head teachers of the nine schools"
+  ]
+ }
+]

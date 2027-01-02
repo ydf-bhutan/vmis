@@ -59,6 +59,7 @@ import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { useVolunteer } from "@/features/volunteers/hooks/use-volunteers"
 import { getDocumentUrl } from "../api/management-api"
 import {
+  reviewLabel,
   workflowLabel,
   formatDate,
   managementError,
@@ -183,7 +184,7 @@ export function ManagementPage({
   )
 }
 export function WorkflowStatus({ status }: { status: string }) {
-  return <StatusBadge>{workflowLabel(status)}</StatusBadge>
+  return <StatusBadge>{reviewLabel(status)}</StatusBadge>
 }
 export function DetailFields({
   fields,

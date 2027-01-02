@@ -15,7 +15,6 @@ From `server/`:
 ```powershell
 uv sync
 uv run alembic upgrade head
-uv run python -m app.seeders.seed_countries
 uv run python -m app.seeders.seed_bhutan_locations
 uv run python -m app.seeders.seed_rbac
 uv run python -m app.seeders.seed_organization_types
@@ -25,8 +24,7 @@ uv run uvicorn app.main:app --reload
 Configure `DATABASE_URL`, JWT/cookie/CORS settings and bootstrap Admin credentials
 locally as described in the existing README. These commands act on that configured
 database; the implementation was validated on a separate disposable database.
-Country/Dzongkhag seeders are existing idempotent geography seeders; no new geography
-masters are introduced. Organization types seed six categories and preserve existing
+The Bhutan location seeder is idempotent. Organization types seed six categories and preserve existing
 names/deactivation decisions. RBAC seeders retain existing legacy COORDINATOR roles
 and add APPLICANT, CLUSTER_COORDINATOR and DZONGKHAG_COORDINATOR.
 
@@ -149,7 +147,7 @@ and guardian data; detail is permitted only within organization/area assignment
 scope or with `volunteers.read_all`. Consent detail/document endpoints additionally
 use the stricter consent-specific review scope.
 
-Volunteer directory queries support `search` (name, username or email), `account_status`, `organization_id`, `country_id` and `location_id` before pagination. Country and location refer to the current address; a location includes its descendants. Existing volunteer scope still applies to every result, and a scoped reviewer cannot select an Organization / Institution outside their managed scope. Coordinator directory queries support `account_status` alongside the existing assignment type, assignment state, target and search filters. No additional personal fields are returned by these filters.
+Volunteer directory queries support `search` (name, username or email), `account_status`, `organization_id` and `location_id` before pagination. The location refers to the current address and includes its descendants. Existing volunteer scope still applies to every result, and a scoped reviewer cannot select an Organization / Institution outside their managed scope. Coordinator directory queries support `account_status` alongside the existing assignment type, assignment state, target and search filters. No additional personal fields are returned by these filters.
 
 `GET /me/volunteer-eligibility` computes future participation eligibility from:
 

@@ -8,7 +8,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.event_types.models.event_type import EventType
-from app.modules.events.models.event import Event, EventSdg, EventSession
+from app.modules.events.models.classification import EventSdg
+from app.modules.events.models.event import Event
+from app.modules.events.models.session import EventSession
 from app.modules.sdgs.models.sdg import Sdg
 
 ZONE = ZoneInfo("Asia/Thimphu")

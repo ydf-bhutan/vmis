@@ -57,5 +57,4 @@ async def test_type_sorting_preserves_default_hierarchy_and_filters(monkeypatch,
             f"ORDER BY location_types.name {'DESC' if sort.startswith('-') else 'ASC'}, location_types.id"
             in sql
         )
-    assert "countries.is_active IS true" in sql
     assert "location_types.is_active = true" in sql
